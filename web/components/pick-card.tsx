@@ -24,7 +24,14 @@ export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySource
       <ul className="mt-3 divide-y divide-ink-100 border-t border-ink-100 text-sm">
         {o.mission !== undefined && (
           <Row label="理念" href={base}>
-            {o.mission ? <span className="line-clamp-3">{o.mission}</span> : <NoData />}
+            {o.mission ? (
+              <>
+                <span className="line-clamp-3 text-ink-900">{o.mission.summary}</span>
+                {o.mission.summarized_by_site && <span className="mt-0.5 block text-xs text-ink-500">由本站摘要</span>}
+              </>
+            ) : (
+              <NoData />
+            )}
           </Row>
         )}
         <Row label="捐款用途" href={purposeHref(o, base)}>

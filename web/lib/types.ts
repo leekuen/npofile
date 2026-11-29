@@ -587,10 +587,16 @@ export interface FieldPickOrg {
   latest_project: { project_id: string; name: string; year: number | null } | null;
   /** 近五年以前（含日期不明）的裁罰筆數；推薦條件已排除近五年有裁罰的 */
   older_penalties: number;
-  /** 組織理念（LK-54 接上前後端不送這一欄；送了才出現這一行） */
-  mission?: string | null;
+  /** 組織理念（LK-54）：一句話介紹；null 是沒有理念（寫「尚無資料」） */
+  mission?: PickMission | null;
   /** 近期新聞（LK-55 接上前後端不送這一欄；送了才出現這一行） */
   news?: PickNews[] | null;
+}
+
+export interface PickMission {
+  summary: string;
+  /** 本站濃縮的（不是組織自己那一句）：旁邊標「由本站摘要」 */
+  summarized_by_site: boolean;
 }
 
 export interface PickNews {

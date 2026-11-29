@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from orgs import home, period
 from orgs.categorize import categorize
-from orgs.models import AnnualFundraising, Donation, Donor, Organization, Penalty, Project
+from orgs.models import AnnualFundraising, Donation, Donor, Organization, OrgMission, Penalty, Project, RegistryEntry
 
 
 class PenaltyKindTests(SimpleTestCase):
@@ -191,6 +191,23 @@ class PickCardTests(PickBase):
         card = self.picks(field="animal")["orgs"][0]
         self.assertIsNone(card["campaign"])
         self.assertIsNone(card["latest_project"])
+        self.assertIsNone(card["mission"])
+
+    def test_mission(self):
+        """理念（LK-54）：名冊宗旨優先於官網；官網濃縮的要標「由本站摘要」"""
+        reg = self.org("10000001", "台南市流浪動物協會")
+        site = self.org("10000002", "台北市流浪動物協會")
+        for o in (reg, site):
+            self.raised(o)
+        RegistryEntry.objects.create(organization=reg, source_name="教育部", external_id="1", authority="教育部",
+                                     registry_name=reg.name, purpose="照顧流浪動物。推廣領養。")
+        OrgMission.objects.create(organization=reg, text="官網寫的", summary="官網那一句")
+        OrgMission.objects.create(organization=site, text="我們幫浪浪找家。", summary="幫浪浪找家",
+                                  summary_method=OrgMission.Method.CLAUDE)
+        categorize()
+        cards = {c["ubn"]: c for c in self.picks(field="animal")["orgs"]}
+        self.assertEqual(cards[reg.ubn]["mission"]["summary"], "照顧流浪動物")
+        self.assertEqual(cards[site.ubn]["mission"], {"summary": "幫浪浪找家", "summarized_by_site": True})
 
 
 class GuideTests(PickBase):
@@ -226,10 +243,18 @@ class GuideTests(PickBase):
         self.raised(org)
         categorize()
         home.guide()
-        with self.assertNumQueries(3):  # 只剩算資料摘要那三支
+        with self.assertNumQueries(5):  # 只剩算資料摘要那五支
             home.guide()
         Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=3))  # 新的裁罰 → 不再推薦
         self.assertNotIn("animal", [f["code"] for f in home.guide()["fields"]])
+
+    def test_mission_change_invalidates(self):
+        org = self.org("10000001", "台南市流浪動物協會")
+        self.raised(org)
+        categorize()
+        self.assertIsNone(home.guide()["fields"][0]["orgs"][0]["mission"])
+        OrgMission.objects.create(organization=org, text="幫浪浪找家。", summary="幫浪浪找家")  # 管理員核准
+        self.assertEqual(home.guide()["fields"][0]["orgs"][0]["mission"]["summary"], "幫浪浪找家")
 
     def test_recompute_invalidates(self):
         a = self.org("10000001", "台南市流浪動物協會", level=1)
