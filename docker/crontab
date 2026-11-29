@@ -12,6 +12,7 @@
 30 6 * * 0 /app/deploy/run-job.sh esg python manage.py sync_esg
 # 每週日 07:00 從組織官網找成立宗旨與一句話介紹（LK-54；理念不常變，不放進每晚的 crawl all；抓到的先待審核）
 0 7 * * 0 /app/deploy/run-job.sh mission python manage.py crawl orgsite_mission
+0 11 * * 0 /app/deploy/run-job.sh impact python manage.py crawl orgsite_impact
 # 07:15～23:15 每 2 小時讀一次中央社、自由時報 RSS，比對組織名稱記下近期新聞（LK-55；RSS 只留最近半天到一天）。
 # 避開 02:00～06:30 的備份、夜間爬取與重算；爬蟲還在跑就自己略過這一輪
 15 7-23/2 * * * /app/deploy/run-job.sh news python manage.py fetch_news
