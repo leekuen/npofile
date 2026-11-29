@@ -172,4 +172,4 @@ def home_picks(request):
 @api_view(["GET"])
 def home_guide(request):
     """首頁引導模式：所有公益大類各推薦最多三個組織，一次回（LK-51）。"""
-    return Response(home.guide())
+    return Response(home.guide(request.query_params))

@@ -188,14 +188,19 @@ def report_id(member: Member, year: int) -> str:
 
 
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
-          orgs: Iterable[tuple[str, str]] = (), have: Iterable[str] = ()) -> Iterator[Item]:
+          orgs: Iterable[tuple[str, str]] = (), have: Iterable[str] = (),
+          listed: list[int] | None = None) -> Iterator[Item]:
     """近 5 年每位會員每年一份財務報告，對到組織的一筆一個 Item。limit 算的是下載的報告份數。
 
-    have：已經收過的來源編號（例 F0366-114），不再下載；名稱對不到組織的會員整位跳過。"""
+    have：已經收過的來源編號（例 F0366-114），不再下載；名稱對不到組織的會員整位跳過。
+    listed：給一個 [0]，會加上會員名單讀到幾位（含對不到的），沒有新報告時 crawl 看這個判斷網站有沒有改版（LK-60）。"""
     matcher = OrgMatcher(orgs)
     done = set(have)
     count = 0
-    for m in list_members(client):
+    members = list_members(client)
+    if listed is not None:
+        listed[0] += len(members)
+    for m in members:
         hit = matcher.match(m.name)
         if hit is None or hit[1]:
             continue
