@@ -44,7 +44,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import impact_targets, mission_targets, orgsite_targets, progress
+from . import impact_targets, mission_targets, orgsite_targets, out_of_scope, progress
 from .checks import nothing_to_show, record_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
@@ -311,7 +311,9 @@ def _store_batch(source: CrawlerSource, run: CrawlRun, batch: list[Item], known:
         ok, failed = apply_records(matched, CrawlRecord.Status.AUTO)
         run.applied += ok
         run.failed += failed
-        run.pending += len(saved) - len(matched)
+        matched_ids = {r.pk for r in matched}
+        rejected = sum(out_of_scope.reject([r for r in saved if r.pk not in matched_ids]).values())  # LK-64 非收錄對象
+        run.pending += len(saved) - len(matched) - rejected
         touched.update(r.ubn for r in matched if r.kind not in NO_SCORE_KINDS and r.kind not in ORGLESS_KINDS)  # 名冊、法院公告不影響指數與分類
     else:
         updates = _approved_updates(source, saved)
@@ -807,16 +809,20 @@ def _penalty_hit(matcher: OrgMatcher, d: dict):
 def _rematch(kind: str, matcher: OrgMatcher, hit_of, dry_run: bool) -> tuple[int, int]:
     found: list[CrawlRecord] = []
     pending = CrawlRecord.objects.filter(
-        kind=kind, status=CrawlRecord.Status.PENDING, ubn="", organization__isnull=True,
+        Q(status=CrawlRecord.Status.PENDING)
+        | Q(status=CrawlRecord.Status.REJECTED, review_note__startswith=out_of_scope.NOTE_PREFIX),  # LK-64 自動退回的也再對一次
+        kind=kind, ubn="", organization__isnull=True,
     ).select_related("source")
     for rec in pending.iterator(chunk_size=500):
         hit = hit_of(matcher, rec.payload or {})
         if hit:
             rec.ubn = hit[0]
+            if rec.status == CrawlRecord.Status.REJECTED:  # 站上有了這個組織：回到待審核，自動上架的來源下面直接上架
+                rec.status, rec.review_note, rec.reviewed_at = CrawlRecord.Status.PENDING, "", None
             found.append(rec)
     if dry_run or not found:
         return len(found), 0
-    CrawlRecord.objects.bulk_update(found, ["ubn"], batch_size=500)
+    CrawlRecord.objects.bulk_update(found, ["ubn", "status", "review_note", "reviewed_at"], batch_size=500)
     auto = [r for r in found if r.source.auto_approve]
     ok, _failed = apply_records(auto, CrawlRecord.Status.AUTO)
     recompute_ubns({r.ubn for r in auto})
