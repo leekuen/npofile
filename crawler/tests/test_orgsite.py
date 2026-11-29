@@ -121,6 +121,13 @@ class DiscoverAndFetchTests(unittest.TestCase):
         self.assertEqual({i.kind for i in items}, {"document"})
         self.assertEqual(items[0].ubn, "12345678")
 
+    def test_fetch_without_extractor_counts_skipped_reports(self):
+        """沒設金鑰：本來要讀數字的報告（每年一份、沒讀過的）記成跳過（LK-53）。"""
+        skipped = [0]
+        list(orgsite.fetch(self.client(), targets=[("12345678", SITE)], since_roc=111,
+                           seen_docs={SITE + "files/112fin.pdf"}, skipped_docs=skipped))
+        self.assertEqual(skipped, [2])
+
     def test_fetch_with_extractor_reads_one_doc_per_year_and_skips_seen(self):
         calls = []
 

@@ -338,8 +338,11 @@ Extractor = Callable[[bytes, int, str], "dict | None"]
 
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
           targets: Iterable[tuple[str, str]] = (), extractor: Extractor | None = None,
-          seen_docs: frozenset[str] | set[str] = frozenset()) -> Iterator[Item]:
-    """targets：（統編, 官網）依序爬；limit 算的是組織數。seen_docs：已經讀過數字的檔案網址，不再讀（省費用）。"""
+          seen_docs: frozenset[str] | set[str] = frozenset(), skipped_docs: list[int] | None = None) -> Iterator[Item]:
+    """targets：（統編, 官網）依序爬；limit 算的是組織數。seen_docs：已經讀過數字的檔案網址，不再讀（省費用）。
+
+    skipped_docs：沒有 extractor（沒設讀取報告的金鑰）時，把「本來要讀數字、這次跳過」的報告份數加在 [0]（LK-53），
+    給執行紀錄寫「跳過 N 份」。"""
     done = 0
     for ubn, website in targets:
         if limit is not None and done >= limit:
@@ -361,6 +364,8 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
                 item.ubn = ubn
                 yield item
         if extractor is None:
+            if skipped_docs is not None:
+                skipped_docs[0] += sum(1 for d in pick_for_extraction(docs) if d.url not in seen_docs)
             continue
         for d in pick_for_extraction(docs):
             if d.url in seen_docs:

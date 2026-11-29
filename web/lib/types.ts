@@ -282,6 +282,14 @@ export interface DonationCode {
   source_url: string;
 }
 
+/** 媒體報導：只有標題、媒體、日期、連結（依組織名稱自動比對） */
+export interface NewsItem {
+  title: string;
+  media: string;
+  published_at: string;
+  url: string;
+}
+
 export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   public_raised: PublicRaised;
   representative: string;
@@ -294,6 +302,7 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   levels: DisclosureLevels;
   annual_records: Annual[];
   financials: FinancialYear[];
+  spending: YearSpending[];
   documents: OrgDocument[];
   projects: Project[];
   penalties: Penalty[];
@@ -316,6 +325,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   categories: OrgCategories;
   /** 沒有理念是 null */
   mission: OrgMission | null;
+  /** 近期新聞（LK-55）：近 90 天、新到舊、最多 10 則 */
+  news: NewsItem[];
   updated_at: string;
 }
 
@@ -574,17 +585,73 @@ export interface Discover {
 }
 
 /** 首頁領域區（LK-18） */
+/** 推薦卡一張（引導模式與領域區共用，LK-51／LK-52） */
 export interface FieldPickOrg {
   ubn: string;
   name: string;
   city: string;
   level: number;
   raised_5y: number;
+  /** 跟這個領域相關的進行中募款 */
   campaign: { project_id: string; name: string; end_date: string; target: number } | null;
+  /** 沒有進行中募款時：最近一次公益勸募活動 */
+  latest_project: { project_id: string; name: string; year: number | null } | null;
+  /** 近五年以前（含日期不明）的裁罰筆數；推薦條件已排除近五年有裁罰的 */
+  older_penalties: number;
+  /** 組織理念（LK-54）：一句話介紹；null 是沒有理念（寫「尚無資料」） */
+  mission?: PickMission | null;
+  /** 近期新聞（LK-55 接上前後端不送這一欄；送了才出現這一行） */
+  news?: PickNews[] | null;
+}
+
+export interface PickMission {
+  summary: string;
+  /** 本站濃縮的（不是組織自己那一句）：旁邊標「由本站摘要」 */
+  summarized_by_site: boolean;
+}
+
+export interface PickNews {
+  title: string;
+  url: string;
+  source: string;
+  published_on: string | null;
 }
 
 export interface FieldPicks {
   code: string;
   label: string;
+  /** 「裁罰紀錄」那一行寫的查過的來源（機關） */
+  penalty_sources: string[];
   orgs: FieldPickOrg[];
+}
+
+/** 經費怎麼花（LK-53）：一年一筆，財報優先、沒有才用勸募活動；口徑見 server/orgs/spending.py */
+export type SpendingPart = {
+  key: "service" | "admin" | "fundraising" | "other";
+  label: string;
+  hint: string;
+  amount: number;
+  per100: number;
+};
+
+export type YearSpending = {
+  year: number;
+  source: "financial" | "fundraising";
+  source_label: string;
+  total: number;
+  parts: SpendingPart[];
+  unlisted: string[];
+  method: string;
+  machine_read: boolean;
+  document_url: string;
+  document_title: string;
+  project_count: number;
+  line: string;
+};
+
+/** 首頁引導模式（LK-51）：每個公益大類最多三張推薦卡；0 張的大類另列 */
+export interface Guide {
+  penalty_sources: string[];
+  fields: { code: string; label: string; count: number; orgs: FieldPickOrg[] }[];
+  empty: { code: string; label: string }[];
 }
