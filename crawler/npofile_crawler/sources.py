@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (corporate_gifts, environment, fia, grants, judicial, labor, mission, mohw, orgsite, procurement, registries,
+from . import (corporate_gifts, environment, fia, grants, impact, judicial, labor, mission, mohw, orgsite, procurement, registries,
                swft, twnpos, violations, wabay)
 from .http import PoliteClient
 from .items import Item
@@ -28,6 +28,7 @@ class Source:
     # have＝已經收過的財報編號（不再下載）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
     # mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝一句話介紹用的 mission.ClaudeSummarizer（沒設金鑰是 None）、
     # mission_seen＝{統編: 上次抓到的宗旨原文雜湊}（沒變就不再送審）
+    # impact_targets／impact_extractor／impact_seen／impact_counts／mohw_probe＝官網服務與成果（LK-59），意思同上，見 impact.fetch
     # moenv_api_key＝環境部開放資料 API 金鑰、since_date＝上次成功抓取往前推的日期（只抓新的）
     options: tuple[str, ...] = ()
     # 統編不在組織資料庫的資料不存（例：挖貝上公司提的商品集資），不進審核清單
@@ -137,6 +138,13 @@ SOURCES = {
                "一律先待審核，核准後才在組織頁顯示。原文跟上次一樣的不再送審。每週日另外排程跑一次，不在每晚的 crawl all 裡；"
                "「每次最多抓幾筆」算的是組織數",
                data_name=mission.SOURCE_NAME, options=("mission_targets", "summarizer", "mission_seen"), own_schedule=True),
+        Source("orgsite_impact", "組織官網（服務計畫與成果數字）", "", False, impact.fetch,
+               "組織自己官網「成果、影響力、年度報告、服務、計畫、關於」這類網頁（只讀網頁、不讀 PDF），用 Claude 整理成服務計畫與成果數字；"
+               "只找有資料又有官網的組織。成果數字要附原文那一句、而且那一句真的在原頁上才收。要設 ANTHROPIC_API_KEY（會產生 API 費用）"
+               "或 CLAUDE_CODE_OAUTH_TOKEN（走訂閱）才會整理，都沒設就只記跳過幾家；一律先待審核，核准後才在組織頁「做了什麼」顯示。"
+               "網頁文字跟上次一樣的不再整理、不再送審。每週日另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
+               data_name=impact.SOURCE_NAME,
+               options=("impact_targets", "impact_extractor", "impact_seen", "impact_counts", "mohw_probe"), own_schedule=True),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",

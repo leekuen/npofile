@@ -325,9 +325,38 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   categories: OrgCategories;
   /** 沒有理念是 null */
   mission: OrgMission | null;
+  /** 做了什麼（LK-59）：官網整理、管理員核准的服務計畫與成果數字；沒有是 null */
+  impact: OrgImpact | null;
   /** 近期新聞（LK-55）：近 90 天、新到舊、最多 10 則 */
   news: NewsItem[];
   updated_at: string;
+}
+
+/** 成果數字（LK-59）：value_text 照官網原寫法；as_of 是西元 YYYY 或 YYYY-MM（空字串＝看不出來）；
+ *  series 是同一指標兩個以上有時間的數值（舊到新），畫小折線用，不足兩個是空陣列 */
+export interface ImpactMetric {
+  label: string;
+  value: number;
+  value_text: string;
+  unit: string;
+  as_of: string;
+  quote: string;
+  source_url: string;
+  series: { as_of: string; value: number; value_text: string }[];
+}
+
+export interface ImpactProgram {
+  name: string;
+  description: string;
+  audience: string;
+  region: string;
+  source_url: string;
+}
+
+export interface OrgImpact {
+  metrics: ImpactMetric[];
+  programs: ImpactProgram[];
+  fetched_on: string | null;
 }
 
 export interface Me {
