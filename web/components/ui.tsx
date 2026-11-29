@@ -42,18 +42,29 @@ export function StatusBadge({ status, label }: { status: OrgStatus; label: strin
   );
 }
 
-export function PenaltyBadge({ count, short = false }: { count: number; short?: boolean }) {
+/** 直接顯示的裁罰筆數怎麼寫（LK-57）：近 5 年的一般＋任何時期的重大，所以有重大時另外講出來 */
+export function penaltyCountText(count: number, major: number) {
+  if (major <= 0) return `近 5 年 ${count} 筆`;
+  return major >= count ? `重大 ${major} 筆` : `${count} 筆，含重大 ${major} 筆`;
+}
+
+/** 列表的裁罰徽章（LK-57）：只數直接顯示的；有重大的多一個實心「重大」標籤 */
+export function PenaltyBadge({ count, major = 0, short = false }: { count: number; major?: number; short?: boolean }) {
   if (count <= 0) return null;
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-red-700">
-      <span aria-hidden className="h-2 w-2 rounded-full bg-red-600" />
+      {major > 0 ? (
+        <span className="rounded-full bg-red-700 px-1.5 py-px text-white">重大</span>
+      ) : (
+        <span aria-hidden className="h-2 w-2 rounded-full bg-red-600" />
+      )}
       {short ? (
         <>
-          <span className="sr-only">近 5 年受裁罰 </span>
-          {count} 次
+          <span className="sr-only">受裁罰 </span>
+          {count} 筆
         </>
       ) : (
-        <>近 5 年受裁罰 {count} 次</>
+        <>受裁罰 {penaltyCountText(count, major)}</>
       )}
     </span>
   );

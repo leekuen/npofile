@@ -169,7 +169,8 @@ class PicksTests(PickBase):
 class PickCardTests(PickBase):
     """推薦卡的四行資料（LK-52）。"""
 
-    def test_purpose_older_penalties_and_sources(self):
+    def test_purpose_hidden_penalties_and_sources(self):
+        """更早的一般、日期不明、輕微的裁罰（LK-57）：照樣推薦，卡片也不寫筆數"""
         org = self.org("10000001", "台南市流浪動物協會")
         self.raised(org, 5000)
         Project.objects.create(organization=org, name="舊的結紮計畫", external_id="old", start_date=date(2020, 1, 1))
@@ -178,12 +179,14 @@ class PickCardTests(PickBase):
                                start_date=self.today - timedelta(days=10))
         Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=365 * 7))
         Penalty.objects.create(organization=org, decided_on=None)
+        Penalty.objects.create(organization=org, category=Penalty.Category.ENVIRONMENT, fine_text="罰鍰新臺幣 1,200 元",
+                               decided_on=self.today - timedelta(days=3))
         categorize()
         r = self.picks(field="animal")
         card = r["orgs"][0]
         self.assertIsNone(card["campaign"])
         self.assertEqual((card["latest_project"]["project_id"], card["latest_project"]["name"]), ("new", "最近的送養計畫"))
-        self.assertEqual(card["older_penalties"], 2)
+        self.assertNotIn("older_penalties", card)
         self.assertEqual(card["raised_5y"], 5000)
         self.assertEqual(r["penalty_sources"], ["衛福部", "環境部", "勞動部", "工程會"])
 
@@ -195,7 +198,6 @@ class PickCardTests(PickBase):
         card = self.picks(field="animal")["orgs"][0]
         self.assertEqual(card["campaign"]["name"], "浪浪醫療計畫")
         self.assertIsNone(card["latest_project"])
-        self.assertEqual(card["older_penalties"], 0)
 
     def test_no_project_at_all(self):
         org = self.org("10000001", "某某基金會", purposes="動物保護事業")

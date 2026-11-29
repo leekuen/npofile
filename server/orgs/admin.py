@@ -68,9 +68,10 @@ class PenaltyInline(admin.StackedInline):
     model = Penalty
     extra = 0
     fields = (
-        ("decided_on", "authority", "document_no"), ("category", "law"), "content", "fine_text", "reason",
-        ("source_name", "source_url", "external_id"),
+        ("decided_on", "authority", "document_no"), ("category", "law"), ("level", "level_source", "level_note"),
+        "content", "fine_text", "reason", ("source_name", "source_url", "external_id"),
     )
+    readonly_fields = ("level_note",)
 
 
 FINANCIAL_ADMIN_FIELDS = (
@@ -164,6 +165,11 @@ class OrganizationAdmin(admin.ModelAdmin):
     def save_formset(self, request, form, formset, change):
         if formset.model is FinancialYear:
             return _lock_financials(formset)
+        if formset.model is Penalty:
+            for f in formset.forms:
+                if f.has_changed():
+                    mark_admin_level(f.instance, f)
+            return super().save_formset(request, form, formset, change)
         if formset.model is not OrgCategory:
             return super().save_formset(request, form, formset, change)
         changed = formset.save(commit=False)  # 只含新增與改過的列；也讓後台的變更紀錄拿得到資料
@@ -335,10 +341,22 @@ class OrgDocumentAdmin(admin.ModelAdmin):
 
 @admin.register(Penalty)
 class PenaltyAdmin(admin.ModelAdmin):
-    list_display = ("organization", "decided_on", "authority", "fine_text", "source_name")
-    list_filter = ("source_name", "decided_on")
+    # 等級（LK-57）：改了等級就記成「管理員指定」，之後 reclassify_penalties 不會改回；要回到規則就把等級來源改回去
+    list_display = ("organization", "decided_on", "level", "level_source", "category", "authority", "fine_text")
+    list_filter = ("level", "level_source", "category", "source_name", "decided_on")
     search_fields = ("organization__name", "organization__ubn", "content", "document_no")
     autocomplete_fields = ("organization",)
+    readonly_fields = ("level_note",)
+
+    def save_model(self, request, obj, form, change):
+        mark_admin_level(obj, form)
+        super().save_model(request, obj, form, change)
+
+
+def mark_admin_level(obj, form) -> None:
+    """表單上改了等級（來源沒一起改回規則）＝管理員指定。"""
+    if "level" in form.changed_data and "level_source" not in form.changed_data:
+        obj.level_source = Penalty.LevelSource.ADMIN
 
 
 class DonorListSummaryInline(admin.StackedInline):

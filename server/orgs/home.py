@@ -90,9 +90,11 @@ def ending_campaigns(today: date | None = None) -> list[dict]:
 
 
 def latest_penalties() -> list[dict]:
-    qs = Penalty.objects.select_related("organization").exclude(decided_on=None).order_by("-decided_on", "-id")[:PENALTY_LIMIT]
+    # 輕微的不上首頁（LK-57）：只列組織頁直接顯示的那些
+    qs = (Penalty.objects.select_related("organization").filter(scoring.penalty_shown_q()).exclude(decided_on=None)
+          .order_by("-decided_on", "-id")[:PENALTY_LIMIT])
     return [{
-        "decided_on": p.decided_on, "kind": penalty_kind(p), "fine_text": p.fine_text,
+        "decided_on": p.decided_on, "kind": p.level_note or penalty_kind(p), "fine_text": p.fine_text, "level": p.level,
         "org_ubn": p.organization.ubn, "org_name": p.organization.name,
     } for p in qs]
 
@@ -174,8 +176,6 @@ def _pick_card(org: Organization, code: str, today: date, missions: dict[int, di
         "mission": _card_mission(missions.get(org.id)),
         "campaign": campaign,
         "latest_project": None if campaign else _latest_project(org),
-        # 推薦條件已排除近五年有裁罰的，這裡只數更早的（含日期不明）
-        "older_penalties": org.penalties.exclude(scoring.penalty_5y_filter()).count(),
         # 近期新聞（LK-55）：最近一則（近 90 天、沒被隱藏）；沒有就 None
         "news": news.get(org.id),
     }
@@ -210,7 +210,7 @@ def _picks_for(code: str, params, cares: tuple[str, ...] = ()) -> dict:
     qs = category_api.filter_orgs(qs, params)
     raised = (AnnualFundraising.objects.filter(organization=OuterRef("pk"), year__gte=since)
               .values("organization").annotate(s=Sum("raised")).values("s"))
-    penalized = Penalty.objects.filter(organization=OuterRef("pk")).filter(scoring.penalty_5y_filter())
+    penalized = Penalty.objects.filter(organization=OuterRef("pk")).filter(scoring.penalty_shown_q())
     live = Project.objects.filter(_live(today=today), organization=OuterRef("pk"))
     ranked = (qs.annotate(pen=Exists(penalized), has_live=Exists(live), raised_5y=Subquery(raised))
               .filter(pen=False).filter(Q(has_live=True) | Q(raised_5y__gt=0))
@@ -261,15 +261,17 @@ def _data_stamp() -> str:
     ＋經費（LK-53：財報、勸募活動支出）＋新聞（LK-55：新抓到、隱藏）。
     快取放在各 worker 自己的記憶體，排程容器碰不到，所以不靠「跑完去清快取」，而是資料一變 key 就跟著變。"""
     org = Organization.objects.aggregate(level=Sum("disclosure_level"), raised=Sum("public_raised_5y"))
-    pen = Penalty.objects.aggregate(n=Count("id"), last=Max("id"))
+    # shown：管理員改等級（LK-57）不會動到筆數與 id，要另外看「直接顯示」的筆數
+    pen = Penalty.objects.aggregate(n=Count("id"), last=Max("id"), shown=Count("id", filter=scoring.penalty_shown_q()))
     proj = Project.objects.aggregate(n=Count("id"), last=Max("id"), spent=Sum("expense_total"))
     fin = FinancialYear.objects.aggregate(n=Count("id"), last=Max("updated_at"))
     news = NewsArticle.objects.aggregate(n=Count("id"), last=Max("id"), hidden=Count("id", filter=Q(hidden=True)))
     mis = OrgMission.objects.aggregate(n=Count("id"), last=Max("updated_at"))
     reg = RegistryEntry.objects.aggregate(n=Count("id"), last=Max("id"))
     return ":".join(str(v) for v in (
-        timezone.localdate(), org["level"], org["raised"], pen["n"], pen["last"], proj["n"], proj["last"], proj["spent"],
-        mis["n"], mis["last"], reg["n"], reg["last"], fin["n"], fin["last"], news["n"], news["last"], news["hidden"]))
+        timezone.localdate(), org["level"], org["raised"], pen["n"], pen["last"], pen["shown"], proj["n"], proj["last"],
+        proj["spent"], mis["n"], mis["last"], reg["n"], reg["last"], fin["n"], fin["last"], news["n"], news["last"],
+        news["hidden"]))
 
 
 def guide(params=None) -> dict:

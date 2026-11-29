@@ -84,7 +84,7 @@ function GuideIntro({ guide }: { guide?: Guide }) {
       <h1 id="guide-title" className="font-display text-3xl leading-tight font-extrabold text-balance text-ink-900 sm:text-[2.5rem]">
         不知道捐給誰？
       </h1>
-      <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">先看看各領域裡資料公開得最齊、近五年沒有受裁罰的組織。</p>
+      <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">先看看各領域裡資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。</p>
       {guide && guide.cares.length > 0 && <CarePicker cares={guide.cares} picked={guide.picked} />}
       <p className="mt-3 text-sm text-ink-500">
         {guide?.picked.length
