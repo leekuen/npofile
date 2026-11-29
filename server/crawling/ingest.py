@@ -774,32 +774,43 @@ def _donors_for(rows: list[dict]) -> dict[str, Donor]:
     return donors
 
 
-_org_matcher: tuple[int, OrgMatcher] | None = None
+_org_matchers: dict[bool, tuple[int, OrgMatcher]] = {}
 
 
-def org_matcher() -> OrgMatcher:
-    """支付清冊的受捐者對組織：規則同政府補助（名稱正規化後完全相同且唯一；「X附設Y」歸 X）。組織數變了才重建。"""
-    global _org_matcher
+def org_matcher(loose_prefix: bool = True) -> OrgMatcher:
+    """名稱對組織：規則同政府補助（名稱正規化後完全相同且唯一；「X附設Y」歸 X）。組織數變了才重建。
+    loose_prefix=True（預設）給支付清冊與企業捐贈：受捐名稱常省略「財團法人」（LK-58）；裁罰用嚴格的（LK-63）。"""
     n = Organization.objects.count()
-    if _org_matcher is None or _org_matcher[0] != n:
-        _org_matcher = (n, OrgMatcher(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000),
-                                      loose_prefix=True))  # 受捐名稱常省略「財團法人」（LK-58）
-    return _org_matcher[1]
+    cached = _org_matchers.get(loose_prefix)
+    if cached is None or cached[0] != n:
+        cached = (n, OrgMatcher(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000),
+                                loose_prefix=loose_prefix))
+        _org_matchers[loose_prefix] = cached
+    return cached[1]
 
 
-def rematch_pending_gifts(dry_run: bool = False) -> tuple[int, int]:
-    """比對規則放寬後（LK-58），把還在審核清單、沒指定組織的企業捐贈公告重新對一次組織。
-    對到的：自動上架的來源直接上架，否則只補上統編、留在審核清單。回傳（對到筆數, 上架筆數）。"""
-    matcher = org_matcher()
+def _gift_hit(matcher: OrgMatcher, d: dict):
+    if d.get("party") or not d.get("recipient"):
+        return None
+    return matcher.match(d["recipient"])
+
+
+def _penalty_hit(matcher: OrgMatcher, d: dict):
+    """勞動裁罰的受處分名稱：同爬蟲的規則（LK-37），整個名稱對不到再試括號裡寫的委託／承辦經營組織。"""
+    name = d.get("org_name") or ""
+    hit = matcher.match(name) if name else None
+    if hit is None and (op := labor.operator_name(name)):
+        hit = matcher.match(op)
+    return hit
+
+
+def _rematch(kind: str, matcher: OrgMatcher, hit_of, dry_run: bool) -> tuple[int, int]:
     found: list[CrawlRecord] = []
     pending = CrawlRecord.objects.filter(
-        kind="gift", status=CrawlRecord.Status.PENDING, ubn="", organization__isnull=True,
+        kind=kind, status=CrawlRecord.Status.PENDING, ubn="", organization__isnull=True,
     ).select_related("source")
     for rec in pending.iterator(chunk_size=500):
-        d = rec.payload or {}
-        if d.get("party") or not d.get("recipient"):
-            continue
-        hit = matcher.match(d["recipient"])
+        hit = hit_of(matcher, rec.payload or {})
         if hit:
             rec.ubn = hit[0]
             found.append(rec)
@@ -810,6 +821,22 @@ def rematch_pending_gifts(dry_run: bool = False) -> tuple[int, int]:
     ok, _failed = apply_records(auto, CrawlRecord.Status.AUTO)
     recompute_ubns({r.ubn for r in auto})
     return len(found), ok
+
+
+def rematch_pending_gifts(dry_run: bool = False) -> tuple[int, int]:
+    """比對規則放寬後（LK-58），把還在審核清單、沒指定組織的企業捐贈公告重新對一次組織。
+    對到的：自動上架的來源直接上架，否則只補上統編、留在審核清單。回傳（對到筆數, 上架筆數）。"""
+    return _rematch("gift", org_matcher(loose_prefix=True), _gift_hit, dry_run)
+
+
+def rematch_pending_penalties(dry_run: bool = False) -> tuple[int, int]:
+    """組織後來才建、或比對規則改了（LK-63）：審核清單裡對不上組織的裁罰重新對一次。規則同勞動爬蟲（名稱要完全相同）。"""
+    return _rematch("penalty", org_matcher(loose_prefix=False), _penalty_hit, dry_run)
+
+
+def rematch_pending(dry_run: bool = False) -> dict[str, tuple[int, int]]:
+    """審核清單裡對不上組織的企業捐贈與裁罰都重新對一次（LK-63）。回傳 {類型: (對到, 上架)}。"""
+    return {"gift": rematch_pending_gifts(dry_run), "penalty": rematch_pending_penalties(dry_run)}
 
 
 def _apply_annual_donor_list(rec: CrawlRecord, org: Organization, source_name: str) -> None:

@@ -85,6 +85,49 @@ class MatcherTests(unittest.TestCase):
         self.assertEqual(self.m.match("「財團法人瑪利亞社會福利基金會」"), ("05557110", ""))
 
 
+class ParentOrgMatcherTests(unittest.TestCase):
+    """LK-63：院區、學校、教區附設機構歸上層組織；相容字元與全形英數字。"""
+
+    def setUp(self):
+        self.m = grants.OrgMatcher([
+            ("04122949", "長庚醫療財團法人"),
+            ("46802307", "光宇學校財團法人"),
+            ("47588332", "大千醫療社團法人"),
+            ("52911599", "財團法人天主教會台中教區"),
+            ("67771809", "財團法人北部台灣基督長老教會東部中會"),
+            ("38635340", "社團法人美力台灣3D協會"),
+            ("38491300", "財團法人台北市陳高關懷社會福利基金會"),
+            ("11111111", "同名醫療財團法人"),
+            ("22222222", "同名醫療財團法人"),
+            ("33333333", "國泰醫療財團法人國泰綜合醫院"),
+            ("44444444", "國泰醫療財團法人"),
+        ])
+
+    def test_hospital_and_school_go_to_parent_legal_person(self):
+        self.assertEqual(self.m.match("長庚醫療財團法人林口長庚紀念醫院"), ("04122949", "林口長庚紀念醫院"))
+        self.assertEqual(self.m.match("光宇學校財團法人元培醫事科技大學"), ("46802307", "元培醫事科技大學"))
+        self.assertEqual(self.m.match("大千醫療社團法人南勢醫院"), ("47588332", "南勢醫院"))
+
+    def test_full_name_on_site_wins_over_parent(self):
+        self.assertEqual(self.m.match("國泰醫療財團法人國泰綜合醫院"), ("33333333", ""))
+        self.assertEqual(self.m.match("國泰醫療財團法人汐止國泰綜合醫院"), ("44444444", "汐止國泰綜合醫院"))
+
+    def test_parent_must_be_unique_and_named(self):
+        self.assertIsNone(self.m.match("同名醫療財團法人某某醫院"))
+        self.assertIsNone(self.m.match("醫療財團法人辜公亮基金會和信治癌中心醫院"))  # 開頭就是法人類別，沒有Ｘ
+        self.assertIsNone(self.m.match("財團法人長庚醫療財團法人林口長庚紀念醫院"))
+
+    def test_diocese_and_presbytery_attached_units(self):
+        self.assertEqual(self.m.match("財團法人天主教會臺中教區附設臺灣省私立慈愛教養院"),
+                         ("52911599", "臺灣省私立慈愛教養院"))
+        self.assertEqual(self.m.match("財團法人北部臺灣基督長老教會東部中會附設台東縣長青老人養護中心"),
+                         ("67771809", "台東縣長青老人養護中心"))
+
+    def test_compatibility_and_fullwidth_characters(self):
+        self.assertEqual(self.m.match("社團法人美力台灣３Ｄ協會"), ("38635340", ""))
+        self.assertEqual(self.m.match("財團法⼈台北市陳高關懷社會福利基金會"), ("38491300", ""))
+
+
 class LoosePrefixMatcherTests(unittest.TestCase):
     """LK-58：企業捐贈的受贈名稱常省略「財團法人」。"""
 
