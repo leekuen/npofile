@@ -8,11 +8,12 @@ from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from npofile_crawler.financials import AMOUNT_FIELDS
 
-from orgs.models import FinancialYear, OrgDocument, Organization, OrgMission
+from orgs.models import FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
 
 from . import progress
 from .ingest import apply_records, recompute_ubns, run_source
-from .models import ActivityProgress, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgMissionCheck, OrgSiteCheck
+from .models import (ActivityProgress, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgMissionCheck,
+                     OrgSiteCheck)
 
 TRIAL_LIMIT = 5
 
@@ -207,26 +208,69 @@ def _mission_table(rec):
     )
 
 
+def _impact_table(rec):
+    """官網服務計畫與成果數字（LK-59）：每個數字附原文那一句與原頁，核准前打開原頁確認；
+    核准後要改字、隱藏、排序到「服務計畫（官網）」「成果數字（官網）」改（改過會鎖住）。"""
+    p = rec.payload
+    metric_rows = format_html_join(
+        "", "<tr><td>{}</td><td><b>{}</b> {}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+        ((m.get("label"), m.get("value_text"), m.get("unit") or "", m.get("as_of") or "—", m.get("quote") or "",
+          _ext_link(m.get("page_url"), "原頁")) for m in p.get("metrics") or []),
+    )
+    program_rows = format_html_join(
+        "", "<tr><td><b>{}</b></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+        ((g.get("name"), g.get("description") or "", g.get("audience") or "—", g.get("region") or "—",
+          _ext_link(g.get("page_url"), "原頁")) for g in p.get("programs") or []),
+    )
+    extra = ""
+    if rec.status in (CrawlRecord.Status.APPROVED, CrawlRecord.Status.AUTO) and rec.organization_id:
+        extra = format_html(
+            '<p>已上架。要改字、隱藏或排序：<a href="{}?organization__id__exact={}">服務計畫</a>、'
+            '<a href="{}?organization__id__exact={}">成果數字</a>（改過會鎖住，官網重抓不覆蓋）</p>',
+            reverse("admin:orgs_orgprogram_changelist"), rec.organization_id,
+            reverse("admin:orgs_orgmetric_changelist"), rec.organization_id,
+        )
+    return format_html(
+        "<p>由 Claude（{}）從官網整理。每個數字的原文都確認過出現在原頁上，但仍請打開原頁看是不是這個組織自己做到的成果"
+        "（不是目標、不是別的組織）再核准；只有一兩項不對，可以先核准、再到下方連結把那一項隱藏。</p>"
+        "<h3>成果數字</h3><table><tr><th>指標</th><th>數字</th><th>數據時間</th><th>原文</th><th></th></tr>{}</table>"
+        "<h3>服務計畫</h3><table><tr><th>名稱</th><th>做什麼</th><th>服務對象</th><th>地區</th><th></th></tr>{}</table>{}",
+        p.get("model") or "—", metric_rows or format_html("<tr><td colspan=5>（沒有）</td></tr>"),
+        program_rows or format_html("<tr><td colspan=5>（沒有）</td></tr>"), extra,
+    )
+
+
 class MatchFilter(admin.SimpleListFilter):
-    """名稱對不上組織的（統編空白，LK-29 勞動局處分）：管理員指定組織後核准，或退回略過。"""
+    """名稱對不上組織的（統編空白，LK-29 勞動局處分）：管理員指定組織後核准，或退回略過。
+    LK-61 起資料直接上架，待審核只剩自動檢查沒過的與對不上組織的；預設只看對得到組織的（真的要人看的），
+    對不上的幾千筆另外點「對不上組織」看。"""
 
     title = "對組織"
     parameter_name = "match"
 
     def lookups(self, request, model_admin):
-        return [("unmatched", "對不上組織（待指定）"), ("matched", "有統編")]
+        return [("matched", "有統編（預設）"), ("unmatched", "對不上組織（待指定）"), ("all", "全部")]
+
+    def choices(self, changelist):
+        for value, label in self.lookup_choices:
+            yield {
+                "selected": (self.value() or "matched") == value,
+                "query_string": changelist.get_query_string({self.parameter_name: value}),
+                "display": label,
+            }
 
     def queryset(self, request, queryset):
-        if self.value() == "unmatched":
+        value = self.value() or "matched"
+        if value == "unmatched":
             return queryset.filter(ubn="")
-        if self.value() == "matched":
+        if value == "matched":
             return queryset.exclude(ubn="")
         return queryset
 
 
 @admin.register(CrawlRecord)
 class CrawlRecordAdmin(admin.ModelAdmin):
-    list_display = ("kind", "ubn", "summary", "source", "status", "created_at")
+    list_display = ("kind", "ubn", "summary", "source", "status", "review_note", "created_at")
     list_filter = (ReviewStatusFilter, MatchFilter, "kind", "source")
     search_fields = ("ubn", "external_id", "payload__org_name")
     readonly_fields = (
@@ -274,6 +318,8 @@ class CrawlRecordAdmin(admin.ModelAdmin):
             return _financial_table(obj)
         if obj.kind == CrawlRecord.Kind.MISSION:
             return _mission_table(obj)
+        if obj.kind == CrawlRecord.Kind.IMPACT:
+            return _impact_table(obj)
         if obj.kind == CrawlRecord.Kind.DOCUMENT:
             return format_html(
                 "<table><tr><th>年度</th><td>民國 {} 年</td></tr><tr><th>種類</th><td>{}</td></tr>"
@@ -363,6 +409,15 @@ class OrgMissionCheckAdmin(admin.ModelAdmin):
     list_display = ("ubn", "website", "checked_at")
     search_fields = ("ubn", "website")
     readonly_fields = ("ubn", "website", "checked_at")
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(OrgImpactCheck)
+class OrgImpactCheckAdmin(admin.ModelAdmin):
+    list_display = ("ubn", "website", "checked_at")
+    search_fields = ("ubn", "website")
 
     def has_add_permission(self, request):
         return False

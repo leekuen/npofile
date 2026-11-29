@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 from django.utils import timezone
 
-from .models import Comment, DonorProfile
+from .models import Comment, DataReport, DonorProfile
 
 
 class CommentStatusFilter(admin.SimpleListFilter):
@@ -102,3 +102,22 @@ class DonorProfileAdmin(admin.ModelAdmin):
             p.user.save(update_fields=["is_active"])
             n += 1
         self.message_user(request, f"已恢復 {n} 個帳號", messages.SUCCESS)
+
+
+@admin.register(DataReport)
+class DataReportAdmin(admin.ModelAdmin):
+    """前台的資料有誤回報（LK-61）：看完處理掉就勾「處理完了」。"""
+
+    list_display = ("short_message", "kind", "organization", "contact", "created_at", "handled")
+    list_filter = ("handled", "kind")
+    list_editable = ("handled",)
+    search_fields = ("message", "contact", "organization__name", "organization__ubn", "page_url")
+    readonly_fields = ("organization", "page_url", "kind", "message", "contact", "created_at")
+    fields = (*readonly_fields, "handled", "handled_note")
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="內容")
+    def short_message(self, obj):
+        return obj.message[:60]

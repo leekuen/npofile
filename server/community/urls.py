@@ -10,4 +10,5 @@ urlpatterns = [
     path("auth/logout", views.logout_view, name="auth-logout"),
     path("orgs/<str:ubn>/comments", views.org_comments, name="org-comments"),
     path("comments/<int:pk>", views.comment_delete, name="comment-delete"),
+    path("reports", views.data_report, name="data-report"),
 ]

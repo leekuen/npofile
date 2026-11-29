@@ -12,7 +12,7 @@ def reclassify(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('orgs', '0022_project_expense'),
+        ('orgs', '0023_impact'),
     ]
 
     operations = [

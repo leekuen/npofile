@@ -725,3 +725,61 @@ class CompanyESG(models.Model):
 
     def __str__(self):
         return f"{self.short_name or self.name}（{self.get_market_display()} {self.code}）{self.report_year} 年度"
+
+
+class OrgProgram(models.Model):
+    """服務計畫（LK-59）：從組織官網整理出、管理員核准後的「這個組織長期在做的服務」。
+
+    官網重抓核准後，沒鎖的整批換新；管理員改過（locked）或隱藏的留著不動。"""
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="programs", verbose_name="組織")
+    name = models.CharField("計畫名稱", max_length=60)
+    description = models.CharField("做什麼", max_length=300, blank=True)
+    audience = models.CharField("服務對象", max_length=60, blank=True)
+    region = models.CharField("服務地區", max_length=40, blank=True)
+    source_name = models.CharField("來源", max_length=100, blank=True)
+    source_url = models.URLField("原頁網址", max_length=1000, blank=True)
+    fetched_on = models.DateField("抓取日", null=True, blank=True)
+    position = models.PositiveSmallIntegerField("排序", default=0, help_text="小的排前面。")
+    hidden = models.BooleanField("隱藏", default=False, help_text="勾起來前台不顯示。")
+    locked = models.BooleanField("管理員改過", default=False, help_text="勾起後官網重抓不會覆蓋或刪除。")
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "服務計畫（官網）"
+        verbose_name_plural = "服務計畫（官網）"
+        ordering = ["organization", "position", "id"]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.name}"
+
+
+class OrgMetric(models.Model):
+    """成果數字（LK-59）：組織官網自己公布、已經做到的成果（例：註冊使用者 5,570,000+），核准後顯示。
+
+    同一個指標不同時間各存一筆，前台同名兩年以上畫小折線。value 是讀出的數字（排序、畫線用），
+    畫面上照官網原寫法顯示 value_text。quote 是原文那一句，爬蟲確認過真的出現在原頁上。"""
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="metrics", verbose_name="組織")
+    label = models.CharField("指標", max_length=40, help_text="這個數字在算什麼，例：註冊使用者。")
+    value = models.FloatField("數值")
+    value_text = models.CharField("原文寫法", max_length=30, help_text="例：5,570,000+")
+    unit = models.CharField("單位", max_length=20, blank=True)
+    as_of = models.CharField("數據時間", max_length=7, blank=True, help_text="西元 YYYY 或 YYYY-MM；看不出來留空。")
+    quote = models.CharField("原文", max_length=200, blank=True)
+    source_name = models.CharField("來源", max_length=100, blank=True)
+    source_url = models.URLField("原頁網址", max_length=1000, blank=True)
+    fetched_on = models.DateField("抓取日", null=True, blank=True)
+    position = models.PositiveSmallIntegerField("排序", default=0, help_text="小的排前面；前台最多顯示 8 個指標。")
+    hidden = models.BooleanField("隱藏", default=False, help_text="勾起來前台不顯示。")
+    locked = models.BooleanField("管理員改過", default=False, help_text="勾起後官網重抓不會覆蓋。")
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "成果數字（官網）"
+        verbose_name_plural = "成果數字（官網）"
+        ordering = ["organization", "position", "label", "as_of"]
+        constraints = [models.UniqueConstraint(fields=["organization", "label", "as_of"], name="uniq_org_metric_label_as_of")]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.label} {self.value_text}"

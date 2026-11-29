@@ -2,6 +2,7 @@ from news import services as news_services
 from rest_framework import serializers
 
 from . import category_api, company_esg, donor_rules, period, scoring, spending
+from . import impact as org_impact
 from . import mission as org_mission
 
 from .models import (
@@ -216,6 +217,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     categories = serializers.SerializerMethodField()
     spending = serializers.SerializerMethodField()
     mission = serializers.SerializerMethodField()
+    # 做了什麼（LK-59）：官網整理、管理員核准的服務計畫與成果數字；沒有是 null
+    impact = serializers.SerializerMethodField()
     # 近期新聞（LK-55）：依名稱自動比對的媒體報導，只有標題、媒體、日期、連結
     news = serializers.SerializerMethodField()
 
@@ -227,7 +230,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "news", "updated_at",
+            "spending", "mission", "impact", "news", "updated_at",
         )
 
     def get_grants(self, obj):
@@ -274,6 +277,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     def get_donation_codes(self, obj):
         # 用統編對（讀的時候才對）：清單沒變、組織後來才進財政部名冊也對得到
         return DonationCodeSerializer(DonationCode.objects.filter(ubn=obj.ubn).order_by("code"), many=True).data
+
+    def get_impact(self, obj):
+        return org_impact.for_org(obj)
 
     def get_mission(self, obj):
         """組織理念（LK-54）：官網抓到的要管理員核准才有；優先順序見 orgs/mission.py。"""

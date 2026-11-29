@@ -2,6 +2,8 @@
 
 排程：白天每 2 小時一次（docker/crontab、deploy/crontab），避開 02:00～06:30 的備份、夜間爬取與重算。
 RSS 每份只留最近 20～40 則（約半天到一天），所以一天要讀好幾次才不會漏。
+夜間爬取還在跑也照讀：新聞只讀媒體 RSS、只寫新聞表，跟爬蟲不搶網站也不寫同一批資料；以前會等爬蟲跑完，
+夜間爬取一拖到下午，白天的輪次就全被略過（LK-60）。
 """
 
 from datetime import timedelta
@@ -13,19 +15,9 @@ from django.utils import timezone
 from npofile_crawler import news as feeds
 from npofile_crawler.http import PoliteClient
 
-from crawling.models import CrawlRun
 from news import services
 from news.models import NewsArticle
 from orgs.models import Organization
-
-# 夜間爬取（LK-44）超過這麼久還標「執行中」的，當成上次中斷留下的紀錄，不擋新聞
-RUNNING_STALE_HOURS = 12
-
-
-def crawl_running() -> bool:
-    cutoff = timezone.now() - timedelta(hours=RUNNING_STALE_HOURS)
-    return CrawlRun.objects.filter(status=CrawlRun.Status.RUNNING, started_at__gte=cutoff).exists()
-
 
 def prune() -> int:
     """刪掉 90 天以前的；每個組織只留最新 10 則看得到的（隱藏的留著，之後再抓到才不會又冒出來）。"""
@@ -48,13 +40,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true", help="只印出會比到哪些，不寫資料庫")
-        parser.add_argument("--force", action="store_true", help="有爬蟲在跑也照跑")
+        parser.add_argument("--force", action="store_true", help="（舊參數，現在有爬蟲在跑也照跑，不用加）")
 
-    def handle(self, *args, dry_run, force, **opts):
-        if not force and crawl_running():
-            self.stdout.write("略過：爬蟲還在跑（夜間爬取或後台排入的完整爬取），下一輪再抓")
-            return
-
+    def handle(self, *args, dry_run, **opts):
         targets = list(Organization.objects.filter(has_data=True).values_list("ubn", "name"))
         index = feeds.build_index(targets, Organization.objects.values_list("name", flat=True).iterator())
         reasons = {r: 0 for r in feeds.SKIP_LABELS}

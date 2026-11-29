@@ -125,6 +125,13 @@ class FetchTests(unittest.TestCase):
         self.assertEqual([i.external_id for i in items], ["F0587-114"])
         self.assertFalse(any(p and p.get("id") == "FILE114" for u, p in client.urls if u.endswith("/uc")))
 
+    def test_listed_counts_members_even_when_nothing_new(self):
+        listed = [0]
+        items = list(twnpos.fetch(FakeClient(), since_roc=111, orgs=self.ORGS, have={"A0364-114", "F0587-114"},
+                                  listed=listed))
+        self.assertEqual(items, [])
+        self.assertGreater(listed[0], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,9 @@ class CrawlerSource(models.Model):
     url = models.URLField("來源網址", max_length=500, blank=True)
     enabled = models.BooleanField("啟用", default=True)
     auto_approve = models.BooleanField(
-        "自動上架", default=False, help_text="勾選：抓到就直接上架。不勾：先進待審核清單，管理員核准後才上架。"
+        "自動上架", default=True,
+        help_text="勾選（預設）：抓到就直接上架；程式或 AI 讀的數字先自動對帳，對不上的才進待審核。"
+        "不勾：全部先進待審核清單，管理員核准後才上架。",
     )
     max_items = models.PositiveIntegerField("每次最多抓幾筆", default=0, help_text="0 表示不限制。")
     max_minutes = models.PositiveIntegerField(
@@ -69,6 +71,7 @@ class CrawlRecord(models.Model):
         ANNUAL_LIST = "annual_list", "年度捐贈名單清冊"
         GIFT = "gift", "企業捐贈公告"
         MISSION = "mission", "成立宗旨"
+        IMPACT = "impact", "服務與成果"
 
     class Status(models.TextChoices):
         PENDING = "pending", "待審核"
@@ -192,6 +195,22 @@ class OrgMissionCheck(models.Model):
     class Meta:
         verbose_name = "組織官網成立宗旨爬取進度"
         verbose_name_plural = "組織官網成立宗旨爬取進度"
+        ordering = ["-checked_at"]
+
+    def __str__(self):
+        return f"{self.ubn} {self.checked_at:%Y-%m-%d}"
+
+
+class OrgImpactCheck(models.Model):
+    """組織官網服務與成果最近一次被找的時間（LK-59）：每次從最久沒找（或從沒找過）的組織開始。"""
+
+    ubn = models.CharField("統一編號", max_length=8, unique=True)
+    website = models.URLField("官網", max_length=500, blank=True)
+    checked_at = models.DateTimeField("最近爬取", db_index=True)
+
+    class Meta:
+        verbose_name = "組織官網服務與成果爬取進度"
+        verbose_name_plural = "組織官網服務與成果爬取進度"
         ordering = ["-checked_at"]
 
     def __str__(self):

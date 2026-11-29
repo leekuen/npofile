@@ -2,7 +2,9 @@ from django.contrib.auth import get_user_model, password_validation
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import Comment, DonorProfile
+from orgs.models import Organization
+
+from .models import Comment, DataReport, DonorProfile
 
 User = get_user_model()
 BODY_MAX = 1000
@@ -76,3 +78,26 @@ class CommentSerializer(serializers.ModelSerializer):
         if len(value) > BODY_MAX:
             raise serializers.ValidationError(f"留言最多 {BODY_MAX} 字")
         return value
+
+
+class DataReportSerializer(serializers.ModelSerializer):
+    ubn = serializers.CharField(required=False, allow_blank=True, max_length=8, write_only=True)
+    website = serializers.CharField(required=False, allow_blank=True, write_only=True)  # 機器人陷阱，畫面上藏起來
+
+    class Meta:
+        model = DataReport
+        fields = ["ubn", "page_url", "kind", "message", "contact", "website"]
+        extra_kwargs = {
+            "message": {"error_messages": {"blank": "請寫一下哪裡有問題", "required": "請寫一下哪裡有問題"}},
+        }
+
+    def validate_message(self, value):
+        value = value.strip()
+        if len(value) < 5:
+            raise serializers.ValidationError("請多寫幾個字，讓我們找得到是哪一筆")
+        return value
+
+    def create(self, data):
+        ubn = data.pop("ubn", "")
+        data["organization"] = Organization.objects.filter(ubn=ubn).first() if ubn else None
+        return super().create(data)
