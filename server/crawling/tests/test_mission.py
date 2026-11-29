@@ -29,6 +29,9 @@ def item(text=TEXT, summary="陪伴自閉症者與家庭", method="claude", ubn=
 class MissionIngestTests(TestCase):
     def setUp(self):
         self.source = CrawlerSource.objects.get(key="orgsite_mission")
+        # LK-61 起預設直接上架；這裡測管理員把「自動上架」關掉時的審核流程
+        self.source.auto_approve = False
+        self.source.save()
         self.org = Organization.objects.create(ubn=UBN, name="財團法人自閉症基金會", website="https://npo.example.org/")
 
     def approve_all(self):

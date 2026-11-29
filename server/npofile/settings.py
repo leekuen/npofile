@@ -122,7 +122,7 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
-    "DEFAULT_THROTTLE_RATES": {"comment_create": "3/min", "auth": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {"comment_create": "3/min", "auth": "10/min", "report_create": "10/hour"},
     "EXCEPTION_HANDLER": "npofile.errors.exception_handler",
 }
 
@@ -153,3 +153,9 @@ FINANCIAL_EXTRACT_MAX_PER_RUN = int(os.environ.get("FINANCIAL_EXTRACT_MAX_PER_RU
 # 組織官網成立宗旨（LK-54）：設了 ANTHROPIC_API_KEY 才請 Claude 濃縮成一句話介紹；每次最多摘要幾個組織（0＝不限）
 MISSION_SUMMARY_MODEL = os.environ.get("MISSION_SUMMARY_MODEL", "claude-haiku-5-5")
 MISSION_SUMMARY_MAX_PER_RUN = int(os.environ.get("MISSION_SUMMARY_MAX_PER_RUN", "500"))
+# 組織官網服務與成果（LK-59）：用 Claude 把官網文字整理成服務計畫與成果數字；金鑰沿用上面兩個（API 優先、沒有就走訂閱）。
+# 每次最多整理幾家（0＝不限）：走訂閱時額度有上限，整理太多會卡住自己用 Claude
+IMPACT_EXTRACT_MODEL = os.environ.get("IMPACT_EXTRACT_MODEL", "claude-opus-5-5")
+IMPACT_EXTRACT_MAX_PER_RUN = int(os.environ.get("IMPACT_EXTRACT_MAX_PER_RUN", "40"))
+# 每次跑時試下載一份衛福部「執行（服務）成果報告」（2026-11-29 只回 null；要等約 4 分鐘）；設 0 關掉
+IMPACT_PROBE_MOHW = os.environ.get("IMPACT_PROBE_MOHW", "1") == "1"

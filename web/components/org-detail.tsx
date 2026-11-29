@@ -16,10 +16,12 @@ import type {
 
 import { OrgCategoryTags } from "./categories";
 import { Comments } from "./comments";
+import { ReportForm } from "./report-form";
 import { CountUp } from "./count-up";
 import { FinancialChart, TrendChart } from "./financial-chart";
 import { SpendingBar } from "./spending-bar";
 import { HashHighlight } from "./hash-highlight";
+import { ImpactTab } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import {
   Card,
@@ -38,6 +40,7 @@ import {
 // 基本資料改放右側欄（LK-11），分頁只留資料；舊連結 ?tab=basic 會落到預設分頁
 const TABS = [
   { key: "donations", label: "募款與捐款人" },
+  { key: "impact", label: "做了什麼" },
   { key: "finance", label: "財務與年報" },
   { key: "projects", label: "捐款專案" },
   { key: "grants", label: "政府補助" },
@@ -77,6 +80,7 @@ export async function OrgDetailView({
   // 只有裁罰需要一眼看到筆數；其他分頁的數字不會改變點不點進去
   const counts: Record<TabKey, number | null> = {
     donations: null,
+    impact: null,
     finance: null,
     projects: null,
     grants: null,
@@ -173,12 +177,16 @@ export async function OrgDetailView({
             </ul>
           </nav>
           <div key={tab} className="animate-rise pt-5">
-            <p className="mb-4 text-sm text-ink-600">
-              {tab === "penalties"
-                ? "所有年度"
-                : `近 5 年（民國 ${org.since_roc_year} 年起）`}
-            </p>
+            {/* 做了什麼（LK-59）的成果數字照官網公布的時間，不限近 5 年；各區自己寫期間 */}
+            {tab !== "impact" && (
+              <p className="mb-4 text-sm text-ink-600">
+                {tab === "penalties"
+                  ? "所有年度"
+                  : `近 5 年（民國 ${org.since_roc_year} 年起）`}
+              </p>
+            )}
             {tab === "donations" && <DonationsTab org={org} />}
+            {tab === "impact" && <ImpactTab org={org} />}
             {tab === "finance" && <FinanceTab org={org} />}
             {tab === "projects" && <ProjectsTab org={org} />}
             {tab === "grants" && <GrantsTab grants={org.grants} />}
@@ -187,8 +195,30 @@ export async function OrgDetailView({
         </div>
       </div>
 
+      <DataNotice ubn={org.ubn} />
       <Comments ubn={org.ubn} />
     </div>
+  );
+}
+
+/** 資料怎麼來的＋回報（LK-61）：資料抓到就直接上架、沒有人工逐筆核對，所以每頁都給回報的地方 */
+function DataNotice({ ubn }: { ubn: string }) {
+  return (
+    <section aria-labelledby="data-notice-title" className="surface space-y-2 px-4 py-4 sm:px-5">
+      <h2 id="data-notice-title" className="font-semibold text-ink-900">
+        資料有誤？
+      </h2>
+      <p className="text-sm text-ink-700">
+        這頁由程式從公開來源自動整理後直接上架，沒有人工逐筆核對；財報數字與一句話介紹有些是 AI 讀的。
+        <TextLink href="/about#ai">怎麼產生的</TextLink>
+      </p>
+      <details className="group/report text-sm">
+        <summary className="cursor-pointer list-none font-medium text-brand-800 underline underline-offset-2 group-open/report:mb-3">
+          回報這個組織的資料問題
+        </summary>
+        <ReportForm ubn={ubn} />
+      </details>
+    </section>
   );
 }
 
@@ -1016,7 +1046,7 @@ const FIN_COLUMNS = [
   { key: "net_assets", label: "年底淨資產" },
 ] as const;
 
-/** 財務與年報（LK-17）：組織官網公開的報告，數字經管理員審核後才上架 */
+/** 財務與年報（LK-17）：組織官網公開的報告；數字由程式或 AI 讀出、自動對帳後直接上架（LK-61） */
 function FinanceTab({ org }: { org: OrgDetail }) {
   const years = [...org.financials].sort((a, b) => b.year - a.year);
   const lists = org.annual_donor_lists ?? [];
@@ -1080,6 +1110,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
                           </span>
                         )}
                         {f.method === "ocr" && <span className="mt-0.5 inline-block rounded bg-sun-100 px-1.5 text-xs text-ink-700">影像辨識</span>}
+                        {f.method === "ai" && <span className="mt-0.5 inline-block rounded bg-sun-100 px-1.5 text-xs text-ink-700">AI 讀取</span>}
                       </td>
                       {FIN_COLUMNS.map((c) => {
                         const v = f[c.key];
@@ -1095,7 +1126,8 @@ function FinanceTab({ org }: { org: OrgDetail }) {
               </table>
             </Card>
             <p className="text-xs text-ink-600">金額單位：元。業務支出占比＝業務（服務）支出 ÷ 總支出。報告沒有列的項目顯示「—」。
-              {years.some((f) => f.method === "ocr") && "標「影像辨識」的年度是從掃描檔讀出的數字，可能有誤，請以原始報告為準。"}
+              {years.some((f) => f.method === "ocr" || f.method === "ai") &&
+                "標「影像辨識」「AI 讀取」的年度是程式從報告讀出、自動對帳過的數字，沒有人工核對，可能有誤，請以原始報告為準。"}
             </p>
           </div>
         )}

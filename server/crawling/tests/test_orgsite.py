@@ -33,10 +33,10 @@ def fin(year, revenue=36914991, url=PDF):
 class OrgSiteIngestTests(TestCase):
     def setUp(self):
         self.source = CrawlerSource.objects.get(key="orgsite")
+        # LK-61 起預設直接上架；這裡測管理員把「自動上架」關掉時的審核流程
+        self.source.auto_approve = False
+        self.source.save()
         self.org = Organization.objects.create(ubn=UBN, name="財團法人中華民國自閉症基金會", website="https://npo.example.org/")
-
-    def test_source_seeded_as_needing_review(self):
-        self.assertFalse(self.source.auto_approve)
 
     def test_records_wait_for_review_then_apply(self):
         run = run_source(self.source, items=[doc(113), fin(113)])
@@ -163,6 +163,8 @@ class ListAndReviewPageTests(TestCase):
     def setUp(self):
         self.org = Organization.objects.create(ubn=UBN, name="自閉症基金會")
         self.source = CrawlerSource.objects.get(key="orgsite")
+        CrawlerSource.objects.filter(key="orgsite").update(auto_approve=False)  # 測審核頁：關掉自動上架（LK-61）
+        self.source.refresh_from_db()
 
     def test_list_shows_latest_revenue_in_window(self):
         new = period.since_roc_year() + 2
@@ -201,6 +203,7 @@ class ReviewButtonsTests(TestCase):
         Organization.objects.create(ubn=UBN, name="自閉症基金會")
         user = get_user_model().objects.create_superuser("admin", "a@example.org", "pw-for-test-only")
         self.client.force_login(user)
+        CrawlerSource.objects.filter(key="orgsite").update(auto_approve=False)  # 測審核按鈕：關掉自動上架（LK-61）
         run_source(CrawlerSource.objects.get(key="orgsite"), items=[fin(113), doc(113)])
 
     def post(self, rec, button):

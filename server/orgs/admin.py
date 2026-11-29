@@ -21,7 +21,9 @@ from .models import (
     Organization,
     Penalty,
     Project,
+    OrgMetric,
     OrgMission,
+    OrgProgram,
     RegistryEntry,
 )
 
@@ -247,6 +249,40 @@ class OrgMissionAdmin(admin.ModelAdmin):
         if not obj.source_name:
             obj.source_name = "管理員填寫"
         super().save_model(request, obj, form, change)
+
+
+class _LockOnEdit(admin.ModelAdmin):
+    """服務計畫、成果數字（LK-59）：在後台改過就鎖住，官網重抓不覆蓋；取消勾選「管理員改過」才放回給官網。"""
+
+    list_editable = ("position", "hidden")
+    search_fields = ("organization__name", "organization__ubn")
+    autocomplete_fields = ("organization",)
+    readonly_fields = ("source_name", "fetched_on")
+
+    def save_model(self, request, obj, form, change):
+        if not ("locked" in form.changed_data and not obj.locked) and form.changed_data:
+            obj.locked = True
+        if not obj.source_name:
+            obj.source_name = "管理員填寫"
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(OrgProgram)
+class OrgProgramAdmin(_LockOnEdit):
+    list_display = ("organization", "name", "audience", "region", "position", "hidden", "locked")
+    list_filter = ("hidden", "locked")
+    search_fields = _LockOnEdit.search_fields + ("name", "description")
+    fields = ("organization", "name", "description", "audience", "region", "source_url", "position", "hidden", "locked",
+              "source_name", "fetched_on")
+
+
+@admin.register(OrgMetric)
+class OrgMetricAdmin(_LockOnEdit):
+    list_display = ("organization", "label", "value_text", "unit", "as_of", "position", "hidden", "locked")
+    list_filter = ("hidden", "locked")
+    search_fields = _LockOnEdit.search_fields + ("label", "quote")
+    fields = ("organization", "label", "value_text", "value", "unit", "as_of", "quote", "source_url", "position", "hidden",
+              "locked", "source_name", "fetched_on")
 
 
 class CodeMatchedFilter(admin.SimpleListFilter):

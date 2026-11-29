@@ -79,7 +79,7 @@ class LaborIngestTests(TestCase):
         rec = CrawlRecord.objects.filter(source=self.source, ubn="").first()
         admin = get_user_model().objects.create_superuser("boss", "boss@example.invalid", "a-strong-pass-123")
         self.client.force_login(admin)
-        self.client.post(reverse("admin:crawling_crawlrecord_changelist"),
+        self.client.post(reverse("admin:crawling_crawlrecord_changelist") + "?match=unmatched",  # 在「對不上組織」那一頁按
                          {"action": "approve", "_selected_action": [rec.pk]})
         rec.refresh_from_db()
         self.assertEqual(rec.status, CrawlRecord.Status.PENDING)
