@@ -79,4 +79,5 @@ updated: 2026-11-29
 
 - 慢的原因（prod 2026-11-29 19:44–19:51 日誌）：`apply_records` 最後一次 `bulk_update` 沒分批，全選幾千筆時產生一條巨大 CASE UPDATE，Postgres 逐筆比對跑 7 分鐘 → gunicorn 60 秒 WORKER TIMEOUT、nginx 504；使用者重按，第二個請求卡在 `uniq_org_document_url` 的鎖。單筆或 100 筆核准實測都在 1 秒內。
 - 修法：`bulk_update(..., batch_size=500)`（CrawlRecord、Organization 兩處）。
-- 走查（本機 next start 接 prod 唯讀 API，port 3061）：W2 /orgs/04124664?tab=finance、W3 同頁底部、/about#ai 與 #report。回報表單送出要等後端上 prod 才能實測。
+- 走查（真人眼看）W2 財務與年報分頁、W3 組織頁底部回報區塊與留言區：本機 next start 接 prod 唯讀 API（port 3061）看 /orgs/04124664?tab=finance，回報區塊展開、送出鈕不到 5 字時停用並寫原因；另看 /about 的〈哪些內容是程式或 AI 整理的〉。回報表單送出要等後端上 prod 才能實測。
+- 走查（HTML 檢查）W1 後台審核佇列：測試以管理員登入抓 changelist HTML——預設列出自動檢查沒過的、不列對不上組織的；?match=unmatched 列得到；全選 1200 筆核准全部成功；審核頁核准／退回按鈕照常。
