@@ -1,7 +1,8 @@
 from news import services as news_services
 from rest_framework import serializers
 
-from . import category_api, company_esg, donor_rules, period, scoring
+from . import category_api, company_esg, donor_rules, period, scoring, spending
+from . import mission as org_mission
 
 from .models import (
     AnnualFundraising,
@@ -203,6 +204,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     annual_donor_lists = serializers.SerializerMethodField()
     since_roc_year = serializers.SerializerMethodField()
     categories = serializers.SerializerMethodField()
+    spending = serializers.SerializerMethodField()
+    mission = serializers.SerializerMethodField()
     # 近期新聞（LK-55）：依名稱自動比對的媒體報導，只有標題、媒體、日期、連結
     news = serializers.SerializerMethodField()
 
@@ -214,7 +217,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "news", "updated_at",
+            "spending", "mission", "news", "updated_at",
         )
 
     def get_grants(self, obj):
@@ -224,6 +227,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         return scoring.donation_trend(
             list(obj.annual_records.all()), list(obj.projects.all()), distinct_grants(obj.grants.all())
         )
+    def get_spending(self, obj):
+        return [y.as_dict() for y in spending.by_year(obj)]
+
     def get_court_dissolution(self, obj):
         return court_dissolution(list(obj.court_registrations.all()))
 
@@ -258,6 +264,10 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     def get_donation_codes(self, obj):
         # 用統編對（讀的時候才對）：清單沒變、組織後來才進財政部名冊也對得到
         return DonationCodeSerializer(DonationCode.objects.filter(ubn=obj.ubn).order_by("code"), many=True).data
+
+    def get_mission(self, obj):
+        """組織理念（LK-54）：官網抓到的要管理員核准才有；優先順序見 orgs/mission.py。"""
+        return org_mission.for_org(obj)
 
     def get_news(self, obj):
         return news_services.for_org(obj)

@@ -258,6 +258,22 @@ export interface RegistryEntry {
   source_url: string;
 }
 
+/** 組織理念（LK-54）：一句話介紹＋宗旨原文。優先順序：管理員改過 > 主管機關名冊 > 組織官網（核准後） */
+export interface OrgMission {
+  /** 40 字內，顯示在組織名稱下方與推薦卡 */
+  summary: string;
+  text: string;
+  origin: "manual" | "registry" | "website";
+  /** 原文出處的名稱：「教育部名冊」「組織官網」「本站整理」 */
+  origin_label: string;
+  source_name: string;
+  source_url: string;
+  summary_method: "claude" | "first_sentence" | "manual";
+  /** 一句話是本站濃縮的（不是組織自己那一句）：旁邊要標「由本站摘要」 */
+  summarized_by_site: boolean;
+  fetched_on: string | null;
+}
+
 /** 電子發票捐贈碼（LK-32）：用統編對到這個組織 */
 export interface DonationCode {
   code: string;
@@ -286,6 +302,7 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   levels: DisclosureLevels;
   annual_records: Annual[];
   financials: FinancialYear[];
+  spending: YearSpending[];
   documents: OrgDocument[];
   projects: Project[];
   penalties: Penalty[];
@@ -306,6 +323,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   annual_donor_lists: AnnualDonorListLink[];
   since_roc_year: number;
   categories: OrgCategories;
+  /** 沒有理念是 null */
+  mission: OrgMission | null;
   /** 近期新聞（LK-55）：近 90 天、新到舊、最多 10 則 */
   news: NewsItem[];
   updated_at: string;
@@ -580,3 +599,27 @@ export interface FieldPicks {
   label: string;
   orgs: FieldPickOrg[];
 }
+
+/** 經費怎麼花（LK-53）：一年一筆，財報優先、沒有才用勸募活動；口徑見 server/orgs/spending.py */
+export type SpendingPart = {
+  key: "service" | "admin" | "fundraising" | "other";
+  label: string;
+  hint: string;
+  amount: number;
+  per100: number;
+};
+
+export type YearSpending = {
+  year: number;
+  source: "financial" | "fundraising";
+  source_label: string;
+  total: number;
+  parts: SpendingPart[];
+  unlisted: string[];
+  method: string;
+  machine_read: boolean;
+  document_url: string;
+  document_title: string;
+  project_count: number;
+  line: string;
+};

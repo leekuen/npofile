@@ -50,6 +50,20 @@ class DonorListImportTests(TestCase):
         self.assertEqual(p.region, "全國")
         self.assertIsNotNone(p.result_filed_on)  # 團體頁抓到的成果備查日期沒被活動頁的空值蓋掉
 
+    def test_activity_spending_stored_and_not_wiped(self):
+        """活動頁「財物所得用途」寫進專案（LK-53）；之後抓到沒有數字的版本不會清掉。"""
+        self.import_all()
+        p = Project.objects.get(organization__ubn=UBN, external_id=AID)
+        self.assertEqual((p.expense_total, p.expense_service, p.expense_necessary), (66358, 65967, 391))
+        org, project, _ = activity_items()
+        for k in ("expense_total", "expense_service", "expense_necessary", "expense_lines"):
+            project.data.pop(k)
+        project.data["region"] = "臺北市"  # 讓內容不同，才會重新寫入
+        run_source(self.source, items=[org, project])
+        p.refresh_from_db()
+        self.assertEqual(p.region, "臺北市")
+        self.assertEqual(p.expense_total, 66358)
+
     def test_only_companies_groups_and_large_individuals_are_stored(self):
         self.import_all()
         names = set(Donation.objects.filter(project__external_id=AID).values_list("donor_name", flat=True))

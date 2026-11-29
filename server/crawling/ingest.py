@@ -34,6 +34,7 @@ from orgs.models import (
     Grant,
     OrgDocument,
     Organization,
+    OrgMission,
     CourtRegistration,
     Penalty,
     Project,
@@ -41,7 +42,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import orgsite_targets, progress
+from . import mission_targets, orgsite_targets, progress
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
 
@@ -50,11 +51,13 @@ log = logging.getLogger(__name__)
 BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
-              "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12}
+              "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
+              "mission": 13}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
     "result_due_on", "result_done", "result_late", "closed_due_on", "closed_done", "closed_late",
+    "expense_total", "expense_service", "expense_necessary", "expense_lines",
 )
 DATE_FIELDS = {"start_date", "end_date", "result_filed_on", "closed_filed_on", "result_due_on", "closed_due_on"}
 # 名冊類（LK-32）：對不到組織也照樣存（前台不顯示、後台可查），不算失敗
@@ -67,7 +70,7 @@ def record_source_name(source: CrawlerSource) -> str:
 
 
 # 新建來源時的「每次最多跑幾分鐘」：勸募活動與捐贈人清冊每晚接著抓，不讓一次跑整晚（已存在的來源照後台設定）
-DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120}  # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）
+DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180}  # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）
 
 
 def ensure_sources() -> None:
@@ -146,6 +149,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values["labor_docs"] = labor_docs(source.key)
                     if source.key == "orgsite":
                         values.update(orgsite_targets.options(source))
+                    if source.key == "orgsite_mission":
+                        values.update(mission_targets.options(source))
                     items = src.fetch(client, limit, **{k: values[k] for k in src.options})
                 org_ubns = None
                 if source.key in SOURCES and SOURCES[source.key].known_orgs_only:
@@ -175,6 +180,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
             store()
             if skipped:
                 run.note = "；".join(x for x in (run.note, f"跳過 {skipped} 筆（提案者不是收錄的組織）") if x)[:300]
+            if source.key == "orgsite" and (note := orgsite_targets.skipped_note(values)):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if plan is not None:
                 run.note = "；".join(x for x in (run.note, progress.summary_text()) if x)[:300]
                 run.listed_cards = plan.listed_count  # 不存資料庫：給 crawl 指令判斷「來源網站是不是改版了」
@@ -473,6 +480,8 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_annual_donor_list(rec, org, source_name)
     elif rec.kind == "gift":
         _apply_gift(rec, org, source_name)
+    elif rec.kind == "mission":
+        _apply_mission(rec, org, source_name)
 
 
 def _gift_donor(d: dict) -> Donor:
@@ -520,6 +529,24 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         existing.save()
     else:
         rec.review_note = f"同一筆捐款已經從「{existing.source_name}」收過，沒有重複記"
+
+
+def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> None:
+    """官網成立宗旨（LK-54）：一個組織一筆，新的取代舊的；管理員改過（locked）的不動。"""
+    d = rec.payload
+    existing = OrgMission.objects.filter(organization=org).first()
+    if existing and existing.locked:
+        rec.review_note = "這個組織的理念管理員改過，沒有覆蓋"
+        return
+    method = d.get("summary_method")
+    if method not in OrgMission.Method.values:
+        method = OrgMission.Method.FIRST_SENTENCE
+    OrgMission.objects.update_or_create(
+        organization=org,
+        defaults={"text": d.get("text") or "", "summary": (d.get("summary") or "")[:80], "summary_method": method,
+                  "source_name": source_name, "source_url": (d.get("page_url") or rec.source_url)[:1000],
+                  "fetched_on": rec.created_at.date() if rec.created_at else timezone.now().date()},
+    )
 
 
 def _apply_registry(rec: CrawlRecord, org: Organization | None, source_name: str) -> None:

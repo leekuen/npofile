@@ -215,6 +215,15 @@ class Project(SourceMixin):
     )
     monthly_raised = models.BigIntegerField("每月定期定額", null=True, blank=True)
     backers = models.PositiveIntegerField("參與人次", null=True, blank=True)
+    # LK-53：衛福部活動頁「財物所得用途」，結案備查後才有；口徑見 tickets/LK-53〈數字口徑〉
+    expense_total = models.BigIntegerField("勸募所得總支出", null=True, blank=True)
+    expense_service = models.BigIntegerField(
+        "用在勸募用途的支出", null=True, blank=True, help_text="各類事業支出＋重大災害支出"
+    )
+    expense_necessary = models.BigIntegerField(
+        "勸募活動必要支出", null=True, blank=True, help_text="公益勸募條例第 17 條：辦勸募活動的成本"
+    )
+    expense_lines = models.JSONField("支出明細（各類事業）", default=dict, blank=True)
     period_year = models.PositiveSmallIntegerField(
         "年度（民國）", null=True, blank=True, db_index=True, editable=False,
         help_text="依開始日期，沒有就看名稱開頭的年度、再沒有看成果備查日期；用來判斷是否在近 5 年內。",
@@ -575,6 +584,38 @@ class RegistryEntry(SourceMixin):
 
     def __str__(self):
         return f"{self.authority} {self.registry_name}"
+
+
+class OrgMission(models.Model):
+    """組織理念（LK-54）：從組織官網抓到、管理員核准後的成立宗旨與一句話介紹。一個組織一筆。
+
+    前台顯示的優先順序在 orgs/mission.py：管理員改過的 > 教育部等主管機關名冊的宗旨 > 這裡的官網宗旨。
+    管理員在後台改過就勾 locked，之後官網重抓、核准都不覆蓋。"""
+
+    class Method(models.TextChoices):
+        CLAUDE = "claude", "Claude 摘要"
+        FIRST_SENTENCE = "first_sentence", "取原文第一句"
+        MANUAL = "manual", "管理員填寫"
+
+    organization = models.OneToOneField(
+        Organization, on_delete=models.CASCADE, related_name="mission", verbose_name="組織"
+    )
+    text = models.TextField("宗旨原文")
+    summary = models.CharField("一句話介紹", max_length=80, help_text="40 字內；顯示在組織名稱下方與推薦卡。")
+    summary_method = models.CharField("摘要方式", max_length=20, choices=Method.choices, default=Method.FIRST_SENTENCE)
+    source_name = models.CharField("來源", max_length=100, blank=True)
+    source_url = models.URLField("原文網址", max_length=1000, blank=True)
+    fetched_on = models.DateField("抓取日", null=True, blank=True)
+    locked = models.BooleanField("管理員改過", default=False, help_text="勾起後官網重抓不會覆蓋。")
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "組織理念（官網）"
+        verbose_name_plural = "組織理念（官網）"
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.summary}"
 
 
 class DonationCode(SourceMixin):

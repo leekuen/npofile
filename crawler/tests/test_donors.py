@@ -395,3 +395,34 @@ class ActivityFilingTests(unittest.TestCase):
         from bs4 import BeautifulSoup
 
         self.assertEqual(mohw.parse_filings(BeautifulSoup("<h3>專戶備查</h3>", "html.parser")), {})
+
+
+class SpendingTest(unittest.TestCase):
+    """活動頁「財物所得用途」（LK-53）：結案備查後才有數字。"""
+
+    def parse(self, name):
+        from bs4 import BeautifulSoup
+
+        return mohw.parse_spending(BeautifulSoup(read(name), "html.parser"))
+
+    def test_service_and_necessary(self):
+        d = self.parse("activity_with_donors.html")
+        self.assertEqual(d["expense_total"], 66358)
+        self.assertEqual(d["expense_service"], 65967)
+        self.assertEqual(d["expense_necessary"], 391)
+        self.assertEqual(d["expense_lines"], {"社會福利事業/社會慈善事業支出": 65967})
+
+    def test_only_service(self):
+        d = self.parse("activity_closed_late.html")
+        self.assertEqual((d["expense_total"], d["expense_service"], d["expense_necessary"]), (1038856, 1038856, 0))
+
+    def test_not_closed_yet_all_zero(self):
+        self.assertEqual(self.parse("activity_not_due.html"), {})
+        self.assertEqual(self.parse("activity_overdue.html"), {})
+
+    def test_activity_item_carries_spending(self):
+        item, _ = mohw.parse_activity(
+            read("activity_no_donors.html"), mohw.ACTIVITY_URL.format(aid="2362529"), "10374724"
+        )
+        self.assertEqual(item.data["expense_total"], 343815)
+        self.assertEqual(item.data["expense_necessary"], 0)
