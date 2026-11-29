@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (corporate_gifts, environment, fia, grants, impact, judicial, labor, mission, mohw, orgsite, procurement, registries,
+from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, mission, mohw, orgsite, procurement, registries,
                swft, twnpos, violations, wabay)
 from .http import PoliteClient
 from .items import Item
@@ -51,6 +51,12 @@ SOURCES = {
     s.key: s
     for s in (
         Source("fia", fia.SOURCE_NAME, fia.SOURCE_URL, True, fia.fetch, "政府公開資料：組織名冊"),
+        # LK-62：有營業稅籍的財團法人、社團法人不在上面的非營利名冊；整份約 66 MB 壓縮檔，一週重抓一次就夠
+        Source("fia_business", fia_business.SOURCE_NAME, fia_business.SOURCE_PAGE, True, fia_business.fetch,
+               "政府公開資料：財政部營業人名冊裡名稱有「財團法人／社團法人」的（例：國巨基金會、中鋼集團教育基金會），"
+               "補進非營利名冊沒有的組織；分支（有總機構統編）、附設單位、營業部與門市、個人獨資不收；"
+               "統編已在站上、或站上已有同名組織（同一個組織的另一個統編）的不收；已建過的不再更新；每 7 天整份重抓一次",
+               options=("orgs",), every_days=7),
         Source("mohw", mohw.SOURCE_NAME, mohw.BASE + "/app39/", True, mohw.fetch,
                "政府公開資料：團體基本資料、歷年募款、近五年裁處", options=("since_roc",)),
         Source("mohw_activities", "衛生福利部公益勸募管理系統（勸募活動與捐贈人清冊）", mohw.BASE + "/app39/",
