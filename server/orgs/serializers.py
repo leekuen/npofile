@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from . import category_api, company_esg, donor_rules, period, scoring
+from . import category_api, company_esg, donor_rules, period, scoring, spending
 from . import mission as org_mission
 
 from .models import (
@@ -203,6 +203,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     annual_donor_lists = serializers.SerializerMethodField()
     since_roc_year = serializers.SerializerMethodField()
     categories = serializers.SerializerMethodField()
+    spending = serializers.SerializerMethodField()
     mission = serializers.SerializerMethodField()
 
     class Meta:
@@ -213,7 +214,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "mission", "updated_at",
+            "spending", "mission", "updated_at",
         )
 
     def get_grants(self, obj):
@@ -223,6 +224,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         return scoring.donation_trend(
             list(obj.annual_records.all()), list(obj.projects.all()), distinct_grants(obj.grants.all())
         )
+    def get_spending(self, obj):
+        return [y.as_dict() for y in spending.by_year(obj)]
+
     def get_court_dissolution(self, obj):
         return court_dissolution(list(obj.court_registrations.all()))
 

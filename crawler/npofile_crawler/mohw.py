@@ -258,6 +258,7 @@ def parse_activity(html: str, url: str, ubn: str) -> tuple[Item | None, str | No
         "description": info.get("活動目的", "")[:2000],
     }
     data.update(parse_filings(soup))
+    data.update(parse_spending(soup))
     link = soup.find("a", href=DONORS_RE)
     donors_url = urljoin(BASE, link["href"]) if link else None
     return Item(kind="project", ubn=ubn, data=data, source_url=url, external_id=m.group(1)), donors_url
@@ -291,6 +292,39 @@ def parse_filings(soup: BeautifulSoup) -> dict:
         out[f"{prefix}_done"] = bool(done)
         out[f"{prefix}_late"] = "逾期備查" in text
     return out
+
+
+SPENDING_TITLE = "財物所得用途"
+SPENDING_TOTAL = "總支出"
+SPENDING_NECESSARY = "必要支出"
+
+
+def parse_spending(soup: BeautifulSoup) -> dict:
+    """活動頁「財物所得用途」：勸募所得花在哪幾類事業、必要支出、總支出（口徑見 tickets/LK-53）。
+
+    這一段在結案備查後才有數字，之前每項都是 0 元；總支出是 0 或讀不到就不回傳（不拿 0 蓋掉之前讀到的）。
+    必要支出＝公益勸募條例第 17 條「勸募活動所需必要支出」（辦活動的成本，上限是所得的 15%），
+    其餘「○○事業支出」「重大災害支出」都是用在勸募用途上的。"""
+    for h3 in soup.find_all("h3"):
+        if _text(h3) != SPENDING_TITLE:
+            continue
+        box = h3.find_parent("div").find_next_sibling()
+        lines: dict[str, int] = {}
+        for item in box.select(".item-box") if box else []:
+            label, amount = _text(item.select_one(".left")), money(_text(item.select_one(".right")))
+            if label and amount is not None:
+                lines[label] = amount
+        total = lines.pop(SPENDING_TOTAL, None)
+        if not total:
+            return {}
+        necessary = lines.pop(SPENDING_NECESSARY, 0)
+        return {
+            "expense_total": total,
+            "expense_service": sum(lines.values()),
+            "expense_necessary": necessary,
+            "expense_lines": {k: v for k, v in lines.items() if v},
+        }
+    return {}
 
 
 def list_activity_ids(client: PoliteClient, org_name: str, page_size: int = 10) -> list[str]:

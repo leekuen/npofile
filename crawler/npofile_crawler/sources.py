@@ -130,7 +130,7 @@ SOURCES = {
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",
-               data_name=orgsite.SOURCE_NAME, options=("since_roc", "targets", "extractor", "seen_docs")),
+               data_name=orgsite.SOURCE_NAME, options=("since_roc", "targets", "extractor", "seen_docs", "skipped_docs")),
         Source("orgsite_mission", "組織官網（成立宗旨與一句話介紹）", "", False, mission.fetch,
                "組織自己官網「關於我們／宗旨／緣起」頁上的成立宗旨；只找教育部名冊沒有宗旨、管理員也沒改過的組織。"
                "設了 ANTHROPIC_API_KEY 才請 Claude 濃縮成 40 字內的一句話介紹（會產生 API 費用），沒設就取原文第一句；"
