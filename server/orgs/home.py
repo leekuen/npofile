@@ -14,8 +14,21 @@ from django.core.cache import cache
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery, Sum
 from django.utils import timezone
 
-from . import category_api, mission, period, scoring, taxonomy
-from .models import AnnualFundraising, Donation, Donor, Organization, OrgMission, Penalty, Project, RegistryEntry
+from news import services as news_services
+from news.models import NewsArticle
+
+from . import category_api, mission, period, scoring, spending, taxonomy
+from .models import (
+    AnnualFundraising,
+    Donation,
+    Donor,
+    FinancialYear,
+    Organization,
+    OrgMission,
+    Penalty,
+    Project,
+    RegistryEntry,
+)
 
 ENDING_DAYS = 14
 ENDING_LIMIT = 6
@@ -142,19 +155,24 @@ def _any_live(org: Organization, today: date) -> dict | None:
     return {"project_id": p.external_id, "name": p.name, "end_date": p.end_date, "target": p.target} if p else None
 
 
-def _pick_card(org: Organization, code: str, today: date, missions: dict[int, dict]) -> dict:
-    """推薦卡一張（引導模式與領域區共用，LK-52）：理念、捐款用途、裁罰、經費、揭露層級。"""
+def _pick_card(org: Organization, code: str, today: date, missions: dict[int, dict], lines: dict[int, str],
+               news: dict[int, dict]) -> dict:
+    """推薦卡一張（引導模式與領域區共用，LK-52）：理念、捐款用途、裁罰、經費、揭露層級、近期新聞。"""
     # 跟這個領域相關的進行中募款優先；沒有就任何一筆進行中的（不然同一個活動在別的領域寫「募款中」、這裡寫「最近一次」）
     campaign = _campaign(org, code, today) or _any_live(org, today)
     return {
         "ubn": org.ubn, "name": org.name, "city": org.city, "level": org.disclosure_level,
         "raised_5y": org.raised_5y or 0,
+        # 經費（LK-53）：最近一年「每 100 元花在哪」一行；沒有就 None，前台退回近 5 年實募
+        "spending": lines.get(org.id),
         # 理念（LK-54 orgs.mission 決定用哪一份）：沒有就 None，前台寫「尚無資料」
         "mission": _card_mission(missions.get(org.id)),
         "campaign": campaign,
         "latest_project": None if campaign else _latest_project(org),
         # 推薦條件已排除近五年有裁罰的，這裡只數更早的（含日期不明）
         "older_penalties": org.penalties.exclude(scoring.penalty_5y_filter()).count(),
+        # 近期新聞（LK-55）：最近一則（近 90 天、沒被隱藏）；沒有就 None
+        "news": news.get(org.id),
     }
 
 
@@ -194,25 +212,30 @@ def _picks_for(code: str, params) -> dict:
             break
     orgs = (by_relation[0] + by_relation[1])[:PICK_LIMIT]
     missions = mission.summaries(o.id for o in orgs)
+    lines = spending.card_lines(o.id for o in orgs)
+    news = news_services.latest_by_org(o.id for o in orgs)
     return {
         "code": code,
         "label": taxonomy.LABELS[code],
         "penalty_sources": list(PENALTY_SOURCES.values()),
-        "orgs": [_pick_card(o, code, today, missions) for o in orgs],
+        "orgs": [_pick_card(o, code, today, missions, lines, news) for o in orgs],
     }
 
 
 def _data_stamp() -> str:
-    """推薦結果會跟著變的資料摘要：日期（進行中募款每天變）＋層級／實募總和（recompute_scores 改了就變）＋裁罰與專案＋理念（LK-54 核准或改過）。
+    """推薦結果會跟著變的資料摘要：日期（進行中募款每天變）＋層級／實募總和（recompute_scores 改了就變）＋裁罰與專案＋理念（LK-54 核准或改過）
+    ＋經費（LK-53：財報、勸募活動支出）＋新聞（LK-55：新抓到、隱藏）。
     快取放在各 worker 自己的記憶體，排程容器碰不到，所以不靠「跑完去清快取」，而是資料一變 key 就跟著變。"""
     org = Organization.objects.aggregate(level=Sum("disclosure_level"), raised=Sum("public_raised_5y"))
     pen = Penalty.objects.aggregate(n=Count("id"), last=Max("id"))
-    proj = Project.objects.aggregate(n=Count("id"), last=Max("id"))
+    proj = Project.objects.aggregate(n=Count("id"), last=Max("id"), spent=Sum("expense_total"))
+    fin = FinancialYear.objects.aggregate(n=Count("id"), last=Max("updated_at"))
+    news = NewsArticle.objects.aggregate(n=Count("id"), last=Max("id"), hidden=Count("id", filter=Q(hidden=True)))
     mis = OrgMission.objects.aggregate(n=Count("id"), last=Max("updated_at"))
     reg = RegistryEntry.objects.aggregate(n=Count("id"), last=Max("id"))
     return ":".join(str(v) for v in (
-        timezone.localdate(), org["level"], org["raised"], pen["n"], pen["last"], proj["n"], proj["last"],
-        mis["n"], mis["last"], reg["n"], reg["last"]))
+        timezone.localdate(), org["level"], org["raised"], pen["n"], pen["last"], proj["n"], proj["last"], proj["spent"],
+        mis["n"], mis["last"], reg["n"], reg["last"], fin["n"], fin["last"], news["n"], news["last"], news["hidden"]))
 
 
 def guide() -> dict:

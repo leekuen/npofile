@@ -7,7 +7,7 @@ import { TextLink } from "./ui";
 const SHOWN = 5;
 
 /** 發布時間 → 台灣當天的民國日期（後端給的是帶時區的時間） */
-function newsDate(iso: string): string {
+export function newsDate(iso: string): string {
   return formatRocDate(new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" }));
 }
 
