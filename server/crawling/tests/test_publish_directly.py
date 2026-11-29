@@ -131,3 +131,16 @@ class BulkApproveTests(TestCase):
                                                               "_selected_action": ids})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(CrawlRecord.objects.filter(status="approved").count(), 1200)
+
+
+class NulCharTests(TestCase):
+    """網頁文字夾帶 \u0000 時，PostgreSQL 整批存不進去（prod 官網宗旨 2026-11-29）：存之前拿掉。"""
+
+    def test_nul_removed_before_store(self):
+        from .test_mission import item
+
+        Organization.objects.create(ubn="12345678", name="測試基金會", website="https://npo.example.org/")
+        source = CrawlerSource.objects.get(key="orgsite_mission")
+        run = run_source(source, items=[item(text="陪伴自閉症者\x00與家庭，推動融合教育。", ubn="12345678")])
+        self.assertEqual(run.created, 1)
+        self.assertNotIn("\x00", CrawlRecord.objects.get().payload["text"])
