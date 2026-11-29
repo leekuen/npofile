@@ -81,3 +81,5 @@ updated: 2026-11-29
 - 修法：`bulk_update(..., batch_size=500)`（CrawlRecord、Organization 兩處）。
 - 走查（真人眼看）W2 財務與年報分頁、W3 組織頁底部回報區塊與留言區：本機 next start 接 prod 唯讀 API（port 3061）看 /orgs/04124664?tab=finance，回報區塊展開、送出鈕不到 5 字時停用並寫原因；另看 /about 的〈哪些內容是程式或 AI 整理的〉。回報表單送出要等後端上 prod 才能實測。
 - 走查（HTML 檢查）W1 後台審核佇列：測試以管理員登入抓 changelist HTML——預設列出自動檢查沒過的、不列對不上組織的；?match=unmatched 列得到；全選 1200 筆核准全部成功；審核頁核准／退回按鈕照常。
+- 上線時發現（2026-11-29 21:00）：官網宗旨抓取存檔整批失敗——某官網文字夾帶 \u0000，PostgreSQL JSONB 不收，一批 437 筆全丟，prod 上 mission 紀錄從來是 0。`_store_batch` 存之前把字串裡的 NUL 拿掉（payload、來源網址、來源編號），測試 NulCharTests。
+- 為了讓新版上線，在 prod 暫時對 crawling_orgmissioncheck 加 CHECK (false) 讓執行中的宗旨抓取自己收尾（使用者同意），結束後立即移除。

@@ -275,6 +275,17 @@ def recompute_ubns(ubns: set[str], chunk: int = 900) -> None:
         categorize(orgs)
 
 
+def _no_nul(value):
+    """PostgreSQL 的文字與 JSONB 存不了 \u0000：網頁或 PDF 偶爾夾帶，整批存檔會失敗（prod 官網宗旨曾因此一筆都沒存進去）。"""
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, dict):
+        return {k: _no_nul(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_no_nul(v) for v in value]
+    return value
+
+
 def _store_batch(source: CrawlerSource, run: CrawlRun, batch: list[Item], known: set[str], touched: set[str]) -> None:
     fresh: list[CrawlRecord] = []
     for item in batch:
@@ -284,8 +295,8 @@ def _store_batch(source: CrawlerSource, run: CrawlRun, batch: list[Item], known:
         known.add(h)
         fresh.append(
             CrawlRecord(
-                source=source, run=run, kind=item.kind, ubn=item.ubn, external_id=item.external_id,
-                payload=item.payload(), source_url=item.source_url, content_hash=h,
+                source=source, run=run, kind=item.kind, ubn=item.ubn, external_id=_no_nul(item.external_id),
+                payload=_no_nul(item.payload()), source_url=_no_nul(item.source_url), content_hash=h,
             )
         )
     if not fresh:
