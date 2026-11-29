@@ -264,6 +264,14 @@ export interface DonationCode {
   source_url: string;
 }
 
+/** 媒體報導：只有標題、媒體、日期、連結（依組織名稱自動比對） */
+export interface NewsItem {
+  title: string;
+  media: string;
+  published_at: string;
+  url: string;
+}
+
 export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   public_raised: PublicRaised;
   representative: string;
@@ -296,6 +304,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   annual_donor_lists: AnnualDonorListLink[];
   since_roc_year: number;
   categories: OrgCategories;
+  /** 近期新聞（LK-55）：近 90 天、新到舊、最多 10 則 */
+  news: NewsItem[];
   updated_at: string;
 }
 
