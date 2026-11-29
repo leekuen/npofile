@@ -649,4 +649,8 @@ export interface Guide {
   penalty_sources: string[];
   fields: { code: string; label: string; count: number; orgs: FieldPickOrg[] }[];
   empty: { code: string; label: string }[];
+  /** 「我在意的事」可以勾的項目（LK-56），網址參數 care 用 key，逗號分隔 */
+  cares: { key: string; label: string }[];
+  /** 這次有勾的（後端整理過：認得的、固定順序） */
+  picked: string[];
 }
