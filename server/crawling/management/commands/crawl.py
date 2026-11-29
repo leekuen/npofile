@@ -5,7 +5,7 @@ from npofile_crawler import mohw
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.sources import SOURCES
 
-from crawling.ingest import ensure_sources, run_source
+from crawling.ingest import ensure_sources, rematch_pending_gifts, run_source
 from crawling.models import CrawlerSource, CrawlRun
 from orgs import period
 
@@ -13,6 +13,8 @@ from orgs import period
 # 「crawl all」排最後的慢來源（依序）：一次要跑一兩個小時以上。其他來源都是幾分鐘內跑完的整份名單，
 # 先跑完它們，晚上被中斷時少掉的只會是這幾個慢的，不會讓後面一整串整晚沒跑到（LK-44）。
 # mops_donations 第一次回補近 5 年要兩個多小時，之後每晚約十分鐘（LK-49）
+# 會建新組織的名冊（LK-62）：跑完有新資料就把待審的企業捐贈重新對一次組織
+ORG_SOURCES = ("fia", "fia_business")
 SLOW_LAST = ("mops_donations", "judicial", "mohw_activities", "swft", "twnpos", "orgsite")
 
 
@@ -86,6 +88,10 @@ class Command(BaseCommand):
                 + (f"\n{run.note}" if run.note else "")
             )
             failed |= run.status != run.Status.SUCCESS
+            if source.key in ORG_SOURCES and run.status == run.Status.SUCCESS and run.applied:
+                # 新組織進來了：審核清單裡對不到組織的企業捐贈公告重新對一次（LK-62）
+                found, ok = rematch_pending_gifts()
+                self.stdout.write(f"企業捐贈重新對組織：對到 {found} 筆、上架 {ok} 筆")
             # 每次都是整批重抓、比對後才決定哪些是新的，所以「成功卻一筆都沒抓到」幾乎都是來源網站改版、
             # 解析不到東西。不當成成功，排程才會發通知（LK-12）。
             # 例外：勸募活動只抓新的與有變的（LK-13），補齊後某晚一筆都不用抓是正常的，改看活動列表有沒有讀到卡片。
