@@ -108,7 +108,9 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# 快取放資料庫（LK-56）：gunicorn 各 worker 與排程 container 共用同一份，排程先算好的首頁推薦前台直接拿得到；
+# 登入失敗次數也跨 worker 一起算。資料表由 migration orgs 0025 建（createcachetable）。
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"

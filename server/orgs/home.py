@@ -274,16 +274,40 @@ def _data_stamp() -> str:
         news["hidden"]))
 
 
+def _guide_key(cares: tuple[str, ...], stamp: str) -> str:
+    return f"home:guide:{','.join(cares)}:" + hashlib.sha1(stamp.encode()).hexdigest()
+
+
 def guide(params=None) -> dict:
     """首頁引導模式（LK-51）：每個公益大類各推薦最多三個；挑法跟領域區同一套（LK-18）。
     勾了「我在意的事」（LK-56）就照勾的重新排；快取 key 帶上勾的組合（最多 4 種）。"""
     cares = parse_cares(params or {})
-    key = f"home:guide:{','.join(cares)}:" + hashlib.sha1(_data_stamp().encode()).hexdigest()
+    key = _guide_key(cares, _data_stamp())
     data = cache.get(key)
     if data is None:
         data = _build_guide(cares)
         cache.set(key, data, GUIDE_CACHE_SECONDS)
     return data
+
+
+def care_combos() -> list[tuple[str, ...]]:
+    """「我在意的事」所有勾選組合（含都不勾），順序跟 parse_cares 一樣。"""
+    keys = list(CARES)
+    return [tuple(c for i, c in enumerate(keys) if mask >> i & 1) for mask in range(1 << len(keys))]
+
+
+def warm_guide() -> tuple[int, int]:
+    """排程每幾分鐘跑一次（LK-56）：資料變了（新聞、夜間爬取、重算分數）就先把每種勾選組合算好放進快取，
+    前台第一個點的人不用等。快取還在的組合不重算。回傳（重算幾種, 共幾種）。"""
+    stamp = _data_stamp()
+    combos = care_combos()
+    built = 0
+    for cares in combos:
+        key = _guide_key(cares, stamp)
+        if cache.get(key) is None:
+            cache.set(key, _build_guide(cares), GUIDE_CACHE_SECONDS)
+            built += 1
+    return built, len(combos)
 
 
 def _build_guide(cares: tuple[str, ...] = ()) -> dict:
