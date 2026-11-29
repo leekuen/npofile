@@ -8,7 +8,9 @@ class CrawlerSource(models.Model):
     url = models.URLField("來源網址", max_length=500, blank=True)
     enabled = models.BooleanField("啟用", default=True)
     auto_approve = models.BooleanField(
-        "自動上架", default=False, help_text="勾選：抓到就直接上架。不勾：先進待審核清單，管理員核准後才上架。"
+        "自動上架", default=True,
+        help_text="勾選（預設）：抓到就直接上架；程式或 AI 讀的數字先自動對帳，對不上的才進待審核。"
+        "不勾：全部先進待審核清單，管理員核准後才上架。",
     )
     max_items = models.PositiveIntegerField("每次最多抓幾筆", default=0, help_text="0 表示不限制。")
     max_minutes = models.PositiveIntegerField(

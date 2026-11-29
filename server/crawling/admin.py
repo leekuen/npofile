@@ -208,25 +208,36 @@ def _mission_table(rec):
 
 
 class MatchFilter(admin.SimpleListFilter):
-    """名稱對不上組織的（統編空白，LK-29 勞動局處分）：管理員指定組織後核准，或退回略過。"""
+    """名稱對不上組織的（統編空白，LK-29 勞動局處分）：管理員指定組織後核准，或退回略過。
+    LK-61 起資料直接上架，待審核只剩自動檢查沒過的與對不上組織的；預設只看對得到組織的（真的要人看的），
+    對不上的幾千筆另外點「對不上組織」看。"""
 
     title = "對組織"
     parameter_name = "match"
 
     def lookups(self, request, model_admin):
-        return [("unmatched", "對不上組織（待指定）"), ("matched", "有統編")]
+        return [("matched", "有統編（預設）"), ("unmatched", "對不上組織（待指定）"), ("all", "全部")]
+
+    def choices(self, changelist):
+        for value, label in self.lookup_choices:
+            yield {
+                "selected": (self.value() or "matched") == value,
+                "query_string": changelist.get_query_string({self.parameter_name: value}),
+                "display": label,
+            }
 
     def queryset(self, request, queryset):
-        if self.value() == "unmatched":
+        value = self.value() or "matched"
+        if value == "unmatched":
             return queryset.filter(ubn="")
-        if self.value() == "matched":
+        if value == "matched":
             return queryset.exclude(ubn="")
         return queryset
 
 
 @admin.register(CrawlRecord)
 class CrawlRecordAdmin(admin.ModelAdmin):
-    list_display = ("kind", "ubn", "summary", "source", "status", "created_at")
+    list_display = ("kind", "ubn", "summary", "source", "status", "review_note", "created_at")
     list_filter = (ReviewStatusFilter, MatchFilter, "kind", "source")
     search_fields = ("ubn", "external_id", "payload__org_name")
     readonly_fields = (

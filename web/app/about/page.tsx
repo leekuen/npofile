@@ -4,6 +4,7 @@ import { type ReactNode, Suspense } from "react";
 import { PageHeader, SectionHeading, Skeleton, TextLink } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { ApiUnavailableError, getStats } from "@/lib/server-api";
+import { ReportForm } from "@/components/report-form";
 
 export const metadata: Metadata = { title: "資料說明" };
 
@@ -107,7 +108,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 export default function AboutPage() {
   return (
     <article className="mx-auto max-w-3xl space-y-10">
-      <PageHeader title="資料說明" description="這裡的資料都來自公開來源，每天凌晨更新一次。以下說明收了什麼、數字怎麼算。" />
+      <PageHeader title="資料說明" description="這裡的資料都來自公開來源，每天凌晨更新一次。以下說明收了什麼、數字怎麼算、怎麼回報錯誤。" />
       <Suspense fallback={<Skeleton className="h-96 w-full" />}>
         <AboutBody />
       </Suspense>
@@ -141,7 +142,40 @@ async function AboutBody() {
             </li>
           ))}
         </ul>
-        <p>資料以各來源公告為準。本站只整理、不改寫內容；發現與來源不符時，以來源為準。</p>
+        <p>資料以各來源公告為準；發現與來源不符時，以來源為準。</p>
+      </Section>
+
+      <Section id="ai" title="哪些內容是程式或 AI 整理的">
+        <p>
+          本站剛起步，資料由程式從上面的公開來源自動抓下來、整理後<strong className="font-semibold">直接上架</strong>，沒有人工逐筆核對。
+          政府開放資料照原樣整理；下面這幾種是程式或 AI 從文件裡「讀」出來的，比較可能出錯：
+        </p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong className="font-semibold">財報數字</strong>：組織官網或自律聯盟公開的財務報告 PDF，由程式讀取文字；掃描檔用影像辨識，或交給 AI（Anthropic 的 Claude）讀表格。
+            上架前程式會自己對帳（例如收入減支出要等於餘絀、明細加起來不能超過合計），對不上的先不上架。畫面上會標「影像辨識」或「AI 讀取」。
+          </li>
+          <li>
+            <strong className="font-semibold">組織的一句話介紹</strong>：從主管機關名冊或組織官網的成立宗旨整理而來。標「由本站摘要」的，是程式取宗旨原文的第一句，或交給 AI 縮成一句話；旁邊可以看宗旨原文。
+          </li>
+          <li>
+            <strong className="font-semibold">年報、財報與捐贈名單的歸類</strong>：程式依官網上的連結文字判斷是哪一年、哪一種報告；捐贈名單清冊由程式逐列讀出姓名與金額。
+          </li>
+          <li>
+            <strong className="font-semibold">名稱比對</strong>：補助、新聞、企業捐贈只寫組織名稱時，程式用名稱比對到統一編號，名稱相近的組織可能對錯。
+          </li>
+        </ul>
+        <p>每一筆都附原始來源連結；數字和原始文件不同時，請以原始文件為準，也歡迎告訴我們。</p>
+      </Section>
+
+      <Section id="report" title="資料有誤怎麼辦">
+        <p>
+          看到錯的、少的，或希望下架的內容（例如個人資料），填下面的表單就會送到管理員手上，不用登入。
+          在組織頁底下回報，會自動帶上是哪個組織。
+        </p>
+        <div className="surface px-4 py-4 sm:px-5">
+          <ReportForm />
+        </div>
       </Section>
 
       <Section id="period" title="收哪些期間">

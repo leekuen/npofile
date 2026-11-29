@@ -27,6 +27,9 @@ def items(*projects):
 class WabayIngestTests(TestCase):
     def setUp(self):
         self.source = CrawlerSource.objects.get(key="wabay")
+        # LK-61 起預設直接上架；這裡測管理員把「自動上架」關掉時的審核流程
+        self.source.auto_approve = False
+        self.source.save()
         self.org = Organization.objects.create(ubn="88114366", name="社團法人台灣生命之窗慈善協會")
         self.monthly = project("wabay_project_monthly.html", "twsma")
         self.company = project("wabay_project_company.html", "newsveg-tw2027")
@@ -37,10 +40,6 @@ class WabayIngestTests(TestCase):
     def approve_all(self):
         ids = [str(i) for i in CrawlRecord.objects.filter(status="pending").values_list("pk", flat=True)]
         self.client.post("/admin/crawling/crawlrecord/", {"action": "approve", "_selected_action": ids})
-
-    def test_source_defaults_to_review_and_enabled(self):
-        self.assertFalse(self.source.auto_approve)
-        self.assertTrue(self.source.enabled)
 
     def test_unknown_proposer_is_skipped_not_queued(self):
         run = run_source(self.source, items=items(self.monthly, self.company))

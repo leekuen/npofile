@@ -122,7 +122,7 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
-    "DEFAULT_THROTTLE_RATES": {"comment_create": "3/min", "auth": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {"comment_create": "3/min", "auth": "10/min", "report_create": "10/hour"},
     "EXCEPTION_HANDLER": "npofile.errors.exception_handler",
 }
 

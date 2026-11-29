@@ -85,8 +85,10 @@ class SourcePriorityTests(TestCase):
         self.org = Organization.objects.create(ubn=UBN, name="財團法人測試基金會")
         self.year = period.since_roc_year() + 3
 
-    def test_alliance_goes_to_review(self):
-        self.assertFalse(self.twnpos.auto_approve)
+    def test_alliance_goes_to_review_when_auto_off(self):
+        self.assertTrue(self.twnpos.auto_approve)  # LK-61 起預設直接上架；管理員關掉時才進審核
+        self.twnpos.auto_approve = False
+        self.twnpos.save()
         run = run_source(self.twnpos, items=[alliance(self.year)])
         self.assertEqual((run.created, run.pending), (1, 1))
         self.assertFalse(FinancialYear.objects.exists())
