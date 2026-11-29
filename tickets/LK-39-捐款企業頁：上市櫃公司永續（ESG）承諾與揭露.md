@@ -1,13 +1,13 @@
 ---
 id: LK-39
 title: 捐款企業頁：上市櫃公司永續（ESG）承諾與揭露
-status: 開發中
+status: 完成        # 待開發 | 開發中 | 完成 | 作廢
 roles: [公眾/捐款人, 管理員/編輯]
 owner: claude-cc-LK-39
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 ## 目的（要解決什麼問題）
