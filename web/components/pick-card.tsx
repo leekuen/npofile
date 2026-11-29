@@ -4,12 +4,13 @@ import type { ReactNode } from "react";
 import { formatMoney, formatRocDate } from "@/lib/format";
 import type { FieldPickOrg } from "@/lib/types";
 
+import { newsDate } from "./org-news";
 import { LevelBadge, LevelProgress, levelName } from "./ui";
 
 /**
  * 推薦卡（LK-52）：引導模式與領域區共用。每一行回答一件捐款人在意的事，點了到組織頁對應分頁。
  * 沒有資料的行照樣列、寫「尚無資料」，讓人知道我們有查。
- * 理念（LK-54）、新聞（LK-55）：後端送了那一欄才出現那一行。
+ * 理念（LK-54）、新聞（LK-55）：後端送了那一欄才出現那一行；經費（LK-53）有每 100 元花在哪就寫它，沒有才寫近 5 年實募。
  */
 export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySources: string[] }) {
   const base = `/orgs/${o.ubn}`;
@@ -44,8 +45,10 @@ export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySource
             <span className="mt-0.5 block text-xs text-ink-500">查過的來源：{penaltySources.join("、")}</span>
           )}
         </Row>
-        <Row label="經費" href={`${base}?tab=donations`}>
-          {o.raised_5y > 0 ? (
+        <Row label="經費" href={o.spending ? `${base}?tab=finance` : `${base}?tab=donations`}>
+          {o.spending ? (
+            <span className="tabular-nums text-ink-900">{o.spending}</span>
+          ) : o.raised_5y > 0 ? (
             <span className="tabular-nums text-ink-900">近 5 年實募 {formatMoney(o.raised_5y)}</span>
           ) : (
             <NoData />
@@ -58,11 +61,21 @@ export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySource
           </span>
           <LevelProgress level={o.level} className="mt-2 max-w-40" />
         </Row>
-        {o.news !== undefined && (
-          <Row label="近期新聞" href={base}>
-            {o.news?.length ? <span className="line-clamp-2">{o.news[0].title}</span> : <NoData />}
-          </Row>
-        )}
+        {o.news !== undefined &&
+          (o.news ? (
+            <Row label="近期新聞" href={o.news.url} external>
+              <span className="line-clamp-2 text-ink-900">{o.news.title}</span>
+              <span className="mt-0.5 block text-xs text-ink-600">
+                <span className="font-num tabular-nums">{newsDate(o.news.published_at)}</span>
+                <span aria-hidden className="mx-1.5 text-ink-300">·</span>
+                {o.news.media}
+              </span>
+            </Row>
+          ) : (
+            <Row label="近期新聞" href={base}>
+              <NoData />
+            </Row>
+          ))}
       </ul>
     </article>
   );
@@ -102,20 +115,34 @@ function NoData() {
   return <span className="text-ink-500">尚無資料</span>;
 }
 
-/** 一行：左邊小標、右邊內容，整行是一個連結 */
-function Row({ label, href, children }: { label: string; href: string; children: ReactNode }) {
+const rowClass =
+  "group grid grid-cols-[4.5rem_minmax(0,1fr)_0.75rem] items-start gap-2 py-2.5 transition-colors hover:bg-brand-50/50";
+
+/** 一行：左邊小標、右邊內容，整行是一個連結；external＝連到別的網站（新聞原文），另開分頁 */
+function Row({ label, href, external, children }: { label: string; href: string; external?: boolean; children: ReactNode }) {
+  const inner = (
+    <>
+      <span className="pt-px text-xs font-medium text-ink-600">{label}</span>
+      <span className="min-w-0">
+        {children}
+        {external && <span className="sr-only">（另開新分頁）</span>}
+      </span>
+      <span aria-hidden className="pt-px text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700">
+        {external ? "↗" : "›"}
+      </span>
+    </>
+  );
   return (
     <li>
-      <Link
-        href={href}
-        className="group grid grid-cols-[4.5rem_minmax(0,1fr)_0.75rem] items-start gap-2 py-2.5 transition-colors hover:bg-brand-50/50"
-      >
-        <span className="pt-px text-xs font-medium text-ink-600">{label}</span>
-        <span className="min-w-0">{children}</span>
-        <span aria-hidden className="pt-px text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700">
-          ›
-        </span>
-      </Link>
+      {external ? (
+        <a href={href} target="_blank" rel="noopener noreferrer" className={rowClass}>
+          {inner}
+        </a>
+      ) : (
+        <Link href={href} className={rowClass}>
+          {inner}
+        </Link>
+      )}
     </li>
   );
 }

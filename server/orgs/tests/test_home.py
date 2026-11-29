@@ -392,7 +392,7 @@ class CardSpendingNewsTests(PickBase):
                                expense_total=100, expense_service=98, expense_necessary=2)
         card = self.picks(field="animal")["orgs"][0]
         self.assertEqual(card["news"], {"title": "浪浪送養日", "url": "https://x.test/2", "media": "自由時報",
-                                        "published_on": timezone.localdate(when)})
+                                        "published_at": when})
         self.assertIn("服務 98", card["spending"])
 
     def test_news_hidden_invalidates_guide(self):

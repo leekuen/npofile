@@ -22,7 +22,10 @@ export default function Home({ searchParams }: PageProps<"/">) {
 }
 
 async function HomeBody({ searchParams }: { searchParams: Promise<Search> }) {
-  const db = isDbMode(await searchParams);
+  const sp = await searchParams;
+  const db = isDbMode(sp);
+  // 引導模式「我在意的事」（LK-56）：網址 care=spending,mission
+  const care = typeof sp.care === "string" ? sp.care : "";
   return (
     <div className="space-y-6">
       <ModeTabs mode={db ? "db" : "guide"} />
@@ -38,7 +41,7 @@ async function HomeBody({ searchParams }: { searchParams: Promise<Search> }) {
           />
         </Suspense>
       ) : (
-        <HomeGuide />
+        <HomeGuide care={care} />
       )}
     </div>
   );

@@ -168,15 +168,8 @@ def _pick_card(org: Organization, code: str, today: date, missions: dict[int, di
         # 推薦條件已排除近五年有裁罰的，這裡只數更早的（含日期不明）
         "older_penalties": org.penalties.exclude(scoring.penalty_5y_filter()).count(),
         # 近期新聞（LK-55）：最近一則；沒有就 None，前台寫「尚無資料」
-        "news": _card_news(news.get(org.id)),
+        "news": news.get(org.id),
     }
-
-
-def _card_news(a: dict | None) -> dict | None:
-    if not a:
-        return None
-    return {"title": a["title"], "url": a["url"], "media": a["media"],
-            "published_on": timezone.localdate(a["published_at"]) if a["published_at"] else None}
 
 
 def parse_cares(params) -> tuple[str, ...]:
