@@ -26,10 +26,10 @@ class SourceSeedTests(TestCase):
     def test_sources_seeded_after_migrate(self):
         self.assertEqual(
             dict(CrawlerSource.objects.values_list("key", "auto_approve")),
-            {"fia": True, "mohw": True, "mohw_activities": True, "mohw_violations": True, "wabay": False,
+            {"fia": True, "mohw": True, "mohw_activities": True, "mohw_violations": True, "wabay": True,
              "mohw_grants": True, "esf_grants": True, "k12ea_grants": True, "wda_grants": True, "nidf_grants": True,
-             "oac_grants": True, "tpe_labor": True, "mol_labor": True, "orgsite": False, "orgsite_mission": False, "orgsite_impact": False, "judicial": True, "moe_registry": True,
-             "einvoice_codes": True, "swft": True, "twnpos": False, "moenv_penalties": True,
+             "oac_grants": True, "tpe_labor": True, "mol_labor": True, "orgsite": True, "orgsite_mission": True, "orgsite_impact": True, "judicial": True, "moe_registry": True,
+             "einvoice_codes": True, "swft": True, "twnpos": True, "moenv_penalties": True,
              "pcc_debarment": True, "mops_donations": True, "insurer_donations": True},
         )
 

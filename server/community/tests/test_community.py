@@ -143,3 +143,48 @@ class CommentTests(AuthFlowMixin, TestCase):
         self.client.post("/admin/community/comment/", {"action": "approve", "_selected_action": [str(cid)]})
         self.assertEqual(Comment.objects.get().status, "approved")
         self.assertEqual(len(self.anon.get(self.url).json()["results"]), 1)
+
+
+class DataReportTests(TestCase):
+    """資料有誤回報（LK-61）：不用登入、要 CSRF、限次數、機器人陷阱欄有值就不存。"""
+
+    def setUp(self):
+        cache.clear()
+        self.org = Organization.objects.create(ubn="12345678", name="測試基金會")
+        self.c = APIClient(enforce_csrf_checks=True)
+        self.c.get("/api/auth/csrf")
+        self.token = self.c.cookies["csrftoken"].value
+
+    def post(self, **data):
+        body = {"ubn": "12345678", "page_url": "/orgs/12345678", "kind": "ai", "message": "財報的總收入多了一個零", **data}
+        return self.c.post("/api/reports", body, format="json", HTTP_X_CSRFTOKEN=self.token)
+
+    def test_anonymous_report_saved_with_org(self):
+        from community.models import DataReport
+
+        self.assertEqual(self.post(contact="me@example.org").status_code, 201)
+        r = DataReport.objects.get()
+        self.assertEqual((r.organization, r.kind, r.contact, r.handled), (self.org, "ai", "me@example.org", False))
+
+    def test_unknown_ubn_still_saved(self):
+        from community.models import DataReport
+
+        self.assertEqual(self.post(ubn="99999999").status_code, 201)
+        self.assertIsNone(DataReport.objects.get().organization)
+
+    def test_requires_csrf_and_message(self):
+        self.assertEqual(APIClient(enforce_csrf_checks=True).post("/api/reports", {"message": "x" * 10}).status_code, 403)
+        r = self.post(message="短")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("message", r.json()["error"]["fields"])
+
+    def test_honeypot_not_saved(self):
+        from community.models import DataReport
+
+        self.assertEqual(self.post(website="http://spam.example").status_code, 201)
+        self.assertFalse(DataReport.objects.exists())
+
+    def test_rate_limited(self):
+        codes = [self.post().status_code for _ in range(11)]
+        self.assertEqual(codes[:10], [201] * 10)
+        self.assertEqual(codes[10], 429)

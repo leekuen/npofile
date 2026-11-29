@@ -45,6 +45,7 @@ from orgs.models import (
 from orgs.signals import suspend_scoring
 
 from . import impact_targets, mission_targets, orgsite_targets, progress
+from .checks import nothing_to_show, record_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
 
@@ -82,7 +83,7 @@ def ensure_sources() -> None:
     for s in SOURCES.values():
         CrawlerSource.objects.get_or_create(
             key=s.key,
-            defaults={"name": s.name, "url": s.url, "auto_approve": s.official, "description": s.description,
+            defaults={"name": s.name, "url": s.url, "auto_approve": True, "description": s.description,
                       "max_minutes": DEFAULT_MINUTES.get(s.key, 0)},
         )
 
@@ -295,6 +296,7 @@ def _store_batch(source: CrawlerSource, run: CrawlRun, batch: list[Item], known:
     if source.auto_approve:
         # 統編空白＝名稱對不上組織（LK-29 勞動局處分）：不上架，留在審核清單等管理員指定組織或退回
         matched = [r for r in saved if r.ubn or r.kind in NO_SCORE_KINDS or r.kind in ORGLESS_KINDS]  # 法院公告、名冊對不到也照存（LK-31、LK-32）
+        matched = hold_failed_checks(matched)  # LK-61：程式／AI 讀的數字自己對帳，對不上的留給管理員
         ok, failed = apply_records(matched, CrawlRecord.Status.AUTO)
         run.applied += ok
         run.failed += failed
@@ -309,6 +311,25 @@ def _store_batch(source: CrawlerSource, run: CrawlRun, batch: list[Item], known:
             touched.update(r.ubn for r in updates if r.kind not in ORGLESS_KINDS)
         run.pending += len(saved) - len(updates)
     run.save(update_fields=["fetched", "created", "applied", "pending", "failed"])
+
+
+def hold_failed_checks(records: list[CrawlRecord]) -> list[CrawlRecord]:
+    """自動檢查沒過的留在待審核、把原因寫進審核備註；什麼都沒讀到的直接略過（退回）。回傳可以直接上架的。"""
+    ready, held = [], []
+    for r in records:
+        problems = record_problems(r.kind, r.payload)
+        if not problems:
+            ready.append(r)
+            continue
+        if nothing_to_show(problems):
+            r.status = CrawlRecord.Status.REJECTED
+            r.review_note = f"自動略過：{problems[0]}"
+        else:
+            r.review_note = ("自動檢查沒過：" + "；".join(problems))[:300]
+        held.append(r)
+    if held:
+        CrawlRecord.objects.bulk_update(held, ["status", "review_note"], batch_size=500)
+    return ready
 
 
 def _approved_updates(source: CrawlerSource, saved: list[CrawlRecord]) -> list[CrawlRecord]:
@@ -376,7 +397,10 @@ def _apply_records(records: list[CrawlRecord], status: str, user) -> tuple[int, 
             rec.reviewed_at = now
             rec.reviewed_by = user
             ok += 1
-    CrawlRecord.objects.bulk_update(records, ["ubn", "organization", "status", "reviewed_at", "reviewed_by", "review_note"])
+    # 分批：一次幾千筆塞進同一條 UPDATE，資料庫要逐筆比對 CASE，後台整批核准會跑好幾分鐘而逾時（LK-61）
+    CrawlRecord.objects.bulk_update(
+        records, ["ubn", "organization", "status", "reviewed_at", "reviewed_by", "review_note"], batch_size=500
+    )
     return ok, failed
 
 
@@ -413,7 +437,7 @@ def _apply_org_records(records: list[CrawlRecord], sources: dict) -> dict[str, O
     if created:
         Organization.objects.bulk_create(list(created.values()), ignore_conflicts=True)
     if changed:
-        Organization.objects.bulk_update(list(changed.values()), [*CRAWLABLE_FIELDS, "source_links", "updated_at"])
+        Organization.objects.bulk_update(list(changed.values()), [*CRAWLABLE_FIELDS, "source_links", "updated_at"], batch_size=500)
     return Organization.objects.in_bulk({r.ubn for r in records}, field_name="ubn")
 
 

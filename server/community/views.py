@@ -9,12 +9,12 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.exceptions import NotAuthenticated, PermissionDenied, Throttled
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import UserRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from orgs.models import Organization
 
 from .models import Comment
-from .serializers import CommentSerializer, LoginSerializer, RegisterSerializer, me_payload
+from .serializers import CommentSerializer, DataReportSerializer, LoginSerializer, RegisterSerializer, me_payload
 
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -115,3 +115,27 @@ def comment_delete(request, pk):
         raise PermissionDenied("只能刪除自己的留言")
     comment.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ReportCreateThrottle(AnonRateThrottle):
+    """不用登入也能回報，所以照來源 IP 限次數（登入的人一樣算）。"""
+
+    scope = "report_create"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+@api_view(["POST"])
+@throttle_classes([])
+def data_report(request):
+    """資料有誤回報（LK-61）：不用登入；website 欄是給機器人填的陷阱，有值就當作收到但不存。"""
+    _enforce_csrf(request)
+    throttle = ReportCreateThrottle()
+    if not throttle.allow_request(request, None):
+        raise Throttled(wait=throttle.wait(), detail="回報太頻繁，請稍後再試")
+    ser = DataReportSerializer(data=request.data)
+    ser.is_valid(raise_exception=True)
+    if not ser.validated_data.pop("website", ""):
+        ser.save()
+    return Response({"ok": True}, status=status.HTTP_201_CREATED)

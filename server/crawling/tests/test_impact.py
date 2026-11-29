@@ -38,6 +38,9 @@ def item(metrics=None, programs=None, text_hash="h1"):
 class ImpactIngestTests(TestCase):
     def setUp(self):
         self.source = CrawlerSource.objects.get(key="orgsite_impact")
+        # LK-61 起預設直接上架；這裡測管理員把「自動上架」關掉時的審核流程
+        self.source.auto_approve = False
+        self.source.save()
         self.org = Organization.objects.create(ubn=UBN, name="財團法人均一平台教育基金會", website=SITE, has_data=True)
 
     def approve_all(self):

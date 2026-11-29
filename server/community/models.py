@@ -43,3 +43,33 @@ class Comment(models.Model):
     def author_name(self) -> str:
         profile = getattr(self.author, "donor_profile", None)
         return profile.display_name if profile else "管理員"
+
+
+class DataReport(models.Model):
+    """前台「資料有誤回報」（LK-61）：資料直接上架、沒有人工逐筆審，靠大家回報錯誤。不用登入。"""
+
+    class Kind(models.TextChoices):
+        WRONG = "wrong", "資料有錯"
+        AI = "ai", "AI 摘要或讀出的數字不對"
+        MISSING = "missing", "少了資料"
+        REMOVE = "remove", "希望下架（例如個人資料）"
+        OTHER = "other", "其他"
+
+    organization = models.ForeignKey(
+        "orgs.Organization", on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="組織"
+    )
+    page_url = models.CharField("在哪一頁", max_length=500, blank=True)
+    kind = models.CharField("問題類型", max_length=10, choices=Kind.choices, default=Kind.WRONG)
+    message = models.TextField("內容", max_length=2000)
+    contact = models.CharField("聯絡方式（選填）", max_length=200, blank=True)
+    created_at = models.DateTimeField("回報時間", auto_now_add=True)
+    handled = models.BooleanField("處理完了", default=False, db_index=True)
+    handled_note = models.CharField("處理備註", max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = "資料回報"
+        verbose_name_plural = "資料回報"
+        ordering = ["handled", "-created_at"]
+
+    def __str__(self):
+        return self.message[:30]
