@@ -6,6 +6,7 @@ import { formatMoney, formatNumber, formatRocDate } from "@/lib/format";
 import { ApiUnavailableError, getCategory } from "@/lib/server-api";
 import type { CategoryOverview } from "@/lib/types";
 
+import { PenaltyLevelTag } from "./penalty-level";
 import { Card, EmptyState, ErrorBox, PageHeader, LevelBadge, SectionHeading, Skeleton, Stat, TextLink } from "./ui";
 
 function listHref(c: CategoryOverview) {
@@ -42,7 +43,7 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
         <dl className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
           <Stat label="組織" value={formatNumber(c.org_count)} />
           <Stat label={`近 5 年公開募款（民國 ${c.since_roc_year} 年起）`} value={formatMoney(c.raised_5y)} />
-          <Stat label="近 5 年受裁罰" value={formatNumber(c.penalized_5y)} tone={c.penalized_5y > 0 ? "alert" : "default"} />
+          <Stat label="受裁罰的組織" value={formatNumber(c.penalized_5y)} tone={c.penalized_5y > 0 ? "alert" : "default"} />
         </dl>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-2 text-sm">
           <Link
@@ -106,7 +107,7 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
         )}
       </Section>
 
-      <Section title={`裁罰紀錄（所有年度，共 ${formatNumber(c.penalty_total)} 筆）`}>
+      <Section title={`裁罰紀錄（重大與近 5 年的一般，共 ${formatNumber(c.penalty_total)} 筆）`}>
         {c.penalties.length === 0 ? (
           <EmptyState title="這個分類沒有收錄到裁罰紀錄" />
         ) : (
@@ -114,10 +115,14 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
             {c.penalties.map((p) => (
               <li key={p.id}>
                 <Card className="border-l-4 border-l-red-600">
-                  <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <PenaltyLevelTag level={p.level} />
                     <span className="font-semibold tabular-nums text-red-900">{formatRocDate(p.decided_on)}</span>
                     <TextLink href={`/orgs/${p.org_ubn}?tab=penalties`}>{p.org_name}</TextLink>
                   </p>
+                  {p.level === "major" && p.level_note && (
+                    <p className="mt-1 text-sm font-semibold text-red-800">狀況：{p.level_note}</p>
+                  )}
                   <p className="mt-1 text-sm break-words text-ink-800">{p.content}</p>
                   {p.fine_text && <p className="mt-1 text-xs text-ink-600">{p.fine_text}</p>}
                 </Card>

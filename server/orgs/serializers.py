@@ -27,6 +27,7 @@ DONOR_DETAIL_DONATIONS = 200
 class OrganizationListSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source="get_status_display")
     penalty_count_5y = serializers.IntegerField()
+    penalty_major_count = serializers.IntegerField()
     tags = serializers.SerializerMethodField()
     latest_revenue = serializers.SerializerMethodField()
 
@@ -34,7 +35,7 @@ class OrganizationListSerializer(serializers.ModelSerializer):
         model = Organization
         fields = (
             "ubn", "name", "org_type", "city", "status", "status_label", "disclosure_level", "penalty_count_5y",
-            "public_raised_5y", "tags", "latest_revenue",
+            "penalty_major_count", "public_raised_5y", "tags", "latest_revenue",
         )
 
     def get_latest_revenue(self, obj):
@@ -92,12 +93,20 @@ class ProjectSerializer(serializers.ModelSerializer):
 
 class PenaltySerializer(serializers.ModelSerializer):
     # 類別存在資料表（LK-36）：fundraising 公益勸募／labor 勞動法令／environment 環境保護／procurement 政府採購停權
+    # 等級（LK-57）：major／general／minor；shown＝組織頁直接顯示（任何時期重大＋近 5 年一般），其餘收在「其他紀錄」
+    shown = serializers.SerializerMethodField()
+
     class Meta:
         model = Penalty
         fields = (
             "id", "decided_on", "authority", "document_no", "content", "fine_text", "reason", "source_name", "source_url",
-            "category", "law",
+            "category", "law", "level", "level_note", "shown",
         )
+
+    def get_shown(self, obj):
+        if obj.level == Penalty.Level.MAJOR:
+            return True
+        return obj.level == Penalty.Level.GENERAL and obj.decided_on is not None and obj.decided_on >= scoring.five_years_ago()
 
 
 class GrantSerializer(serializers.ModelSerializer):
@@ -185,6 +194,7 @@ class DonationCodeSerializer(serializers.ModelSerializer):
 class OrganizationDetailSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source="get_status_display")
     penalty_count_5y = serializers.IntegerField()
+    penalty_major_count = serializers.IntegerField()
     levels = serializers.SerializerMethodField()
     public_raised = serializers.SerializerMethodField()
     annual_records = AnnualSerializer(many=True)
@@ -217,7 +227,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         fields = (
             "ubn", "name", "org_type", "representative", "registered_address", "contact_address", "phone",
             "website", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
-            "penalty_count_5y", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
+            "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
             "spending", "mission", "impact", "news", "updated_at",

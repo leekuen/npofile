@@ -38,6 +38,14 @@ def penalty_5y_filter(prefix: str = "") -> Q:
     return Q(**{f"{prefix}decided_on__gte": five_years_ago()})
 
 
+def penalty_shown_q(prefix: str = "") -> Q:
+    """組織頁直接顯示、站上各處會數到的裁罰（LK-57）：任何時期的重大＋處分日在近 5 年內的一般。
+    輕微與超過 5 年（或沒有處分日）的一般收在組織頁「其他紀錄」，不算進任何數字。"""
+    return Q(**{f"{prefix}level": Penalty.Level.MAJOR}) | (
+        Q(**{f"{prefix}level": Penalty.Level.GENERAL}) & penalty_5y_filter(prefix)
+    )
+
+
 def has_data_q() -> Q:
     """「有資料」的組織（LK-46，列表排在前面）：組織頁上看得到任一種紀錄——近 5 年的勸募申報、勸募活動或集資、補助、
     財報、年報文件、捐款，或任何一筆裁罰（裁罰永久保留，不看年度）。只有基本資料（財政部名冊、分類、法人登記）的不算。"""
@@ -54,7 +62,11 @@ def has_data_q() -> Q:
 
 
 def with_penalty_count(qs: QuerySet[Organization]) -> QuerySet[Organization]:
-    return qs.annotate(penalty_count_5y=Count("penalties", filter=penalty_5y_filter("penalties__"), distinct=True))
+    """penalty_count_5y：直接顯示的裁罰筆數（近 5 年一般＋任何時期重大，LK-57）；penalty_major_count：其中重大的。"""
+    return qs.annotate(
+        penalty_count_5y=Count("penalties", filter=penalty_shown_q("penalties__"), distinct=True),
+        penalty_major_count=Count("penalties", filter=Q(penalties__level=Penalty.Level.MAJOR), distinct=True),
+    )
 
 
 def _check(key: str, label: str, met: bool, hint: str = "") -> dict:

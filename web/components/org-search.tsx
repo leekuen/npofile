@@ -260,7 +260,7 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
         <span className="text-center">層級</span>
         <span>組織</span>
         <span className="text-right">近 5 年公開募款</span>
-        <span>近 5 年裁罰</span>
+        <span>裁罰</span>
         <span className="hidden md:block">營運狀態</span>
         <span />
       </div>
@@ -286,7 +286,7 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
                     <StatusBadge status={org.status} label={org.status_label} />
                     <span className="sm:hidden">
-                      <PenaltyBadge count={org.penalty_count_5y} />
+                      <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} />
                     </span>
                   </span>
                 </p>
@@ -315,7 +315,7 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
               </span>
               <span className="hidden text-sm sm:block">
                 {org.penalty_count_5y > 0 ? (
-                  <PenaltyBadge count={org.penalty_count_5y} short />
+                  <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} short />
                 ) : (
                   <span className="text-ink-500">無</span>
                 )}

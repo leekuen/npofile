@@ -182,6 +182,12 @@ async function AboutBody() {
         <p>
           募款、勸募活動、捐款紀錄只收{window5}，比較有參考性，也讓頁面載入快。<strong className="font-semibold">裁罰紀錄全部年度都保留</strong>，不會因為時間過去而消失。
         </p>
+        <p>
+          組織頁上的裁罰分成重大、一般、輕微三級：重大的不論多久以前都直接列出，近 5 年的一般也直接列出，輕微的與更早的一般收在「其他紀錄」裡。
+          <TextLink href="/penalty-levels" className="ml-1">
+            裁罰怎麼分級
+          </TextLink>
+        </p>
       </Section>
 
       <Section id="score" title="揭露層級怎麼算">

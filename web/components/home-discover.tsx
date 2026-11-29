@@ -5,6 +5,7 @@ import { ApiUnavailableError, getDiscover, getFieldPicks, type OrgQuery } from "
 import type { DiscoverEnding, DiscoverGift, DiscoverPenalty } from "@/lib/types";
 
 import { DiscoverTabs } from "./discover-tabs";
+import { PenaltyLevelTag } from "./penalty-level";
 import { PickCard, pickItem, pickRow } from "./pick-card";
 import { levelMedal, Skeleton } from "./ui";
 
@@ -45,7 +46,10 @@ function PenaltyRow({ p }: { p: DiscoverPenalty }) {
       <Link href={`/orgs/${p.org_ubn}?tab=penalties`} className={`min-w-0 ${link}`}>
         {p.org_name}
       </Link>
-      <span className="col-start-1 row-start-3 text-ink-700 sm:col-start-auto sm:row-start-auto">{p.kind}</span>
+      <span className="col-start-1 row-start-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-700 sm:col-start-auto sm:row-start-auto">
+        <PenaltyLevelTag level={p.level} />
+        {p.kind}
+      </span>
       <span className="text-right font-semibold whitespace-nowrap text-red-700">{p.fine_text.replace("罰鍰：", "罰鍰 ")}</span>
     </li>
   );
@@ -154,7 +158,7 @@ export async function FieldPicksSection({ query }: { query: OrgQuery }) {
   return (
     <section aria-labelledby="picks-title" className={box}>
       <h2 id="picks-title" className="font-display text-lg font-bold text-balance text-ink-900 sm:text-xl">
-        {picks.label}：近 5 年沒有受裁罰、有公益勸募紀錄的組織
+        {picks.label}：近 5 年沒有重大或一般裁罰、有公益勸募紀錄的組織
       </h2>
       <p className="mt-1 text-sm text-ink-500">名稱看得出相關的排前面。揭露層級只看資料公開了多少，不代表本站背書。</p>
       {picks.orgs.length ? (

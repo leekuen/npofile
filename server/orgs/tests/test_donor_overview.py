@@ -24,8 +24,13 @@ class DonorOverviewTests(TestCase):
         self.api = APIClient()
         self.a = Organization.objects.create(ubn="11111111", name="甲協會")
         self.b = Organization.objects.create(ubn="22222222", name="乙基金會")
-        Penalty.objects.create(organization=self.b, content="違反公益勸募條例", decided_on=date(2001, 1, 1))  # 很舊也算
-        Penalty.objects.create(organization=self.b, content="未依限公開徵信")
+        # 跟組織頁頁首同口徑（LK-57）：重大不限年份、一般只算近 5 年
+        Penalty.objects.create(organization=self.b, content="本部依法將勸募許可函予以廢止", decided_on=date(2001, 1, 1))
+        Penalty.objects.create(organization=self.b, content="未依限公開徵信", decided_on=date.today())
+        Penalty.objects.create(organization=self.b, content="未依限公開徵信", decided_on=date(2001, 1, 1))  # 很舊的一般不算
+        Penalty.objects.create(organization=self.b, category=Penalty.Category.LABOR,
+                               content="加徵滯納金：勞工退休金條例第19條第1項；雇主未按時繳納勞工退休金致加徵滯納金。",
+                               decided_on=date.today())  # 輕微不算
         y = roc_now()
         self.big = self.donor("大公司", Donor.Kind.COMPANY)
         self.give(self.big, self.a, 300, on(y - 2))
@@ -85,7 +90,7 @@ class DonorOverviewTests(TestCase):
         y = roc_now()
         self.assertEqual(orgs["11111111"]["years"], [y - 2])
         self.assertEqual(orgs["11111111"]["penalty_count"], 0)
-        self.assertEqual(orgs["22222222"]["penalty_count"], 2)  # 裁罰不限年份
+        self.assertEqual(orgs["22222222"]["penalty_count"], 2)  # 很舊的重大＋近期的一般
 
     def test_list_has_year_count_and_last_date_without_n_plus_1(self):
         with CaptureQueriesContext(connection) as ctx:

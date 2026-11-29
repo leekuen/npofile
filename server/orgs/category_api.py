@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.db.models import Count, Sum
+from django.db.models import Count, F, Sum
 from django.http import Http404
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -91,7 +91,9 @@ def category_overview(request, code):
         .order_by("-total")[:TOP]
     )
     labels = dict(Donor.Kind.choices)
-    penalties = Penalty.objects.filter(organization__in=orgs).select_related("organization").order_by("-decided_on")
+    # 只列組織頁直接顯示的（LK-57：近 5 年一般＋任何時期重大）
+    penalties = (Penalty.objects.filter(scoring.penalty_shown_q(), organization__in=orgs).select_related("organization")
+                 .order_by(F("decided_on").desc(nulls_last=True), "-id"))
     parent = taxonomy.PARENT.get(code)
     return Response(
         {
@@ -106,7 +108,7 @@ def category_overview(request, code):
             "since_roc_year": since,
             "org_count": orgs.count(),
             "raised_5y": unique_orgs.aggregate(t=Sum("public_raised_5y"))["t"] or 0,
-            "penalized_5y": orgs.filter(scoring.penalty_5y_filter("penalties__")).distinct().count(),
+            "penalized_5y": orgs.filter(scoring.penalty_shown_q("penalties__")).distinct().count(),  # LK-57：輕微不算
             "top_level": [_org_brief(o) for o in orgs.order_by("-disclosure_level", "-public_raised_5y", "name")[:TOP]],
             "top_raised": [_org_brief(o, {"raised_5y": o.public_raised_5y}) for o in top_raised],
             "top_donors": [
@@ -116,6 +118,7 @@ def category_overview(request, code):
             ],
             "penalties": [
                 {"id": p.id, "decided_on": p.decided_on, "content": p.content, "fine_text": p.fine_text,
+                 "level": p.level, "level_note": p.level_note,
                  "org_ubn": p.organization.ubn, "org_name": p.organization.name}
                 for p in penalties[:PENALTIES]
             ],
