@@ -20,6 +20,7 @@ import { CountUp } from "./count-up";
 import { FinancialChart, TrendChart } from "./financial-chart";
 import { SpendingBar } from "./spending-bar";
 import { HashHighlight } from "./hash-highlight";
+import { OrgNews } from "./org-news";
 import {
   Card,
   EmptyState,
@@ -123,8 +124,9 @@ export async function OrgDetailView({
 
       {/* 桌機：左欄摘要＋分頁，右欄揭露層級＋基本資料；手機依序疊成摘要、右欄、分頁 */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start">
-        <div className="lg:col-start-1">
+        <div className="space-y-4 lg:col-start-1">
           <OrgSummary org={org} />
+          <OrgNews news={org.news ?? []} />
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
