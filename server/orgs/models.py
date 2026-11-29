@@ -631,11 +631,19 @@ class OrgMission(models.Model):
         FIRST_SENTENCE = "first_sentence", "取原文第一句"
         MANUAL = "manual", "管理員填寫"
 
+    class Origin(models.TextChoices):
+        """原文從哪來（LK-65）；同一個組織，前面的有了就不被後面的蓋掉：名冊 > 會員頁 > 官網。"""
+        REGISTRY = "registry", "主管機關名冊"
+        TWNPOS = "twnpos", "台灣公益資訊中心會員頁"
+        WEBSITE = "website", "組織官網"
+
     organization = models.OneToOneField(
         Organization, on_delete=models.CASCADE, related_name="mission", verbose_name="組織"
     )
     text = models.TextField("宗旨原文")
     summary = models.CharField("一句話介紹", max_length=80, help_text="40 字內；顯示在組織名稱下方與推薦卡。")
+    intro = models.TextField("幾行介紹", blank=True, help_text="一行一句（最多 3 行）：想達成什麼、做哪些事、幫助誰。顯示在組織頁頂端。")
+    origin = models.CharField("原文出處", max_length=20, choices=Origin.choices, default=Origin.WEBSITE)
     summary_method = models.CharField("摘要方式", max_length=20, choices=Method.choices, default=Method.FIRST_SENTENCE)
     source_name = models.CharField("來源", max_length=100, blank=True)
     source_url = models.URLField("原文網址", max_length=1000, blank=True)

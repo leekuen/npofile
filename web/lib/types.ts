@@ -273,9 +273,11 @@ export interface RegistryEntry {
 export interface OrgMission {
   /** 40 字內，顯示在組織名稱下方與推薦卡 */
   summary: string;
+  /** 2～3 行白話介紹（想達成什麼、做哪些事、幫助誰；LK-65），沒整理過是空陣列 */
+  intro: string[];
   text: string;
-  origin: "manual" | "registry" | "website";
-  /** 原文出處的名稱：「教育部名冊」「組織官網」「本站整理」 */
+  origin: "manual" | "registry" | "twnpos" | "website";
+  /** 原文出處的名稱：「教育部名冊」「台灣公益資訊中心會員頁」「組織官網」「本站整理」 */
   origin_label: string;
   source_name: string;
   source_url: string;

@@ -1,5 +1,6 @@
 """組織官網成立宗旨（LK-54）：選哪一頁、頁裡取哪一段、一句話介紹。不連網。"""
 
+import json
 import unittest
 from types import SimpleNamespace
 
@@ -109,35 +110,73 @@ class FirstSentenceTests(unittest.TestCase):
         self.assertTrue(out.startswith("推"))
 
 
+def api_client(text):
+    return SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: SimpleNamespace(
+        stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)])))
+
+
+GOOD = '{"about_org": true, "summary": "陪伴自閉症者與家庭", "intro": ["- 希望自閉症者能在社區自立生活", "提供早療、就業輔導與家庭支持", "1. 服務自閉症者與家人"]}'
+
+
 class SummarizeTests(unittest.TestCase):
     def test_no_summarizer_uses_first_sentence(self):
-        self.assertEqual(mission.summarize("某會", "照顧獨居長者。其他。", None), ("照顧獨居長者", "first_sentence"))
+        self.assertEqual(mission.summarize("某會", "照顧獨居長者。其他。", None), ("照顧獨居長者", [], "first_sentence"))
 
-    def test_claude_result_used(self):
-        client = SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: SimpleNamespace(
-            stop_reason="end_turn", content=[SimpleNamespace(type="text", text="「陪伴自閉症者與家庭」")])))
-        s = mission.ClaudeSummarizer(client, model="m")
-        self.assertEqual(mission.summarize("某會", "很長的原文。", s), ("陪伴自閉症者與家庭", "claude"))
+    def test_claude_summary_and_intro_lines(self):
+        s = mission.ClaudeSummarizer(api_client(GOOD), model="m")
+        self.assertEqual(mission.summarize("某會", "很長的原文。", s), (
+            "陪伴自閉症者與家庭", ["希望自閉症者能在社區自立生活", "提供早療、就業輔導與家庭支持", "服務自閉症者與家人"], "claude"))
+
+    def test_year_at_line_start_kept(self):
+        out = mission.check({"about_org": True, "summary": "照顧長者", "intro": ["1990年成立，照顧長者"]})
+        self.assertEqual(out["intro"], ["1990年成立，照顧長者"])
+
+    def test_not_about_org_gives_no_mission(self):
+        s = mission.ClaudeSummarizer(api_client('{"about_org": false, "summary": "", "intro": []}'), model="m")
+        self.assertIsNone(mission.summarize("某會", "本週末義賣活動。", s))
 
     def test_claude_error_or_too_long_falls_back(self):
         def boom(**kw):
             raise RuntimeError("401")
 
         s = mission.ClaudeSummarizer(SimpleNamespace(messages=SimpleNamespace(create=boom)), model="m")
-        self.assertEqual(mission.summarize("某會", "照顧長者。", s), ("照顧長者", "first_sentence"))
-        long = SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: SimpleNamespace(
-            stop_reason="end_turn", content=[SimpleNamespace(type="text", text="長" * 80)])))
-        self.assertEqual(mission.summarize("某會", "照顧長者。", mission.ClaudeSummarizer(long, model="m"))[1],
-                         "first_sentence")
+        self.assertEqual(mission.summarize("某會", "照顧長者。", s), ("照顧長者", [], "first_sentence"))
+        long = mission.ClaudeSummarizer(api_client('{"about_org": true, "summary": "%s", "intro": []}' % ("長" * 80)), model="m")
+        self.assertEqual(mission.summarize("某會", "照顧長者。", long)[2], "first_sentence")
+        long_line = mission.check({"about_org": True, "summary": "照顧長者", "intro": ["長" * 70]})
+        self.assertIsNone(long_line)
 
     def test_max_calls(self):
         calls = []
         client = SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: calls.append(1) or SimpleNamespace(
-            stop_reason="end_turn", content=[SimpleNamespace(type="text", text="一句話")])))
+            stop_reason="end_turn", content=[SimpleNamespace(type="text", text=GOOD)])))
         s = mission.ClaudeSummarizer(client, model="m", max_calls=1)
         s("a", "x")
         self.assertIsNone(s("b", "y"))
         self.assertEqual(len(calls), 1)
+
+
+class ClaudeCodeSummarizerTests(unittest.TestCase):
+    def test_runs_cli_without_tools_and_reads_structured_output(self):
+        seen = {}
+
+        def run(args, **kw):
+            seen.update(args=args, input=kw["input"])
+            out = {"is_error": False, "structured_output": json.loads(GOOD)}
+            return SimpleNamespace(stdout=json.dumps(out), stderr="", returncode=0)
+
+        s = mission.ClaudeCodeSummarizer("claude", model="m", run=run)
+        out = mission.summarize("某會", "宗旨原文。", s, "台灣公益資訊中心會員頁")
+        self.assertEqual(out[0], "陪伴自閉症者與家庭")
+        self.assertEqual(out[2], "claude")
+        self.assertIn("--tools", seen["args"])
+        self.assertEqual(seen["args"][seen["args"].index("--tools") + 1], "")
+        self.assertIn("台灣公益資訊中心會員頁", seen["input"])
+
+    def test_cli_error_falls_back(self):
+        run = lambda args, **kw: SimpleNamespace(stdout='{"is_error": true, "result": "auth"}', stderr="", returncode=1)
+        s = mission.ClaudeCodeSummarizer("claude", model="m", run=run)
+        self.assertEqual(mission.summarize("某會", "照顧長者。", s)[2], "first_sentence")
 
 
 class FetchTests(unittest.TestCase):
@@ -165,6 +204,36 @@ class FetchTests(unittest.TestCase):
         targets = [("1", "a", "https://www.facebook.com/npo"), ("2", "b", "https://down.example.org/"), ("3", "c", SITE)]
         items = list(mission.fetch(FakeClient(self.pages()), mission_targets=targets, limit=2))
         self.assertEqual([i.ubn for i in items], ["3"])  # 臉書不算組織數；連不上的算一個
+
+
+class SourceOrderTests(unittest.TestCase):
+    def test_registry_first_then_twnpos_then_website(self):
+        pages = {SITE: HOME, SITE + "about/mission": MISSION_PAGE, SITE + "about": SELF_PAGE}
+        raw = [{"ubn": "1", "name": "甲", "text": "推動特殊教育，辦理教師研習與家長講座。", "source_name": "教育部名冊", "source_url": "u"}]
+        items = list(mission.fetch(FakeClient(pages), mission_raw=raw,
+                                   mission_targets=[("1", "甲", SITE), ("2", "乙", SITE)]))
+        self.assertEqual([(i.ubn, i.data["origin"]) for i in items], [("1", "registry"), ("2", "website")])
+
+    def test_twnpos_profile_and_website(self):
+        member_page = {"post": {"i18nData": {"sections": [
+            {"type": "pureText", "content": {"text": '<p><strong>官方網站：</strong><a href="https://www.ewca.org.tw/">https://www.ewca.org.tw/</a></p>'}},
+            {"type": "pureText", "content": {"title": "組織介紹", "text": "<p>本會於民國92年成立，致力守護獨居、拾荒等清寒長者。</p>"}},
+            {"type": "pureText", "content": {"title": "財務資訊視覺化說明", "text": "<p>桑基圖</p>"}},
+        ]}}}
+        listing = {"data": {"articles": [{"id": "abc", "title": "社團法人中華民國老人福利關懷協會", "subtitle": "會員編號：A0560"}]}}
+
+        class Client:
+            def get(self, url, **kw):
+                return SimpleNamespace(json=lambda: listing if "api.oen.tw" in url else member_page)
+
+        items = list(mission.fetch(Client(), orgs=[("11111111", "社團法人中華民國老人福利關懷協會")],
+                                   mission_targets=[("11111111", "x", SITE)]))
+        self.assertEqual(len(items), 1)
+        d = items[0].data
+        self.assertEqual((d["origin"], d["website"]), ("twnpos", "https://www.ewca.org.tw/"))
+        self.assertTrue(d["text"].startswith("組織介紹：本會於民國92年成立"))
+        self.assertNotIn("桑基圖", d["text"])
+        self.assertEqual(items[0].source_url, "https://twnpos.org.tw/team/abc")
 
 
 if __name__ == "__main__":
