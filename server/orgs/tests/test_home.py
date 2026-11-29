@@ -320,10 +320,33 @@ class GuideTests(PickBase):
         self.raised(org)
         categorize()
         home.guide()
-        with self.assertNumQueries(7):  # 只剩算資料摘要那七支
+        with self.assertNumQueries(8):  # 只剩算資料摘要那七支＋讀資料庫快取一支（LK-56）
             home.guide()
         Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=3))  # 新的裁罰 → 不再推薦
         self.assertNotIn("animal", [f["code"] for f in home.guide()["fields"]])
+
+    def test_warm_builds_every_combo_once(self):
+        """排程先算好每種勾選組合（LK-56）：之後前台任何組合都不用重算；資料變了才再算。"""
+        from unittest import mock
+
+        from django.core.management import call_command
+
+        org = self.org("10000001", "台南市流浪動物協會")
+        self.raised(org)
+        categorize()
+        self.assertEqual(home.care_combos(), [(), ("spending",), ("mission",), ("spending", "mission")])
+        self.assertEqual(home.warm_guide(), (4, 4))
+        self.assertEqual(home.warm_guide(), (0, 4))  # 快取還在：不重算
+        with mock.patch.object(home, "_build_guide", side_effect=AssertionError("不該重算")):
+            for q in ("", "care=spending", "care=mission", "care=mission,spending", "care=bogus"):
+                APIClient().get(f"/api/home/guide?{q}")
+        Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=3))
+        out = __import__("io").StringIO()
+        call_command("warm_home_cache", stdout=out)
+        self.assertIn("4 種組合，重算 4 種", out.getvalue())
+        out = __import__("io").StringIO()
+        call_command("warm_home_cache", stdout=out)
+        self.assertEqual(out.getvalue(), "")  # 沒重算就不寫紀錄
 
     def test_mission_change_invalidates(self):
         org = self.org("10000001", "台南市流浪動物協會")
@@ -442,7 +465,7 @@ class CareTests(PickBase):
         a, b, c, d = self.four()
         categorize()
         home.guide({"care": "mission,spending"})
-        with self.assertNumQueries(7):  # 寫法不同、組合一樣 → 同一份快取，只剩算資料摘要那七支
+        with self.assertNumQueries(8):  # 寫法不同、組合一樣 → 同一份快取，只剩算資料摘要那七支＋讀快取一支
             r = home.guide({"care": "spending,mission,spending"})
         self.assertEqual(r["picked"], ["spending", "mission"])
         self.assertEqual(r["cares"], [{"key": "spending", "label": "有經費去向資料"}, {"key": "mission", "label": "有理念介紹"}])
