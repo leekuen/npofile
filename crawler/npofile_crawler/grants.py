@@ -89,6 +89,9 @@ ATTACHMENT_RE = re.compile(r'href="([^"]*filedownload\?file=[^"]+?\.(ods|csv)[^"
 
 PAREN_TAIL_RE = re.compile(r"\([^()]*\)$")
 ATTACHED_RE = re.compile(r"^(.+?(?:基金會|協會|法人|教會|醫院|學會|總會|聯合會|促進會|服務會|慈善會))(附設|附屬)(.+)$")
+# 組織名稱開頭的法人類別（LK-58）：公告常把「財團法人誠致教育基金會」寫成「誠致教育基金會」
+LEGAL_PREFIX_RE = re.compile(r"^(?:醫療|學校|宗教|社會福利)?(?:財團|社團)法人")
+QUOTES = "「」『』\"“”'‘’"
 
 
 @dataclass(frozen=True)
@@ -240,26 +243,40 @@ def ods_table(data: bytes) -> Iterator[list[str]]:
 
 
 def normalize(name: str) -> str:
-    return _clean(name).replace("臺", "台").replace("（", "(").replace("）", ")")
+    # 「巿」（U+5DFF）常被打成「市」：一個字換一個字，長度不變（附設單位名稱要從原文切）
+    return _clean(name).replace("臺", "台").replace("巿", "市").replace("（", "(").replace("）", ")")
 
 
 class OrgMatcher:
     """名稱 → 統編。只認「正規化後完全相同、而且只有一個組織叫這個名字」；
-    「X附設Y」「X(台中分事務所)」歸給上層的 X（同樣要完全相同且唯一）。不做模糊比對。"""
+    「X附設Y」「X(台中分事務所)」歸給上層的 X（同樣要完全相同且唯一）。不做模糊比對。
 
-    def __init__(self, orgs: Iterable[tuple[str, str]]):
+    loose_prefix=True（只給企業捐贈用，LK-58）：受贈名稱沒寫法人類別（「誠致教育基金會」）時，
+    再拿「去掉開頭法人類別後」的名稱比一次，一樣要唯一（財團法人X 跟 社團法人X 都有就不認）。
+    名稱自己寫了法人類別的照舊要完全相同——寫「社團法人X」不會對到「財團法人X」。"""
+
+    def __init__(self, orgs: Iterable[tuple[str, str]], loose_prefix: bool = False):
         by_name: dict[str, set[str]] = defaultdict(set)
+        by_bare: dict[str, set[str]] = defaultdict(set)
         for ubn, name in orgs:
             if ubn and name:
-                by_name[normalize(name)].add(ubn)
+                key = normalize(name)
+                by_name[key].add(ubn)
+                if loose_prefix:
+                    by_bare[LEGAL_PREFIX_RE.sub("", key)].add(ubn)
         self._by_name = by_name
+        self._by_bare = by_bare
+        self.loose_prefix = loose_prefix
 
     def _unique(self, name: str) -> str | None:
         ubns = self._by_name.get(name)
+        if not ubns and self.loose_prefix and not LEGAL_PREFIX_RE.match(name):
+            ubns = self._by_bare.get(name)
         return next(iter(ubns)) if ubns and len(ubns) == 1 else None
 
     def match(self, recipient: str) -> tuple[str, str] | None:
         """回傳（統編, 附設單位名稱；直接對到時是空字串）；對不到回 None。"""
+        recipient = _clean(recipient).strip(QUOTES)  # 「財團法人台聚教育基金會」整個加了引號
         name = normalize(recipient)
         if ubn := self._unique(name):
             return ubn, ""
@@ -269,7 +286,7 @@ class OrgMatcher:
         m = ATTACHED_RE.match(trimmed)
         if m and (ubn := self._unique(m.group(1))):
             # 正規化只換字不改長度：附設單位名稱從原文切，保留「臺」與全形括號
-            return ubn, _clean(recipient)[m.start(3):m.end(3)]
+            return ubn, recipient[m.start(3):m.end(3)]
         return None
 
 

@@ -96,8 +96,9 @@ export async function getDiscover() {
   return (await get<Discover>("/api/home/discover"))!;
 }
 
-export async function getGuide() {
-  return (await get<Guide>("/api/home/guide"))!;
+export async function getGuide(care = "") {
+  const q = care ? `?${new URLSearchParams({ care })}` : "";
+  return (await get<Guide>(`/api/home/guide${q}`))!;
 }
 
 export async function getFieldPicks(query: OrgQuery) {

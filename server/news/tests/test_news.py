@@ -97,15 +97,12 @@ class FetchNewsTest(TestCase):
         self.assertFalse(NewsArticle.objects.exists())
         self.assertIn("試跑", out)
 
-    def test_skips_while_a_crawl_is_running(self):
+    def test_runs_even_while_a_crawl_is_running(self):
+        # 夜間爬取拖到下午時，白天的新聞輪次照跑（LK-60）
         source, _ = CrawlerSource.objects.get_or_create(key="fia", defaults={"name": "財政部"})
         CrawlRun.objects.create(source=source)
         out = run([entry("台灣世界展望會", "https://n/1")])
-        self.assertIn("略過", out)
-        self.assertFalse(NewsArticle.objects.exists())
-        # 12 小時前就開始、一直沒收尾的紀錄不擋
-        CrawlRun.objects.update(started_at=timezone.now() - timedelta(hours=13))
-        run([entry("台灣世界展望會", "https://n/1")])
+        self.assertNotIn("略過", out)
         self.assertTrue(NewsArticle.objects.exists())
 
     def test_all_feeds_failing_is_an_error(self):

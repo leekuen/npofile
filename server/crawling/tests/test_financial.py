@@ -60,7 +60,7 @@ class MinistrySettlementTests(TestCase):
         run_source(self.source, items=[ministry(self.year)])
         seen = {}
 
-        def fake_fetch(client, limit=None, since_roc=None, orgs=(), have=()):
+        def fake_fetch(client, limit=None, since_roc=None, orgs=(), have=(), listed=None):
             seen["have"] = set(have)
             seen["orgs"] = list(orgs)
             return iter(())

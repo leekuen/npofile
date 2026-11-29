@@ -71,7 +71,8 @@ def record_source_name(source: CrawlerSource) -> str:
 
 
 # 新建來源時的「每次最多跑幾分鐘」：勸募活動與捐贈人清冊每晚接著抓，不讓一次跑整晚（已存在的來源照後台設定）
-DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180}  # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）
+# twnpos：自律聯盟財報要影像辨識，很慢（LK-25）；orgsite：整份官網名單一晚爬不完（約 6 小時），最久沒爬的先、隔天接著爬（LK-60）
+DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120}
 
 
 def ensure_sources() -> None:
@@ -726,8 +727,34 @@ def org_matcher() -> OrgMatcher:
     global _org_matcher
     n = Organization.objects.count()
     if _org_matcher is None or _org_matcher[0] != n:
-        _org_matcher = (n, OrgMatcher(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000)))
+        _org_matcher = (n, OrgMatcher(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000),
+                                      loose_prefix=True))  # 受捐名稱常省略「財團法人」（LK-58）
     return _org_matcher[1]
+
+
+def rematch_pending_gifts(dry_run: bool = False) -> tuple[int, int]:
+    """比對規則放寬後（LK-58），把還在審核清單、沒指定組織的企業捐贈公告重新對一次組織。
+    對到的：自動上架的來源直接上架，否則只補上統編、留在審核清單。回傳（對到筆數, 上架筆數）。"""
+    matcher = org_matcher()
+    found: list[CrawlRecord] = []
+    pending = CrawlRecord.objects.filter(
+        kind="gift", status=CrawlRecord.Status.PENDING, ubn="", organization__isnull=True,
+    ).select_related("source")
+    for rec in pending.iterator(chunk_size=500):
+        d = rec.payload or {}
+        if d.get("party") or not d.get("recipient"):
+            continue
+        hit = matcher.match(d["recipient"])
+        if hit:
+            rec.ubn = hit[0]
+            found.append(rec)
+    if dry_run or not found:
+        return len(found), 0
+    CrawlRecord.objects.bulk_update(found, ["ubn"], batch_size=500)
+    auto = [r for r in found if r.source.auto_approve]
+    ok, _failed = apply_records(auto, CrawlRecord.Status.AUTO)
+    recompute_ubns({r.ubn for r in auto})
+    return len(found), ok
 
 
 def _apply_annual_donor_list(rec: CrawlRecord, org: Organization, source_name: str) -> None:
