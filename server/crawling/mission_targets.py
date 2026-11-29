@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 from collections.abc import Iterator
 
 from django.conf import settings
@@ -23,10 +24,13 @@ def targets() -> Iterator[tuple[str, str, str]]:
     last = OrgMissionCheck.objects.filter(ubn=OuterRef("ubn")).values("checked_at")[:1]
     has_registry = RegistryEntry.objects.exclude(purpose="").exclude(organization=None).values("organization_id")
     locked = OrgMission.objects.filter(locked=True).values("organization_id")
+    # 會員頁（twnpos）已經有介紹的，不再到官網找（LK-65）
+    better = OrgMission.objects.filter(origin=OrgMission.Origin.TWNPOS).values("organization_id")
     qs = (
         Organization.objects.exclude(website="")
         .exclude(id__in=has_registry)
         .exclude(id__in=locked)
+        .exclude(id__in=better)
         .annotate(last_checked=Subquery(last))
         .order_by(F("last_checked").asc(nulls_first=True), "-disclosure_level", "ubn")
         .values_list("ubn", "name", "website")
@@ -39,30 +43,63 @@ def targets() -> Iterator[tuple[str, str, str]]:
 
 
 def summarizer():
-    """有 ANTHROPIC_API_KEY 才請 Claude 濃縮；沒有（或沒裝 anthropic 套件）回 None，一句話介紹改取原文第一句。"""
-    if not settings.ANTHROPIC_API_KEY:
+    """整理介紹用的 Claude（LK-65）：有 ANTHROPIC_API_KEY 走 API；否則有 CLAUDE_CODE_OAUTH_TOKEN 而且裝了 Claude Code
+    就走 `claude -p`（訂閱帳號，正式站用這個）；都沒有回 None，一句話介紹改取原文第一句。每次最多 MISSION_SUMMARY_MAX_PER_RUN 家。"""
+    max_calls = settings.MISSION_SUMMARY_MAX_PER_RUN or None
+    if settings.ANTHROPIC_API_KEY:
+        try:
+            import anthropic
+        except ImportError:
+            log.warning("orgsite_mission: 設了 ANTHROPIC_API_KEY 但沒裝 anthropic 套件，一句話介紹改取原文第一句")
+            return None
+        return mission.ClaudeSummarizer(anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY),
+                                        model=settings.MISSION_SUMMARY_MODEL, max_calls=max_calls)
+    if not settings.CLAUDE_CODE_OAUTH_TOKEN:
         return None
-    try:
-        import anthropic
-    except ImportError:
-        log.warning("orgsite_mission: 設了 ANTHROPIC_API_KEY 但沒裝 anthropic 套件，一句話介紹改取原文第一句")
+    command = shutil.which(settings.FINANCIAL_EXTRACT_CLI)
+    if command is None:
+        log.warning("orgsite_mission: 設了 CLAUDE_CODE_OAUTH_TOKEN 但找不到 %s 指令，一句話介紹改取原文第一句",
+                    settings.FINANCIAL_EXTRACT_CLI)
         return None
-    return mission.ClaudeSummarizer(
-        anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY), model=settings.MISSION_SUMMARY_MODEL,
-        max_calls=settings.MISSION_SUMMARY_MAX_PER_RUN or None,
-    )
+    return mission.ClaudeCodeSummarizer(command, model=settings.MISSION_SUMMARY_MODEL, max_calls=max_calls)
 
 
-def seen(source: CrawlerSource) -> dict[str, str]:
-    """每個組織最近一次送審的原文雜湊（不論核准、退回或還在等）：原文沒變就不再送審、不再花錢摘要。"""
+def raw() -> Iterator[dict]:
+    """主管機關名冊上有宗旨的組織（LK-65）：宗旨＋主要業務＋服務對象一起給 Claude 整理，不用上網。管理員改過的跳過。"""
+    locked = set(OrgMission.objects.filter(locked=True).values_list("organization_id", flat=True))
+    rows = (RegistryEntry.objects.exclude(purpose="").exclude(organization=None).select_related("organization")
+            .order_by("organization_id", "authority", "id"))
+    last = None
+    for r in rows.iterator():
+        if r.organization_id == last or r.organization_id in locked:
+            continue
+        last = r.organization_id
+        parts = [f"成立宗旨：{r.purpose.strip()}"]
+        if r.main_business.strip():
+            parts.append(f"主要業務：{r.main_business.strip()}")
+        if r.service_targets.strip():
+            parts.append(f"服務對象：{r.service_targets.strip()}")
+        yield {"ubn": r.organization.ubn, "name": r.organization.name, "text": "\n".join(parts),
+               "source_name": f"{r.authority}名冊" if r.authority else r.source_name, "source_url": r.source_url}
+
+
+def seen(source: CrawlerSource, with_claude: bool = False) -> dict[str, str]:
+    """每個組織最近一次送出的原文雜湊（不論核准、退回或還在等）：原文沒變就不再送、不再花錢摘要。
+    with_claude：這次有 Claude 可用——以前只取第一句的不算數，會重新整理一次（LK-65）。"""
     out: dict[str, str] = {}
     rows = (CrawlRecord.objects.filter(source=source, kind=CrawlRecord.Kind.MISSION)
             .order_by("created_at", "id").values_list("ubn", "payload"))
     for ubn, payload in rows.iterator():
-        if payload.get("text"):
-            out[ubn] = mission.text_hash(payload["text"])
+        if not payload.get("text"):
+            continue
+        if with_claude and payload.get("summary_method") != "claude":
+            out.pop(ubn, None)
+            continue
+        out[ubn] = mission.text_hash(payload["text"])
     return out
 
 
 def options(source: CrawlerSource) -> dict:
-    return {"mission_targets": targets(), "summarizer": summarizer(), "mission_seen": seen(source)}
+    summ = summarizer()
+    return {"mission_raw": raw(), "mission_targets": targets(), "summarizer": summ,
+            "mission_seen": seen(source, with_claude=summ is not None)}

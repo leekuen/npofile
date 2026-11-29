@@ -83,6 +83,34 @@ def list_members(client: PoliteClient) -> list[Member]:
     return out
 
 
+PROFILE_TITLES = ("組織介紹", "服務宗旨")
+WEBSITE_RE = re.compile(r"官方網站\s*[:：]?\s*(?:<[^>]+>\s*)*?<a[^>]+href=\"(https?://[^\"]+)\"")
+
+
+def _plain(html: str) -> str:
+    from bs4 import BeautifulSoup
+
+    return re.sub(r"\s+", " ", BeautifulSoup(html or "", "html.parser").get_text(" ")).strip()
+
+
+def member_profile(client: PoliteClient, member: Member) -> tuple[str, str]:
+    """會員頁的（官方網站, 「組織介紹」＋「服務宗旨」原文）（LK-65）；沒有就是空字串。組織自己填在自律聯盟的。"""
+    post = client.get(f"{SITE}/team/{member.id}", params={"_data": "routes/team.$articleId"}).json().get("post") or {}
+    website, parts = "", []
+    for s in (post.get("i18nData") or {}).get("sections") or []:
+        c = s.get("content") or {}
+        if s.get("type") != "pureText":
+            continue
+        html = c.get("text") or ""
+        if not website and (m := WEBSITE_RE.search(html)):
+            website = m.group(1).strip()
+        if (c.get("title") or "").strip() in PROFILE_TITLES:
+            text = _plain(html)
+            if text:
+                parts.append(f"{c['title'].strip()}：{text}")
+    return website, "\n".join(parts)
+
+
 def report_link(client: PoliteClient, member: Member) -> str | None:
     """會員頁「瀏覽財務報告」的連結；短網址（supr.link）的頁面裡才有真正的雲端網址。"""
     post = client.get(f"{SITE}/team/{member.id}", params={"_data": "routes/team.$articleId"}).json().get("post") or {}

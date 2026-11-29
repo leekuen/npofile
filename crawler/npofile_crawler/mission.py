@@ -15,8 +15,11 @@ from __future__ import annotations
 
 import hashlib
 import html as htmllib
+import json
 import logging
 import re
+import subprocess
+import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from urllib.parse import unquote, urljoin, urlparse
@@ -194,15 +197,74 @@ def first_sentence(text: str, limit: int = SUMMARY_MAX) -> str:
     return sentence
 
 
-PROMPT = """以下是「{name}」官網或主管機關名冊上的成立宗旨。請用一句話（不超過 {limit} 個中文字）告訴捐款人這個組織在做什麼、幫助誰。
-只根據原文，不要加原文沒有的事；不要寫組織名稱開頭，不要加引號或句號以外的標點收尾。只回那一句話。
+INTRO_LINES = 3
+INTRO_LINE_MAX = 45
+
+PROMPT = """以下是「{name}」的自我介紹或成立宗旨（來源：{origin}）。請幫一般捐款人整理成好懂的介紹，只根據原文，不要加原文沒有的事。
+
+回 JSON：
+- about_org：原文真的是在介紹這個組織（宗旨、使命、在做什麼）就是 true；是新聞、單一活動公告、募款文案、網站說明或看不出組織在做什麼就是 false
+- summary：一句話（不超過 {limit} 個中文字），說這個組織在做什麼、幫助誰；不要用組織名稱開頭
+- intro：{lines} 行以內、每行不超過 {line_max} 個中文字，依序講「想達成什麼（願景、使命）」「主要做哪些事」「幫助誰、在哪裡」；不要重複 summary 那句話，用白話，不用條列符號
+about_org 是 false 時 summary 留空、intro 給空陣列。
 
 原文：
 {text}"""
 
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "about_org": {"type": "boolean"},
+        "summary": {"type": "string"},
+        "intro": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["about_org", "summary", "intro"],
+    "additionalProperties": False,
+}
+
+BULLET_RE = re.compile(r"^(?:[-•・*]|\d{1,2}[.、）)]|[一二三四五][、.])\s*")
+NOT_ABOUT = "not_about"  # Claude 判斷原文不是在介紹組織：這一筆不產生介紹
+
+
+def build_prompt(name: str, text: str, origin: str = "組織官網") -> str:
+    return PROMPT.format(name=name, origin=origin, limit=SUMMARY_MAX, lines=INTRO_LINES, line_max=INTRO_LINE_MAX,
+                         text=text[:MAX_TEXT])
+
+
+def _loads(text: str) -> dict | None:
+    m = re.search(r"\{.*\}", text or "", re.S)
+    try:
+        raw = json.loads(m.group(0) if m else text)
+    except (ValueError, TypeError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def check(raw) -> dict | str | None:
+    """Claude 的回覆 → {"summary", "intro": [行…]}；判斷不是介紹回 NOT_ABOUT；格式不對、太長回 None（改取第一句）。
+    舊介面只回一句話字串也收。"""
+    if isinstance(raw, str):
+        raw = {"about_org": True, "summary": raw, "intro": []}
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("about_org") is False:
+        return NOT_ABOUT
+    summary = _clean(str(raw.get("summary") or "")).strip("「」\"' ")
+    if not summary or len(summary) > SUMMARY_MAX + 5:
+        return None
+    lines = []
+    for line in raw.get("intro") or []:
+        line = BULLET_RE.sub("", _clean(str(line))).strip("「」\"' ")
+        if not line:
+            continue
+        if len(line) > INTRO_LINE_MAX + 10:  # 一行太長：整段不採用（不截斷，避免斷在半句）
+            return None
+        lines.append(line)
+    return {"summary": summary, "intro": lines[:INTRO_LINES]}
+
 
 class ClaudeSummarizer:
-    """summarizer(組織名稱, 原文) → 一句話；API 出錯、被拒絕、太長都回 None（改用第一句），不中斷爬蟲。"""
+    """走 API（ANTHROPIC_API_KEY）。summarizer(組織名稱, 原文, 來源) → check() 的結果；出錯回 None，不中斷爬蟲。"""
 
     method = "claude"
 
@@ -216,37 +278,89 @@ class ClaudeSummarizer:
         self.max_calls = max_calls
         self.calls = 0
 
-    def __call__(self, name: str, text: str) -> str | None:
+    def __call__(self, name: str, text: str, origin: str = "組織官網"):
         if self.max_calls is not None and self.calls >= self.max_calls:
             return None
         self.calls += 1
         try:
             response = self.client.messages.create(
                 model=self.model,
-                max_tokens=300,
-                messages=[{"role": "user", "content": PROMPT.format(name=name, limit=SUMMARY_MAX, text=text[:MAX_TEXT])}],
+                max_tokens=600,
+                messages=[{"role": "user", "content": build_prompt(name, text, origin)}],
+                output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
             )
         except Exception as exc:  # 金鑰錯、額度用完：這一筆改用第一句
             log.warning("mission: summary failed for %s: %s", name, exc)
             return None
         if response.stop_reason == "refusal":
             return None
-        out = _clean(next((b.text for b in response.content if b.type == "text"), "")).strip("「」\"' ")
-        if not out or len(out) > SUMMARY_MAX + 5:
+        text_out = next((b.text for b in response.content if b.type == "text"), "")
+        raw = _loads(text_out)
+        return check(raw if raw is not None else text_out)
+
+
+class ClaudeCodeSummarizer:
+    """用這台機器上登入的 Claude Code（`claude -p`，走 CLAUDE_CODE_OAUTH_TOKEN 訂閱帳號），跟 LK-59 同一套做法：
+    不開任何工具、不載入設定檔與 MCP、在空的暫存資料夾裡跑，原文裡藏的指令沒有東西可用。"""
+
+    method = "claude"
+
+    def __init__(self, command: str = "claude", model: str = "claude-haiku-5-5", timeout: int = 180,
+                 max_calls: int | None = None, run=None):
+        self.command = command
+        self.model = model
+        self.timeout = timeout
+        self.max_calls = max_calls
+        self.run = run or subprocess.run
+        self.calls = 0
+
+    def args(self) -> list[str]:
+        return [
+            self.command, "-p",
+            "--output-format", "json",
+            "--json-schema", json.dumps(SCHEMA),
+            "--model", self.model,
+            "--tools", "",
+            "--strict-mcp-config", "--setting-sources", "",
+            "--no-session-persistence",
+        ]
+
+    def __call__(self, name: str, text: str, origin: str = "組織官網"):
+        if self.max_calls is not None and self.calls >= self.max_calls:
             return None
-        return out
+        self.calls += 1
+        with tempfile.TemporaryDirectory(prefix="npofile-mission-") as folder:
+            try:
+                proc = self.run(self.args(), cwd=folder, input=build_prompt(name, text, origin), capture_output=True,
+                                text=True, encoding="utf-8", timeout=self.timeout)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                log.warning("mission: claude CLI failed for %s: %s", name, exc)
+                return None
+        try:
+            out = json.loads(proc.stdout)
+        except (ValueError, TypeError):
+            log.warning("mission: claude CLI exit %s for %s: %s", proc.returncode, name, (proc.stderr or proc.stdout or "")[-300:])
+            return None
+        if out.get("is_error") or proc.returncode != 0:
+            log.warning("mission: claude CLI error for %s: %s", name, str(out.get("result"))[:300])
+            return None
+        raw = out.get("structured_output")
+        return check(raw if isinstance(raw, dict) else _loads(out.get("result") or ""))
 
 
-Summarizer = Callable[[str, str], "str | None"]
+Summarizer = Callable[..., "dict | str | None"]
 
 
-def summarize(name: str, text: str, summarizer: Summarizer | None) -> tuple[str, str]:
-    """（一句話介紹, 摘要方式）。"""
+def summarize(name: str, text: str, summarizer: Summarizer | None, origin: str = "組織官網"):
+    """（一句話介紹, 幾行介紹, 摘要方式）；Claude 判斷不是在介紹組織回 None（這一筆不產生介紹）。"""
     if summarizer is not None:
-        out = summarizer(name, text)
+        out = summarizer(name, text, origin)
+        out = out if out == NOT_ABOUT else check(out)
+        if out == NOT_ABOUT:
+            return None
         if out:
-            return out, getattr(summarizer, "method", "claude")
-    return first_sentence(text), "first_sentence"
+            return out["summary"], out["intro"], getattr(summarizer, "method", "claude")
+    return first_sentence(text), [], "first_sentence"
 
 
 def text_hash(text: str) -> str:
@@ -286,16 +400,95 @@ def discover(client: PoliteClient, website: str) -> Mission | None:
     return Mission(text, home_url) if text else None
 
 
+ORIGIN_LABELS = {"registry": "主管機關名冊", "twnpos": "台灣公益資訊中心會員頁", "website": "組織官網"}
+TWNPOS_SOURCE = "台灣公益資訊中心（會員介紹）"
+
+
+def _item(ubn: str, name: str, text: str, origin: str, source_name: str, url: str, summarizer, website: str = "") -> Item | None:
+    picked = summarize(name, text, summarizer, ORIGIN_LABELS.get(origin, origin)) if text else None
+    if picked is None and not website:
+        return None  # Claude 判斷不是在介紹組織，也沒有官網要補
+    data = {"origin": origin, "source_name": source_name, "page_url": url, "website": website}
+    if picked is not None:
+        summary, intro, method = picked
+        data.update({"text": text, "summary": summary, "intro": intro, "summary_method": method})
+    return Item("mission", ubn, data, source_url=url, external_id="mission")
+
+
+def twnpos_raw(client: PoliteClient, orgs: Iterable[tuple[str, str]]) -> Iterator[tuple[str, str, str, str, str]]:
+    """台灣公益資訊中心（自律聯盟）會員頁：（統編, 名稱, 介紹原文, 官方網站, 會員頁網址）；名稱對不到組織的跳過。"""
+    from . import twnpos
+    from .grants import OrgMatcher
+
+    matcher = OrgMatcher(orgs)
+    for m in twnpos.list_members(client):
+        hit = matcher.match(m.name)
+        if hit is None or hit[1]:
+            continue
+        try:
+            website, text = twnpos.member_profile(client, m)
+        except Exception as exc:  # 一頁壞掉不影響其他會員
+            log.warning("mission: twnpos %s failed: %s", m.name, exc)
+            continue
+        if website and not is_crawlable_site(website):
+            website = ""
+        yield hit[0], m.name, text[:MAX_TEXT], website, f"{twnpos.SITE}/team/{m.id}"
+
+
 def fetch(client: PoliteClient, limit: int | None = None, mission_targets: Iterable[tuple[str, str, str]] = (),
-          summarizer: Summarizer | None = None, mission_seen: Mapping[str, str] | None = None) -> Iterator[Item]:
-    """mission_targets：（統編, 名稱, 官網）依序爬，limit 算組織數。
-    mission_seen：{統編: 上次抓到的原文 text_hash}；原文沒變就不再送出（不重摘要、不重進審核清單）。"""
+          summarizer: Summarizer | None = None, mission_seen: Mapping[str, str] | None = None,
+          mission_raw: Iterable[Mapping[str, str]] = (), orgs: Iterable[tuple[str, str]] | None = None) -> Iterator[Item]:
+    """三種來源依序做，同一個組織前面的有了，後面就不再找（LK-65）：
+    1. mission_raw：主管機關名冊的宗旨 {ubn, name, text, source_name, source_url}，不用上網，直接整理
+    2. orgs（給了才做）：台灣公益資訊中心會員頁的介紹與官方網站，用名稱對組織
+    3. mission_targets：（統編, 名稱, 官網）到官網找關於頁（LK-54）
+    limit 算組織數。mission_seen：{統編: 上次整理過的原文 text_hash}；原文沒變就不再整理、不再送出。"""
     seen = mission_seen or {}
+    handled: set[str] = set()
     done = 0
-    for ubn, name, website in mission_targets:
-        if limit is not None and done >= limit:
+
+    def room() -> bool:
+        return limit is None or done < limit
+
+    for row in mission_raw:
+        if not room():
             return
-        if not is_crawlable_site(website):
+        ubn, text = row["ubn"], _clean(row.get("text") or "")[:MAX_TEXT]
+        if len(text) < MIN_TEXT:
+            continue
+        handled.add(ubn)
+        if seen.get(ubn) == text_hash(text):
+            continue
+        done += 1
+        item = _item(ubn, row["name"], text, "registry", row.get("source_name", ""), row.get("source_url", ""), summarizer)
+        if item:
+            yield item
+    if orgs is not None:
+        try:
+            members = list(twnpos_raw(client, orgs))
+        except Exception as exc:  # 會員清單整個拿不到：只做官網
+            log.warning("mission: twnpos list failed: %s", exc)
+            members = []
+        for ubn, name, text, website, url in members:
+            if not room():
+                return
+            if ubn in handled:
+                continue
+            usable = len(text) >= MIN_TEXT
+            if usable:
+                handled.add(ubn)
+            if usable and seen.get(ubn) == text_hash(text):
+                text = ""  # 介紹整理過了；官網還是送（ingest 只補空白的）
+            if not text and not website:
+                continue
+            done += 1
+            item = _item(ubn, name, text if usable else "", "twnpos", TWNPOS_SOURCE, url, summarizer, website)
+            if item:
+                yield item
+    for ubn, name, website in mission_targets:
+        if not room():
+            return
+        if ubn in handled or not is_crawlable_site(website):
             continue
         done += 1
         try:
@@ -305,9 +498,6 @@ def fetch(client: PoliteClient, limit: int | None = None, mission_targets: Itera
             continue
         if found is None or seen.get(ubn) == text_hash(found.text):
             continue
-        summary, method = summarize(name, found.text, summarizer)
-        yield Item(
-            "mission", ubn,
-            {"text": found.text, "summary": summary, "summary_method": method, "page_url": found.page_url},
-            source_url=found.page_url, external_id="mission",
-        )
+        item = _item(ubn, name, found.text, "website", SOURCE_NAME, found.page_url, summarizer)
+        if item:
+            yield item

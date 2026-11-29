@@ -26,7 +26,7 @@ class Source:
     # orgs_city＝（統編, 名稱, 所在縣市）名冊、seen_regs＝已存過的法院登記公告編號、floor_reached＝法院登記公告回補完了沒、listed＝列表讀到幾筆（[0]，給 crawl 判斷網站改版）、
     # targets＝要爬的（統編, 官網）、extractor＝讀報告數字的 financials.ClaudeExtractor（沒設金鑰是 None）、seen_docs＝已讀過數字的檔案網址
     # have＝已經收過的財報編號（不再下載）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
-    # mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝一句話介紹用的 mission.ClaudeSummarizer（沒設金鑰是 None）、
+    # mission_raw＝主管機關名冊的宗旨（LK-65）、mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝整理介紹的 mission.ClaudeSummarizer／ClaudeCodeSummarizer（都沒設是 None）、
     # mission_seen＝{統編: 上次抓到的宗旨原文雜湊}（沒變就不再送審）
     # impact_targets／impact_extractor／impact_seen／impact_counts／mohw_probe＝官網服務與成果（LK-59），意思同上，見 impact.fetch
     # moenv_api_key＝環境部開放資料 API 金鑰、since_date＝上次成功抓取往前推的日期（只抓新的）
@@ -143,7 +143,7 @@ SOURCES = {
                "設了 ANTHROPIC_API_KEY 才請 Claude 濃縮成 40 字內的一句話介紹（會產生 API 費用），沒設就取原文第一句；"
                "一律先待審核，核准後才在組織頁顯示。原文跟上次一樣的不再送審。每週日另外排程跑一次，不在每晚的 crawl all 裡；"
                "「每次最多抓幾筆」算的是組織數",
-               data_name=mission.SOURCE_NAME, options=("mission_targets", "summarizer", "mission_seen"), own_schedule=True),
+               data_name=mission.SOURCE_NAME, options=("mission_raw", "orgs", "mission_targets", "summarizer", "mission_seen"), own_schedule=True),
         Source("orgsite_impact", "組織官網（服務計畫與成果數字）", "", False, impact.fetch,
                "組織自己官網「成果、影響力、年度報告、服務、計畫、關於」這類網頁（只讀網頁、不讀 PDF），用 Claude 整理成服務計畫與成果數字；"
                "只找有資料又有官網的組織。成果數字要附原文那一句、而且那一句真的在原頁上才收。要設 ANTHROPIC_API_KEY（會產生 API 費用）"

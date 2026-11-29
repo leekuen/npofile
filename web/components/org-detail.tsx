@@ -110,6 +110,14 @@ export async function OrgDetailView({
               {org.org_type}
             </span>
           )}
+          {org.website && (
+            <span className="whitespace-nowrap">
+              <span aria-hidden className="mr-2 text-ink-300">·</span>
+              <TextLink href={org.website}>
+                官方網站<span aria-hidden> ↗</span>
+              </TextLink>
+            </span>
+          )}
         </p>
         <div className="pt-1">
           <OrgCategoryTags categories={org.categories} />
@@ -226,9 +234,10 @@ function DataNotice({ ubn }: { ubn: string }) {
   );
 }
 
-/** 組織理念（LK-54）：名稱下方一句話；展開看宗旨原文與出處 */
+/** 組織理念（LK-54／LK-65）：名稱下方一句話＋幾行介紹；展開看原文與出處 */
 function MissionBlurb({ mission }: { mission: OrgMission }) {
   const full = mission.text.trim() !== mission.summary.trim();
+  const intro = mission.intro ?? [];
   const source = mission.source_url ? (
     <TextLink href={mission.source_url}>{mission.origin_label}</TextLink>
   ) : (
@@ -236,12 +245,21 @@ function MissionBlurb({ mission }: { mission: OrgMission }) {
   );
   return (
     <div className="max-w-prose space-y-1">
-      <p className="text-base text-ink-800 sm:text-lg">{mission.summary}</p>
+      <p className="text-base font-medium text-ink-900 sm:text-lg">{mission.summary}</p>
+      {intro.length > 0 && (
+        <ul className="space-y-0.5 text-sm text-ink-700 sm:text-base">
+          {intro.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
       {full ? (
         <details className="group/mission text-sm text-ink-600">
           <summary className="cursor-pointer list-none">
-            {mission.summarized_by_site && <span>由本站摘要，</span>}
-            <span className="text-brand-800 underline underline-offset-2 group-open/mission:hidden">看宗旨原文</span>
+            {mission.summarized_by_site && (
+              <span>{mission.summary_method === "claude" ? "由本站用 AI 整理，" : "由本站摘要，"}</span>
+            )}
+            <span className="text-brand-800 underline underline-offset-2 group-open/mission:hidden">看原文</span>
             <span className="hidden text-brand-800 underline underline-offset-2 group-open/mission:inline">收起</span>
           </summary>
           <blockquote className="mt-2 whitespace-pre-line break-words border-l-2 border-ink-200 pl-3 text-ink-800">

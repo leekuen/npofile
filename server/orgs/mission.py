@@ -2,8 +2,8 @@
 
 優先順序：
 1. 管理員在後台改過的（OrgMission.locked）
-2. 主管機關名冊的成立宗旨（LK-32 RegistryEntry.purpose，官方資料）；一句話介紹取原文第一句
-3. 組織官網抓到、管理員核准的（OrgMission）
+2. 主管機關名冊的成立宗旨：已經整理過（OrgMission origin=registry）用整理好的，還沒整理取原文第一句
+3. 台灣公益資訊中心會員頁、組織官網抓到的（OrgMission origin=twnpos／website，LK-65）
 都沒有回 None。"""
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ def _from_registry(entry: RegistryEntry) -> dict:
         "origin_label": f"{entry.authority}名冊" if entry.authority else entry.source_name,
         "source_name": entry.source_name,
         "source_url": entry.source_url,
+        "intro": [],
         "summary_method": REGISTRY_METHOD,
         "summarized_by_site": True,
         "fetched_on": entry.data_date.isoformat() if entry.data_date else None,
@@ -34,9 +35,11 @@ def _from_registry(entry: RegistryEntry) -> dict:
 def _from_site(m: OrgMission) -> dict:
     return {
         "summary": m.summary,
+        "intro": [line for line in (m.intro or "").splitlines() if line.strip()],
         "text": m.text,
-        "origin": "manual" if m.locked else "website",
-        "origin_label": "本站整理" if m.locked else "組織官網",
+        "origin": "manual" if m.locked else m.origin,
+        "origin_label": "本站整理" if m.locked else (m.source_name if m.origin == OrgMission.Origin.REGISTRY and m.source_name
+                                                     else m.get_origin_display()),
         "source_name": m.source_name,
         "source_url": m.source_url,
         "summary_method": m.summary_method,
@@ -47,7 +50,7 @@ def _from_site(m: OrgMission) -> dict:
 
 
 def pick(mission: OrgMission | None, registries: Iterable[RegistryEntry]) -> dict | None:
-    if mission is not None and mission.locked:
+    if mission is not None and (mission.locked or (mission.origin == OrgMission.Origin.REGISTRY and mission.summary)):
         return _from_site(mission)
     entry = next((r for r in registries if (r.purpose or "").strip()), None)
     if entry is not None:

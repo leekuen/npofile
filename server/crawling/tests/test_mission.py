@@ -134,7 +134,7 @@ class MissionTargetTests(TestCase):
         second = next(mission_targets.targets())[0]
         self.assertNotEqual(first, second)
 
-    @override_settings(ANTHROPIC_API_KEY="")
+    @override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="")
     def test_no_key_no_summarizer(self):
         self.assertIsNone(mission_targets.summarizer())
 
@@ -143,6 +143,74 @@ class MissionTargetTests(TestCase):
         from npofile_crawler import mission
 
         self.assertEqual(mission_targets.seen(self.source), {UBN: mission.text_hash(TEXT)})
+
+
+def sourced(origin, text=TEXT, summary="陪伴自閉症者與家庭", website="", intro=("想讓自閉症者在社區自立", "提供早療與家庭支持")):
+    return Item("mission", UBN, {"text": text, "summary": summary, "intro": list(intro), "summary_method": "claude",
+                                 "origin": origin, "source_name": f"{origin} 來源", "website": website,
+                                 "page_url": "https://src.example.org/"},
+                source_url="https://src.example.org/", external_id="mission")
+
+
+class MissionSourcesTests(TestCase):
+    """LK-65：名冊與會員頁的介紹、幾行介紹、官網只補空白、Claude 走訂閱帳號。"""
+
+    def setUp(self):
+        self.source = CrawlerSource.objects.get(key="orgsite_mission")
+        self.org = Organization.objects.create(ubn=UBN, name="財團法人自閉症基金會")
+
+    def test_twnpos_intro_shown_and_website_filled(self):
+        run_source(self.source, items=[sourced("twnpos", website="https://npo.example.org/")])
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.website, "https://npo.example.org/")
+        m = org_mission.for_org(Organization.objects.get(pk=self.org.pk))
+        self.assertEqual(m["intro"], ["想讓自閉症者在社區自立", "提供早療與家庭支持"])
+        self.assertEqual((m["origin"], m["origin_label"]), ("twnpos", "台灣公益資訊中心會員頁"))
+
+    def test_existing_website_not_overwritten(self):
+        self.org.website = "https://old.example.org/"
+        self.org.save()
+        run_source(self.source, items=[sourced("twnpos", website="https://new.example.org/")])
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.website, "https://old.example.org/")
+
+    def test_website_does_not_replace_twnpos_or_registry(self):
+        run_source(self.source, items=[sourced("registry", summary="推動特教")])
+        run_source(self.source, items=[sourced("website", text="官網的另一段話，介紹本會在做什麼。", summary="官網版")])
+        self.assertEqual(OrgMission.objects.get().summary, "推動特教")
+
+    def test_registry_summary_beats_raw_registry_first_sentence(self):
+        RegistryEntry.objects.create(organization=self.org, external_id="1", authority="教育部", registry_name=self.org.name,
+                                     purpose="推動特殊教育。辦理研習。", source_name="教育部名冊")
+        run_source(self.source, items=[sourced("registry", text="成立宗旨：推動特殊教育。辦理研習。", summary="推動特殊教育與教師研習")])
+        m = org_mission.for_org(Organization.objects.get(pk=self.org.pk))
+        self.assertEqual((m["summary"], m["origin"]), ("推動特殊教育與教師研習", "registry"))
+
+    def test_website_only_item_keeps_existing_mission(self):
+        run_source(self.source, items=[sourced("twnpos")])
+        run_source(self.source, items=[sourced("twnpos", text="", summary="", website="https://npo.example.org/")])
+        self.assertEqual(OrgMission.objects.get().summary, "陪伴自閉症者與家庭")
+
+    def test_raw_includes_business_and_targets(self):
+        RegistryEntry.objects.create(organization=self.org, external_id="1", authority="教育部", registry_name=self.org.name,
+                                     purpose="推動特殊教育", main_business="教師研習", service_targets="身心障礙學生")
+        rows = list(mission_targets.raw())
+        self.assertEqual(rows[0]["ubn"], UBN)
+        self.assertEqual(rows[0]["text"], "成立宗旨：推動特殊教育\n主要業務：教師研習\n服務對象：身心障礙學生")
+        self.assertEqual(rows[0]["source_name"], "教育部名冊")
+
+    @override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="token")
+    def test_subscription_token_uses_claude_cli(self):
+        from npofile_crawler import mission
+
+        with mock.patch("crawling.mission_targets.shutil.which", return_value="/usr/bin/claude"):
+            s = mission_targets.summarizer()
+        self.assertIsInstance(s, mission.ClaudeCodeSummarizer)
+
+    def test_first_sentence_records_redone_when_claude_available(self):
+        run_source(self.source, items=[item(method="first_sentence")])
+        self.assertEqual(mission_targets.seen(self.source, with_claude=True), {})
+        self.assertEqual(len(mission_targets.seen(self.source)), 1)
 
 
 class MissionScheduleTests(TestCase):

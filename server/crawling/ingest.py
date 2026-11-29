@@ -579,20 +579,40 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         rec.review_note = f"同一筆捐款已經從「{existing.source_name}」收過，沒有重複記"
 
 
+MISSION_RANK = {OrgMission.Origin.REGISTRY: 3, OrgMission.Origin.TWNPOS: 2, OrgMission.Origin.WEBSITE: 1}
+
+
 def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> None:
-    """官網成立宗旨（LK-54）：一個組織一筆，新的取代舊的；管理員改過（locked）的不動。"""
+    """組織理念（LK-54／LK-65）：一個組織一筆。管理員改過（locked）的不動；名冊 > 會員頁 > 官網，
+    前面來源的不被後面的蓋掉。順便帶來的官方網站只補組織目前空白的官網。"""
     d = rec.payload
+    notes = []
+    website = (d.get("website") or "").strip()[:500]
+    if website and not org.website:
+        org.website = website
+        org.save(update_fields=["website"])
+        notes.append("補上官網")
+    if not (d.get("text") and d.get("summary")):
+        rec.review_note = "、".join(notes) or "沒有新的介紹"
+        return
+    origin = d.get("origin") if d.get("origin") in OrgMission.Origin.values else OrgMission.Origin.WEBSITE
     existing = OrgMission.objects.filter(organization=org).first()
     if existing and existing.locked:
-        rec.review_note = "這個組織的理念管理員改過，沒有覆蓋"
+        rec.review_note = "、".join(notes + ["這個組織的理念管理員改過，沒有覆蓋"])
+        return
+    if existing and MISSION_RANK.get(existing.origin, 0) > MISSION_RANK[origin]:
+        rec.review_note = "、".join(notes + [f"已有{existing.get_origin_display()}的介紹，沒有覆蓋"])
         return
     method = d.get("summary_method")
     if method not in OrgMission.Method.values:
         method = OrgMission.Method.FIRST_SENTENCE
+    intro = "\n".join(str(x).strip() for x in (d.get("intro") or []) if str(x).strip())
     OrgMission.objects.update_or_create(
         organization=org,
-        defaults={"text": d.get("text") or "", "summary": (d.get("summary") or "")[:80], "summary_method": method,
-                  "source_name": source_name, "source_url": (d.get("page_url") or rec.source_url)[:1000],
+        defaults={"text": d.get("text") or "", "summary": (d.get("summary") or "")[:80], "intro": intro,
+                  "summary_method": method, "origin": origin,
+                  "source_name": (d.get("source_name") or source_name)[:100],
+                  "source_url": (d.get("page_url") or rec.source_url)[:1000],
                   "fetched_on": rec.created_at.date() if rec.created_at else timezone.now().date()},
     )
 
