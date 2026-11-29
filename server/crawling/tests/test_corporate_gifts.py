@@ -113,7 +113,7 @@ class RematchPendingGiftsTests(TestCase):
         Organization.objects.create(ubn="00000042", name="財團法人同名協會")
         Organization.objects.create(ubn="00000043", name="社團法人同名協會")
         from crawling import ingest
-        ingest._org_matcher = None  # 比對器依組織數快取：別的測試剛好也是 3 個組織時會拿到舊的
+        ingest._org_matchers.clear()  # 比對器依組織數快取：別的測試剛好也是 3 個組織時會拿到舊的
 
     def test_bare_name_is_matched_and_applied(self):
         from crawling.ingest import rematch_pending_gifts

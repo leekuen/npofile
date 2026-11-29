@@ -16,7 +16,7 @@ class FiaBusinessIngestTests(TestCase):
     def setUp(self):
         self.src = CrawlerSource.objects.get(key="fia_business")
         self.mops = CrawlerSource.objects.get(key="mops_donations")
-        ingest._org_matcher = None
+        ingest._org_matchers.clear()
 
     def org_item(self, ubn="17147788", name="財團法人國巨基金會"):
         return Item("org", ubn, {"name": name, "city": "新北市", "status": "active"}, source_url=fia_business.SOURCE_PAGE)
