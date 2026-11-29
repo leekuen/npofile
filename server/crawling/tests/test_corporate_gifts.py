@@ -102,3 +102,32 @@ class CorporateGiftTests(TestCase):
         on = recent()
         run_source(self.ins, items=[insurer(ORG, on=on, amount=15_488, ext="i9"), insurer(ORG, on=on, amount=15_488, ext="i9-2")])
         self.assertEqual(self.counted().count(), 2)
+
+
+class RematchPendingGiftsTests(TestCase):
+    """LK-58：審核清單裡對不到組織的公告，名稱只是少了「財團法人」的，重新對一次就上架。"""
+
+    def setUp(self):
+        self.mops = CrawlerSource.objects.get(key="mops_donations")
+        self.org = Organization.objects.create(ubn=ORG, name="財團法人範例企業基金會")
+        Organization.objects.create(ubn="00000042", name="財團法人同名協會")
+        Organization.objects.create(ubn="00000043", name="社團法人同名協會")
+        from crawling import ingest
+        ingest._org_matcher = None  # 比對器依組織數快取：別的測試剛好也是 3 個組織時會拿到舊的
+
+    def test_bare_name_is_matched_and_applied(self):
+        from crawling.ingest import rematch_pending_gifts
+
+        run_source(self.mops, items=[mops("", recipient="範例企業基金會", ext="m1"),
+                                     mops("", recipient="同名協會", ext="m2")])
+        self.assertEqual(CrawlRecord.objects.filter(status=CrawlRecord.Status.PENDING).count(), 2)
+        self.assertEqual(rematch_pending_gifts(dry_run=True), (1, 0))
+        self.assertEqual(Donation.objects.count(), 0)
+        self.assertEqual(rematch_pending_gifts(), (1, 1))
+        d = Donation.objects.get()
+        self.assertEqual(d.organization, self.org)
+        rec = CrawlRecord.objects.get(external_id="m1")
+        self.assertEqual((rec.status, rec.ubn), (CrawlRecord.Status.AUTO, ORG))
+        # 財團法人／社團法人都有同名的：不猜，留在審核清單
+        self.assertEqual(CrawlRecord.objects.get(external_id="m2").status, CrawlRecord.Status.PENDING)
+        self.assertEqual(rematch_pending_gifts(), (0, 0))
