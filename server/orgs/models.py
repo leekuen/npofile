@@ -376,6 +376,23 @@ class Penalty(SourceMixin):
                                 db_index=True)
     law = models.CharField("違反法條", max_length=300, blank=True, help_text="例：廢棄物清理法第27條第11款")
 
+    class Level(models.TextChoices):
+        # LK-57：規則在 orgs/penalty_levels.py；組織頁直接顯示＝任何時期的重大＋近 5 年的一般（scoring.penalty_shown_q）
+        MAJOR = "major", "重大"
+        GENERAL = "general", "一般"
+        MINOR = "minor", "輕微"
+
+    class LevelSource(models.TextChoices):
+        RULE = "rule", "依規則自動判斷"
+        ADMIN = "admin", "管理員指定"
+
+    level = models.CharField("等級", max_length=10, choices=Level.choices, default=Level.GENERAL, db_index=True)
+    level_source = models.CharField(
+        "等級來源", max_length=10, choices=LevelSource.choices, default=LevelSource.RULE,
+        help_text="管理員指定的等級，重新分級時不會被改回；改回「依規則自動判斷」存檔就會重算。",
+    )
+    level_note = models.CharField("狀況說明", max_length=200, blank=True, help_text="重大紀錄的白話說明，由規則產生。")
+
     class Meta:
         verbose_name = "受裁罰紀錄"
         verbose_name_plural = "受裁罰紀錄"
@@ -383,6 +400,23 @@ class Penalty(SourceMixin):
 
     def __str__(self):
         return f"{self.decided_on or '日期不明'} {self.content[:20]}"
+
+    def apply_level_rules(self) -> None:
+        """依 orgs/penalty_levels.py 算等級與狀況說明；勞動類順便把處分內容裡的法條回填到 law。管理員指定的等級不動。"""
+        from . import penalty_levels
+
+        if self.category == self.Category.LABOR and not self.law:
+            self.law = penalty_levels.labor_law(self.content)
+        level, note = penalty_levels.classify(self.category, self.content, self.reason, self.fine_text, self.law)
+        if self.level_source != self.LevelSource.ADMIN:
+            self.level = level
+        self.level_note = note if self.level == self.Level.MAJOR else ""
+
+    def save(self, *args, **kwargs):
+        self.apply_level_rules()
+        if (fields := kwargs.get("update_fields")) is not None:
+            kwargs["update_fields"] = {*fields, "law", "level", "level_note"}
+        super().save(*args, **kwargs)
 
 
 class OrgCategory(models.Model):

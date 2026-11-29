@@ -47,7 +47,7 @@ function GuideIntro() {
       <h1 id="guide-title" className="font-display text-3xl leading-tight font-extrabold text-balance text-ink-900 sm:text-[2.5rem]">
         不知道捐給誰？
       </h1>
-      <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">先看看各領域裡資料公開得最齊、近五年沒有受裁罰的組織。</p>
+      <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">先看看各領域裡資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。</p>
       <p className="mt-1 text-sm text-ink-500">推薦只看資料公開了多少，不代表本站背書。</p>
     </section>
   );

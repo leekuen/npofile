@@ -38,8 +38,7 @@ export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySource
           <Purpose o={o} />
         </Row>
         <Row label="裁罰紀錄" href={`${base}?tab=penalties`}>
-          <span className="text-ink-900">近五年無裁罰紀錄</span>
-          {o.older_penalties > 0 && <span className="text-ink-700">，五年前有 {o.older_penalties} 筆</span>}
+          <span className="text-ink-900">近 5 年沒有重大或一般的裁罰紀錄</span>
           {penaltySources.length > 0 && (
             <span className="mt-0.5 block text-xs text-ink-500">查過的來源：{penaltySources.join("、")}</span>
           )}

@@ -109,7 +109,7 @@ def stats(request):
             "since_roc_year": period.since_roc_year(),
             # 資料說明頁要寫個人捐款人的門檻：從設定讀，畫面不寫死（LK-22）
             "donor_individual_threshold": settings.DONOR_INDIVIDUAL_THRESHOLD,
-            "penalized_5y": orgs.filter(scoring.penalty_5y_filter("penalties__")).distinct().count(),
+            "penalized_5y": orgs.filter(scoring.penalty_shown_q("penalties__")).distinct().count(),  # LK-57：輕微不算
         }
     )
 

@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
+import { PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { GRANT_AGENCIES } from "@/lib/sources";
 import type {
   CourtRegistration,
   Grant,
   OrgDetail,
   OrgMission,
+  Penalty,
   Project,
   RegistryEntry,
 } from "@/lib/types";
@@ -21,6 +23,7 @@ import { FinancialChart, TrendChart } from "./financial-chart";
 import { SpendingBar } from "./spending-bar";
 import { HashHighlight } from "./hash-highlight";
 import { OrgNews } from "./org-news";
+import { PenaltyLevelTag } from "./penalty-level";
 import {
   Card,
   EmptyState,
@@ -29,6 +32,7 @@ import {
   LevelBadge,
   LevelProgress,
   order,
+  penaltyCountText,
   Skeleton,
   SourceNote,
   StatusBadge,
@@ -80,7 +84,7 @@ export async function OrgDetailView({
     finance: null,
     projects: null,
     grants: null,
-    penalties: org.penalties.length || null,
+    penalties: org.penalty_count_5y || null, // 只數直接顯示的（LK-57），輕微不算
   };
 
   return (
@@ -175,7 +179,7 @@ export async function OrgDetailView({
           <div key={tab} className="animate-rise pt-5">
             <p className="mb-4 text-sm text-ink-600">
               {tab === "penalties"
-                ? "所有年度"
+                ? "近 5 年（從今天往前算 5 年），重大的不論多久以前都列出"
                 : `近 5 年（民國 ${org.since_roc_year} 年起）`}
             </p>
             {tab === "donations" && <DonationsTab org={org} />}
@@ -230,7 +234,7 @@ function OrgSummary({ org }: { org: OrgDetail }) {
     {
       tab: "penalties",
       label: "受裁罰",
-      value: penalized ? `近 5 年 ${org.penalty_count_5y} 次` : "近 5 年無紀錄",
+      value: penalized ? penaltyCountText(org.penalty_count_5y, org.penalty_major_count) : "近 5 年沒有重大或一般紀錄",
       tone: penalized ? "bg-red-50 text-red-900 ring-1 ring-red-300" : "surface text-ink-900",
       icon: penalized ? "⚠" : "✓",
     },
@@ -1362,49 +1366,84 @@ function PenaltiesTab({ org }: { org: OrgDetail }) {
       </EmptyState>
     );
   }
+  // LK-57：重大（不限年份）在前、近 5 年的一般在後；輕微與更早的一般收進「其他紀錄」。後端排好新到舊，這裡只分組
+  const shown = org.penalties.filter((p) => p.shown);
+  const ordered = [...shown.filter((p) => p.level === "major"), ...shown.filter((p) => p.level !== "major")];
+  const others = org.penalties.filter((p) => !p.shown);
   return (
-    <ul className="space-y-3">
-      {org.penalties.map((p) => (
-        <li key={p.id}>
-          <Card className="border-l-4 border-l-red-600">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="inline-flex items-center rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-800 ring-1 ring-inset ring-ink-500/30">
-                {PENALTY_CATEGORY[p.category]}
-              </span>
-              <span className="text-sm font-semibold tabular-nums text-red-900">
-                處分日期 {formatRocDate(p.decided_on)}
-              </span>
-            </p>
-            <p className="mt-2 break-words text-ink-900">{p.content}</p>
-            {p.fine_text && (
-              <p className="mt-2 text-sm font-medium text-ink-800">
-                {p.fine_text}
-              </p>
-            )}
-            {(p.authority || p.document_no) && (
-              <p className="mt-2 text-xs break-words text-ink-600">
-                {p.authority && <>處分機關：{p.authority}</>}
-                {p.authority && p.document_no && "　"}
-                {p.document_no && <>文號：{p.document_no}</>}
-              </p>
-            )}
-            {p.reason && (
-              <details className="mt-2 text-sm">
-                <summary className="cursor-pointer text-brand-800 underline underline-offset-2">
-                  處分理由
-                </summary>
-                <p className="mt-1 whitespace-pre-line text-ink-800">
-                  {p.reason}
-                </p>
-              </details>
-            )}
-            <p className="mt-3">
-              <SourceNote name={p.source_name} url={p.source_url} />
-            </p>
-          </Card>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-4">
+      <p className="text-sm text-ink-700">
+        紀錄分成重大、一般、輕微三級；輕微的與更早的一般紀錄收在最下面的「其他紀錄」。
+        <Link href={PENALTY_LEVELS_HREF} className="ml-1 text-brand-800 underline underline-offset-2 hover:text-brand-950">
+          怎麼分級
+        </Link>
+      </p>
+      {ordered.length > 0 ? (
+        <ul className="space-y-3">
+          {ordered.map((p) => (
+            <li key={p.id}>
+              <PenaltyCard p={p} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="surface px-4 py-3 font-medium text-ink-900">近 5 年沒有重大或一般的裁罰紀錄</p>
+      )}
+      {others.length > 0 && (
+        <details className="group/others surface px-4 py-3">
+          <summary className="cursor-pointer font-medium text-brand-800 underline underline-offset-2">
+            其他紀錄 {formatNumber(others.length)} 筆
+            <span className="ml-1 text-sm font-normal text-ink-600 no-underline">（輕微、超過 5 年的一般）</span>
+          </summary>
+          <ul className="mt-3 space-y-3">
+            {others.map((p) => (
+              <li key={p.id}>
+                <PenaltyCard p={p} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+const PENALTY_BORDER = { major: "border-l-red-700", general: "border-l-red-500", minor: "border-l-ink-300" } as const;
+
+function PenaltyCard({ p }: { p: Penalty }) {
+  return (
+    <Card className={`border-l-4 ${PENALTY_BORDER[p.level]}`}>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <PenaltyLevelTag level={p.level} />
+        <span className="inline-flex items-center rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-800 ring-1 ring-inset ring-ink-500/30">
+          {PENALTY_CATEGORY[p.category]}
+        </span>
+        <span className={`text-sm font-semibold tabular-nums ${p.level === "minor" ? "text-ink-700" : "text-red-900"}`}>
+          處分日期 {formatRocDate(p.decided_on)}
+        </span>
+      </p>
+      {p.level === "major" && p.level_note && (
+        <p className="mt-2 font-semibold break-words text-red-800">狀況：{p.level_note}</p>
+      )}
+      <p className="mt-2 break-words text-ink-900">{p.content}</p>
+      {p.fine_text && <p className="mt-2 text-sm font-medium text-ink-800">{p.fine_text}</p>}
+      {(p.authority || p.document_no) && (
+        <p className="mt-2 text-xs break-words text-ink-600">
+          {p.authority && <>處分機關：{p.authority}</>}
+          {p.authority && p.document_no && "　"}
+          {p.document_no && <>文號：{p.document_no}</>}
+        </p>
+      )}
+      {p.reason && (
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer text-brand-800 underline underline-offset-2">處分理由</summary>
+          <p className="mt-1 whitespace-pre-line text-ink-800">{p.reason}</p>
+        </details>
+      )}
+      <p className="mt-3">
+        <SourceNote name={p.source_name} url={p.source_url} />
+      </p>
+    </Card>
   );
 }
 

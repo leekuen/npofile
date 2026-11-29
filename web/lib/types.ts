@@ -1,3 +1,5 @@
+import type { PenaltyLevel } from "./penalty-levels";
+
 export type OrgStatus = "active" | "cancelled" | "revoked" | "closed";
 
 export interface OrgSummary {
@@ -8,7 +10,10 @@ export interface OrgSummary {
   status: OrgStatus;
   status_label: string;
   disclosure_level: number;
+  /** 直接顯示的裁罰筆數（LK-57）：近 5 年的一般＋任何時期的重大；輕微不算 */
   penalty_count_5y: number;
+  /** 其中重大的筆數（不限年份） */
+  penalty_major_count: number;
   public_raised_5y: number;
   tags: CategoryTag[];
   /** 近 5 年內有總收入的最近一年（LK-17）；列表 API 才有，沒有財務數字是 null */
@@ -98,6 +103,12 @@ export interface Penalty {
   category: "labor" | "fundraising" | "environment" | "procurement";
   /** 違反法條（例：廢棄物清理法第27條第11款）；沒有就是空字串 */
   law: string;
+  /** 等級（LK-57）：major 重大、general 一般、minor 輕微 */
+  level: PenaltyLevel;
+  /** 重大紀錄的白話狀況（例：勸募許可被廢止）；判斷不出來或不是重大就是空字串 */
+  level_note: string;
+  /** 組織頁直接顯示（任何時期的重大＋近 5 年的一般）；false 收在「其他紀錄」 */
+  shown: boolean;
 }
 
 export type DonorKind = "company" | "group" | "individual";
@@ -430,7 +441,7 @@ export interface DonorDetail extends DonorSummaryRow {
     count: number;
     /** 支持過的民國年度 */
     years: number[];
-    /** 這個組織全部的裁罰紀錄筆數（不限年份） */
+    /** 這個組織直接顯示的裁罰筆數（LK-57：近 5 年一般＋任何時期重大，跟組織頁頁首同口徑） */
     penalty_count: number;
   }[];
   overview: DonorOverview;
@@ -542,9 +553,12 @@ export interface CategoryOverview {
     decided_on: string | null;
     content: string;
     fine_text: string;
+    level: PenaltyLevel;
+    level_note: string;
     org_ubn: string;
     org_name: string;
   }[];
+  /** 直接顯示的裁罰筆數（LK-57：近 5 年一般＋任何時期重大） */
   penalty_total: number;
 }
 
@@ -562,9 +576,11 @@ export interface DiscoverEnding {
 
 export interface DiscoverPenalty {
   decided_on: string;
-  /** 白話的違規類型；歸不進去是空字串 */
+  /** 白話的違規類型（重大的是狀況說明）；歸不進去是空字串 */
   kind: string;
   fine_text: string;
+  /** 首頁只列重大與一般（LK-57） */
+  level: PenaltyLevel;
   org_ubn: string;
   org_name: string;
 }
@@ -596,8 +612,6 @@ export interface FieldPickOrg {
   campaign: { project_id: string; name: string; end_date: string; target: number } | null;
   /** 沒有進行中募款時：最近一次公益勸募活動 */
   latest_project: { project_id: string; name: string; year: number | null } | null;
-  /** 近五年以前（含日期不明）的裁罰筆數；推薦條件已排除近五年有裁罰的 */
-  older_penalties: number;
   /** 組織理念（LK-54）：一句話介紹；null 是沒有理念（寫「尚無資料」） */
   mission?: PickMission | null;
   /** 近期新聞（LK-55 接上前後端不送這一欄；送了才出現這一行） */

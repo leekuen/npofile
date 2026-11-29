@@ -11,7 +11,7 @@ from __future__ import annotations
 from django.db.models import Count, F, IntegerField, Max, Min, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce, ExtractYear
 
-from . import period
+from . import period, scoring
 from .models import Donation, Donor, DonorListSummary, Organization, Penalty
 
 RANKING_SIZE = 20
@@ -199,9 +199,9 @@ def donor_by_org(donor: Donor) -> list[dict]:
     years: dict[int, set[int]] = {}
     for org_id, y in _yeared(donor).values_list("organization_id", "y"):
         years.setdefault(org_id, set()).add(y)
-    # 裁罰不受 5 年限制（LK-07）：該組織全部的裁罰紀錄
+    # 跟組織頁頁首同口徑（LK-57）：近 5 年一般＋任何時期重大，輕微不算
     penalties = dict(
-        Penalty.objects.filter(organization_id__in=org_ids)
+        Penalty.objects.filter(scoring.penalty_shown_q(), organization_id__in=org_ids)
         .values("organization_id")
         .annotate(n=Count("id"))
         .values_list("organization_id", "n")
