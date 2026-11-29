@@ -21,6 +21,7 @@ import { CountUp } from "./count-up";
 import { FinancialChart, TrendChart } from "./financial-chart";
 import { SpendingBar } from "./spending-bar";
 import { HashHighlight } from "./hash-highlight";
+import { ImpactTab } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import {
   Card,
@@ -39,6 +40,7 @@ import {
 // 基本資料改放右側欄（LK-11），分頁只留資料；舊連結 ?tab=basic 會落到預設分頁
 const TABS = [
   { key: "donations", label: "募款與捐款人" },
+  { key: "impact", label: "做了什麼" },
   { key: "finance", label: "財務與年報" },
   { key: "projects", label: "捐款專案" },
   { key: "grants", label: "政府補助" },
@@ -78,6 +80,7 @@ export async function OrgDetailView({
   // 只有裁罰需要一眼看到筆數；其他分頁的數字不會改變點不點進去
   const counts: Record<TabKey, number | null> = {
     donations: null,
+    impact: null,
     finance: null,
     projects: null,
     grants: null,
@@ -174,12 +177,16 @@ export async function OrgDetailView({
             </ul>
           </nav>
           <div key={tab} className="animate-rise pt-5">
-            <p className="mb-4 text-sm text-ink-600">
-              {tab === "penalties"
-                ? "所有年度"
-                : `近 5 年（民國 ${org.since_roc_year} 年起）`}
-            </p>
+            {/* 做了什麼（LK-59）的成果數字照官網公布的時間，不限近 5 年；各區自己寫期間 */}
+            {tab !== "impact" && (
+              <p className="mb-4 text-sm text-ink-600">
+                {tab === "penalties"
+                  ? "所有年度"
+                  : `近 5 年（民國 ${org.since_roc_year} 年起）`}
+              </p>
+            )}
             {tab === "donations" && <DonationsTab org={org} />}
+            {tab === "impact" && <ImpactTab org={org} />}
             {tab === "finance" && <FinanceTab org={org} />}
             {tab === "projects" && <ProjectsTab org={org} />}
             {tab === "grants" && <GrantsTab grants={org.grants} />}

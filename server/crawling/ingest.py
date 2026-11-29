@@ -34,7 +34,9 @@ from orgs.models import (
     Grant,
     OrgDocument,
     Organization,
+    OrgMetric,
     OrgMission,
+    OrgProgram,
     CourtRegistration,
     Penalty,
     Project,
@@ -42,7 +44,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import mission_targets, orgsite_targets, progress
+from . import impact_targets, mission_targets, orgsite_targets, progress
 from .checks import nothing_to_show, record_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
@@ -53,7 +55,7 @@ BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
-              "mission": 13}
+              "mission": 13, "impact": 14}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -72,7 +74,9 @@ def record_source_name(source: CrawlerSource) -> str:
 
 # 新建來源時的「每次最多跑幾分鐘」：勸募活動與捐贈人清冊每晚接著抓，不讓一次跑整晚（已存在的來源照後台設定）
 # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）；orgsite：整份官網名單一晚爬不完（約 6 小時），最久沒爬的先、隔天接著爬（LK-60）
-DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120}
+# orgsite_impact：每週日一次，每次 90 分鐘，接著上次最久沒找的組織（LK-59）
+DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
+                   "orgsite_impact": 90}
 
 
 def ensure_sources() -> None:
@@ -153,6 +157,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values.update(orgsite_targets.options(source))
                     if source.key == "orgsite_mission":
                         values.update(mission_targets.options(source))
+                    if source.key == "orgsite_impact":
+                        values.update(impact_targets.options(source))
                     items = src.fetch(client, limit, **{k: values[k] for k in src.options})
                 org_ubns = None
                 if source.key in SOURCES and SOURCES[source.key].known_orgs_only:
@@ -183,6 +189,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
             if skipped:
                 run.note = "；".join(x for x in (run.note, f"跳過 {skipped} 筆（提案者不是收錄的組織）") if x)[:300]
             if source.key == "orgsite" and (note := orgsite_targets.skipped_note(values)):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if source.key == "orgsite_impact" and (note := impact_targets.run_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if plan is not None:
                 run.note = "；".join(x for x in (run.note, progress.summary_text()) if x)[:300]
@@ -507,6 +515,8 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_gift(rec, org, source_name)
     elif rec.kind == "mission":
         _apply_mission(rec, org, source_name)
+    elif rec.kind == "impact":
+        _apply_impact(rec, org, source_name)
 
 
 def _gift_donor(d: dict) -> Donor:
@@ -572,6 +582,40 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
                   "source_name": source_name, "source_url": (d.get("page_url") or rec.source_url)[:1000],
                   "fetched_on": rec.created_at.date() if rec.created_at else timezone.now().date()},
     )
+
+
+def _apply_impact(rec: CrawlRecord, org: Organization, source_name: str) -> None:
+    """官網服務計畫與成果數字（LK-59）。服務計畫：沒鎖的整批換新（管理員改過的、隱藏的留著）。
+    成果數字：同指標同時間的更新數值，不同時間的另存一筆（留著畫趨勢）；管理員改過的不動。"""
+    d = rec.payload
+    fetched = rec.created_at.date() if rec.created_at else timezone.now().date()
+    kept = set(OrgProgram.objects.filter(organization=org).filter(Q(locked=True) | Q(hidden=True)).values_list("name", flat=True))
+    OrgProgram.objects.filter(organization=org, locked=False, hidden=False).delete()
+    OrgProgram.objects.bulk_create([
+        OrgProgram(organization=org, name=p["name"][:60], description=(p.get("description") or "")[:300],
+                   audience=(p.get("audience") or "")[:60], region=(p.get("region") or "")[:40], source_name=source_name,
+                   source_url=(p.get("page_url") or rec.source_url)[:1000], fetched_on=fetched, position=i)
+        for i, p in enumerate(d.get("programs") or []) if p.get("name") and p["name"][:60] not in kept
+    ])
+    locked_note = 0
+    for i, m in enumerate(d.get("metrics") or []):
+        if not m.get("label") or m.get("value") is None:
+            continue
+        existing = OrgMetric.objects.filter(organization=org, label=m["label"][:40], as_of=(m.get("as_of") or "")[:7]).first()
+        if existing and (existing.locked or existing.hidden):
+            locked_note += 1
+            continue
+        values = {"value": m["value"], "value_text": (m.get("value_text") or "")[:30], "unit": (m.get("unit") or "")[:20],
+                  "quote": (m.get("quote") or "")[:200], "source_name": source_name,
+                  "source_url": (m.get("page_url") or rec.source_url)[:1000], "fetched_on": fetched, "position": i}
+        if existing:
+            for k, v in values.items():
+                setattr(existing, k, v)
+            existing.save()
+        else:
+            OrgMetric.objects.create(organization=org, label=m["label"][:40], as_of=(m.get("as_of") or "")[:7], **values)
+    if kept or locked_note:
+        rec.review_note = f"管理員改過或隱藏的 {len(kept) + locked_note} 項沒有覆蓋"
 
 
 def _apply_registry(rec: CrawlRecord, org: Organization | None, source_name: str) -> None:
