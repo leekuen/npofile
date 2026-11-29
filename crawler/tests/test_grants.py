@@ -77,6 +77,31 @@ class MatcherTests(unittest.TestCase):
         self.assertIsNone(self.m.match("個人"))
         self.assertIsNone(self.m.match("七賢脊椎外科醫院"))
 
+    def test_strict_matcher_needs_legal_prefix(self):
+        # 補助、裁罰照舊：名稱要完全相同
+        self.assertIsNone(self.m.match("瑪利亞社會福利基金會"))
+
+    def test_quotes_and_variant_shi_are_ignored(self):
+        self.assertEqual(self.m.match("「財團法人瑪利亞社會福利基金會」"), ("05557110", ""))
+
+
+class LoosePrefixMatcherTests(unittest.TestCase):
+    """LK-58：企業捐贈的受贈名稱常省略「財團法人」。"""
+
+    def setUp(self):
+        self.m = grants.OrgMatcher(ORGS + [("00000099", "財團法人台北市現代保險教育事務基金會")], loose_prefix=True)
+
+    def test_missing_prefix_matches_unique_org(self):
+        self.assertEqual(self.m.match("瑪利亞社會福利基金會"), ("05557110", ""))
+        self.assertEqual(self.m.match("勵馨社會福利事業基金會(台中分事務所)"), ("01234567", ""))
+        self.assertEqual(self.m.match("勵馨社會福利事業基金會附設臺北市私立少女中途之家"),
+                         ("01234567", "臺北市私立少女中途之家"))
+        self.assertEqual(self.m.match("財團法人台北巿現代保險教育事務基金會"), ("00000099", ""))
+
+    def test_prefix_written_must_match_exactly_and_ambiguous_is_dropped(self):
+        self.assertIsNone(self.m.match("社團法人瑪利亞社會福利基金會"))
+        self.assertIsNone(self.m.match("同名協會"))
+
 
 class ItemTests(unittest.TestCase):
     def test_items_only_for_matched_orgs_with_stable_ids(self):

@@ -1,12 +1,25 @@
 from datetime import date, timedelta
 
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from news.models import NewsArticle
 from orgs import home, period
 from orgs.categorize import categorize
-from orgs.models import AnnualFundraising, Donation, Donor, Organization, OrgMission, Penalty, Project, RegistryEntry
+from orgs.models import (
+    AnnualFundraising,
+    Donation,
+    Donor,
+    FinancialYear,
+    Organization,
+    OrgMission,
+    Penalty,
+    Project,
+    RegistryEntry,
+)
 
 
 class PenaltyKindTests(SimpleTestCase):
@@ -212,6 +225,68 @@ class PickCardTests(PickBase):
         self.assertEqual(cards[site.ubn]["mission"], {"summary": "幫浪浪找家", "summarized_by_site": True})
 
 
+    def news(self, org, title, days_ago=1, **kw):
+        return NewsArticle.objects.create(organization=org, title=title, media="中央社", matched_name=org.name,
+                                          published_at=timezone.now() - timedelta(days=days_ago),
+                                          url=kw.pop("url", f"https://example.com/{org.ubn}/{title}"), **kw)
+
+    def test_spending_line(self):
+        """經費（LK-53 的一行）：同一年財報優先；沒有就 None（前台退回近 5 年實募）"""
+        fin = self.org("10000001", "台南市流浪動物協會")
+        camp = self.org("10000002", "台北市流浪動物協會")
+        none = self.org("10000003", "高雄市流浪動物協會")
+        for o in (fin, camp, none):
+            self.raised(o)
+        FinancialYear.objects.create(organization=fin, year=self.since + 1, total_expenses=1000,
+                                     program_expenses=780, admin_expenses=150, fundraising_expenses=70)
+        Project.objects.create(organization=fin, name="同年活動", start_date=date(self.since + 1 + 1911, 3, 1),
+                               expense_total=100, expense_service=50, expense_necessary=50)
+        Project.objects.create(organization=camp, name="活動", start_date=date(self.since + 2 + 1911, 3, 1),
+                               expense_total=100, expense_service=98, expense_necessary=2)
+        FinancialYear.objects.create(organization=camp, year=self.since - 1, total_expenses=100, program_expenses=10)  # 5 年前
+        categorize()
+        cards = {c["ubn"]: c for c in self.picks(field="animal")["orgs"]}
+        self.assertEqual(cards[fin.ubn]["spending"], f"每 100 元：服務 78／行政 15／募款 7（{self.since + 1} 年財報）")
+        self.assertEqual(cards[camp.ubn]["spending"], f"勸募所得每 100 元：服務 98／募款 2（{self.since + 2} 年勸募活動）")
+        self.assertIsNone(cards[none.ubn]["spending"])
+        self.assertEqual(cards[none.ubn]["raised_5y"], 1000)
+
+    def test_news(self):
+        """近期新聞（LK-55）：最近一則；隱藏的、90 天前的不算"""
+        a = self.org("10000001", "台南市流浪動物協會")
+        b = self.org("10000002", "台北市流浪動物協會")
+        for o in (a, b):
+            self.raised(o)
+        self.news(a, "舊一點的", days_ago=5)
+        self.news(a, "最新的", days_ago=1)
+        self.news(a, "被隱藏的", days_ago=0, hidden=True)
+        self.news(b, "太舊了", days_ago=120)
+        categorize()
+        cards = {c["ubn"]: c for c in self.picks(field="animal")["orgs"]}
+        self.assertEqual(set(cards[a.ubn]["news"]), {"title", "media", "published_at", "url"})
+        self.assertEqual((cards[a.ubn]["news"]["title"], cards[a.ubn]["news"]["media"]), ("最新的", "中央社"))
+        self.assertIsNone(cards[b.ubn]["news"])
+
+    def test_no_n_plus_one(self):
+        """經費、新聞是三家一起拿的：每張表只查一次，不是一家一次"""
+        for i in range(3):
+            o = self.org(f"1000000{i}", f"第{i}流浪動物協會")
+            self.raised(o)
+            FinancialYear.objects.create(organization=o, year=self.since + 1, total_expenses=100, program_expenses=90)
+            Project.objects.create(organization=o, name="活動", start_date=date(self.since + 1 + 1911, 3, 1),
+                                   expense_total=10, expense_service=9)
+            self.news(o, f"新聞{i}")
+        categorize()
+        with CaptureQueriesContext(connection) as ctx:
+            cards = self.picks(field="animal")["orgs"]
+        self.assertEqual(len(cards), 3)
+        self.assertTrue(all(c["spending"] and c["news"] for c in cards))
+        sqls = [q["sql"] for q in ctx.captured_queries]
+        self.assertEqual(sum('FROM "orgs_financialyear"' in q for q in sqls), 1)
+        self.assertEqual(sum('FROM "news_newsarticle"' in q for q in sqls), 1)
+        self.assertEqual(sum('"orgs_project"."expense_total" > 0' in q for q in sqls), 1)
+
+
 class GuideTests(PickBase):
     """首頁引導模式（LK-51）：所有公益大類一次回，0 個的大類另列，結果快取。"""
 
@@ -245,7 +320,7 @@ class GuideTests(PickBase):
         self.raised(org)
         categorize()
         home.guide()
-        with self.assertNumQueries(5):  # 只剩算資料摘要那五支
+        with self.assertNumQueries(7):  # 只剩算資料摘要那七支
             home.guide()
         Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=3))  # 新的裁罰 → 不再推薦
         self.assertNotIn("animal", [f["code"] for f in home.guide()["fields"]])
@@ -257,6 +332,22 @@ class GuideTests(PickBase):
         self.assertIsNone(home.guide()["fields"][0]["orgs"][0]["mission"])
         OrgMission.objects.create(organization=org, text="幫浪浪找家。", summary="幫浪浪找家")  # 管理員核准
         self.assertEqual(home.guide()["fields"][0]["orgs"][0]["mission"]["summary"], "幫浪浪找家")
+
+    def test_spending_and_news_change_invalidates(self):
+        org = self.org("10000001", "台南市流浪動物協會")
+        self.raised(org)
+        categorize()
+        card = lambda: home.guide()["fields"][0]["orgs"][0]  # noqa: E731
+        self.assertEqual((card()["spending"], card()["news"]), (None, None))
+        fy = FinancialYear.objects.create(organization=org, year=self.since + 1, total_expenses=100, program_expenses=90)
+        self.assertIn("服務 90", card()["spending"])
+        FinancialYear.objects.filter(pk=fy.pk).update(program_expenses=80, updated_at=timezone.now() + timedelta(seconds=1))
+        self.assertIn("服務 80", card()["spending"])
+        a = NewsArticle.objects.create(organization=org, title="新聞", media="中央社", matched_name=org.name,
+                                       published_at=timezone.now(), url="https://example.com/1")
+        self.assertEqual(card()["news"]["title"], "新聞")
+        NewsArticle.objects.filter(pk=a.pk).update(hidden=True)  # 管理員隱藏
+        self.assertIsNone(card()["news"])
 
     def test_recompute_invalidates(self):
         a = self.org("10000001", "台南市流浪動物協會", level=1)
@@ -273,4 +364,94 @@ class GuideTests(PickBase):
 
     def test_api(self):
         r = APIClient().get("/api/home/guide").json()
-        self.assertEqual(set(r), {"penalty_sources", "fields", "empty"})
+        self.assertEqual(set(r), {"penalty_sources", "fields", "empty", "cares", "picked"})
+
+class CareTests(PickBase):
+    """引導模式「我在意的事」（LK-56）：勾了只改排序、不篩掉；沒勾跟 LK-51 一樣；快取最多 4 種組合。"""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def fin(self, org):
+        FinancialYear.objects.create(organization=org, year=self.since + 1, total_expenses=100, program_expenses=80,
+                                     admin_expenses=20, method=FinancialYear.Method.OFFICIAL)
+
+    def mission(self, org):
+        OrgMission.objects.create(organization=org, text="幫浪浪找家。", summary="幫浪浪找家")
+
+    def animal(self, **params):
+        return [o["ubn"] for o in next(f for f in home.guide(params)["fields"] if f["code"] == "animal")["orgs"]]
+
+    def four(self):
+        orgs = [self.org(f"1000000{i}", f"第{i}流浪動物協會", level=4 - i) for i in range(4)]  # 層級 4,3,2,1
+        for o in orgs:
+            self.raised(o)
+        return orgs
+
+    def test_parse_cares(self):
+        self.assertEqual(home.parse_cares({"care": "mission,spending,mission,nope, "}), ("spending", "mission"))
+        self.assertEqual(home.parse_cares({"care": ""}), ())
+        self.assertEqual(home.parse_cares({}), ())
+
+    def test_no_care_same_as_before(self):
+        a, b, c, d = self.four()
+        self.fin(d)
+        categorize()
+        self.assertEqual(self.animal(), [a.ubn, b.ubn, c.ubn])
+        self.assertEqual(self.animal(care="nope"), [a.ubn, b.ubn, c.ubn])
+        self.assertEqual(home.guide({})["picked"], [])
+
+    def test_spending_moves_up_without_filtering(self):
+        a, b, c, d = self.four()
+        self.fin(d)  # 層級最低，但有經費去向
+        categorize()
+        self.assertEqual(self.animal(care="spending"), [d.ubn, a.ubn, b.ubn])  # 其他照原本順序補滿，不篩掉
+        card = next(f for f in home.guide({"care": "spending"})["fields"] if f["code"] == "animal")["orgs"][0]
+        self.assertEqual(card["spending"], "每 100 元：服務 80／行政 20（%d 年決算）" % (self.since + 1))
+
+    def test_more_matches_first_then_original_order(self):
+        a, b, c, d = self.four()
+        self.fin(c)
+        self.mission(c)  # 兩項都符合
+        self.mission(d)  # 一項
+        self.fin(b)  # 一項，層級比 d 高
+        categorize()
+        self.assertEqual(self.animal(care="spending,mission"), [c.ubn, b.ubn, d.ubn])
+        self.assertEqual(self.animal(care="mission"), [c.ubn, d.ubn, a.ubn])
+
+    def test_name_related_before_official_when_tied(self):
+        official = self.org("10000001", "某某基金會", purposes="動物保護事業", level=4)
+        named = self.org("10000002", "台南市流浪動物協會", level=1)
+        for o in (official, named):
+            self.raised(o)
+            self.mission(o)
+        categorize()
+        self.assertEqual(self.animal(care="mission"), [named.ubn, official.ubn])
+
+    def test_penalty_still_excluded(self):
+        a, b, c, d = self.four()
+        self.fin(d)
+        Penalty.objects.create(organization=d, decided_on=self.today - timedelta(days=30))
+        categorize()
+        self.assertNotIn(d.ubn, self.animal(care="spending"))
+
+    def test_cache_key_per_combination(self):
+        a, b, c, d = self.four()
+        categorize()
+        home.guide({"care": "mission,spending"})
+        with self.assertNumQueries(7):  # 寫法不同、組合一樣 → 同一份快取，只剩算資料摘要那七支
+            r = home.guide({"care": "spending,mission,spending"})
+        self.assertEqual(r["picked"], ["spending", "mission"])
+        self.assertEqual(r["cares"], [{"key": "spending", "label": "有經費去向資料"}, {"key": "mission", "label": "有理念介紹"}])
+
+    def test_api(self):
+        a, b, c, d = self.four()
+        self.mission(d)
+        categorize()
+        r = APIClient().get("/api/home/guide", {"care": "mission"}).json()
+        animal = next(f for f in r["fields"] if f["code"] == "animal")
+        self.assertEqual(animal["orgs"][0]["ubn"], d.ubn)
+

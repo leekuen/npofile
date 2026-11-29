@@ -208,7 +208,7 @@ def fetch_mops(client: PoliteClient, limit: int | None = None, *, since_roc: int
                sleep=time.sleep) -> Iterator[Item]:
     """從今天往回逐日讀到 since_date（上次讀完的日子往前推一段；沒有就讀到近 5 年的開頭）。
     limit 算的是天數。被擋超過 THROTTLE_TRIES 次的那天略過（下一輪整段重讀時會再試）。"""
-    matcher = OrgMatcher(orgs)
+    matcher = OrgMatcher(orgs, loose_prefix=True)  # 受贈名稱常省略「財團法人」（LK-58）
     today = today or date.today()
     floor = max(since_date, window_start(since_roc)) if since_date else window_start(since_roc)
     day, days = today, 0
@@ -301,7 +301,7 @@ def parse_insurer_table(page: str) -> list[dict]:
 def fetch_insurers(client: PoliteClient, limit: int | None = None, *, since_roc: int | None = None,
                    orgs: Iterable[tuple[str, str]] = ()) -> Iterator[Item]:
     """每家保險公司一頁；近 5 年的列才收。limit 算的是公司數。"""
-    matcher = OrgMatcher(orgs)
+    matcher = OrgMatcher(orgs, loose_prefix=True)  # 受贈名稱常省略「財團法人」（LK-58）
     floor = window_start(since_roc)
     for n, (uid, company) in enumerate(insurers(client)):
         if limit is not None and n >= limit:

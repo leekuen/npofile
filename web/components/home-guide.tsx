@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { formatNumber } from "@/lib/format";
 import { ApiUnavailableError, getGuide } from "@/lib/server-api";
+import type { Guide } from "@/lib/types";
 
 import { PickCard, pickItem, pickRow } from "./pick-card";
 import { ErrorBox, order, Skeleton } from "./ui";
@@ -38,7 +39,43 @@ export function ModeTabs({ mode }: { mode: "guide" | "db" }) {
   );
 }
 
-function GuideIntro() {
+/** 「我在意的事」（LK-56）：一顆一顆可複選的膠囊，點了立刻重排、再點一次取消；勾的記在網址（可分享） */
+function CarePicker({ cares, picked }: { cares: Guide["cares"]; picked: string[] }) {
+  const toggle = (key: string) => {
+    const next = cares.map((c) => c.key).filter((k) => (k === key ? !picked.includes(k) : picked.includes(k)));
+    return next.length ? `/?care=${next.join(",")}` : "/";
+  };
+  return (
+    <div role="group" aria-labelledby="care-title" className="mt-5 flex flex-wrap items-center gap-2">
+      <span id="care-title" className="mr-1 text-sm font-medium text-ink-700">
+        我在意的事
+      </span>
+      {cares.map((c) => {
+        const on = picked.includes(c.key);
+        return (
+          <Link
+            key={c.key}
+            href={toggle(c.key)}
+            scroll={false}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors ${
+              on
+                ? "border-brand-400 bg-brand-50 text-brand-900 hover:bg-brand-100"
+                : "border-ink-200 bg-white text-ink-700 hover:border-brand-300 hover:text-ink-900"
+            }`}
+          >
+            <span aria-hidden className={on ? "text-brand-700" : "text-ink-400"}>
+              {on ? "✓" : "+"}
+            </span>
+            {on && <span className="sr-only">已勾選：</span>}
+            {c.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function GuideIntro({ guide }: { guide?: Guide }) {
   return (
     <section aria-labelledby="guide-title" className="surface animate-rise relative isolate overflow-hidden p-5 sm:p-8">
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
@@ -48,16 +85,21 @@ function GuideIntro() {
         不知道捐給誰？
       </h1>
       <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">先看看各領域裡資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。</p>
-      <p className="mt-1 text-sm text-ink-500">推薦只看資料公開了多少，不代表本站背書。</p>
+      {guide && guide.cares.length > 0 && <CarePicker cares={guide.cares} picked={guide.picked} />}
+      <p className="mt-3 text-sm text-ink-500">
+        {guide?.picked.length
+          ? "先排你勾的項目，再看資料公開了多少；不代表本站背書。"
+          : "推薦只看資料公開了多少，不代表本站背書。"}
+      </p>
     </section>
   );
 }
 
 /** 引導模式（LK-51）：每個公益大類一段，各推薦最多三個；0 個的大類只在最後列名稱 */
-export async function HomeGuide() {
+export async function HomeGuide({ care = "" }: { care?: string }) {
   let guide;
   try {
-    guide = await getGuide();
+    guide = await getGuide(care);
   } catch (e) {
     if (e instanceof ApiUnavailableError) {
       return (
@@ -77,7 +119,7 @@ export async function HomeGuide() {
   }
   return (
     <div className="space-y-10">
-      <GuideIntro />
+      <GuideIntro guide={guide} />
       {guide.fields.length === 0 && (
         <p className="surface p-5 text-sm text-ink-700">
           目前沒有符合條件的組織，可以到
