@@ -199,15 +199,20 @@ def report_id(f: Foundation, roc_year: int) -> str:
 
 
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
-          orgs: Iterable[tuple[str, str]] = (), have: Iterable[str] = ()) -> Iterator[Item]:
+          orgs: Iterable[tuple[str, str]] = (), have: Iterable[str] = (),
+          listed: list[int] | None = None) -> Iterator[Item]:
     """近 5 年（到去年）每家每年一份決算，對到組織的一筆一個 Item。
 
     have：已經收過的來源編號（例 A0001-114），不再抓——決算備查後不會再變，每天只補新公開的。
-    limit 算的是下載的決算份數。名稱對不到組織的財團法人整家跳過（不下載它的決算）。"""
+    limit 算的是下載的決算份數。名稱對不到組織的財團法人整家跳過（不下載它的決算）。
+    listed：給一個 [0]，會累加清單上讀到幾家財團法人（含對不到的）：已收過的不再抓，沒有新公開的決算時
+    一份都不會產出，crawl 改看這個數字判斷網站有沒有改版（LK-60）。"""
     matcher = OrgMatcher(orgs)
     done = set(have)
     count = 0
     for f in list_foundations(client):
+        if listed is not None:
+            listed[0] += 1
         hit = matcher.match(f.name)
         if hit is None or hit[1]:  # 決算是整個法人的，對到「某某附設某某」這種的不算
             continue
