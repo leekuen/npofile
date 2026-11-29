@@ -11,15 +11,24 @@ import re
 from datetime import date, timedelta
 
 from django.core.cache import cache
-from django.db.models import Count, Exists, F, Max, OuterRef, Prefetch, Q, Subquery, Sum
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery, Sum
 from django.utils import timezone
 
 from news import services as news_services
 from news.models import NewsArticle
 
 from . import category_api, mission, period, scoring, spending, taxonomy
-from .models import (AnnualFundraising, Donation, Donor, FinancialYear, Organization, OrgMission, Penalty, Project,
-                     RegistryEntry)
+from .models import (
+    AnnualFundraising,
+    Donation,
+    Donor,
+    FinancialYear,
+    Organization,
+    OrgMission,
+    Penalty,
+    Project,
+    RegistryEntry,
+)
 
 ENDING_DAYS = 14
 ENDING_LIMIT = 6
@@ -31,7 +40,7 @@ PICK_SCAN = 3000  # 依揭露層級排好的候選，最多看這麼多個找「
 GUIDE_CACHE_SECONDS = 6 * 3600
 # 引導模式頂端「我在意的事」（LK-56）：勾了的項目符合越多越前面，只改排序、不篩掉。網址參數 care=spending,mission
 CARES = {
-    "spending": "有經費去向資料",  # 推薦卡「經費」那一行有每 100 元花在哪（LK-53 spending.card_line）
+    "spending": "有經費去向資料",  # 推薦卡「經費」那一行有每 100 元花在哪（LK-53 spending.card_lines）
     "mission": "有理念介紹",  # 推薦卡「理念」那一行有資料（LK-54 orgs.mission）
 }
 # 推薦卡「裁罰紀錄」那一行寫的「查過的來源」：受裁罰紀錄的每一種類別各是哪個機關的資料（LK-52）
@@ -151,25 +160,29 @@ def _any_live(org: Organization, today: date) -> dict | None:
     return {"project_id": p.external_id, "name": p.name, "end_date": p.end_date, "target": p.target} if p else None
 
 
-def _pick_card(org: Organization, code: str, today: date, missions: dict[int, dict], news: dict[int, dict],
-               spend: dict[int, str | None]) -> dict:
+def _pick_card(org: Organization, code: str, today: date, missions: dict[int, dict], lines: dict[int, str],
+               news: dict[int, dict]) -> dict:
     """推薦卡一張（引導模式與領域區共用，LK-52）：理念、捐款用途、裁罰、經費、揭露層級、近期新聞。"""
     # 跟這個領域相關的進行中募款優先；沒有就任何一筆進行中的（不然同一個活動在別的領域寫「募款中」、這裡寫「最近一次」）
     campaign = _campaign(org, code, today) or _any_live(org, today)
     return {
         "ubn": org.ubn, "name": org.name, "city": org.city, "level": org.disclosure_level,
         "raised_5y": org.raised_5y or 0,
-        # 經費（LK-53）：每 100 元花在哪的一行字；沒有就 None，前台改寫近 5 年實募
-        "spending": spend.get(org.id),
+        # 經費（LK-53）：最近一年「每 100 元花在哪」一行；沒有就 None，前台退回近 5 年實募
+        "spending": lines.get(org.id),
         # 理念（LK-54 orgs.mission 決定用哪一份）：沒有就 None，前台寫「尚無資料」
         "mission": _card_mission(missions.get(org.id)),
         "campaign": campaign,
         "latest_project": None if campaign else _latest_project(org),
         # 推薦條件已排除近五年有裁罰的，這裡只數更早的（含日期不明）
         "older_penalties": org.penalties.exclude(scoring.penalty_5y_filter()).count(),
-        # 近期新聞（LK-55）：最近一則；沒有就 None，前台寫「尚無資料」
+        # 近期新聞（LK-55）：最近一則（近 90 天、沒被隱藏）；沒有就 None
         "news": news.get(org.id),
     }
+
+
+def _card_mission(m: dict | None) -> dict | None:
+    return {"summary": m["summary"], "summarized_by_site": m["summarized_by_site"]} if m else None
 
 
 def parse_cares(params) -> tuple[str, ...]:
@@ -177,20 +190,6 @@ def parse_cares(params) -> tuple[str, ...]:
     raw = params.get("care") or ""
     picked = {c.strip() for c in raw.split(",")}
     return tuple(c for c in CARES if c in picked)
-
-
-def _spending_lines(orgs: list[Organization]) -> dict[int, str | None]:
-    """一次算多個組織的經費那一行（LK-53 card_line），只抓近 5 年的財報與有支出的勸募活動。"""
-    since = period.since_roc_year()
-    rows = Organization.objects.filter(pk__in=[o.pk for o in orgs]).prefetch_related(
-        Prefetch("financials", queryset=FinancialYear.objects.filter(year__gte=since)),
-        Prefetch("projects", queryset=Project.objects.filter(expense_total__gt=0, period_year__gte=since)),
-    )
-    return {o.pk: spending.card_line(o) for o in rows}
-
-
-def _card_mission(m: dict | None) -> dict | None:
-    return {"summary": m["summary"], "summarized_by_site": m["summarized_by_site"]} if m else None
 
 
 def field_picks(params) -> dict | None:
@@ -227,15 +226,14 @@ def _picks_for(code: str, params, cares: tuple[str, ...] = ()) -> dict:
             if len(by_relation[0]) >= PICK_LIMIT:
                 break
         orgs = (by_relation[0] + by_relation[1])[:PICK_LIMIT]
-    ids = [o.id for o in orgs]
-    missions = mission.summaries(ids)
-    news = news_services.latest_by_org(ids)
-    spend = _spending_lines(orgs)
+    missions = mission.summaries(o.id for o in orgs)
+    lines = spending.card_lines(o.id for o in orgs)
+    news = news_services.latest_by_org(o.id for o in orgs)
     return {
         "code": code,
         "label": taxonomy.LABELS[code],
         "penalty_sources": list(PENALTY_SOURCES.values()),
-        "orgs": [_pick_card(o, code, today, missions, news, spend) for o in orgs],
+        "orgs": [_pick_card(o, code, today, missions, lines, news) for o in orgs],
     }
 
 
@@ -245,9 +243,10 @@ def _care_order(candidates: list[Organization], code: str, cares: tuple[str, ...
     用卡片上同一套判斷，卡片寫「尚無資料」的不會因為勾選被排前面。"""
     if not candidates:
         return []
+    ids = [o.id for o in candidates]
     has = {
-        "mission": set(mission.summaries(o.id for o in candidates)) if "mission" in cares else set(),
-        "spending": {i for i, line in _spending_lines(candidates).items() if line} if "spending" in cares else set(),
+        "mission": set(mission.summaries(ids)) if "mission" in cares else set(),
+        "spending": set(spending.card_lines(ids)) if "spending" in cares else set(),
     }
 
     def key(item):
@@ -258,19 +257,19 @@ def _care_order(candidates: list[Organization], code: str, cares: tuple[str, ...
 
 
 def _data_stamp() -> str:
-    """推薦結果會跟著變的資料摘要：日期（進行中募款每天變）＋層級／實募總和（recompute_scores 改了就變）＋裁罰與專案＋理念（LK-54 核准或改過）。
+    """推薦結果會跟著變的資料摘要：日期（進行中募款每天變）＋層級／實募總和（recompute_scores 改了就變）＋裁罰與專案＋理念（LK-54 核准或改過）
+    ＋經費（LK-53：財報、勸募活動支出）＋新聞（LK-55：新抓到、隱藏）。
     快取放在各 worker 自己的記憶體，排程容器碰不到，所以不靠「跑完去清快取」，而是資料一變 key 就跟著變。"""
     org = Organization.objects.aggregate(level=Sum("disclosure_level"), raised=Sum("public_raised_5y"))
     pen = Penalty.objects.aggregate(n=Count("id"), last=Max("id"))
     proj = Project.objects.aggregate(n=Count("id"), last=Max("id"), spent=Sum("expense_total"))
+    fin = FinancialYear.objects.aggregate(n=Count("id"), last=Max("updated_at"))
+    news = NewsArticle.objects.aggregate(n=Count("id"), last=Max("id"), hidden=Count("id", filter=Q(hidden=True)))
     mis = OrgMission.objects.aggregate(n=Count("id"), last=Max("updated_at"))
     reg = RegistryEntry.objects.aggregate(n=Count("id"), last=Max("id"))
-    # 經費那一行（LK-53）：財報新增或改數字、勸募活動補上支出（上面的 spent）；新聞（LK-55）：新抓到或被隱藏
-    fin = FinancialYear.objects.aggregate(n=Count("id"), last=Max("updated_at"))
-    news = NewsArticle.objects.aggregate(n=Count("id"), last=Max("id"), shown=Count("id", filter=Q(hidden=False)))
     return ":".join(str(v) for v in (
         timezone.localdate(), org["level"], org["raised"], pen["n"], pen["last"], proj["n"], proj["last"], proj["spent"],
-        mis["n"], mis["last"], reg["n"], reg["last"], fin["n"], fin["last"], news["n"], news["last"], news["shown"]))
+        mis["n"], mis["last"], reg["n"], reg["last"], fin["n"], fin["last"], news["n"], news["last"], news["hidden"]))
 
 
 def guide(params=None) -> dict:

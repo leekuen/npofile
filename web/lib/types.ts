@@ -600,10 +600,10 @@ export interface FieldPickOrg {
   older_penalties: number;
   /** 組織理念（LK-54）：一句話介紹；null 是沒有理念（寫「尚無資料」） */
   mission?: PickMission | null;
-  /** 經費（LK-53）：每 100 元花在哪的一行字；null 是沒有資料（改寫近 5 年實募） */
-  spending?: string | null;
-  /** 近期新聞（LK-55）：最近一則；null 是近 90 天沒有 */
-  news?: NewsItem | null;
+  /** 經費（LK-53）：最近一年「每 100 元花在哪」一行；null 時卡片退回近 5 年實募 */
+  spending: string | null;
+  /** 近期新聞（LK-55）：最近一則（近 90 天）；null 是沒有（寫「尚無資料」） */
+  news: NewsItem | null;
 }
 
 export interface PickMission {

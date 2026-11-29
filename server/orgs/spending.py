@@ -14,10 +14,11 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from . import period
-from .models import FinancialYear, Organization
+from .models import FinancialYear, Organization, Project
 
 PARTS = (
     ("service", "服務"),
@@ -120,16 +121,20 @@ def from_projects(year: int, projects) -> YearSpending | None:
 
 def by_year(org: Organization) -> list[YearSpending]:
     """近 5 年每一年一筆，新的在前。用 org.financials／org.projects（有 prefetch 就用 prefetch 的）。"""
+    return _years(org.projects.all(), org.financials.all())
+
+
+def _years(projects, financials) -> list[YearSpending]:
     since = period.since_roc_year()
     result: dict[int, YearSpending] = {}
     grouped = defaultdict(list)
-    for p in org.projects.all():
+    for p in projects:
         if p.expense_total and p.period_year is not None and p.period_year >= since:
             grouped[p.period_year].append(p)
-    for year, projects in grouped.items():
-        if (s := from_projects(year, projects)) is not None:
+    for year, rows in grouped.items():
+        if (s := from_projects(year, rows)) is not None:
             result[year] = s
-    for fy in org.financials.all():
+    for fy in financials:
         if fy.year >= since and (s := from_financial(fy)) is not None:
             result[fy.year] = s  # 財報優先
     return [result[y] for y in sorted(result, reverse=True)]
@@ -139,3 +144,19 @@ def card_line(org: Organization) -> str | None:
     """推薦卡用：最近一年的一行摘要；沒有資料回 None（卡片寫「尚無資料」）。"""
     years = by_year(org)
     return years[0].line() if years else None
+
+
+def card_lines(org_ids: Iterable[int]) -> dict[int, str]:
+    """推薦卡一次拿多個組織（LK-52）：{組織 id: 同 card_line}；沒有資料的組織不在裡面。兩個查詢。"""
+    ids = list(org_ids)
+    since = period.since_roc_year()
+    projects, financials = defaultdict(list), defaultdict(list)
+    for p in Project.objects.filter(organization_id__in=ids, expense_total__gt=0, period_year__gte=since):
+        projects[p.organization_id].append(p)
+    for fy in FinancialYear.objects.filter(organization_id__in=ids, year__gte=since):
+        financials[fy.organization_id].append(fy)
+    out = {}
+    for i in ids:
+        if years := _years(projects[i], financials[i]):
+            out[i] = years[0].line()
+    return out

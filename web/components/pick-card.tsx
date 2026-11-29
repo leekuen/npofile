@@ -10,7 +10,8 @@ import { LevelBadge, LevelProgress, levelName } from "./ui";
 /**
  * 推薦卡（LK-52）：引導模式與領域區共用。每一行回答一件捐款人在意的事，點了到組織頁對應分頁。
  * 沒有資料的行照樣列、寫「尚無資料」，讓人知道我們有查。
- * 理念（LK-54）、新聞（LK-55）：後端送了那一欄才出現那一行；經費（LK-53）有每 100 元花在哪就寫它，沒有才寫近 5 年實募。
+ * 理念（LK-54）：後端送了那一欄才出現那一行。經費（LK-53）沒有「每 100 元」時退回近 5 年實募。
+ * 新聞（LK-55）連到新聞原文（另開新分頁），其他行連組織頁。
  */
 export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySources: string[] }) {
   const base = `/orgs/${o.ubn}`;
@@ -45,9 +46,9 @@ export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySource
             <span className="mt-0.5 block text-xs text-ink-500">查過的來源：{penaltySources.join("、")}</span>
           )}
         </Row>
-        <Row label="經費" href={o.spending ? `${base}?tab=finance` : `${base}?tab=donations`}>
+        <Row label="經費" href={`${base}?tab=${o.spending || o.raised_5y <= 0 ? "finance" : "donations"}`}>
           {o.spending ? (
-            <span className="tabular-nums text-ink-900">{o.spending}</span>
+            <Spending line={o.spending} />
           ) : o.raised_5y > 0 ? (
             <span className="tabular-nums text-ink-900">近 5 年實募 {formatMoney(o.raised_5y)}</span>
           ) : (
@@ -61,21 +62,20 @@ export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySource
           </span>
           <LevelProgress level={o.level} className="mt-2 max-w-40" />
         </Row>
-        {o.news !== undefined &&
-          (o.news ? (
-            <Row label="近期新聞" href={o.news.url} external>
-              <span className="line-clamp-2 text-ink-900">{o.news.title}</span>
-              <span className="mt-0.5 block text-xs text-ink-600">
-                <span className="font-num tabular-nums">{newsDate(o.news.published_at)}</span>
-                <span aria-hidden className="mx-1.5 text-ink-300">·</span>
-                {o.news.media}
-              </span>
-            </Row>
-          ) : (
-            <Row label="近期新聞" href={base}>
-              <NoData />
-            </Row>
-          ))}
+        {o.news ? (
+          <Row label="近期新聞" href={o.news.url} external>
+            <span className="line-clamp-2 text-ink-900">{o.news.title}</span>
+            <span className="mt-0.5 block text-xs text-ink-600">
+              <span className="font-num tabular-nums">{newsDate(o.news.published_at)}</span>
+              <span aria-hidden className="mx-1.5 text-ink-300">·</span>
+              <span className="whitespace-nowrap">{o.news.media}</span>
+            </span>
+          </Row>
+        ) : (
+          <Row label="近期新聞" href={base}>
+            <NoData />
+          </Row>
+        )}
       </ul>
     </article>
   );
@@ -111,23 +111,40 @@ function Purpose({ o }: { o: FieldPickOrg }) {
   return <NoData />;
 }
 
+/** 「每 100 元：服務 78／行政 15（114 年財報）」→ 括號裡的年度與來源放到下一行小字，跟其他行一樣 */
+function Spending({ line }: { line: string }) {
+  const m = line.match(/^(.*)（([^（）]*)）$/);
+  // 「服務 78」這種一項不拆成兩行：以「：」「／」切開，每一段不換行
+  const pieces = (m ? m[1] : line).match(/[^：／]+[：／]?/g) ?? [line];
+  return (
+    <>
+      <span className="tabular-nums text-ink-900">
+        {pieces.map((p, i) => (
+          <span key={i} className="whitespace-nowrap">
+            {p}
+          </span>
+        ))}
+      </span>
+      {m && <span className="mt-0.5 block text-xs tabular-nums text-ink-600">{m[2]}</span>}
+    </>
+  );
+}
+
 function NoData() {
   return <span className="text-ink-500">尚無資料</span>;
 }
 
 const rowClass =
   "group grid grid-cols-[4.5rem_minmax(0,1fr)_0.75rem] items-start gap-2 py-2.5 transition-colors hover:bg-brand-50/50";
+const arrowClass = "pt-px text-ink-400 transition-transform group-hover:text-brand-700";
 
-/** 一行：左邊小標、右邊內容，整行是一個連結；external＝連到別的網站（新聞原文），另開分頁 */
+/** 一行：左邊小標、右邊內容，整行是一個連結；external 是站外原文（另開新分頁，箭頭換成 ↗） */
 function Row({ label, href, external, children }: { label: string; href: string; external?: boolean; children: ReactNode }) {
   const inner = (
     <>
       <span className="pt-px text-xs font-medium text-ink-600">{label}</span>
-      <span className="min-w-0">
-        {children}
-        {external && <span className="sr-only">（另開新分頁）</span>}
-      </span>
-      <span aria-hidden className="pt-px text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700">
+      <span className="min-w-0">{children}</span>
+      <span aria-hidden className={`${arrowClass} ${external ? "group-hover:-translate-y-0.5 group-hover:translate-x-0.5" : "group-hover:translate-x-0.5"}`}>
         {external ? "↗" : "›"}
       </span>
     </>
@@ -137,6 +154,7 @@ function Row({ label, href, external, children }: { label: string; href: string;
       {external ? (
         <a href={href} target="_blank" rel="noopener noreferrer" className={rowClass}>
           {inner}
+          <span className="sr-only">（另開新視窗）</span>
         </a>
       ) : (
         <Link href={href} className={rowClass}>
