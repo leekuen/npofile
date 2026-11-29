@@ -629,21 +629,16 @@ export interface FieldPickOrg {
   older_penalties: number;
   /** 組織理念（LK-54）：一句話介紹；null 是沒有理念（寫「尚無資料」） */
   mission?: PickMission | null;
-  /** 近期新聞（LK-55 接上前後端不送這一欄；送了才出現這一行） */
-  news?: PickNews[] | null;
+  /** 經費（LK-53）：最近一年「每 100 元花在哪」一行；null 時卡片退回近 5 年實募 */
+  spending: string | null;
+  /** 近期新聞（LK-55）：最近一則（近 90 天）；null 是沒有（寫「尚無資料」） */
+  news: NewsItem | null;
 }
 
 export interface PickMission {
   summary: string;
   /** 本站濃縮的（不是組織自己那一句）：旁邊標「由本站摘要」 */
   summarized_by_site: boolean;
-}
-
-export interface PickNews {
-  title: string;
-  url: string;
-  source: string;
-  published_on: string | null;
 }
 
 export interface FieldPicks {
@@ -683,4 +678,8 @@ export interface Guide {
   penalty_sources: string[];
   fields: { code: string; label: string; count: number; orgs: FieldPickOrg[] }[];
   empty: { code: string; label: string }[];
+  /** 「我在意的事」可以勾的項目（LK-56），網址參數 care 用 key，逗號分隔 */
+  cares: { key: string; label: string }[];
+  /** 這次有勾的（後端整理過：認得的、固定順序） */
+  picked: string[];
 }

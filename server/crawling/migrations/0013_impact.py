@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('crawling', '0011_mission_kind'),
+        ('crawling', '0012_orgsite_minutes'),
     ]
 
     operations = [

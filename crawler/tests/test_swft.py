@@ -108,6 +108,13 @@ class FetchTests(unittest.TestCase):
         self.assertFalse(any("U2" in c[1] or (c[2] or {}).get("foundUUID") == "U2" for c in client.calls))
         self.assertFalse(any(c[2] and c[2].get("foundUUID") == "U1" for c in client.calls))
 
+    def test_listed_counts_foundations_even_when_nothing_new(self):
+        # 全部都收過了：一份都不產出，但清單有讀到 3 家，crawl 才不會當成網站改版（LK-60）
+        listed = [0]
+        _, items = self.run_fetch(have={"A0001-114", "A0001-113", "A0016-114", "A0016-113"}, listed=listed)
+        self.assertEqual(items, [])
+        self.assertEqual(listed, [3])
+
     def test_limit_counts_downloaded_reports(self):
         _, items = self.run_fetch(limit=1)
         self.assertEqual(len(items), 1)

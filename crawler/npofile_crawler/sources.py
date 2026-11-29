@@ -148,12 +148,12 @@ SOURCES = {
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",
-               options=("since_roc", "orgs", "have")),
+               options=("since_roc", "orgs", "have", "listed")),
         Source("twnpos", twnpos.SOURCE_NAME, twnpos.SITE_URL, False, twnpos.fetch,
                "自律聯盟會員自己上傳的年度財務報告（公開雲端資料夾的 PDF），讀出捐款收入與收入合計；掃描檔用影像辨識，"
                "讀不到就只留報告連結；近 5 年，已收過的年度不再下載；名稱跟組織完全相同才收；"
                "影像辨識很慢，每次最多跑的分鐘數到了就停，下次接著抓",
-               options=("since_roc", "orgs", "have"), known_orgs_only=True),
+               options=("since_roc", "orgs", "have", "listed"), known_orgs_only=True),
         Source("moe_registry", registries.MOE_NAME, registries.DATASET_PAGE.format(id=registries.MOE_DATASET), True,
                registries.fetch_moe,
                "政府公開資料：教育部主管的教育財團法人名冊（主管機關、登記財產、成立宗旨、服務對象、基金會狀態）；"
