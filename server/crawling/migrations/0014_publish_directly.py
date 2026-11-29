@@ -8,7 +8,7 @@ def all_auto(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("crawling", "0011_mission_kind")]
+    dependencies = [("crawling", "0013_impact")]
 
     operations = [
         migrations.AlterField(
