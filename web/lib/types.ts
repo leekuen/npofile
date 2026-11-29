@@ -276,6 +276,7 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   levels: DisclosureLevels;
   annual_records: Annual[];
   financials: FinancialYear[];
+  spending: YearSpending[];
   documents: OrgDocument[];
   projects: Project[];
   penalties: Penalty[];
@@ -566,3 +567,27 @@ export interface FieldPicks {
   label: string;
   orgs: FieldPickOrg[];
 }
+
+/** 經費怎麼花（LK-53）：一年一筆，財報優先、沒有才用勸募活動；口徑見 server/orgs/spending.py */
+export type SpendingPart = {
+  key: "service" | "admin" | "fundraising" | "other";
+  label: string;
+  hint: string;
+  amount: number;
+  per100: number;
+};
+
+export type YearSpending = {
+  year: number;
+  source: "financial" | "fundraising";
+  source_label: string;
+  total: number;
+  parts: SpendingPart[];
+  unlisted: string[];
+  method: string;
+  machine_read: boolean;
+  document_url: string;
+  document_title: string;
+  project_count: number;
+  line: string;
+};

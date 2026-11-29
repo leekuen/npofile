@@ -211,6 +211,15 @@ class Project(SourceMixin):
     )
     monthly_raised = models.BigIntegerField("每月定期定額", null=True, blank=True)
     backers = models.PositiveIntegerField("參與人次", null=True, blank=True)
+    # LK-53：衛福部活動頁「財物所得用途」，結案備查後才有；口徑見 tickets/LK-53〈數字口徑〉
+    expense_total = models.BigIntegerField("勸募所得總支出", null=True, blank=True)
+    expense_service = models.BigIntegerField(
+        "用在勸募用途的支出", null=True, blank=True, help_text="各類事業支出＋重大災害支出"
+    )
+    expense_necessary = models.BigIntegerField(
+        "勸募活動必要支出", null=True, blank=True, help_text="公益勸募條例第 17 條：辦勸募活動的成本"
+    )
+    expense_lines = models.JSONField("支出明細（各類事業）", default=dict, blank=True)
     period_year = models.PositiveSmallIntegerField(
         "年度（民國）", null=True, blank=True, db_index=True, editable=False,
         help_text="依開始日期，沒有就看名稱開頭的年度、再沒有看成果備查日期；用來判斷是否在近 5 年內。",

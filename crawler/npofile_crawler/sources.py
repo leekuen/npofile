@@ -113,7 +113,7 @@ SOURCES = {
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",
-               data_name=orgsite.SOURCE_NAME, options=("since_roc", "targets", "extractor", "seen_docs")),
+               data_name=orgsite.SOURCE_NAME, options=("since_roc", "targets", "extractor", "seen_docs", "skipped_docs")),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",

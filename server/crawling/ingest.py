@@ -53,6 +53,7 @@ PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
     "result_due_on", "result_done", "result_late", "closed_due_on", "closed_done", "closed_late",
+    "expense_total", "expense_service", "expense_necessary", "expense_lines",
 )
 DATE_FIELDS = {"start_date", "end_date", "result_filed_on", "closed_filed_on", "result_due_on", "closed_due_on"}
 # 名冊類（LK-32）：對不到組織也照樣存（前台不顯示、後台可查），不算失敗
@@ -173,6 +174,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
             store()
             if skipped:
                 run.note = "；".join(x for x in (run.note, f"跳過 {skipped} 筆（提案者不是收錄的組織）") if x)[:300]
+            if source.key == "orgsite" and (note := orgsite_targets.skipped_note(values)):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if plan is not None:
                 run.note = "；".join(x for x in (run.note, progress.summary_text()) if x)[:300]
                 run.listed_cards = plan.listed_count  # 不存資料庫：給 crawl 指令判斷「來源網站是不是改版了」

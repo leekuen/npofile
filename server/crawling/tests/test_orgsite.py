@@ -114,6 +114,11 @@ class TargetsTests(TestCase):
         self.assertEqual(ex.model, "claude-opus-5-5")
         client.assert_called_once_with(api_key="test-key")
 
+    def test_skipped_note(self):
+        self.assertEqual(orgsite_targets.skipped_note({"skipped_docs": [0]}), "")
+        self.assertIn("跳過 3 份財報", orgsite_targets.skipped_note({"skipped_docs": [3]}))
+        self.assertEqual(orgsite_targets.options(CrawlerSource.objects.get(key="orgsite"))["skipped_docs"], [0])
+
     def test_seen_docs(self):
         source = CrawlerSource.objects.get(key="orgsite")
         Organization.objects.create(ubn=UBN, name="自閉症基金會")

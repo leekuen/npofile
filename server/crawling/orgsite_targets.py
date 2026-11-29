@@ -74,4 +74,10 @@ def seen_docs(source: CrawlerSource) -> set[str]:
 
 
 def options(source: CrawlerSource) -> dict:
-    return {"targets": targets(), "extractor": extractor(), "seen_docs": seen_docs(source)}
+    return {"targets": targets(), "extractor": extractor(), "seen_docs": seen_docs(source), "skipped_docs": [0]}
+
+
+def skipped_note(values: dict) -> str:
+    """沒設讀取報告的金鑰時，執行紀錄寫跳過幾份（LK-53）；有讀或沒跳過就是空字串。"""
+    n = (values.get("skipped_docs") or [0])[0]
+    return f"沒設定 ANTHROPIC_API_KEY／CLAUDE_CODE_OAUTH_TOKEN，跳過 {n} 份財報未讀數字" if n else ""

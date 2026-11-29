@@ -17,6 +17,7 @@ import { OrgCategoryTags } from "./categories";
 import { Comments } from "./comments";
 import { CountUp } from "./count-up";
 import { FinancialChart, TrendChart } from "./financial-chart";
+import { SpendingBar } from "./spending-bar";
 import { HashHighlight } from "./hash-highlight";
 import {
   Card,
@@ -985,8 +986,9 @@ function FinanceTab({ org }: { org: OrgDetail }) {
   const lists = org.annual_donor_lists ?? [];
   const docYears = [...new Set([...org.documents, ...lists].map((d) => d.year))].sort((a, b) => b - a);
   const hasDocs = org.documents.length > 0 || lists.length > 0;
+  const spending = org.spending ?? [];
 
-  if (years.length === 0 && !hasDocs) {
+  if (years.length === 0 && !hasDocs && spending.length === 0) {
     return (
       <EmptyState title="還沒有收錄到這個組織官網公開的財務報告">
         {org.website ? "我們會定期到組織官網找年報與財務報告。" : "這個組織沒有登記官網，目前無法自動收錄。"}
@@ -996,6 +998,18 @@ function FinanceTab({ org }: { org: OrgDetail }) {
 
   return (
     <div className="space-y-6">
+      <section>
+        <SectionTitle>每 100 元花在哪</SectionTitle>
+        {spending.length === 0 ? (
+          <EmptyState title="尚無資料">公開的財報或勸募結案報告裡，還沒有讀到可以分類的支出。</EmptyState>
+        ) : (
+          <Card>
+            <SpendingBar years={spending} />
+          </Card>
+        )}
+      </section>
+
+      {(years.length > 0 || hasDocs) && (
       <section>
         <SectionTitle>收入、支出與淨資產</SectionTitle>
         {years.length === 0 ? (
@@ -1050,6 +1064,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
           </div>
         )}
       </section>
+      )}
 
       {hasDocs && (
         <section>
