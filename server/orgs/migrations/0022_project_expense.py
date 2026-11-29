@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('orgs', '0019_annual_donor_lists'),
+        ('orgs', '0021_org_mission'),
     ]
 
     operations = [

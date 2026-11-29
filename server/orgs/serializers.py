@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from . import category_api, company_esg, donor_rules, period, scoring, spending
+from . import mission as org_mission
 
 from .models import (
     AnnualFundraising,
@@ -152,8 +153,8 @@ class DonationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Donation
-        fields = ("id", "donor_name", "donor_id", "donor_kind", "amount", "donated_on", "year", "purpose", "source_name",
-                  "source_url")
+        fields = ("id", "donor_name", "donor_id", "donor_kind", "amount", "amount_note", "donated_on", "year", "purpose",
+                  "source_name", "source_url")
 
     def get_donor_id(self, obj):
         return obj.donor_id if obj.donor_id and obj.donor.is_public else None
@@ -203,6 +204,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     since_roc_year = serializers.SerializerMethodField()
     categories = serializers.SerializerMethodField()
     spending = serializers.SerializerMethodField()
+    mission = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
@@ -212,7 +214,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "updated_at",
+            "spending", "mission", "updated_at",
         )
 
     def get_grants(self, obj):
@@ -260,6 +262,10 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         # 用統編對（讀的時候才對）：清單沒變、組織後來才進財政部名冊也對得到
         return DonationCodeSerializer(DonationCode.objects.filter(ubn=obj.ubn).order_by("code"), many=True).data
 
+    def get_mission(self, obj):
+        """組織理念（LK-54）：官網抓到的要管理員核准才有；優先順序見 orgs/mission.py。"""
+        return org_mission.for_org(obj)
+
     def get_since_roc_year(self, obj):
         return period.since_roc_year()
 
@@ -289,8 +295,8 @@ class DonorDonationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Donation
-        fields = ("id", "donated_on", "year", "amount", "purpose", "org_ubn", "org_name", "project_name", "source_name",
-                  "source_url")
+        fields = ("id", "donated_on", "year", "amount", "amount_note", "purpose", "org_ubn", "org_name", "project_name",
+                  "source_name", "source_url")
 
 
 class DonorDetailSerializer(DonorListSerializer):

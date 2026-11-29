@@ -109,6 +109,8 @@ export interface DonationRow {
   donor_kind: DonorKind | null;
   purpose: string;
   amount: number;
+  /** 金額讀不出確定數字時的原文（LK-49，例「新台幣20-30萬元」）；有值就顯示它、不算進加總 */
+  amount_note: string;
   donated_on: string | null;
   /** 財團法人年度捐贈名單清冊（LK-48）只有年度（民國）、沒有日期；其他是 null */
   year: number | null;
@@ -256,6 +258,22 @@ export interface RegistryEntry {
   source_url: string;
 }
 
+/** 組織理念（LK-54）：一句話介紹＋宗旨原文。優先順序：管理員改過 > 主管機關名冊 > 組織官網（核准後） */
+export interface OrgMission {
+  /** 40 字內，顯示在組織名稱下方與推薦卡 */
+  summary: string;
+  text: string;
+  origin: "manual" | "registry" | "website";
+  /** 原文出處的名稱：「教育部名冊」「組織官網」「本站整理」 */
+  origin_label: string;
+  source_name: string;
+  source_url: string;
+  summary_method: "claude" | "first_sentence" | "manual";
+  /** 一句話是本站濃縮的（不是組織自己那一句）：旁邊要標「由本站摘要」 */
+  summarized_by_site: boolean;
+  fetched_on: string | null;
+}
+
 /** 電子發票捐贈碼（LK-32）：用統編對到這個組織 */
 export interface DonationCode {
   code: string;
@@ -297,6 +315,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   annual_donor_lists: AnnualDonorListLink[];
   since_roc_year: number;
   categories: OrgCategories;
+  /** 沒有理念是 null */
+  mission: OrgMission | null;
   updated_at: string;
 }
 
@@ -412,6 +432,8 @@ export interface DonorDetail extends DonorSummaryRow {
     donated_on: string | null;
     year: number | null;
     amount: number;
+    /** 見 DonationRow.amount_note（LK-49） */
+    amount_note: string;
     purpose: string;
     org_ubn: string;
     org_name: string;

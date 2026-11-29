@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Iterable
 from datetime import date, timedelta
@@ -24,6 +25,7 @@ from orgs.models import (
     CRAWLABLE_FIELDS,
     AnnualDonorList,
     AnnualFundraising,
+    CompanyESG,
     Donation,
     DonationCode,
     Donor,
@@ -32,6 +34,7 @@ from orgs.models import (
     Grant,
     OrgDocument,
     Organization,
+    OrgMission,
     CourtRegistration,
     Penalty,
     Project,
@@ -39,7 +42,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import orgsite_targets, progress
+from . import mission_targets, orgsite_targets, progress
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
 
@@ -48,7 +51,8 @@ log = logging.getLogger(__name__)
 BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
-              "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11}
+              "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
+              "mission": 13}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -66,7 +70,7 @@ def record_source_name(source: CrawlerSource) -> str:
 
 
 # 新建來源時的「每次最多跑幾分鐘」：勸募活動與捐贈人清冊每晚接著抓，不讓一次跑整晚（已存在的來源照後台設定）
-DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120}  # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）
+DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180}  # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）
 
 
 def ensure_sources() -> None:
@@ -145,6 +149,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values["labor_docs"] = labor_docs(source.key)
                     if source.key == "orgsite":
                         values.update(orgsite_targets.options(source))
+                    if source.key == "orgsite_mission":
+                        values.update(mission_targets.options(source))
                     items = src.fetch(client, limit, **{k: values[k] for k in src.options})
                 org_ubns = None
                 if source.key in SOURCES and SOURCES[source.key].known_orgs_only:
@@ -472,6 +478,75 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_financial(rec, org, source_name)
     elif rec.kind == "annual_list":
         _apply_annual_donor_list(rec, org, source_name)
+    elif rec.kind == "gift":
+        _apply_gift(rec, org, source_name)
+    elif rec.kind == "mission":
+        _apply_mission(rec, org, source_name)
+
+
+def _gift_donor(d: dict) -> Donor:
+    """企業捐贈公告的捐款者（LK-49）：重大訊息用公司代號對上市櫃公司全名與統編（LK-39 的公司資料），
+    代子公司公告的用子公司名稱；保險業用捐贈情形表那家公司的名稱與統編。都建成企業捐款人。"""
+    name, ubn = d.get("donor_name") or "", d.get("donor_ubn") or ""
+    if d.get("company_code") and not d.get("subsidiary"):
+        company = (CompanyESG.objects.filter(code=d["company_code"]).order_by("-report_year")
+                   .values_list("name", "ubn").first())
+        if company:
+            name, ubn = company[0] or name, company[1] or ubn
+    if ubn:  # 同一家公司在別的清冊用過別的寫法：統編對得到就用那一位
+        same = Donor.objects.filter(ubn=ubn, kind=Donor.Kind.COMPANY).order_by("id").first()
+        if same:
+            return same
+    donor = _donors_for([{"name": name, "kind": Donor.Kind.COMPANY}])[donor_names.identity_key(name)[:200]]
+    if ubn and not donor.ubn:
+        donor.ubn = ubn
+        donor.save(update_fields=["ubn"])
+    return donor
+
+
+def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
+    """一則企業捐贈公告＝一筆捐款（LK-49）。同捐款者、同受捐組織、同日期、同金額已經有一筆（別的來源先收到、
+    或同一則換了寫法重發）就不再建；金額讀不出確定數字的存 0、原文進 amount_note，不算進加總（口徑見 tickets/LK-49）。"""
+    d = rec.payload
+    donor = _gift_donor(d)
+    on = _date(d.get("donated_on"))
+    amount = d.get("amount") or 0
+    note = "" if d.get("amount") else (d.get("amount_text") or "未列金額")[:100]
+    # 同一份表上同一天、同一對象、同金額列兩次＝兩筆真的捐款（爬蟲給第二筆的編號加「-2」）：各自保留；
+    # 第一筆不帶序號，才能跟別的來源的同一筆對上
+    seq = m.group(1) if (m := re.search(r"-(\d+)$", rec.external_id or "")) else ""
+    key = f"{donor.id}|{org.id}|{on.isoformat() if on else ''}|{amount or note}{'#' + seq if seq else ''}"[:60]
+    values = {
+        "donor": donor, "donor_name": donor.name[:200], "amount": amount, "amount_note": note, "donated_on": on,
+        "purpose": (d.get("purpose") or "")[:200], "source_name": source_name, "source_url": rec.source_url,
+    }
+    existing = Donation.objects.filter(organization=org, external_id=key).first()
+    if existing is None:
+        Donation.objects.create(organization=org, external_id=key, **values)
+    elif existing.source_name == source_name:
+        for k, v in values.items():
+            setattr(existing, k, v)
+        existing.save()
+    else:
+        rec.review_note = f"同一筆捐款已經從「{existing.source_name}」收過，沒有重複記"
+
+
+def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> None:
+    """官網成立宗旨（LK-54）：一個組織一筆，新的取代舊的；管理員改過（locked）的不動。"""
+    d = rec.payload
+    existing = OrgMission.objects.filter(organization=org).first()
+    if existing and existing.locked:
+        rec.review_note = "這個組織的理念管理員改過，沒有覆蓋"
+        return
+    method = d.get("summary_method")
+    if method not in OrgMission.Method.values:
+        method = OrgMission.Method.FIRST_SENTENCE
+    OrgMission.objects.update_or_create(
+        organization=org,
+        defaults={"text": d.get("text") or "", "summary": (d.get("summary") or "")[:80], "summary_method": method,
+                  "source_name": source_name, "source_url": (d.get("page_url") or rec.source_url)[:1000],
+                  "fetched_on": rec.created_at.date() if rec.created_at else timezone.now().date()},
+    )
 
 
 def _apply_registry(rec: CrawlRecord, org: Organization | None, source_name: str) -> None:
