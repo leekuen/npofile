@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 
-import { formatCompact, formatMoney, formatNumber } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 import { fieldFromTags } from "@/lib/org-avatar";
 import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
 import type { OrgSummary } from "@/lib/types";
@@ -13,9 +13,6 @@ import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, Status
 
 const PAGE_SIZE = 20;
 
-/** 列表的欄：指數｜組織｜近 5 年公開募款｜裁罰｜狀態｜箭頭（狀態欄從 md 起；手機只留指數、組織、箭頭） */
-const ROW =
-  "grid-cols-[3rem_minmax(0,1fr)_1rem] items-center gap-3 px-4 sm:grid-cols-[3rem_minmax(0,1fr)_8.5rem_5.5rem_1rem] md:grid-cols-[3rem_minmax(0,1fr)_9rem_6rem_6rem_1rem]";
 const DEFAULT_ORDERING = "raised";
 const ORDERINGS = [
   { value: "raised", label: "依近 5 年公開募款排序" },
@@ -252,91 +249,75 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
   );
 }
 
-/** 組織列表的表頭＋每一列（首頁與鑽石級專頁共用，LK-46） */
+/** 組織列表（首頁與鑽石級專頁共用，LK-46）。LK-76 參照 Candid 搜尋結果：
+ * 左邊標誌｜中間名稱＋層級、所在地｜統編｜類型、分類標籤｜右邊三個數字（標籤靠左、數字靠右），列與列用虛線隔開；
+ * 手機數字移到名稱下面、一樣「標籤：數字」一行一個。 */
 export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
-  // 金額旁的小長條：跟這一頁最多的那個比（只是幫眼睛比大小，數字照寫）
-  const maxRaised = Math.max(0, ...orgs.map((o) => o.public_raised_5y));
   return (
-    <div className="overflow-hidden surface">
-      <div aria-hidden className={`${ROW} hidden border-b border-ink-200 bg-ink-50/70 py-2.5 text-xs font-medium text-ink-600 sm:grid`}>
-        <span className="text-center">層級</span>
-        <span>組織</span>
-        <span className="text-right">近 5 年公開募款</span>
-        <span>裁罰</span>
-        <span className="hidden md:block">營運狀態</span>
-        <span />
-      </div>
-      <ul className="divide-y divide-ink-100">
-        {orgs.map((org, i) => (
-          <li key={org.ubn} style={order(i)} className="stagger animate-rise">
-            <Link href={`/orgs/${org.ubn}`} className={`group ${ROW} grid py-3.5 transition-colors hover:bg-brand-50/50`}>
-              <LevelBadge level={org.disclosure_level} />
-              <div className="min-w-0">
-                {/* 標誌／字母章只佔名稱那一行（LK-68、LK-72）：下面幾行起點一樣，列高也不變 */}
-                <p className="flex min-w-0 items-center gap-2">
-                  <OrgAvatar name={org.name} field={fieldFromTags(org.tags)} logoUrl={org.logo_url} variant="row" />
-                  <span className="truncate font-semibold text-brand-900 underline-offset-2 group-hover:underline">{org.name}</span>
-                </p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
-                  <span className="tabular-nums">統編 {org.ubn}</span>
-                  {org.city && <span>{org.city}</span>}
-                  {org.org_type && <span>{org.org_type}</span>}
-                  {org.public_raised_5y > 0 && (
-                    <span className="tabular-nums sm:hidden">近 5 年公開募款 {formatMoney(org.public_raised_5y)}</span>
-                  )}
-                  {org.latest_revenue && (
-                    <span className="tabular-nums">
-                      總收入 {formatCompact(org.latest_revenue.total_revenue)}（{org.latest_revenue.year} 年度）
-                    </span>
-                  )}
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
-                    <StatusBadge status={org.status} label={org.status_label} />
-                    <span className="sm:hidden">
-                      <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} />
-                    </span>
+    <ul className="surface divide-y divide-dashed divide-ink-300 px-4 sm:px-6">
+      {orgs.map((org, i) => (
+        <li key={org.ubn} style={order(i)} className="stagger animate-rise">
+          <Link
+            href={`/orgs/${org.ubn}`}
+            className="group -mx-4 grid grid-cols-[3rem_minmax(0,1fr)] gap-x-4 gap-y-3 px-4 py-5 transition-colors hover:bg-brand-50/40 sm:-mx-6 sm:grid-cols-[6rem_minmax(0,1fr)] sm:px-6 lg:grid-cols-[6rem_minmax(0,1fr)_17rem] lg:gap-x-8"
+          >
+            <OrgAvatar name={org.name} field={fieldFromTags(org.tags)} logoUrl={org.logo_url} variant="card" />
+            <div className="min-w-0 space-y-2">
+              <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="font-display text-lg leading-snug font-bold text-brand-900 underline-offset-2 group-hover:underline">
+                  {org.name}
+                </span>
+                <LevelBadge level={org.disclosure_level} />
+                {org.status !== "active" && <StatusBadge status={org.status} label={org.status_label} />}
+              </p>
+              <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-700">
+                {[org.city, `統編 ${org.ubn}`, org.org_type].filter(Boolean).map((t, j) => (
+                  <span key={j} className="flex items-center gap-x-2 tabular-nums">
+                    {j > 0 && (
+                      <span aria-hidden className="text-ink-300">
+                        |
+                      </span>
+                    )}
+                    {t}
                   </span>
+                ))}
+              </p>
+              {org.tags.length > 0 && (
+                <p className="flex flex-wrap gap-1.5 pt-1">
+                  {org.tags.map((t) => (
+                    <CategoryChip key={t.code} tag={t} link={false} />
+                  ))}
                 </p>
-                {org.tags.length > 0 && (
-                  <p className="mt-1.5 flex flex-wrap gap-1">
-                    {org.tags.map((t) => (
-                      <CategoryChip key={t.code} tag={t} link={false} />
-                    ))}
-                  </p>
-                )}
-              </div>
-              <span className="hidden text-right font-num text-sm whitespace-nowrap tabular-nums sm:block">
-                {org.public_raised_5y > 0 ? (
-                  <>
-                    {formatMoney(org.public_raised_5y)}
-                    <span aria-hidden className="mt-1.5 ml-auto block h-1 w-full overflow-hidden rounded-full bg-ink-100">
-                      <span
-                        style={{ width: `${Math.max(2, (org.public_raised_5y / maxRaised) * 100)}%`, animationDelay: `${0.15 + Math.min(i, 10) * 0.06}s` }}
-                        className="animate-grow-x ml-auto block h-full origin-right rounded-full bg-gradient-to-l from-brand-600 to-brand-300"
-                      />
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-ink-400">—</span>
-                )}
-              </span>
-              <span className="hidden text-sm sm:block">
+              )}
+            </div>
+            <dl className="col-span-2 grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-2 text-sm sm:col-start-2 sm:col-end-3 sm:max-w-sm lg:col-span-1 lg:col-start-3 lg:max-w-none">
+              <OrgFigure label="近 5 年公開募款">
+                {org.public_raised_5y > 0 ? formatMoney(org.public_raised_5y) : <span className="text-ink-400">—</span>}
+              </OrgFigure>
+              <OrgFigure label={org.latest_revenue ? `總收入（${org.latest_revenue.year} 年度）` : "總收入"}>
+                {org.latest_revenue ? formatMoney(org.latest_revenue.total_revenue) : <span className="text-ink-400">—</span>}
+              </OrgFigure>
+              <OrgFigure label="裁罰">
                 {org.penalty_count_5y > 0 ? (
                   <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} short />
                 ) : (
                   <span className="text-ink-500">無</span>
                 )}
-              </span>
-              <span className="hidden md:block">
-                <StatusBadge status={org.status} label={org.status_label} />
-              </span>
-              <span aria-hidden className="text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700">
-                ›
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+              </OrgFigure>
+            </dl>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function OrgFigure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-ink-600">{label}</dt>
+      <dd className="text-right font-num font-medium whitespace-nowrap text-ink-900 tabular-nums">{children}</dd>
+    </>
   );
 }
 
@@ -348,14 +329,15 @@ export function OrgSearchSkeleton() {
         <Skeleton className="h-12 w-full max-w-3xl" />
         <Skeleton className="h-9 w-full max-w-xl" />
       </div>
-      <div className="space-y-px overflow-hidden surface">
+      <div className="surface divide-y divide-dashed divide-ink-300 px-4 sm:px-6">
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="flex items-center gap-3 px-4 py-3">
-            <Skeleton className="h-12 w-12 rounded-full" />
+          <div key={i} className="flex items-start gap-4 py-5">
+            <Skeleton className="size-12 rounded-xl sm:h-14 sm:w-24" />
             <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-5 w-1/2" />
               <Skeleton className="h-3 w-1/3" />
             </div>
+            <Skeleton className="hidden h-16 w-64 lg:block" />
           </div>
         ))}
       </div>
