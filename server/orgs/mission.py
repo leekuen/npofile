@@ -1,35 +1,16 @@
 """組織理念（LK-54）：組織頁頂端與推薦卡（LK-52）要顯示的那一段「這個組織在做什麼」，唯一出處。
 
-優先順序：
+只顯示兩種（LK-97）：
 1. 管理員在後台改過的（OrgMission.locked）
-2. 主管機關名冊的成立宗旨：已經整理過（OrgMission origin=registry）用整理好的，還沒整理取原文第一句
-3. 台灣公益資訊中心會員頁、組織官網抓到的（OrgMission origin=twnpos／website，LK-65）
+2. 交給 Claude 整理過的（summary_method=claude；名冊宗旨、台灣公益資訊中心會員頁、組織官網都一樣）
+程式只取原文第一句的（first_sentence）不顯示：常斷在半句、混進小標題；等下次有 Claude 額度整理過才出現。
 都沒有回 None。"""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 
-from npofile_crawler.mission import first_sentence
-
-from .models import Organization, OrgMission, RegistryEntry
-
-REGISTRY_METHOD = OrgMission.Method.FIRST_SENTENCE
-
-
-def _from_registry(entry: RegistryEntry) -> dict:
-    return {
-        "summary": first_sentence(entry.purpose),
-        "text": entry.purpose,
-        "origin": "registry",
-        "origin_label": f"{entry.authority}名冊" if entry.authority else entry.source_name,
-        "source_name": entry.source_name,
-        "source_url": entry.source_url,
-        "intro": [],
-        "summary_method": REGISTRY_METHOD,
-        "summarized_by_site": True,
-        "fetched_on": entry.data_date.isoformat() if entry.data_date else None,
-    }
+from .models import Organization, OrgMission
 
 
 def _from_site(m: OrgMission) -> dict:
@@ -43,42 +24,33 @@ def _from_site(m: OrgMission) -> dict:
         "source_name": m.source_name,
         "source_url": m.source_url,
         "summary_method": m.summary_method,
-        # 一句話是本站濃縮的（不是組織自己寫的那一句），前台要標「由本站摘要」
+        # 一句話是本站用 AI 整理的（不是管理員寫的），前台要標「由本站用 AI 整理」
         "summarized_by_site": m.summary_method != OrgMission.Method.MANUAL,
         "fetched_on": m.fetched_on.isoformat() if m.fetched_on else None,
     }
 
 
-def pick(mission: OrgMission | None, registries: Iterable[RegistryEntry]) -> dict | None:
-    if mission is not None and (mission.locked or (mission.origin == OrgMission.Origin.REGISTRY and mission.summary)):
-        return _from_site(mission)
-    entry = next((r for r in registries if (r.purpose or "").strip()), None)
-    if entry is not None:
-        return _from_registry(entry)
-    if mission is not None and mission.summary:
-        return _from_site(mission)
-    return None
+def shown(mission: OrgMission | None) -> bool:
+    """這一筆理念能不能上前台（LK-97）：管理員改過的，或 Claude 整理過、有一句話的。"""
+    if mission is None:
+        return False
+    return mission.locked or (mission.summary_method == OrgMission.Method.CLAUDE and bool(mission.summary.strip()))
+
+
+def pick(mission: OrgMission | None) -> dict | None:
+    return _from_site(mission) if shown(mission) else None
 
 
 def for_org(org: Organization) -> dict | None:
-    """組織頁用（registry_entries 已預先載入就不再查）。"""
+    """組織頁用。"""
     try:
         mission = org.mission
     except OrgMission.DoesNotExist:
         mission = None
-    return pick(mission, org.registry_entries.all())
+    return pick(mission)
 
 
 def summaries(org_ids: Iterable[int]) -> dict[int, dict]:
-    """推薦卡（LK-52）一次拿多個組織：{組織 id: 同 for_org 的內容}；沒有理念的組織不在裡面。兩個查詢。"""
-    ids = list(org_ids)
-    missions = {m.organization_id: m for m in OrgMission.objects.filter(organization_id__in=ids)}
-    regs: dict[int, list[RegistryEntry]] = {}
-    for r in RegistryEntry.objects.filter(organization_id__in=ids).exclude(purpose="").order_by("authority", "id"):
-        regs.setdefault(r.organization_id, []).append(r)
-    out = {}
-    for i in ids:
-        picked = pick(missions.get(i), regs.get(i, []))
-        if picked is not None:
-            out[i] = picked
-    return out
+    """推薦卡（LK-52）一次拿多個組織：{組織 id: 同 for_org 的內容}；沒有理念的組織不在裡面。一個查詢。"""
+    missions = OrgMission.objects.filter(organization_id__in=list(org_ids))
+    return {m.organization_id: _from_site(m) for m in missions if shown(m)}

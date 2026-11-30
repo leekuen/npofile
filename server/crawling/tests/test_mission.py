@@ -53,14 +53,20 @@ class MissionIngestTests(TestCase):
         self.assertEqual(m["source_url"], "https://npo.example.org/about")
         self.assertIsNotNone(m["fetched_on"])
 
-    def test_registry_purpose_wins_over_website(self):
-        run_source(self.source, items=[item()])
-        self.approve_all()
+    def test_only_claude_or_admin_missions_shown(self):
+        """LK-97：程式只取第一句的不上前台；名冊宗旨還沒交給 Claude 整理也不顯示。"""
         RegistryEntry.objects.create(organization=self.org, source_name="教育部", external_id="1", authority="教育部",
                                      registry_name=self.org.name, purpose="推動特殊教育。辦理研習。")
-        m = self.client.get(f"/api/orgs/{UBN}").json()["mission"]
-        self.assertEqual((m["origin"], m["summary"], m["text"]), ("registry", "推動特殊教育", "推動特殊教育。辦理研習。"))
-        self.assertEqual(m["origin_label"], "教育部名冊")
+        self.assertIsNone(self.client.get(f"/api/orgs/{UBN}").json()["mission"])
+        run_source(self.source, items=[item(text="成立緣起 本基金會於民國七十一年成立，源起於一項國際研究。",
+                                            summary="成立緣起 本基金會於民國七十一年成立", method="first_sentence")])
+        self.approve_all()
+        self.assertIsNone(self.client.get(f"/api/orgs/{UBN}").json()["mission"])
+        self.assertEqual(org_mission.summaries([self.org.id]), {})
+        # 下次有 Claude 額度整理過，就出現
+        run_source(self.source, items=[item()])
+        self.approve_all()
+        self.assertEqual(self.client.get(f"/api/orgs/{UBN}").json()["mission"]["summary"], "陪伴自閉症者與家庭")
 
     def test_admin_edit_locks_and_is_not_overwritten(self):
         run_source(self.source, items=[item()])
@@ -98,9 +104,9 @@ class MissionIngestTests(TestCase):
         none = Organization.objects.create(ubn="87654321", name="沒有理念的協會")
         run_source(self.source, items=[item()])
         self.approve_all()
-        RegistryEntry.objects.create(organization=other, source_name="教育部", external_id="2", authority="教育部",
-                                     registry_name="某協會", purpose="推廣閱讀。")
-        with self.assertNumQueries(2):
+        OrgMission.objects.create(organization=other, text="推廣閱讀。", summary="推廣閱讀", origin="registry",
+                                  summary_method=OrgMission.Method.CLAUDE)
+        with self.assertNumQueries(1):
             out = org_mission.summaries([self.org.id, other.id, none.id])
         self.assertEqual(out[self.org.id]["summary"], "陪伴自閉症者與家庭")
         self.assertEqual(out[other.id]["summary"], "推廣閱讀")

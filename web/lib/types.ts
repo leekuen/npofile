@@ -138,6 +138,13 @@ export interface LevelCheck {
   met: boolean;
   /** 補充說明，例如「已備查 3／4」；沒有是空字串 */
   hint: string;
+  /** LK-91：這一項為什麼重要（固定一句） */
+  why: string;
+  /** LK-91：資料出處；查不到是空字串 */
+  source_name: string;
+  source_url: string;
+  /** LK-91：出處的民國年度；不分年度的（例如基本資料）是 null */
+  year: number | null;
 }
 
 export interface LevelLayer {
@@ -295,7 +302,7 @@ export interface OrgMission {
   source_name: string;
   source_url: string;
   summary_method: "claude" | "first_sentence" | "manual";
-  /** 一句話是本站濃縮的（不是組織自己那一句）：旁邊要標「由本站摘要」 */
+  /** 一句話是本站用 AI 整理的（不是管理員寫的）：旁邊標「由本站用 AI 整理」。只取第一句的不會送來（LK-97） */
   summarized_by_site: boolean;
   fetched_on: string | null;
 }
@@ -696,7 +703,7 @@ export interface FieldPickOrg {
 
 export interface PickMission {
   summary: string;
-  /** 本站濃縮的（不是組織自己那一句）：旁邊標「由本站摘要」 */
+  /** 本站用 AI 整理的（不是管理員寫的）：旁邊標「由本站用 AI 整理」 */
   summarized_by_site: boolean;
 }
 

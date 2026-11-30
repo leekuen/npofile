@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from community.models import Comment
@@ -188,3 +188,53 @@ class DataReportTests(TestCase):
         codes = [self.post().status_code for _ in range(11)]
         self.assertEqual(codes[:10], [201] * 10)
         self.assertEqual(codes[10], 429)
+
+
+@override_settings(EMAIL_HOST="smtp.example.org", REPORT_NOTIFY_EMAIL=["admin@example.org"], SITE_URL="https://npofile.test")
+class DataReportNotifyTests(DataReportTests):
+    """新的資料回報寄 Email 給管理員（LK-99）。"""
+
+    def test_sends_email_with_admin_link_and_reply_to(self):
+        from django.core import mail
+
+        from community.models import DataReport
+
+        self.assertEqual(self.post(contact="boss@org.example").status_code, 201)
+        self.assertEqual(len(mail.outbox), 1)
+        m = mail.outbox[0]
+        r = DataReport.objects.get()
+        self.assertEqual(m.to, ["admin@example.org"])
+        self.assertEqual(m.reply_to, ["boss@org.example"])
+        self.assertIn("測試基金會", m.subject)
+        self.assertIn("AI 摘要或讀出的數字不對", m.subject)
+        self.assertIn("財報的總收入多了一個零", m.body)
+        self.assertIn("https://npofile.test/orgs/12345678", m.body)
+        self.assertIn(f"https://npofile.test/admin/community/datareport/{r.pk}/change/", m.body)
+
+    def test_contact_not_email_no_reply_to(self):
+        from django.core import mail
+
+        self.post(contact="LINE: abc123")
+        self.assertEqual(mail.outbox[0].reply_to, [])
+
+    def test_honeypot_sends_nothing(self):
+        from django.core import mail
+
+        self.post(website="http://spam.example")
+        self.assertEqual(mail.outbox, [])
+
+    @override_settings(REPORT_NOTIFY_EMAIL=[])
+    def test_not_configured_sends_nothing(self):
+        from django.core import mail
+
+        self.assertEqual(self.post().status_code, 201)
+        self.assertEqual(mail.outbox, [])
+
+    def test_send_failure_still_saves(self):
+        from unittest import mock
+
+        from community.models import DataReport
+
+        with mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("smtp down")), self.assertLogs("community.notify", "ERROR"):
+            self.assertEqual(self.post().status_code, 201)
+        self.assertEqual(DataReport.objects.count(), 1)
