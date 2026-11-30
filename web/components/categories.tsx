@@ -76,7 +76,7 @@ export function CategoryBrowser({
               <Link
                 href={hrefFor(active ? { field: "", sub: "" } : { field: f.code, sub: "" })}
                 aria-current={active ? "true" : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm md:min-h-0 ${
                   active
                     ? "border-brand-700 bg-brand-700 text-white"
                     : muted
