@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 SOURCE_NAME = "組織官網（標誌）"
 THUMB_MAX = 256
 MIN_SIDE = 64  # 最長邊小於這個看不清楚（favicon 多半是 16、32）
-MAX_RATIO = 3.0  # 比 3:1 還扁的橫幅，放進 56px 的方框認不出來
+MAX_RATIO = 6.0  # 官網的標誌多半是橫的（圖案＋名稱，3～5:1）；比 6:1 還扁的多半是整條橫幅
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
 MAX_LOGO_IMGS = 3  # 頁面上標成標誌的圖最多試幾張
 # og:image：長寬比在這之間才算方形；縮成 64×64、每色 4 位元後超過這麼多種顏色就當成照片

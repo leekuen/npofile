@@ -99,9 +99,10 @@ export async function OrgDetailView({
         crumbs={[{ href: "/", label: "組織" }]}
         title={
           org.logo ? (
-            <span className="flex items-center gap-3">
-              <OrgLogoImage src={org.logo.url} size="lg" />
-              <span className="min-w-0">{org.name}</span>
+            // 橫式標誌加上長名稱在手機放不下：名稱不到 12rem 寬就換到標誌下一行
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <OrgLogoImage src={org.logo.url} size="lg" width={org.logo.width} height={org.logo.height} />
+              <span className="min-w-0 flex-[1_1_12rem]">{org.name}</span>
             </span>
           ) : (
             org.name

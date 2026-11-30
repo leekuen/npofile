@@ -132,6 +132,9 @@ class RejectionTests(unittest.TestCase):
     def test_too_wide_banner_rejected_even_if_named_logo(self):
         self.assertIn("太扁", logo.rejection(self.open(png(800, 100)), "logo_img"))
 
+    def test_typical_wide_header_logo_ok(self):
+        self.assertIsNone(logo.rejection(self.open(png(720, 140)), "logo_img"))
+
     def test_logo_img_photo_like_is_still_ok(self):
         # 標成 logo 的圖相信它（照片判斷只用在 og:image）
         self.assertIsNone(logo.rejection(self.open(photo(120, 120)), "logo_img"))
