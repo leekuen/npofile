@@ -363,6 +363,7 @@ class Penalty(SourceMixin):
         LABOR = "labor", "勞動法令"
         ENVIRONMENT = "environment", "環境保護"
         PROCUREMENT = "procurement", "政府採購停權"
+        SUBSIDY_STOP = "subsidy_stop", "社福補助停止"  # LK-67
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="penalties", verbose_name="組織")
     external_id = models.CharField("來源編號", max_length=50, blank=True)

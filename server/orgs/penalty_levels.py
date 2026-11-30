@@ -82,6 +82,17 @@ def suspension_note(content: str) -> str:
     return f"{note}（至 {dates[-1].isoformat()}）" if dates else note
 
 
+SUBSIDY_STOP = re.compile(r"停止補助：([^；]+)")
+
+
+def subsidy_stop_note(content: str) -> str:
+    """社福補助停止：「停止補助：薪資未全額給付；停止補助期間 115/01/01～116/12/31」→「薪資未全額給付，被停止政府補助（至 2027-12-31）」。"""
+    m = SUBSIDY_STOP.search(content or "")
+    note = f"{m.group(1).strip()}，被停止政府補助" if m else "被停止政府補助"
+    dates = [d for d in (_roc(x) for x in ROC_DATE.finditer(content or "")) if d]
+    return f"{note}（至 {dates[-1].isoformat()}）" if dates else note
+
+
 def fundraising_notes(content: str, reason: str) -> list[str]:
     text = f"{content}\n{reason}"
     return [label for label, field, rx in FUNDRAISING_MAJOR if re.search(rx, content if field == "content" else text)]
@@ -92,6 +103,8 @@ def classify(category: str, content: str = "", reason: str = "", fine_text: str 
     content, reason, fine_text, law = content or "", reason or "", fine_text or "", law or ""
     if category == "procurement":
         return MAJOR, suspension_note(content)
+    if category == "subsidy_stop":  # LK-67：薪資未全額給付、薪資回捐被停止補助，一律重大
+        return MAJOR, subsidy_stop_note(content)
     if category == "fundraising":
         notes = fundraising_notes(content, reason)
         return (MAJOR, "、".join(notes)) if notes else (GENERAL, "")

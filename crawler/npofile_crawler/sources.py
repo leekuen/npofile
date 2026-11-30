@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, mission, mohw, orgsite, procurement, registries,
-               swft, twnpos, violations, wabay)
+               subsidy_stop, swft, twnpos, violations, wabay)
 from .http import PoliteClient
 from .items import Item
 
@@ -117,6 +117,12 @@ SOURCES = {
                "政府公開資料：工程會公告中的拒絕往來廠商（政府採購法第 101 條停權，每天整份讀一次）；用統一編號對組織，"
                "只收站上已有的組織，不進審核清單；到期從名單消失的照樣保留。負責人、身分證、聯絡人與地址不存",
                options=("orgs", "listed"), known_orgs_only=True),
+        # LK-67：衛福部社福人員勞動申訴平臺的違規停止補助名單（量很少，含過期約 7 筆）
+        Source(subsidy_stop.KEY, subsidy_stop.SOURCE_NAME, subsidy_stop.INDEX_URL, True, subsidy_stop.fetch,
+               "政府公開資料：受衛福部補助的單位薪資未全額給付或薪資回捐，查獲屬實後停止補助並公布名稱；"
+               "停補期間已過的也收（內容寫停止補助期間）。只收名稱像非營利組織或對得上站上組織的；"
+               "名稱像非營利組織但對不上的，進審核清單（統編空白）等管理員指定組織或退回；每 30 天整份重抓一次",
+               options=("orgs", "listed"), every_days=30),
         Source("judicial", judicial.SOURCE_NAME, judicial.LIST_PAGE, True, judicial.fetch,
                "政府公開資料：司法院每天公告的社團法人、財團法人設立、變更、解散、清算登記（108-12-09 起全部保留）；"
                "法人名稱跟組織名稱完全相同且唯一才連（同名的用法院所在縣市挑），對不到的記下不顯示、後台可手動指定；"
