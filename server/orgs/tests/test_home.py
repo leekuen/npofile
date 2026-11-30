@@ -15,6 +15,7 @@ from orgs.models import (
     Donor,
     FinancialYear,
     Organization,
+    OrgLogo,
     OrgMission,
     Penalty,
     Project,
@@ -224,6 +225,19 @@ class PickCardTests(PickBase):
         self.assertEqual(cards[reg.ubn]["mission"]["summary"], "照顧流浪動物")
         self.assertEqual(cards[site.ubn]["mission"], {"summary": "幫浪浪找家", "summarized_by_site": True})
 
+    def test_logo_url(self):
+        """推薦卡頭像（LK-78）：有顯示中的 Logo 才給網址，下架的不給"""
+        shown = self.org("10000001", "台南市流浪動物協會")
+        hidden = self.org("10000002", "台北市流浪動物協會")
+        for o in (shown, hidden):
+            self.raised(o)
+        OrgLogo.objects.create(organization=shown, sha256="a" * 64, width=64, height=64)
+        OrgLogo.objects.create(organization=hidden, sha256="b" * 64, width=64, height=64, status=OrgLogo.Status.HIDDEN)
+        categorize()
+        cards = {c["ubn"]: c for c in self.picks(field="animal")["orgs"]}
+        self.assertIn(shown.ubn, cards[shown.ubn]["logo_url"])
+        self.assertIsNone(cards[hidden.ubn]["logo_url"])
+
 
     def news(self, org, title, days_ago=1, **kw):
         return NewsArticle.objects.create(organization=org, title=title, media="中央社", matched_name=org.name,
@@ -312,6 +326,8 @@ class GuideTests(PickBase):
         self.assertNotIn("other", codes + [e["code"] for e in r["empty"]])
         animal_row = next(f for f in r["fields"] if f["code"] == "animal")
         self.assertEqual((animal_row["label"], len(animal_row["orgs"]), animal_row["count"]), ("動物保護", 3, 5))
+        animal_subs = next(f for f in home.taxonomy.FIELDS if f.code == "animal").subs
+        self.assertEqual(animal_row["subs"], [s.label for s in animal_subs[:4]])  # 領域方塊那一行（LK-78）
         self.assertIn({"code": "international", "label": "國際援助"}, r["empty"])
         self.assertEqual(len(r["fields"]) + len(r["empty"]), 8)  # 非公益類不列
 

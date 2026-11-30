@@ -680,6 +680,8 @@ export interface FieldPickOrg {
   city: string;
   level: number;
   raised_5y: number;
+  /** Logo 縮圖網址（LK-68）；沒有用字母章（LK-72） */
+  logo_url?: string | null;
   /** 跟這個領域相關的進行中募款 */
   campaign: { project_id: string; name: string; end_date: string; target: number } | null;
   /** 沒有進行中募款時：最近一次公益勸募活動 */
@@ -733,7 +735,8 @@ export type YearSpending = {
 /** 首頁引導模式（LK-51）：每個公益大類最多三張推薦卡；0 張的大類另列 */
 export interface Guide {
   penalty_sources: string[];
-  fields: { code: string; label: string; count: number; orgs: FieldPickOrg[] }[];
+  /** subs：領域方塊上那一行，taxonomy 前 4 個小類（LK-78） */
+  fields: { code: string; label: string; count: number; subs: string[]; orgs: FieldPickOrg[] }[];
   empty: { code: string; label: string }[];
   /** 「我在意的事」可以勾的項目（LK-56），網址參數 care 用 key，逗號分隔 */
   cares: { key: string; label: string }[];
