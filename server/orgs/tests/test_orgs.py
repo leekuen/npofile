@@ -259,6 +259,67 @@ class LevelTests(TestCase):
         self.assertEqual(self.level(org), before)
 
 
+class CheckSourceTests(TestCase):
+    """LK-91 揭露檢核表：每一項附「為什麼重要」、來源名稱、網址、民國年度；查不到就留空。不影響層級。"""
+
+    fin = LevelTests.fin
+    doc = LevelTests.doc
+
+    FIELDS = {"key", "label", "met", "hint", "why", "source_name", "source_url", "year"}
+
+    def all_checks(self, lv):
+        return [c for layer in lv["layers"] for c in layer["checks"]]
+
+    def test_empty_org_has_why_but_blank_source(self):
+        lv = scoring.levels(make_org())
+        for c in self.all_checks(lv):
+            self.assertEqual(set(c), self.FIELDS)
+            self.assertTrue(c["why"], c["key"])
+            self.assertEqual((c["source_name"], c["source_url"], c["year"]), ("", "", None), c["key"])
+
+    def test_sources_and_years(self):
+        org = full_identity(source_links=[{"name": "財政部非營利名冊", "url": "https://fia.example/x"}])
+        Project.objects.create(organization=org, name="舊活動", raised=10, start_date=on_year(roc_now() - 2),
+                               result_filed_on=on_year(roc_now() - 1),
+                               source_name="衛福部公益勸募管理系統", source_url="https://mohw.example/p1")
+        y = roc_now() - 1
+        self.fin(org, y, source_name="衛福部社家署決算", document_url="https://mohw.example/f.pdf")
+        self.fin(org, y - 1, source_name="衛福部社家署決算")
+        self.fin(org, y - 2, source_name="衛福部社家署決算")
+        d = self.doc(org, y - 1)
+        d.source_name = "組織官網"
+        d.save()
+        lv = scoring.levels(org)
+        by = {c["key"]: c for c in self.all_checks(lv)}
+        self.assertEqual(lv["level"], 4)  # 加了出處，層級照舊
+        self.assertEqual((by["ubn"]["source_name"], by["ubn"]["source_url"]), ("財政部非營利名冊", "https://fia.example/x"))
+        self.assertIsNone(by["ubn"]["year"])
+        self.assertEqual((by["activity"]["source_name"], by["activity"]["year"]), ("衛福部公益勸募管理系統", roc_now() - 2))
+        self.assertEqual(by["results_filed"]["year"], roc_now() - 2)  # 到期的那一筆
+        self.assertEqual((by["financial_recent"]["source_name"], by["financial_recent"]["source_url"],
+                          by["financial_recent"]["year"]), ("衛福部社家署決算", "https://mohw.example/f.pdf", y))
+        self.assertEqual(by["financial_consecutive"]["year"], y)
+        self.assertIn(str(y - 2), by["financial_consecutive"]["hint"])
+        self.assertEqual((by["report"]["source_name"], by["report"]["source_url"], by["report"]["year"]),
+                         ("組織官網", f"https://a.tw/annual-{y - 1}.pdf", y - 1))
+
+    def test_grant_source_when_no_permit(self):
+        org = full_identity()
+        g = Grant.objects.create(organization=org, external_id="g1", year=roc_now() - 1, agency="教育部",
+                                 recipient=org.name, purpose="營隊", amount=1000,
+                                 source_name="政府補助公開資料", source_url="https://grant.example/1")
+        lv = scoring.levels(org, grants=[g])
+        act = lv["layers"][1]["checks"][0]
+        self.assertTrue(act["met"])
+        self.assertEqual((act["source_name"], act["year"]), ("政府補助公開資料", roc_now() - 1))
+
+    def test_api_returns_check_sources(self):
+        org = full_identity("10000091", source_links=[{"name": "財政部非營利名冊", "url": "https://fia.example/x"}])
+        checks = APIClient().get(f"/api/orgs/{org.ubn}").json()["levels"]["layers"][0]["checks"]
+        self.assertEqual(set(checks[0]), self.FIELDS)
+        self.assertEqual(checks[0]["source_name"], "財政部非營利名冊")
+
+
 class ApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
