@@ -1,0 +1,189 @@
+"""組織在工具包貼報告網址（LK-106）：送件 API、防內網、讀 PDF／網頁、進待審核、核准上架。"""
+
+from types import SimpleNamespace
+from unittest import mock
+
+from django.core import mail
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from community.models import OrgSubmission
+from crawling import org_submissions
+from crawling.ingest import apply_records
+from crawling.models import CrawlerSource, CrawlRecord, CrawlRun
+from orgs import period
+from orgs.models import OrgDocument, Organization
+
+UBN = "00968297"
+SITE = "https://npo.example.org"
+YEAR = period.today().year - 1911 - 1  # 去年
+
+
+class FakeResp(SimpleNamespace):
+    pass
+
+
+class FakeClient:
+    """網址 → (content-type, 內容)；沒列的網址丟例外（當作 404）。"""
+
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def request(self, method, url, **kw):
+        self.calls.append((method, url))
+        if url.endswith("/robots.txt") or url not in self.pages:
+            raise RuntimeError("404")
+        ctype, text = self.pages[url]
+        return FakeResp(url=url, text=text, headers={"content-type": ctype})
+
+    def get(self, url, **kw):
+        return self.request("GET", url)
+
+
+def public(*_a, **_k):
+    return None
+
+
+class SubmitApiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.org = Organization.objects.create(ubn=UBN, name="財團法人測試基金會", website=f"{SITE}/")
+        self.client = APIClient()
+
+    def post(self, **data):
+        body = {"url": f"{SITE}/files/report.pdf", "kind": "work", "year": YEAR, **data}
+        return self.client.post(f"/api/orgs/{UBN}/submissions", body, format="json")
+
+    def test_creates_queued_submission(self):
+        r = self.post(contact="staff@npo.example.org", note="去年的成果報告")
+        self.assertEqual(r.status_code, 201)
+        sub = OrgSubmission.objects.get()
+        self.assertEqual((sub.organization, sub.status, sub.year), (self.org, "queued", YEAR))
+
+    def test_rejects_bad_input(self):
+        self.assertEqual(self.post(url="ftp://x.org/a.pdf").status_code, 400)
+        self.assertEqual(self.post(year=period.since_roc_year() - 1).status_code, 400)
+        self.assertEqual(self.post(contact="不是email").status_code, 400)
+        self.assertEqual(self.client.post("/api/orgs/99999999/submissions", {}, format="json").status_code, 404)
+        self.assertFalse(OrgSubmission.objects.exists())
+
+    def test_honeypot_not_saved(self):
+        self.assertEqual(self.post(website="spam").status_code, 201)
+        self.assertFalse(OrgSubmission.objects.exists())
+
+    def test_requires_csrf(self):
+        c = APIClient(enforce_csrf_checks=True)
+        r = c.post(f"/api/orgs/{UBN}/submissions", {"url": f"{SITE}/a.pdf", "kind": "work", "year": YEAR}, format="json")
+        self.assertEqual(r.status_code, 403)
+
+
+class CheckPublicTests(TestCase):
+    def test_internal_addresses_refused(self):
+        for url in ("http://127.0.0.1/", "http://localhost:8000/admin/", "http://10.0.0.5/a.pdf",
+                    "http://169.254.169.254/latest/", "http://[::1]/", "file:///etc/passwd"):
+            with self.subTest(url=url), self.assertRaises(org_submissions.UnsafeURL):
+                org_submissions.check_public(url)
+
+    def test_public_address_ok(self):
+        with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("140.112.8.116", 443))]):
+            org_submissions.check_public("https://www.ntu.edu.tw/")
+
+
+@override_settings(REPORT_NOTIFY_EMAIL=["admin@example.com"], EMAIL_HOST="smtp.example.com",
+                   EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+@mock.patch("crawling.org_submissions.check_public", public)
+class ReadTests(TestCase):
+    def setUp(self):
+        self.org = Organization.objects.create(ubn=UBN, name="財團法人測試基金會", website=f"{SITE}/")
+
+    def submit(self, url, kind="work", **kw):
+        return OrgSubmission.objects.create(organization=self.org, url=url, kind=kind, year=YEAR, **kw)
+
+    def run_queue(self, pages):
+        fake = FakeClient(pages)
+        with mock.patch("crawling.org_submissions.safe_client", return_value=mock.MagicMock(
+                __enter__=lambda s: fake, __exit__=lambda *a: None)):
+            call_command("read_org_submissions", stdout=mock.MagicMock())
+        return fake
+
+    def test_pdf_goes_to_review_then_approve_publishes(self):
+        pdf = f"{SITE}/files/report.pdf"
+        sub = self.submit(pdf, note="", contact="staff@npo.example.org")
+        self.run_queue({pdf: ("application/pdf", "")})
+        sub.refresh_from_db()
+        self.assertEqual((sub.status, sub.found), ("read", 1))
+        rec = CrawlRecord.objects.get()
+        self.assertEqual((rec.source.key, rec.status, rec.kind), ("org_submit", "pending", "document"))
+        self.assertEqual(rec.payload["title"], f"{YEAR}年度工作／成果報告")
+        self.assertIn(f"組織提供 #{sub.pk}", rec.review_note)
+        self.assertFalse(OrgDocument.objects.exists())  # 還沒核准，不上架
+        self.assertFalse(CrawlerSource.objects.get(key="org_submit").auto_approve)
+        # 管理員收到信，回覆會寄給組織
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].reply_to, ["staff@npo.example.org"])
+        self.assertIn("待審核", mail.outbox[0].body)
+
+        apply_records([rec], CrawlRecord.Status.APPROVED)
+        d = OrgDocument.objects.get()
+        self.assertEqual((d.year, d.kind, d.url, d.source_name), (YEAR, "work", pdf, "組織提供"))
+
+    def test_page_finds_reports_on_it(self):
+        page = f"{SITE}/disclosure"
+        html = (f'<html><head><title>資訊公開</title></head><body>'
+                f'<a href="/files/{YEAR}fin.pdf">{YEAR}年度財務報告</a>'
+                f'<a href="/files/{YEAR}work.pdf">{YEAR}年度工作報告</a></body></html>')
+        sub = self.submit(page, kind="financial")
+        self.run_queue({page: ("text/html", html)})
+        sub.refresh_from_db()
+        urls = sorted(r.payload["url"] for r in CrawlRecord.objects.all())
+        self.assertEqual(urls, [f"{SITE}/files/{YEAR}fin.pdf", f"{SITE}/files/{YEAR}work.pdf"])  # 網頁本身不收
+        self.assertEqual(sub.found, 2)
+
+    def test_web_report_page_itself(self):
+        page = f"{SITE}/{YEAR}-impact"
+        html = f"<html><head><title>{YEAR}年度影響力報告｜測試基金會</title></head><body>服務了 300 人</body></html>"
+        self.submit(page, kind="annual")
+        self.run_queue({page: ("text/html", html)})
+        rec = CrawlRecord.objects.get()
+        self.assertEqual((rec.payload["url"], rec.payload["doc_kind"]), (page, "annual"))
+        self.assertIn("影響力報告", rec.payload["title"])
+
+    def test_other_domain_flagged_and_unreachable_failed(self):
+        pdf = "https://drive.example.com/x/report.pdf"
+        self.submit(pdf)
+        bad = self.submit(f"{SITE}/gone.pdf")
+        self.run_queue({pdf: ("application/pdf", "")})
+        self.assertIn("網域跟登記官網", CrawlRecord.objects.get().review_note)
+        bad.refresh_from_db()
+        self.assertEqual(bad.status, "failed")
+        self.assertIn("讀不到", bad.result)
+
+    def test_resubmit_same_report_not_duplicated(self):
+        pdf = f"{SITE}/files/report.pdf"
+        self.submit(pdf)
+        self.run_queue({pdf: ("application/pdf", "")})
+        again = self.submit(pdf)
+        self.run_queue({pdf: ("application/pdf", "")})
+        again.refresh_from_db()
+        self.assertEqual(CrawlRecord.objects.count(), 1)
+        self.assertIn("之前都送過了", again.result)
+
+    def test_unsafe_url_never_fetched(self):
+        sub = self.submit("http://127.0.0.1/a.pdf")
+        with mock.patch("crawling.org_submissions.check_public", side_effect=org_submissions.UnsafeURL("網址指向內部網路，不讀")):
+            fake = self.run_queue({})
+        sub.refresh_from_db()
+        self.assertEqual((sub.status, fake.calls), ("failed", []))
+
+
+class CrawlAllSkipsTests(TestCase):
+    def test_crawl_all_does_not_run_org_submit(self):
+        src = org_submissions.source()
+        src.enabled = True  # 就算管理員把它打開，crawl all 也不跑
+        src.save()
+        CrawlerSource.objects.exclude(key="org_submit").update(enabled=False)
+        call_command("crawl", "all", stdout=mock.MagicMock())
+        self.assertFalse(CrawlRun.objects.filter(source__key="org_submit").exists())

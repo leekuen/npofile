@@ -1,0 +1,176 @@
+"""組織提供的報告網址（LK-106）：組織在工具包貼網址，這裡讀一遍、把讀到的報告放進審核佇列（來源「組織提供」）。
+
+- 網址是 PDF／Google 雲端檔：就是那份報告（年度、種類照組織填的）。
+- 網址是網頁：從那頁出發照官網爬蟲（orgsite）的規則找報告（同站、最多 MAX_PAGES 頁）；
+  沒找到組織說的那一份（同年度同種類），就把網頁本身當成網頁形式的報告。
+- 財務報告 PDF、主機設了讀報告的金鑰：順便讀出財務數字，一樣待審核。
+- 只讀公開網路：網址（含轉址後）的主機解析到 localhost、私有網段等內部位址就不讀，免得被拿來探內網。
+
+來源「組織提供」不自動上架、也不進每晚的 crawl all；管理員在審核佇列核准才寫進組織資料。
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import logging
+import socket
+from urllib.parse import urlparse
+
+from bs4 import BeautifulSoup
+from django.conf import settings
+from django.utils import timezone
+from npofile_crawler import orgsite
+from npofile_crawler.http import PoliteClient
+from npofile_crawler.items import Item
+
+from community.models import OrgSubmission
+from orgs import period
+from orgs.models import OrgDocument
+
+from . import orgsite_targets
+from .ingest import run_source
+from .models import CrawlerSource, CrawlRecord
+
+log = logging.getLogger(__name__)
+
+SOURCE_KEY = "org_submit"
+SOURCE_NAME = "組織提供"
+MAX_PAGES = 5
+BATCH = 5  # 每分鐘最多讀幾筆
+
+
+class UnsafeURL(Exception):
+    """網址不是公開網路上的網站。"""
+
+
+def source() -> CrawlerSource:
+    src, _ = CrawlerSource.objects.get_or_create(
+        key=SOURCE_KEY,
+        defaults={
+            "name": SOURCE_NAME, "auto_approve": False, "enabled": False,
+            "description": "組織在工具包貼的報告網址（LK-106），排程每分鐘讀一次；不自動上架、不進每晚的 crawl all。",
+        },
+    )
+    return src
+
+
+def review_path(ubn: str) -> str:
+    """後台審核佇列：只看這個組織、來源「組織提供」的待審核資料。"""
+    return f"/admin/crawling/crawlrecord/?source__id__exact={source().pk}&ubn={ubn}"
+
+
+def check_public(url: str) -> None:
+    """只准 http/https、而且主機的每個位址都是公開網路位址。"""
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise UnsafeURL("只收 http／https 網址")
+    try:
+        infos = socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
+    except socket.gaierror as exc:
+        raise UnsafeURL(f"找不到這個網站（{parts.hostname}）") from exc
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%", 1)[0])
+        if not ip.is_global:
+            raise UnsafeURL("網址指向內部網路，不讀")
+
+
+def safe_client() -> PoliteClient:
+    """每個請求（含轉址）發出前都檢查主機。"""
+    client = PoliteClient(min_interval=settings.CRAWLER_MIN_INTERVAL, retries=1)
+    client._client.event_hooks["request"].append(lambda request: check_public(str(request.url)))
+    return client
+
+
+def _page_title(client: PoliteClient, url: str) -> tuple[str, str]:
+    resp = client.get(url)
+    title = ""
+    if "html" in resp.headers.get("content-type", "html"):
+        tag = BeautifulSoup(resp.text, "html.parser").title
+        title = " ".join((tag.get_text(" ") if tag else "").split())
+    return str(resp.url), title
+
+
+def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]:
+    """讀組織送來的網址，回傳要進審核佇列的資料。網址本身讀不到會丟例外。"""
+    check_public(sub.url)
+    ubn = sub.organization.ubn
+    label = orgsite.KIND_LABELS[sub.kind]
+    default_title = (sub.note.strip()[:100] or f"{sub.year}年度{label}")
+    docs: list[orgsite.DocLink] = []
+    if orgsite.is_document_url(sub.url):
+        final = orgsite._final_url(client, sub.url)
+        if final is None:
+            raise ValueError("檔案打不開")
+        docs.append(orgsite.DocLink(sub.year, sub.kind, default_title, final, sub.url))
+    else:
+        page_url, title = _page_title(client, sub.url)  # 先確定這頁打得開
+        found = [d for d in orgsite.discover(client, sub.url, period.since_roc_year(), max_pages=MAX_PAGES)
+                 if not d.is_donor_list]
+        if not any(d.year == sub.year and d.doc_kind == sub.kind for d in found):
+            docs.append(orgsite.DocLink(sub.year, sub.kind, (title or default_title)[:200], page_url, sub.url))
+        docs.extend(d for d in found if d.url != page_url)
+    items = [d.item(ubn) for d in docs]
+
+    if extractor is not None and sub.kind == "financial":
+        target = next((d for d in docs if d.is_file and d.doc_kind == "financial" and d.year == sub.year), None)
+        pdf = orgsite.download_pdf(client, target.url) if target else None
+        data = extractor(pdf, target.year, target.title) if pdf else None
+        if data:
+            year = data.pop("year", None) or target.year
+            items.append(Item("financial", ubn, {"year": year, **data, "document_url": target.url,
+                                                  "document_title": target.title},
+                              source_url=target.url, external_id=str(year)))
+    return items
+
+
+def _review_note(sub: OrgSubmission) -> str:
+    parts = [f"組織提供 #{sub.pk}（{sub.get_kind_display()} {sub.year} 年度）"]
+    website = sub.organization.website
+    if website and not orgsite._same_org_site(sub.url, website):
+        parts.append(f"網域跟登記官網（{website}）不同，請確認是這個組織的")
+    if sub.note:
+        parts.append(f"說明：{sub.note}")
+    return "；".join(parts)[:300]
+
+
+def process(sub: OrgSubmission, client: PoliteClient, extractor=None) -> OrgSubmission:
+    try:
+        items = read(sub, client, extractor)
+    except UnsafeURL as exc:
+        sub.status, sub.result = OrgSubmission.Status.FAILED, str(exc)
+    except Exception as exc:  # 網站掛了、404、逾時：記下來給管理員看
+        log.info("org_submit #%s %s failed: %s", sub.pk, sub.url, exc)
+        sub.status, sub.result = OrgSubmission.Status.FAILED, f"讀不到：{type(exc).__name__} {exc}"[:500]
+    else:
+        run = run_source(source(), items=items)
+        records = list(CrawlRecord.objects.filter(run=run))
+        note = _review_note(sub)
+        for r in records:
+            r.review_note = note
+        CrawlRecord.objects.bulk_update(records, ["review_note"])
+        sub.found = len(records)
+        have = OrgDocument.objects.filter(organization=sub.organization,
+                                          url__in=[i.payload().get("url") for i in items]).count()
+        if records:
+            sub.status = OrgSubmission.Status.READ
+            sub.result = f"讀到 {len(items)} 筆，{len(records)} 筆進待審核" + (f"（其中 {have} 份本站已經有）" if have else "")
+        elif items:
+            sub.status = OrgSubmission.Status.READ
+            sub.result = f"讀到 {len(items)} 筆，之前都送過了，沒有新的要審"
+        else:
+            sub.status, sub.result = OrgSubmission.Status.NOTHING, "沒找到報告"
+    sub.read_at = timezone.now()
+    sub.save(update_fields=["status", "result", "found", "read_at"])
+    return sub
+
+
+def process_queued(limit: int = BATCH) -> list[OrgSubmission]:
+    subs = list(OrgSubmission.objects.filter(status=OrgSubmission.Status.QUEUED)
+                .select_related("organization").order_by("created_at")[:limit])
+    if not subs:
+        return []
+    # 先標「讀取中」：讀財報數字可能超過一分鐘，下一輪排程不會再拿到同一筆
+    OrgSubmission.objects.filter(pk__in=[s.pk for s in subs]).update(status=OrgSubmission.Status.READING)
+    extractor = orgsite_targets.extractor() if any(s.kind == "financial" for s in subs) else None
+    with safe_client() as client:
+        return [process(s, client, extractor) for s in subs]

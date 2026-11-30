@@ -74,3 +74,41 @@ class DataReport(models.Model):
 
     def __str__(self):
         return self.message[:30]
+
+
+class OrgSubmission(models.Model):
+    """組織承辦人在工具包貼的報告網址（LK-106）：排程讀一遍，讀到的報告進審核佇列（來源「組織提供」），管理員核准才上架。"""
+
+    class Kind(models.TextChoices):
+        FINANCIAL = "financial", "財務報告"
+        ANNUAL = "annual", "年報"
+        WORK = "work", "工作／成果報告"
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", "排隊中"
+        READING = "reading", "讀取中"
+        READ = "read", "已讀，待審核"
+        NOTHING = "nothing", "讀了但沒找到報告"
+        FAILED = "failed", "讀不到"
+
+    organization = models.ForeignKey(
+        "orgs.Organization", on_delete=models.CASCADE, related_name="+", verbose_name="組織"
+    )
+    url = models.URLField("網址", max_length=1000)
+    kind = models.CharField("種類", max_length=10, choices=Kind.choices)
+    year = models.PositiveSmallIntegerField("年度（民國）")
+    note = models.CharField("補充說明", max_length=500, blank=True)
+    contact = models.CharField("聯絡 Email（選填）", max_length=200, blank=True)
+    created_at = models.DateTimeField("送出時間", auto_now_add=True)
+    status = models.CharField("狀態", max_length=10, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    read_at = models.DateTimeField("讀取時間", null=True, blank=True)
+    result = models.CharField("讀取結果", max_length=500, blank=True)
+    found = models.PositiveSmallIntegerField("進審核的筆數", default=0)
+
+    class Meta:
+        verbose_name = "組織提供的資料"
+        verbose_name_plural = "組織提供的資料"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"#{self.pk} {self.url[:60]}"

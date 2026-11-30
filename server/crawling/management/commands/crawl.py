@@ -63,6 +63,8 @@ class Command(BaseCommand):
             raise CommandError(f"不認得的來源：{', '.join(sorted(missing))}")
         failed = False
         for source in crawl_order(qs):
+            if sources == ["all"] and source.key not in SOURCES:  # 不是爬蟲的來源（組織提供 LK-106）：不在這裡跑
+                continue
             if not source.enabled and not force:
                 self.stdout.write(f"略過（已停用）：{source.name}")
                 continue
