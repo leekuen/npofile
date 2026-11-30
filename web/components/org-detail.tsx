@@ -7,7 +7,6 @@ import { absoluteUrl } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
-import { CHECKLIST_ID } from "@/lib/disclosure-checklist";
 import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES } from "@/lib/sources";
 import type {
@@ -25,7 +24,6 @@ import { OrgCategoryTags } from "./categories";
 import { OrgAvatar } from "./org-avatar";
 import { Comments } from "./comments";
 import { ReportForm } from "./report-form";
-import { CountUp } from "./count-up";
 import { FinancialChart, TrendChart } from "./financial-chart";
 import { SpendingBar } from "./spending-bar";
 import { FinancialSourceLine } from "./source-line";
@@ -34,17 +32,25 @@ import { HashHighlight } from "./hash-highlight";
 import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
-import { LevelHero } from "./level-hero";
 import { OrgTabs } from "./org-tabs";
+import { financeFigures, raisedByYear } from "@/lib/org-highlights";
+import {
+  FinanceCard,
+  GrantsCard,
+  HighlightCard,
+  LevelCard,
+  MoneyCard,
+  ProjectsCard,
+  RecordCard,
+  StatBand,
+  StatusBadges,
+} from "./org-overview";
 import { SocialLinks } from "./org-updates";
 import { PenaltyLevelTag } from "./penalty-level";
 import {
   Card,
   EmptyState,
   ErrorBox,
-  PageHeader,
-  order,
-  penaltyCountText,
   Skeleton,
   SourceNote,
   StatusBadge,
@@ -93,19 +99,32 @@ export async function OrgDetailView({
   }
   if (!org) notFound();
 
-  // 只有裁罰需要一眼看到筆數；其他分頁的數字不會改變點不點進去
-  const counts: Record<TabKey, number | null> = {
-    overview: null,
-    donations: null,
-    impact: null,
-    finance: null,
-    projects: null,
-    grants: null,
-    penalties: org.penalty_count_5y || null, // 只數直接顯示的（LK-57），輕微不算
+  // 分頁列（LK-104）：有資料的標筆數、沒資料的變淡（仍可點）；裁罰筆數照舊紅色
+  const lists = org.annual_donor_lists ?? [];
+  const tabMeta: Record<TabKey, { count: string | null; alert?: boolean; dim?: boolean }> = {
+    overview: { count: null },
+    donations: {
+      count: null,
+      dim:
+        org.public_raised.total === 0 &&
+        fundedYears(org).length === 0 &&
+        org.donations.length === 0 &&
+        !org.corporate_donors.length &&
+        !org.individual_donors.length,
+    },
+    impact: { count: null, dim: !org.impact?.metrics.length && !org.impact?.programs.length },
+    finance: {
+      count: org.documents.length ? `${formatNumber(org.documents.length)} 份` : null,
+      dim: !org.financials.length && !org.documents.length && !lists.length && !(org.spending ?? []).length,
+    },
+    projects: { count: org.projects.length ? formatNumber(org.projects.length) : null, dim: !org.projects.length },
+    grants: { count: null, dim: !org.grants.length },
+    // 只數直接顯示的（LK-57），輕微不算
+    penalties: { count: org.penalty_count_5y ? formatNumber(org.penalty_count_5y) : null, alert: true, dim: !org.penalties.length },
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdString(orgJsonLd(org, absoluteUrl(`/orgs/${org.ubn}`))) }}
@@ -121,86 +140,89 @@ export async function OrgDetailView({
         level={org.levels.level}
         website={org.website}
       />
-      <div id="org-header">
-      <PageHeader
-        crumbs={[{ href: "/", label: "組織" }]}
-        title={org.name}
-        leading={
-          <OrgAvatar
-            name={org.name}
-            field={org.categories.fields[0]?.code}
-            logoUrl={org.logo?.url}
-            logoWidth={org.logo?.width}
-            logoHeight={org.logo?.height}
-            variant="header"
-          />
-        }
+      {/* ① 身分帶（LK-104）：淡青底；名稱最大、✓ 徽章緊貼名字；右側（手機在下方）是揭露層級卡 */}
+      <header
+        id="org-header"
+        className="-mx-4 -mt-8 bg-gradient-to-b from-brand-50 to-ink-50 px-4 pt-3 pb-2 sm:mx-0 sm:mt-0 sm:rounded-3xl sm:from-brand-50 sm:to-white sm:p-6 sm:ring-1 sm:ring-brand-100"
       >
-        {org.mission && <MissionBlurb mission={org.mission} />}
-        <OrgInfo org={org} />
-        <div className="pt-1">
-          <OrgCategoryTags categories={org.categories} />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:items-start lg:gap-8">
+          <div className="min-w-0 space-y-3">
+            <nav aria-label="位置" className="text-sm text-ink-600">
+              <Link href="/" className="inline-flex min-h-11 items-center underline-offset-2 hover:text-brand-800 hover:underline md:min-h-0">
+                組織
+              </Link>
+            </nav>
+            {/* 手機：頭像＋名稱一列、徽章換到下一列整列寬；桌機徽章緊貼名稱下方 */}
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:gap-x-4">
+              <div className="sm:row-span-2">
+                <OrgAvatar
+                  name={org.name}
+                  field={org.categories.fields[0]?.code}
+                  logoUrl={org.logo?.url}
+                  logoWidth={org.logo?.width}
+                  logoHeight={org.logo?.height}
+                  variant="header"
+                />
+              </div>
+              <h1 className="font-display text-2xl font-extrabold text-balance break-words text-ink-900 sm:text-[2rem] sm:leading-tight">
+                {org.name}
+              </h1>
+              <div className="col-span-2 sm:col-span-1 sm:col-start-2">
+                <StatusBadges org={org} />
+              </div>
+            </div>
+            {org.mission && <MissionBlurb mission={org.mission} />}
+            <BasicInfo org={org} />
+            {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
+            {org.court_dissolution && (
+              <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-red-900">
+                <p className="font-semibold">
+                  <span aria-hidden>⚠ </span>
+                  已向法院辦理解散（{formatRocDate(org.court_dissolution.posted_on)}，{org.court_dissolution.court}
+                  {org.court_dissolution.case_type === "liquidation_end" ? "，清算已終結" : ""}）
+                </p>
+                {org.court_dissolution.source_url && (
+                  <p className="mt-1 text-sm">
+                    <TextLink href={org.court_dissolution.source_url}>看法院公告</TextLink>
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+          {/* ② 揭露層級 */}
+          <LevelCard org={org} />
         </div>
-        {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
-        {org.court_dissolution && (
-          <div role="alert" className="mt-4 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-red-900">
-            <p className="font-semibold">
-              <span aria-hidden>⚠ </span>
-              已向法院辦理解散（{formatRocDate(org.court_dissolution.posted_on)}，{org.court_dissolution.court}
-              {org.court_dissolution.case_type === "liquidation_end" ? "，清算已終結" : ""}）
+      </header>
+
+      {/* ③ 深色數字帶：全頁唯一的深底 */}
+      <StatBand org={org} />
+
+      <div className="min-w-0">
+        <OrgTabs
+          active={tab}
+          tabs={TABS.map((t) => ({
+            key: t.key,
+            label: t.label,
+            href: t.key === DEFAULT_TAB ? `/orgs/${org.ubn}` : `/orgs/${org.ubn}?tab=${t.key}`,
+            ...tabMeta[t.key],
+          }))}
+        />
+        <div key={tab} className="animate-rise pt-5">
+          {/* 做了什麼（LK-59）的成果數字照官網公布的時間，不限近 5 年；各區自己寫期間 */}
+          {tab !== "impact" && tab !== "overview" && (
+            <p className="mb-4 text-sm text-ink-600">
+              {tab === "penalties"
+                ? "近 5 年（從今天往前算 5 年），重大的不論多久以前都列出"
+                : `近 5 年（民國 ${org.since_roc_year} 年起）`}
             </p>
-            {org.court_dissolution.source_url && (
-              <p className="mt-1 text-sm">
-                <TextLink href={org.court_dissolution.source_url}>看法院公告</TextLink>
-              </p>
-            )}
-          </div>
-        )}
-      </PageHeader>
-      </div>
-
-      {/* 桌機：左欄摘要＋分頁，右欄揭露層級＋基本資料；手機依序疊成摘要、右欄、分頁 */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start">
-        <div className="space-y-3 lg:col-start-1">
-          <OrgSummary org={org} />
-          {/* 一句話講完這頁的重點（LK-79）：捐款人一眼看懂，搜尋引擎與 AI 也能直接引用；數字同上面四張卡 */}
-          <p className="text-sm leading-relaxed text-pretty text-ink-600">{orgSummarySentence(org)}</p>
-        </div>
-
-        {/* 手機：aside 拆開排，層級卡排到頁首下第一個（LK-90），其餘照舊在摘要後面 */}
-        <aside className="max-lg:contents lg:sticky lg:space-y-4 lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <LevelPanel org={org} />
-          <ContactCard org={org} />
-          <CourtRegistrationsCard regs={org.court_registrations} />
-        </aside>
-
-        <div className="min-w-0 lg:col-start-1">
-          <OrgTabs
-            active={tab}
-            tabs={TABS.map((t) => ({
-              key: t.key,
-              label: t.label,
-              href: t.key === DEFAULT_TAB ? `/orgs/${org.ubn}` : `/orgs/${org.ubn}?tab=${t.key}`,
-              count: counts[t.key],
-            }))}
-          />
-          <div key={tab} className="animate-rise pt-5">
-            {/* 做了什麼（LK-59）的成果數字照官網公布的時間，不限近 5 年；各區自己寫期間 */}
-            {tab !== "impact" && tab !== "overview" && (
-              <p className="mb-4 text-sm text-ink-600">
-                {tab === "penalties"
-                  ? "近 5 年（從今天往前算 5 年），重大的不論多久以前都列出"
-                  : `近 5 年（民國 ${org.since_roc_year} 年起）`}
-              </p>
-            )}
-            {tab === "overview" && <OverviewTab org={org} />}
-            {tab === "donations" && <DonationsTab org={org} />}
-            {tab === "impact" && <ImpactTab org={org} />}
-            {tab === "finance" && <FinanceTab org={org} />}
-            {tab === "projects" && <ProjectsTab org={org} />}
-            {tab === "grants" && <GrantsTab grants={org.grants} />}
-            {tab === "penalties" && <PenaltiesTab org={org} />}
-          </div>
+          )}
+          {tab === "overview" && <OverviewTab org={org} />}
+          {tab === "donations" && <DonationsTab org={org} />}
+          {tab === "impact" && <ImpactTab org={org} />}
+          {tab === "finance" && <FinanceTab org={org} />}
+          {tab === "projects" && <ProjectsTab org={org} />}
+          {tab === "grants" && <GrantsTab grants={org.grants} />}
+          {tab === "penalties" && <PenaltiesTab org={org} />}
         </div>
       </div>
 
@@ -257,127 +279,35 @@ function DataNotice({ ubn, report }: { ubn: string; report?: "image" | "wrong" }
   );
 }
 
-/** 組織理念（LK-54／LK-65）：名稱下方一句話＋幾行介紹；展開看原文與出處 */
+/** 組織理念（LK-54／LK-65）：一句話粗體；介紹只露 2 行，「看更多」展開全文、AI 註記與原文出處（LK-104） */
 function MissionBlurb({ mission }: { mission: OrgMission }) {
   const full = mission.text.trim() !== mission.summary.trim();
-  const intro = mission.intro ?? [];
+  const intro = (mission.intro ?? []).join("");
   const source = mission.source_url ? (
     <TextLink href={mission.source_url}>{mission.origin_label}</TextLink>
   ) : (
     mission.origin_label
   );
   return (
-    <div className="max-w-prose space-y-1">
-      <p className="text-base font-medium text-ink-900 sm:text-lg">{mission.summary}</p>
-      {intro.length > 0 && (
-        <ul className="space-y-0.5 text-sm text-ink-700 sm:text-base">
-          {intro.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
+    <div className="group/mission max-w-3xl space-y-1">
+      <p className="text-base font-bold text-ink-900 sm:text-lg">{mission.summary}</p>
+      {intro && (
+        <p className="line-clamp-2 text-sm text-ink-700 group-has-[details[open]]/mission:line-clamp-none sm:text-base">{intro}</p>
       )}
-      {full ? (
-        <details className="group/mission text-sm text-ink-600">
-          <summary className="cursor-pointer list-none">
-            {mission.summarized_by_site && (
-              <span>由本站用 AI 整理，</span>
-            )}
-            <span className="text-brand-800 underline underline-offset-2 group-open/mission:hidden">看原文</span>
-            <span className="hidden text-brand-800 underline underline-offset-2 group-open/mission:inline">收起</span>
-          </summary>
-          <blockquote className="mt-2 whitespace-pre-line break-words border-l-2 border-ink-200 pl-3 text-ink-800">
-            {mission.text}
-          </blockquote>
-          <p className="mt-1 pl-3 text-xs text-ink-500">出處：{source}</p>
-        </details>
-      ) : (
-        <p className="text-xs text-ink-500">出處：{source}</p>
-      )}
+      <details className="group/more text-sm text-ink-600">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center font-semibold text-brand-800 underline-offset-2 hover:underline md:min-h-0">
+          <span className="group-open/more:hidden">{intro ? "看更多" : full ? "看原文" : "出處"}</span>
+          <span className="hidden group-open/more:inline">收起</span>
+        </summary>
+        <div className="mt-1 space-y-1">
+          {mission.summarized_by_site && <p className="text-xs">一句話與介紹由本站用 AI 整理，以原文為準。</p>}
+          {full && (
+            <blockquote className="whitespace-pre-line break-words border-l-2 border-ink-200 pl-3 text-ink-800">{mission.text}</blockquote>
+          )}
+          <p className="pl-3 text-xs text-ink-500">出處：{source}</p>
+        </div>
+      </details>
     </div>
-  );
-}
-
-/** 近 5 年公開募款的出處（LK-92）：有申報勸募的算衛福部，有計入的群眾集資算集資平台 */
-function publicRaisedSources(org: OrgDetail) {
-  const pr = org.public_raised;
-  const names = [pr.permit > 0 && "衛福部公益勸募管理系統", pr.crowdfunding_counted > 0 && "群眾集資平台"].filter(Boolean);
-  return names.length ? names.join("、") : null;
-}
-
-/** 頁首摘要：裁罰、近 5 年公開募款、專案數、政府補助，點了跳到對應分頁 */
-function OrgSummary({ org }: { org: OrgDetail }) {
-  const raised = org.public_raised.total;
-  const penalized = org.penalty_count_5y > 0;
-  const items = [
-    {
-      tab: "penalties",
-      label: "受裁罰",
-      value: penalized ? penaltyCountText(org.penalty_count_5y, org.penalty_major_count) : "近 5 年沒有重大或一般紀錄",
-      tone: penalized ? "bg-red-50 text-red-900 ring-1 ring-red-300" : "surface text-ink-900",
-      icon: penalized ? "⚠" : "✓",
-      // 這張是一句話不是金額：手機半寬卡片放不下要換行，不能切掉（LK-66）
-      wrap: true,
-    },
-    {
-      tab: "donations",
-      label: "近 5 年公開募款",
-      value: raised > 0 ? <CountUp value={raised} format="money" /> : "沒有紀錄",
-      tone: "surface text-ink-900",
-      icon: null,
-      source: raised > 0 ? publicRaisedSources(org) : null,
-    },
-    {
-      tab: "projects",
-      label: "捐款專案",
-      value: org.projects.length
-        ? `${formatNumber(org.projects.length)} 個`
-        : "沒有紀錄",
-      tone: "surface text-ink-900",
-      icon: null,
-    },
-    {
-      tab: "grants",
-      label: "政府補助",
-      value: org.grants.length ? (
-        <CountUp value={org.grants.reduce((sum, g) => sum + g.amount, 0)} format="money" />
-      ) : (
-        "沒有紀錄"
-      ),
-      tone: "surface text-ink-900",
-      icon: null,
-    },
-  ];
-  return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {items.map((it, i) => (
-        <li key={it.tab} style={order(i)} className="stagger animate-rise">
-          <Link
-            href={
-              it.tab === DEFAULT_TAB
-                ? `/orgs/${org.ubn}`
-                : `/orgs/${org.ubn}?tab=${it.tab}`
-            }
-            scroll={false}
-            className={`flex h-full flex-col rounded-2xl px-3 py-2.5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)] motion-reduce:hover:translate-y-0 sm:px-4 sm:py-3 ${it.tone}`}
-          >
-            <span className="text-xs text-ink-600">{it.label}</span>
-            <span
-              className={`mt-1 flex items-center gap-x-1.5 font-num text-sm font-semibold tabular-nums sm:text-base ${
-                "wrap" in it && it.wrap ? "text-pretty" : "whitespace-nowrap"
-              }`}
-            >
-              {it.icon && (
-                <span aria-hidden className="hidden sm:inline">
-                  {it.icon}
-                </span>
-              )}
-              {it.value}
-            </span>
-            {"source" in it && it.source && <span className="mt-1 text-xs text-ink-600">來源：{it.source}</span>}
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -389,116 +319,40 @@ const CHECK_TAB: Record<string, string> = {
   report: "finance",
 };
 
-/** 揭露層級卡（LK-35）：四層依序達成；沒達到的寫還差哪一條。
- * LK-90 放大成頁首右側的焦點：斜角標＋大獎牌＋「4 層已達 N 層」（LevelHero）；手機排在頁首下第一個、清單也照列 */
-function LevelPanel({ org }: { org: OrgDetail }) {
+/** 層級的補充（LK-104 從原本右欄 LevelPanel 搬到檢核表旁）：下一層還差什麼、層級不代表背書、組織工具包入口 */
+function LevelNotes({ org }: { org: OrgDetail }) {
   const lv = org.levels;
-
+  const next = lv.layers.find((l) => l.level === lv.level + 1);
+  const gaps = next?.checks.filter((c) => !c.met) ?? [];
   return (
-    <section
-      aria-label="揭露層級"
-      className="space-y-4 overflow-hidden rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-100 max-lg:order-first lg:p-5"
-    >
-      <LevelHero levels={lv} statusLabel={org.status_label} />
-      <ol className={`space-y-3 text-sm ${lv.active ? "" : "hidden"}`}>
-        {lv.layers.map((layer) => {
-          const reached = layer.level <= lv.level;
-          return (
-            <li key={layer.level}>
-              <p className="flex items-baseline gap-1.5">
-                <span
-                  aria-hidden
-                  className={`w-4 shrink-0 text-center font-bold ${reached ? "text-emerald-700" : "text-ink-400"}`}
-                >
-                  {reached ? "✓" : "○"}
-                </span>
-                <span className={reached ? "font-medium text-ink-900" : "font-medium text-ink-600"}>
-                  {layer.medal}　{layer.name}
-                </span>
-                <span className="sr-only">{reached ? "已達到" : "未達到"}</span>
-              </p>
-              {/* 只列下一層還差什麼；更後面的層級只寫名稱，免得一長串 */}
-              {layer.level === lv.level + 1 && (
-                <ul className="mt-1 space-y-0.5 pl-6 text-xs text-ink-600">
-                  {layer.checks
-                    .filter((c) => !c.met)
-                    .map((c) => (
-                      <li key={c.key}>
-                        還差：
-                        {CHECK_TAB[c.key] ? (
-                          <Link
-                            href={`/orgs/${org.ubn}?tab=${CHECK_TAB[c.key]}`}
-                            scroll={false}
-                            className="text-brand-800 underline underline-offset-2"
-                          >
-                            {c.label}
-                          </Link>
-                        ) : (
-                          c.label
-                        )}
-                        {c.hint && `（${c.hint}）`}
-                      </li>
-                    ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {!lv.active && <p className="text-sm text-ink-800">{org.status_label}的組織不分層級。</p>}
-      {/* LK-91：逐項的檢核表在總覽分頁 */}
-      <p className="text-sm">
-        <TextLink href={`/orgs/${org.ubn}#${CHECKLIST_ID}`}>
-          看檢核表 ›
-        </TextLink>
-      </p>
-      <p className="text-xs text-ink-500">
-        層級只代表公開了多少資料，不代表本站背書或評價；受裁罰紀錄不影響層級，另外標示。
-      </p>
-      {/* LK-42：給組織承辦人的入口（徽章與升級建議），桌機手機都看得到 */}
-      <p className="text-sm">
+    <div className="space-y-2 text-sm">
+      {lv.active && gaps.length > 0 && (
+        <div>
+          <p className="font-medium text-ink-900">
+            升到{next!.medal}（{next!.name}）還差：
+          </p>
+          <ul className="mt-1 space-y-0.5 pl-4 text-ink-700">
+            {gaps.map((c) => (
+              <li key={c.key} className="list-disc">
+                {CHECK_TAB[c.key] ? (
+                  <Link href={`/orgs/${org.ubn}?tab=${CHECK_TAB[c.key]}`} scroll={false} className="text-brand-800 underline underline-offset-2">
+                    {c.label}
+                  </Link>
+                ) : (
+                  c.label
+                )}
+                {c.hint && `（${c.hint}）`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="text-xs text-ink-600">層級只代表公開了多少資料，不代表本站背書或評價；受裁罰紀錄不影響層級，另外標示。</p>
+      {/* LK-42：給組織承辦人的入口（徽章與升級建議） */}
+      <p>
         <TextLink href={`/orgs/${org.ubn}/kit`}>你是這個組織？取得徽章與升級建議</TextLink>
       </p>
-    </section>
-  );
-}
-
-/** 財務摘要（LK-17，參照 Candid 組織頁的 Financials 卡）：最近一年三個數字＋連到財務分頁；沒有數字就不出。
- * LK-77 從右欄搬進「總覽」分頁 */
-function FinanceSummaryCard({ org }: { org: OrgDetail }) {
-  const latest = [...org.financials].sort((a, b) => b.year - a.year)[0];
-  if (!latest) return null;
-  // 顏色跟財務折線圖同一套（收入藍、支出橘、資產綠）
-  const rows = [
-    { label: "總收入", value: latest.total_revenue, color: "bg-[#0f3a42]" },
-    { label: "總支出", value: latest.total_expenses, color: "bg-[#c2610f]" },
-    { label: "年底總資產", value: latest.total_assets, color: "bg-[#0f8a6c]" },
-  ];
-  const maxV = Math.max(0, ...rows.map((r) => r.value ?? 0));
-  return (
-    <OverviewSection id="overview-finance" title="財務摘要" note={`民國 ${latest.year} 年度`} more={{ href: `/orgs/${org.ubn}?tab=finance`, label: "看更多財務資料" }}>
-      <dl className="space-y-3 text-sm sm:max-w-md">
-        {rows.map((r, i) => (
-          <div key={r.label}>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-ink-700">{r.label}</dt>
-              <dd className="font-num font-semibold tabular-nums text-ink-900">
-                {r.value === null ? formatMoney(r.value) : <CountUp value={r.value} format="money" />}
-              </dd>
-            </div>
-            {maxV > 0 && r.value !== null && r.value > 0 && (
-              <div aria-hidden className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink-100">
-                <div
-                  style={{ width: `${(r.value / maxV) * 100}%`, animationDelay: `${0.2 + i * 0.12}s` }}
-                  className={`animate-grow-x h-full origin-left rounded-full ${r.color}`}
-                />
-              </div>
-            )}
-          </div>
-        ))}
-      </dl>
-      <FinancialSourceLine f={latest} className="mt-3" />
-    </OverviewSection>
+    </div>
   );
 }
 
@@ -523,9 +377,9 @@ function WebsiteText({ website }: { website: string }) {
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
-    <div>
+    <div className={`min-w-0 ${wide ? "sm:col-span-2 lg:col-span-3" : ""}`}>
       <dt className="text-xs text-ink-500">{label}</dt>
       <dd className="mt-0.5 break-words text-ink-900">{children}</dd>
     </div>
@@ -547,7 +401,10 @@ function ContactFields({ org }: { org: OrgDetail }) {
     (src, i, all) => src.name && all.findIndex((s) => s.name === src.name) === i,
   );
   return (
-    <dl className="mt-3 space-y-3 text-sm">
+    <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <Field label="統一編號">
+        <span className="font-num tabular-nums">{org.ubn}</span>
+      </Field>
       <Field label="電話">
         {org.phone ? (
           <a
@@ -595,9 +452,9 @@ function ContactFields({ org }: { org: OrgDetail }) {
       {org.registries.map((r) => (
         <RegistryFields key={r.source_name} entry={r} />
       ))}
-      <Field label="資料來源">
+      <Field label="資料來源" wide>
         {sources.length ? (
-          <ul className="space-y-1">
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {sources.map((src) => (
               <li key={src.name}>
                 <TextLink href={src.url}>{src.name}</TextLink>
@@ -633,35 +490,29 @@ function RegistryFields({ entry }: { entry: RegistryEntry }) {
   );
 }
 
-/** 右側欄的基本資料：桌機直接攤開；手機收起來，免得把分頁擠到下面 */
-function ContactCard({ org }: { org: OrgDetail }) {
+/** 身分帶的精簡標籤＋「基本資料 ▾」（LK-104）：領域、縣市、組織類型、營運狀態一排；
+ * 電話、官網、地址、負責人、名冊、資料來源收進展開區，打開時換到下一行佔滿寬度 */
+function BasicInfo({ org }: { org: OrgDetail }) {
+  const tag = "inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-xs text-ink-700 ring-1 ring-ink-200 ring-inset sm:text-sm";
   return (
-    <>
-      <section
-        aria-labelledby="contact-title"
-        className="hidden surface p-5 lg:block"
-      >
-        <h2
-          id="contact-title"
-          className="font-display text-lg font-bold text-ink-900"
-        >
-          基本資料
-        </h2>
-        <ContactFields org={org} />
-      </section>
-      <details className="group surface px-4 py-3 lg:hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between font-display font-bold text-ink-900">
-          基本資料與聯絡方式
-          <span
-            aria-hidden
-            className="text-ink-500 transition-transform group-open:rotate-90"
-          >
-            ›
+    <div className="flex flex-wrap items-center gap-1.5">
+      <OrgCategoryTags categories={org.categories} />
+      {org.city && <span className={tag}>{org.city}</span>}
+      {org.org_type && <span className={tag}>{org.org_type}</span>}
+      <StatusBadge status={org.status} label={org.status_label} />
+      <details className="group/basic open:mt-2 open:basis-full">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 px-1 text-sm font-semibold text-brand-800 underline-offset-2 hover:underline md:min-h-0">
+          基本資料<span className="font-normal max-sm:hidden">（電話、地址、官網）</span>
+          <span aria-hidden className="text-xs transition-transform group-open/basic:rotate-180">
+            ▾
           </span>
         </summary>
-        <ContactFields org={org} />
+        {/* 收起時不佔寬度，「基本資料 ▾」才排得進標籤那一排 */}
+        <div className="mt-2 hidden rounded-2xl bg-white p-4 ring-1 ring-ink-200 group-open/basic:block">
+          <ContactFields org={org} />
+        </div>
       </details>
-    </>
+    </div>
   );
 }
 
@@ -727,28 +578,23 @@ function CourtRegistrationsBody({ regs }: { regs: CourtRegistration[] }) {
   );
 }
 
-/** 基本資料下方：司法院法人登記公告（LK-31），最近 5 筆，其餘可展開；手機跟基本資料一樣收起來 */
+/** 司法院法人登記公告（LK-31）：LK-104 從右欄搬到總覽最下面，收起來、點開看最近 5 筆 */
 function CourtRegistrationsCard({ regs }: { regs: CourtRegistration[] }) {
   return (
-    <>
-      <section aria-labelledby="court-title" className="hidden surface p-5 lg:block">
-        <h2 id="court-title" className="font-display text-lg font-bold text-ink-900">
+    <details className="group surface px-4 py-3 sm:px-5">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-display font-bold text-ink-900">
+        <span>
           法院登記異動
-        </h2>
+          <span className="ml-2 text-sm font-normal text-ink-600">{regs.length ? `${formatNumber(regs.length)} 筆` : "查無"}</span>
+        </span>
+        <span aria-hidden className="text-ink-500 transition-transform group-open:rotate-90">
+          ›
+        </span>
+      </summary>
+      <div className="mt-1 pb-1">
         <CourtRegistrationsBody regs={regs} />
-      </section>
-      <details className="group surface px-4 py-3 lg:hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between font-display font-bold text-ink-900">
-          法院登記異動
-          <span aria-hidden className="text-ink-500 transition-transform group-open:rotate-90">
-            ›
-          </span>
-        </summary>
-        <div className="mt-3">
-          <CourtRegistrationsBody regs={regs} />
-        </div>
-      </details>
-    </>
+      </div>
+    </details>
   );
 }
 
@@ -1657,85 +1503,22 @@ function AchievementRate({ rate }: { rate: number }) {
   );
 }
 
-/** 頁首基本資料格（LK-77，參照 Candid 組織頁頁首的 Info）：一格一個「標籤／內容」，沒資料的不出 */
-function OrgInfo({ org }: { org: OrgDetail }) {
-  const authority = org.registries.find((r) => r.authority)?.authority;
-  type Info = { label: string; value: ReactNode };
-  const all: (Info | null)[] = [
-    { label: "統一編號", value: <span className="font-num tabular-nums">{org.ubn}</span> },
-    org.city ? { label: "所在地", value: org.city } : null,
-    org.org_type ? { label: "組織類型", value: org.org_type } : null,
-    { label: "營運狀態", value: <StatusBadge status={org.status} label={org.status_label} /> },
-    authority ? { label: "主管機關", value: authority } : null,
-    org.website
-      ? {
-          label: "官方網站",
-          value: (
-            <TextLink href={org.website}>
-              <WebsiteText website={org.website} />
-            </TextLink>
-          ),
-        }
-      : null,
-  ];
-  const items = all.filter((x): x is Info => x !== null);
-  return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-dashed border-ink-300 py-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
-      {items.map((it) => (
-        <div key={it.label} className="min-w-0">
-          <dt className="text-xs text-ink-500">{it.label}</dt>
-          <dd className="mt-0.5 break-words text-ink-900">{it.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** 總覽分頁裡的一區：標題、副標、內容、最後一行「看更多…」連到完整的分頁（Candid 的 See more） */
-function OverviewSection({
-  id,
-  title,
-  note,
-  more,
-  children,
-}: {
-  id: string;
-  title: string;
-  note?: string;
-  more?: { href: string; label: string };
-  children: ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="surface p-4 sm:p-5">
-      <h2 id={id} className="font-display text-lg font-bold text-ink-900">
-        {title}
-      </h2>
-      {note && <p className="mt-0.5 text-xs text-ink-600">{note}</p>}
-      <div className="mt-3">{children}</div>
-      {more && (
-        <p className="mt-4 border-t border-ink-100 pt-3 text-sm">
-          <TextLink href={more.href} scroll={false}>
-            {more.label} ›
-          </TextLink>
-        </p>
-      )}
-    </section>
-  );
-}
-
 const OVERVIEW_METRICS = 3;
 const OVERVIEW_PROGRAMS = 2;
 
-/** 做了什麼的預覽：前幾個成果數字與服務計畫 */
-function ImpactPreview({ org }: { org: OrgDetail }) {
+/** 做了什麼的預覽：前幾個成果數字與服務計畫（中性灰卡，整列寬） */
+function ImpactPreview({ org, index }: { org: OrgDetail; index: number }) {
   const metrics = org.impact?.metrics ?? [];
   const programs = org.impact?.programs ?? [];
   if (!metrics.length && !programs.length) return null;
   return (
-    <OverviewSection
-      id="overview-impact"
-      title="做了什麼"
-      note={programs.length ? `服務計畫 ${formatNumber(programs.length)} 個` : undefined}
+    <HighlightCard
+      tone="plain"
+      icon="★"
+      tag="做了什麼"
+      wide
+      index={index}
+      title={programs.length ? `服務計畫 ${formatNumber(programs.length)} 個` : `官網公布的成果 ${formatNumber(metrics.length)} 項`}
       more={{ href: `/orgs/${org.ubn}?tab=impact`, label: "看所有成果與服務計畫" }}
     >
       <div className="space-y-4">
@@ -1749,7 +1532,7 @@ function ImpactPreview({ org }: { org: OrgDetail }) {
           </ul>
         )}
         {programs.length > 0 && (
-          <ul className="space-y-3">
+          <ul className="grid gap-3 md:grid-cols-2">
             {programs.slice(0, OVERVIEW_PROGRAMS).map((p) => (
               <li key={p.name}>
                 <p className="font-semibold text-ink-900">{p.name}</p>
@@ -1759,25 +1542,67 @@ function ImpactPreview({ org }: { org: OrgDetail }) {
           </ul>
         )}
       </div>
-    </OverviewSection>
+    </HighlightCard>
   );
 }
 
-/** 總覽（LK-77，Candid 的 Summary）：財務摘要、做了什麼、近期新聞各一小段，最後是資料更新日期 */
+const SMALL_GRID = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" } as const;
+type CardKind = "projects" | "finance" | "record" | "grants";
+
+function KindCard({ kind, org, wide, index }: { kind: CardKind; org: OrgDetail; wide: boolean; index: number }) {
+  if (kind === "projects") return <ProjectsCard org={org} wide={wide} index={index} />;
+  if (kind === "finance") return <FinanceCard org={org} wide={wide} index={index} />;
+  if (kind === "grants") return <GrantsCard org={org} wide={wide} index={index} />;
+  return <RecordCard org={org} wide={wide} index={index} />;
+}
+
+/** 總覽（LK-104）：④ 主卡「錢從哪來」→ ⑤ 小卡（捐款專案、錢怎麼用、紀錄、政府補助）→ 做了什麼、新聞（有資料才出）
+ * → 揭露檢核表 → 淺灰一列：層級補充、資料更新與回報、一句話重點（LK-79）→ 法院登記異動 */
 function OverviewTab({ org }: { org: OrgDetail }) {
   const news = org.news ?? [];
-  const hasFinance = org.financials.length > 0;
-  const hasImpact = Boolean(org.impact?.metrics.length || org.impact?.programs.length);
+  const hasMoney = raisedByYear(org).some((r) => r.amount > 0);
+  const hasFinance = org.documents.length > 0 || financeFigures(org.financials) !== null;
+  const kinds: CardKind[] = [];
+  if (org.projects.length) kinds.push("projects");
+  if (hasFinance) kinds.push("finance");
+  kinds.push("record");
+  if (org.grants.length) kinds.push("grants");
+  // 沒有募款資料：第一張有資料的卡升成主卡（整列寬）
+  const promoted = hasMoney ? null : kinds[0];
+  const small = kinds.filter((k) => k !== promoted);
+  const rows: CardKind[][] = [];
+  for (let i = 0; i < small.length; i += 3) rows.push(small.slice(i, i + 3));
   return (
     <div className="space-y-4">
+      {hasMoney ? <MoneyCard org={org} index={0} /> : promoted && <KindCard kind={promoted} org={org} wide index={0} />}
+      {rows.map((row, r) => (
+        <div key={row.join()} className={`grid gap-4 ${SMALL_GRID[row.length as 1 | 2 | 3]}`}>
+          {row.map((k, i) => (
+            <KindCard key={k} kind={k} org={org} wide={false} index={1 + r * 3 + i} />
+          ))}
+        </div>
+      ))}
+      <ImpactPreview org={org} index={kinds.length + 1} />
+      {news.length > 0 && <OrgNews news={news} />}
+
       <DisclosureChecklist org={org} />
-      <FinanceSummaryCard org={org} />
-      <ImpactPreview org={org} />
-      <OrgNews news={news} />
-      {!hasFinance && !hasImpact && (
-        <p className="text-sm text-ink-700">這個組織還沒有公開財報或服務成果；募款、補助與裁罰紀錄在上面的分頁裡。</p>
-      )}
-      <p className="text-xs text-ink-500">資料最後更新：民國 {formatRocDate(org.updated_at)}</p>
+      <div className="grid gap-4 rounded-2xl bg-ink-100/70 p-4 sm:p-5 md:grid-cols-2">
+        <LevelNotes org={org} />
+        <div className="space-y-2 text-sm text-ink-700">
+          <p>
+            資料最後更新：民國 {formatRocDate(org.updated_at)}
+            <span aria-hidden className="mx-1.5 text-ink-400">
+              ·
+            </span>
+            <a href="#data-notice" className="text-brand-800 underline underline-offset-2">
+              資料有誤？回報
+            </a>
+          </p>
+          {/* 一句話講完這頁的重點（LK-79）：搜尋引擎與 AI 直接引用，文字要留在頁面裡 */}
+          <p className="text-xs leading-relaxed text-pretty text-ink-600">{orgSummarySentence(org)}</p>
+        </div>
+      </div>
+      <CourtRegistrationsCard regs={org.court_registrations} />
     </div>
   );
 }
