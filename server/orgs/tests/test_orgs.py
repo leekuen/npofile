@@ -516,3 +516,9 @@ class HasDataOrderingTests(TestCase):
         r = self.client.get("/api/orgs?level=4").json()
         self.assertEqual([o["ubn"] for o in r["results"]], ["20000003"])
         self.assertEqual(self.client.get("/api/stats").json()["diamond"], 1)
+
+    def test_sitemap_lists_only_orgs_with_data(self):
+        """LK-79：sitemap 只列有資料的組織，統編排序、附更新時間。"""
+        rows = self.client.get("/api/sitemap/orgs").json()["results"]
+        self.assertEqual([r["ubn"] for r in rows], ["20000002", "20000003"])
+        self.assertTrue(all(r["updated_at"] for r in rows))

@@ -6,6 +6,8 @@ import { Suspense } from "react";
 import { AuthStatus } from "@/components/auth-status";
 import { AuthProvider } from "@/components/auth-provider";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
+import { jsonLdString } from "@/lib/org-seo";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
@@ -16,14 +18,45 @@ const goRound = Chiron_GoRound_TC({ subsets: ["latin"], weight: ["700", "800"], 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "非營利檔案 NPOFile", template: "%s｜非營利檔案 NPOFile" },
-  description: "查詢非營利組織的受捐紀錄、捐款專案與受裁罰紀錄",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_NAME, template: `%s｜${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: { type: "website", siteName: SITE_NAME, locale: "zh_TW", title: SITE_NAME, description: SITE_DESCRIPTION },
+};
+
+// LK-79：全站一份 WebSite（含站內搜尋）與 Organization，讓搜尋引擎與 AI 認得這個網站是誰、怎麼搜
+const SITE_JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: SITE_NAME,
+      alternateName: ["非營利檔案", "NPOFile"],
+      url: `${SITE_URL}/`,
+      inLanguage: "zh-Hant-TW",
+      description: SITE_DESCRIPTION,
+      potentialAction: {
+        "@type": "SearchAction",
+        target: { "@type": "EntryPoint", urlTemplate: `${SITE_URL}/?mode=db&q={search_term_string}` },
+        "query-input": "required name=search_term_string",
+      },
+    },
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#publisher`,
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+    },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="zh-Hant-TW" className={`h-full antialiased ${notoSansTC.variable} ${goRound.variable} ${inter.variable}`}>
       <body className="flex min-h-full flex-col font-sans">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(SITE_JSON_LD) }} />
         <AuthProvider>
           <a
             href="#main"

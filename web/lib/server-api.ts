@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import type {
   CategoryOverview,
   DonorDetail,
@@ -60,9 +62,16 @@ export async function listOrgs(query: OrgQuery) {
   return page ?? { count: 0, next: null, previous: null, results: [] };
 }
 
-export async function getOrg(ubn: string) {
+// 同一次請求裡 generateMetadata 與頁面都要讀（LK-79）：用 React cache 只打一次後端
+export const getOrg = cache(async (ubn: string) => {
   if (!/^\d{8}$/.test(ubn)) return null;
   return get<OrgDetail>(`/api/orgs/${ubn}`);
+});
+
+/** sitemap.xml 用（LK-79）：有資料的組織統編與更新時間 */
+export async function getSitemapOrgs() {
+  const data = await get<{ results: { ubn: string; updated_at: string }[] }>("/api/sitemap/orgs");
+  return data?.results ?? [];
 }
 
 export interface DonorQuery {

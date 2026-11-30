@@ -80,6 +80,8 @@ services:
       context: web
       args:
         API_BASE: http://backend:8000
+        # LK-79：canonical、sitemap、robots 用的對外網址
+        SITE_URL: https://${DOMAIN:?請在 .env 設 DOMAIN}
     image: npofile-web
     restart: unless-stopped
     depends_on:
