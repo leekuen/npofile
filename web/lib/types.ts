@@ -295,7 +295,7 @@ export interface OrgMission {
   source_name: string;
   source_url: string;
   summary_method: "claude" | "first_sentence" | "manual";
-  /** 一句話是本站濃縮的（不是組織自己那一句）：旁邊要標「由本站摘要」 */
+  /** 一句話是本站用 AI 整理的（不是管理員寫的）：旁邊標「由本站用 AI 整理」。只取第一句的不會送來（LK-97） */
   summarized_by_site: boolean;
   fetched_on: string | null;
 }
@@ -696,7 +696,7 @@ export interface FieldPickOrg {
 
 export interface PickMission {
   summary: string;
-  /** 本站濃縮的（不是組織自己那一句）：旁邊標「由本站摘要」 */
+  /** 本站用 AI 整理的（不是管理員寫的）：旁邊標「由本站用 AI 整理」 */
   summarized_by_site: boolean;
 }
 

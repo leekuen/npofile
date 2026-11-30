@@ -48,7 +48,7 @@ export function PickCard({ o, field, penaltySources }: { o: FieldPickOrg; field?
             {o.mission ? (
               <blockquote className="border-l-4 pl-3 text-[15px] leading-relaxed text-ink-800" style={{ borderColor: `${color}55` }}>
                 <span className="line-clamp-4">{o.mission.summary}</span>
-                {o.mission.summarized_by_site && <span className="mt-1 block text-xs text-ink-500">由本站摘要</span>}
+                {o.mission.summarized_by_site && <span className="mt-1 block text-xs text-ink-500">由本站用 AI 整理</span>}
               </blockquote>
             ) : (
               <p className="text-sm text-ink-500">理念：尚無資料</p>
