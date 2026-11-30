@@ -131,6 +131,11 @@ class SummarizeTests(unittest.TestCase):
         out = mission.check({"about_org": True, "summary": "照顧長者", "intro": ["1990年成立，照顧長者"]})
         self.assertEqual(out["intro"], ["1990年成立，照顧長者"])
 
+    def test_meta_clauses_dropped(self):
+        out = mission.check({"about_org": True, "summary": "陪伴青少年", "intro": [
+            "使命著重青年成長，原文未另外描述願景。", "原文未列出具體的活動或計畫內容。", "服務青少年；原文未說明服務地區"]})
+        self.assertEqual(out["intro"], ["使命著重青年成長", "服務青少年"])
+
     def test_not_about_org_gives_no_mission(self):
         s = mission.ClaudeSummarizer(api_client('{"about_org": false, "summary": "", "intro": []}'), model="m")
         self.assertIsNone(mission.summarize("某會", "本週末義賣活動。", s))

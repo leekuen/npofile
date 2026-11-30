@@ -205,7 +205,7 @@ PROMPT = """以下是「{name}」的自我介紹或成立宗旨（來源：{orig
 回 JSON：
 - about_org：原文真的是在介紹這個組織（宗旨、使命、在做什麼）就是 true；是新聞、單一活動公告、募款文案、網站說明或看不出組織在做什麼就是 false
 - summary：一句話（不超過 {limit} 個中文字），說這個組織在做什麼、幫助誰；不要用組織名稱開頭
-- intro：{lines} 行以內、每行不超過 {line_max} 個中文字，依序講「想達成什麼（願景、使命）」「主要做哪些事」「幫助誰、在哪裡」；不要重複 summary 那句話，用白話，不用條列符號
+- intro：{lines} 行以內、每行不超過 {line_max} 個中文字，依序講「想達成什麼（願景、使命）」「主要做哪些事」「幫助誰、在哪裡」；不要重複 summary 那句話，用白話，不用條列符號；原文沒寫到的那一項就整行省略，不要寫「原文未說明」這類句子
 about_org 是 false 時 summary 留空、intro 給空陣列。
 
 原文：
@@ -224,6 +224,17 @@ SCHEMA = {
 
 BULLET_RE = re.compile(r"^(?:[-•・*]|\d{1,2}[.、）)]|[一二三四五][、.])\s*")
 NOT_ABOUT = "not_about"  # Claude 判斷原文不是在介紹組織：這一筆不產生介紹
+# 寫給整理的人看、不是給捐款人看的句子（「原文未說明服務地區」）：整行不要
+META_RE = re.compile(r"原文(?:未|沒有|並未|中未|無)")
+
+
+def drop_meta(line: str) -> str:
+    """拿掉一行裡「原文未說明…」那一小句；整行都是就回空字串。"""
+    if not META_RE.search(line):
+        return line
+    parts = re.split(r"(?<=[；;，,。])", line)
+    kept = "".join(p for p in parts if not META_RE.search(p))
+    return kept.rstrip("；;，,。 ")
 
 
 def build_prompt(name: str, text: str, origin: str = "組織官網") -> str:
@@ -255,6 +266,7 @@ def check(raw) -> dict | str | None:
     lines = []
     for line in raw.get("intro") or []:
         line = BULLET_RE.sub("", _clean(str(line))).strip("「」\"' ")
+        line = drop_meta(line)
         if not line:
             continue
         if len(line) > INTRO_LINE_MAX + 10:  # 一行太長：整段不採用（不截斷，避免斷在半句）
