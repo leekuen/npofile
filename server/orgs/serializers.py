@@ -241,7 +241,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "news", "updates", "logo", "updated_at",
+            "spending", "mission", "impact", "news", "updates", "logo", "updated_at", "has_data",
         )
 
     def get_grants(self, obj):
