@@ -222,7 +222,7 @@ class PickCardTests(PickBase):
         self.assertIsNone(card["mission"])
 
     def test_mission(self):
-        """理念（LK-54）：名冊宗旨優先於官網；官網濃縮的要標「由本站摘要」"""
+        """理念（LK-54、LK-97）：只放 Claude 整理過的；名冊原文、只取第一句的都不放"""
         reg = self.org("10000001", "台南市流浪動物協會")
         site = self.org("10000002", "台北市流浪動物協會")
         for o in (reg, site):
@@ -234,7 +234,7 @@ class PickCardTests(PickBase):
                                   summary_method=OrgMission.Method.CLAUDE)
         categorize()
         cards = {c["ubn"]: c for c in self.picks(field="animal")["orgs"]}
-        self.assertEqual(cards[reg.ubn]["mission"]["summary"], "照顧流浪動物")
+        self.assertIsNone(cards[reg.ubn]["mission"])
         self.assertEqual(cards[site.ubn]["mission"], {"summary": "幫浪浪找家", "summarized_by_site": True})
 
     def test_logo_url(self):
@@ -391,7 +391,8 @@ class GuideTests(PickBase):
         self.raised(org)
         categorize()
         self.assertIsNone(home.guide()["fields"][0]["orgs"][0]["mission"])
-        OrgMission.objects.create(organization=org, text="幫浪浪找家。", summary="幫浪浪找家")  # 管理員核准
+        OrgMission.objects.create(organization=org, text="幫浪浪找家。", summary="幫浪浪找家",
+                                  summary_method=OrgMission.Method.CLAUDE)  # 管理員核准
         self.assertEqual(home.guide()["fields"][0]["orgs"][0]["mission"]["summary"], "幫浪浪找家")
 
     def test_spending_and_news_change_invalidates(self):
@@ -441,7 +442,7 @@ class CareTests(PickBase):
                                      admin_expenses=20, method=FinancialYear.Method.OFFICIAL)
 
     def mission(self, org):
-        OrgMission.objects.create(organization=org, text="幫浪浪找家。", summary="幫浪浪找家")
+        OrgMission.objects.create(organization=org, text="幫浪浪找家。", summary="幫浪浪找家", summary_method=OrgMission.Method.CLAUDE)
 
     def animal(self, **params):
         return [o["ubn"] for o in next(f for f in home.guide(params)["fields"] if f["code"] == "animal")["orgs"]]
@@ -557,7 +558,8 @@ class PoolTests(PickBase):
     def test_care_changes_order(self):
         u = self.seven()
         last = Organization.objects.get(ubn=u[6])
-        OrgMission.objects.create(organization=last, text="幫浪浪找家。", summary="幫浪浪找家")
+        OrgMission.objects.create(organization=last, text="幫浪浪找家。", summary="幫浪浪找家",
+                                  summary_method=OrgMission.Method.CLAUDE)
         self.assertEqual(self.ubns(care="mission")[0], u[6])
         self.assertEqual(self.ubns(care="mission", round=1), u[2:5])
 
