@@ -79,6 +79,6 @@ updated: 2026-11-30
   - eslint 通過；tsc 只有既有的 PageProps／LayoutProps（需 next typegen），與本票無關。
 
 ⚠️ 走查未完成
-- 沒走的是：W1–W3 的真人眼看（整體觀感是否符合「像 Candid」）、有官網 Logo 的組織卡片（這次看的頁面剛好都沒有 Logo）
+- 沒走的是：W1、W2、W3 的真人眼看（整體觀感是否符合「像 Candid」）、有官網 Logo 的組織卡片（這次看的頁面剛好都沒有 Logo）
 - 為什麼：版面好不好看要使用者判斷；prod 資料目前抽到的組織都沒有 Logo
 - 誰該補走：使用者在本機預覽或 stage 看一輪
