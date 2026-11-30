@@ -117,6 +117,36 @@ class SourcePriorityTests(TestCase):
         self.approve_alliance(alliance(self.year, contributions=42))
         self.assertEqual(FinancialYear.objects.get(year=self.year).contributions, 42)
 
+    def test_reports_from_old_parser_are_downloaded_again(self):
+        # LK-74：舊版規則（沒有 parser 或比較小）解析的報告不算收過，重新下載；新版的照舊跳過
+        from npofile_crawler import sources, twnpos
+
+        old = alliance(self.year)
+        new = alliance(self.year - 1)
+        new.data["parser"] = twnpos.PARSER_VERSION
+        self.approve_alliance(old, new)
+        seen = {}
+
+        def fake_fetch(client, limit=None, since_roc=None, orgs=(), have=(), listed=None):
+            seen["have"] = set(have)
+            return iter(())
+
+        real = sources.SOURCES["twnpos"]
+        sources.SOURCES["twnpos"] = real.__class__(**{**real.__dict__, "fetch": fake_fetch})
+        try:
+            run_source(self.twnpos, client=object())
+        finally:
+            sources.SOURCES["twnpos"] = real
+        self.assertEqual(seen["have"], {f"F0999-{self.year - 1}"})
+
+    def test_reparse_with_expenses_fills_the_same_year(self):
+        self.approve_alliance(alliance(self.year))
+        again = alliance(self.year)
+        again.data.update(total_revenue=5000, total_expenses=4000)
+        self.approve_alliance(again)
+        fy = FinancialYear.objects.get(year=self.year)
+        self.assertEqual((fy.contributions, fy.total_revenue, fy.total_expenses), (1234, 5000, 4000))
+
     def test_locked_year_untouched(self):
         FinancialYear.objects.create(organization=self.org, year=self.year, contributions=7, locked=True)
         run_source(self.swft, items=[ministry(self.year)])
