@@ -101,8 +101,8 @@ export interface Penalty {
   reason: string;
   source_name: string;
   source_url: string;
-  /** 類別（LK-36 起存在資料表）：labor 勞動法令、fundraising 公益勸募、environment 環境保護、procurement 政府採購停權 */
-  category: "labor" | "fundraising" | "environment" | "procurement";
+  /** 類別（LK-36 起存在資料表）：labor 勞動法令、fundraising 公益勸募、environment 環境保護、procurement 政府採購停權、subsidy_stop 社福補助停止（LK-67） */
+  category: "labor" | "fundraising" | "environment" | "procurement" | "subsidy_stop";
   /** 違反法條（例：廢棄物清理法第27條第11款）；沒有就是空字串 */
   law: string;
   /** 等級（LK-57）：major 重大、general 一般、minor 輕微 */
