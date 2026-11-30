@@ -7,6 +7,7 @@ import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
+import { OrgLogoImage } from "./org-logo";
 import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge } from "./ui";
 
 const PAGE_SIZE = 20;
@@ -269,7 +270,9 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
           <li key={org.ubn} style={order(i)} className="stagger animate-rise">
             <Link href={`/orgs/${org.ubn}`} className={`group ${ROW} grid py-3.5 transition-colors hover:bg-brand-50/50`}>
               <LevelBadge level={org.disclosure_level} />
-              <div className="min-w-0">
+              <div className="flex min-w-0 items-start gap-3">
+                {org.logo_url && <OrgLogoImage src={org.logo_url} size="sm" />}
+                <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-brand-900 underline-offset-2 group-hover:underline">{org.name}</p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
                   <span className="tabular-nums">統編 {org.ubn}</span>
@@ -297,6 +300,7 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
                     ))}
                   </p>
                 )}
+                </div>
               </div>
               <span className="hidden text-right font-num text-sm whitespace-nowrap tabular-nums sm:block">
                 {org.public_raised_5y > 0 ? (

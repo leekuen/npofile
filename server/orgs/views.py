@@ -2,7 +2,7 @@ import re
 
 from django.conf import settings
 from django.db.models import OuterRef, Prefetch, Q, Subquery
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view
 from rest_framework.generics import ListAPIView
@@ -10,7 +10,8 @@ from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
 from . import badge, category_api, donor_rules, home, period, scoring
-from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, Project
+from . import logo as org_logo
+from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Project
 from .serializers import (
     DonorDetailSerializer,
     DonorListSerializer,
@@ -57,7 +58,7 @@ class OrganizationList(ListAPIView):
             fin_year=Subquery(latest.values("year")[:1]), fin_revenue=Subquery(latest.values("total_revenue")[:1])
         )
         ordering = ORDERINGS.get(params.get("ordering", DEFAULT_ORDERING), ORDERINGS[DEFAULT_ORDERING])
-        return scoring.with_penalty_count(qs).prefetch_related("categories").order_by(*ordering)
+        return org_logo.with_logo(scoring.with_penalty_count(qs)).prefetch_related("categories").order_by(*ordering)
 
 
 @api_view(["GET"])
@@ -92,6 +93,22 @@ def organization_badge(request, ubn):
     resp["X-Content-Type-Options"] = "nosniff"
     # 別的網站要能用 <img> 嵌入
     resp["Cross-Origin-Resource-Policy"] = "cross-origin"
+    return resp
+
+
+def organization_logo(request, ubn):
+    """組織標誌縮圖（LK-68）：只有「顯示」的才給，其餘 404。網址帶 ?v=縮圖雜湊，換圖就換網址，可以快取一週。"""
+    logo = OrgLogo.objects.filter(organization__ubn=ubn, status=OrgLogo.Status.SHOWN).exclude(sha256="").first()
+    if logo is None:
+        raise Http404
+    etag = f'"{logo.sha256[:32]}"'
+    if request.headers.get("If-None-Match") == etag:
+        resp = HttpResponse(status=304)
+    else:
+        resp = HttpResponse(bytes(logo.image), content_type=logo.content_type)
+    resp["ETag"] = etag
+    resp["Cache-Control"] = "public, max-age=604800"
+    resp["X-Content-Type-Options"] = "nosniff"
     return resp
 
 

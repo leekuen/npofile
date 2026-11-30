@@ -1,0 +1,279 @@
+"""組織官網的標誌（LK-68）：只讀官網首頁，挑一張標誌、在這裡縮成小圖。
+
+用途是讓捐款人一眼認出是哪個組織（指示性使用）。只抓標誌：活動照片、橫幅、人物照一律不抓——
+受助者的肖像不能由我們轉貼，所以 og:image 看起來像照片就不用。
+
+挑選順序（前面的有可用的就停）：
+1. 頁面上明確標成標誌的圖：img 的 class／id／alt／檔名有 logo，或 alt 是組織名稱；外層連結或區塊的 class／id 有 logo 也算
+2. apple-touch-icon
+3. og:image：只在看起來是方形的標誌時（長寬比接近 1、顏色少，不是照片）
+4. favicon：最長邊 ≥ 64px 才用
+
+下載後縮成最長邊 THUMB_MAX 的 WebP，只回傳縮圖（不留原尺寸）。SVG 讀不了，跳過換下一張。
+遵守 robots.txt；請求間隔由 PoliteClient 控制（每秒一個）。
+
+Item 種類：logo {image_b64, sha256, width, height, format, method, image_url, page_url}
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import logging
+import re
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from urllib.parse import urljoin, urlparse
+
+from bs4 import BeautifulSoup
+
+from .http import PoliteClient
+from .items import Item
+from .orgsite import _Robots, is_crawlable_site
+
+log = logging.getLogger(__name__)
+
+SOURCE_NAME = "組織官網（標誌）"
+THUMB_MAX = 256
+MIN_SIDE = 64  # 最長邊小於這個看不清楚（favicon 多半是 16、32）
+MAX_RATIO = 3.0  # 比 3:1 還扁的橫幅，放進 56px 的方框認不出來
+MAX_IMAGE_BYTES = 3 * 1024 * 1024
+MAX_LOGO_IMGS = 3  # 頁面上標成標誌的圖最多試幾張
+# og:image：長寬比在這之間才算方形；縮成 64×64、每色 4 位元後超過這麼多種顏色就當成照片
+SQUARE_RANGE = (0.8, 1.25)
+PHOTO_COLORS = 600
+
+LOGO_RE = re.compile(r"logo|標誌|商標|會徽|徽章|識別", re.I)
+# 明顯不是標誌的圖：橫幅、輪播、活動照片、社群按鈕、贊助／合作單位
+NOT_LOGO_RE = re.compile(
+    r"banner|slide|carousel|swiper|hero|活動|花絮|照片|photo|facebook|fb[-_]|line[-_]|instagram|youtube|"
+    r"sponsor|partner|贊助|合作|協辦|指導單位|qrcode|qr[-_]?code",
+    re.I,
+)
+
+
+@dataclass(frozen=True)
+class Candidate:
+    url: str
+    method: str  # logo_img | apple_touch_icon | og_image | favicon
+
+
+@dataclass(frozen=True)
+class Logo:
+    data: bytes  # 縮好的 WebP
+    width: int
+    height: int
+    method: str
+    image_url: str
+    page_url: str
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()
+
+    def item(self, ubn: str) -> Item:
+        return Item(
+            "logo", ubn,
+            {"image_b64": base64.b64encode(self.data).decode("ascii"), "sha256": self.sha256, "width": self.width,
+             "height": self.height, "format": "webp", "method": self.method, "image_url": self.image_url,
+             "page_url": self.page_url},
+            source_url=self.page_url, external_id=ubn,
+        )
+
+
+def _attrs_text(tag) -> str:
+    parts = [tag.get("alt") or "", tag.get("title") or "", tag.get("id") or "", " ".join(tag.get("class") or [])]
+    return " ".join(parts)
+
+
+def _img_src(img) -> str:
+    for key in ("src", "data-src", "data-lazy-src", "data-original"):
+        value = (img.get(key) or "").strip()
+        if value and not value.startswith("data:"):
+            return value
+    srcset = (img.get("srcset") or "").strip()
+    return srcset.split(",")[0].strip().split(" ")[0] if srcset else ""
+
+
+def _is_svg(url: str) -> bool:
+    return urlparse(url).path.lower().endswith((".svg", ".svgz"))
+
+
+def _short_names(name: str) -> list[str]:
+    """alt 比對用的組織名稱：全名，和去掉「財團法人」「社團法人」「台灣／臺灣」這類前綴的短名。"""
+    name = (name or "").strip()
+    if not name:
+        return []
+    short = re.sub(r"^(財團法人|社團法人|中華民國|台灣|臺灣|台北市|臺北市|新北市)+", "", name)
+    short = re.sub(r"(基金會|協會|學會|促進會|聯合會|總會)$", "", short)
+    return [n for n in {name, short} if len(n) >= 2]
+
+
+def logo_imgs(soup: BeautifulSoup, base: str, org_name: str = "") -> list[str]:
+    """頁面上標成標誌的 img（在 header／nav 裡的排前面）；明顯是橫幅、活動照、社群按鈕的不算。"""
+    names = _short_names(org_name)
+    scored: list[tuple[int, int, str]] = []
+    for i, img in enumerate(soup.find_all("img")):
+        src = _img_src(img)
+        if not src:
+            continue
+        own = _attrs_text(img)
+        path = urlparse(src).path
+        near = [p for _, p in zip(range(3), img.parents)]  # 只看最近三層：再外面多半是整頁的版面區塊
+        wrappers = " ".join(_attrs_text(p) for p in near if getattr(p, "name", None) in ("a", "div", "span", "h1", "header", "figure"))
+        if NOT_LOGO_RE.search(own) or NOT_LOGO_RE.search(path) or NOT_LOGO_RE.search(wrappers):
+            continue
+        alt = (img.get("alt") or "").strip()
+        hit = bool(LOGO_RE.search(own) or LOGO_RE.search(path) or LOGO_RE.search(wrappers))
+        hit = hit or any(alt and (alt == n or alt.startswith(n)) for n in names)
+        if not hit:
+            continue
+        in_header = any(getattr(p, "name", None) in ("header", "nav") for p in img.parents)
+        scored.append((0 if in_header else 1, i, urljoin(base, src)))
+    out: list[str] = []
+    for _, _, url in sorted(scored):
+        if url not in out:
+            out.append(url)
+    return out[:MAX_LOGO_IMGS]
+
+
+def _link_hrefs(soup: BeautifulSoup, base: str, rels: tuple[str, ...]) -> list[str]:
+    out = []
+    for link in soup.find_all("link"):
+        rel = " ".join(link.get("rel") or []).lower()
+        href = (link.get("href") or "").strip()
+        if href and not href.startswith("data:") and rel in rels:
+            out.append(urljoin(base, href))
+    return out
+
+
+def candidates(html: str, page_url: str, org_name: str = "") -> list[Candidate]:
+    """依挑選順序列出要試的圖；同一張圖只列一次。"""
+    soup = BeautifulSoup(html, "html.parser")
+    base_tag = soup.find("base", href=True)
+    base = urljoin(page_url, base_tag["href"]) if base_tag else page_url
+    out: list[Candidate] = []
+    for url in logo_imgs(soup, base, org_name):
+        out.append(Candidate(url, "logo_img"))
+    for url in _link_hrefs(soup, base, ("apple-touch-icon", "apple-touch-icon-precomposed")):
+        out.append(Candidate(url, "apple_touch_icon"))
+    for meta in soup.find_all("meta"):
+        key = (meta.get("property") or meta.get("name") or "").lower()
+        if key in ("og:image", "og:image:url", "og:image:secure_url") and (meta.get("content") or "").strip():
+            out.append(Candidate(urljoin(base, meta["content"].strip()), "og_image"))
+    icons = _link_hrefs(soup, base, ("icon", "shortcut icon"))
+    for url in icons or [urljoin(page_url, "/favicon.ico")]:
+        out.append(Candidate(url, "favicon"))
+    seen: set[str] = set()
+    unique = []
+    for c in out:
+        if c.url in seen or _is_svg(c.url) or not c.url.lower().startswith(("http://", "https://")):
+            continue
+        seen.add(c.url)
+        unique.append(c)
+    return unique
+
+
+def looks_like_photo(image) -> bool:
+    """顏色很多＝照片（活動照、人物照）。標誌多半是幾種顏色加上邊緣的漸層。"""
+    from PIL import Image
+
+    # 取樣不平均（NEAREST）：平均會把照片的細節抹成一片，看起來像顏色很少
+    small = image.convert("RGB").resize((64, 64), Image.Resampling.NEAREST).point(lambda v: v & 0xF0)
+    return len(small.getcolors(64 * 64) or []) > PHOTO_COLORS
+
+
+def rejection(image, method: str) -> str | None:
+    """這張圖不能當標誌的原因；可以用回 None。image 是 PIL 圖。"""
+    w, h = image.size
+    if not w or not h:
+        return "讀不到尺寸"
+    if max(w, h) < MIN_SIDE:
+        return f"太小（{w}×{h}，最長邊不到 {MIN_SIDE}px）"
+    ratio = w / h
+    if ratio > MAX_RATIO or ratio < 1 / MAX_RATIO:
+        return f"太扁或太長（{w}×{h}）"
+    if method == "og_image":
+        if not (SQUARE_RANGE[0] <= ratio <= SQUARE_RANGE[1]):
+            return f"og:image 不是方形（{w}×{h}），多半是活動照片或橫幅"
+        if looks_like_photo(image):
+            return "og:image 看起來是照片，不用"
+    return None
+
+
+def thumbnail(image) -> tuple[bytes, int, int]:
+    """縮成最長邊 THUMB_MAX（小圖不放大），存 WebP；保留透明背景。"""
+    from PIL import Image
+
+    img = image.convert("RGBA") if image.mode not in ("RGBA", "RGB") else image.copy()
+    img.thumbnail((THUMB_MAX, THUMB_MAX), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "WEBP", quality=90, method=6)
+    return buf.getvalue(), img.width, img.height
+
+
+def open_image(data: bytes):
+    """讀成 PIL 圖；ICO 取裡面最大的一張。讀不了回 None。"""
+    from PIL import Image
+
+    try:
+        img = Image.open(io.BytesIO(data))
+        if img.format == "ICO" and getattr(img, "ico", None):
+            sizes = sorted(img.ico.sizes(), key=lambda s: s[0] * s[1])
+            if sizes:
+                img.size = sizes[-1]
+        img.load()
+        if getattr(img, "n_frames", 1) > 1:
+            img.seek(0)
+        return img
+    except Exception:
+        return None
+
+
+def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots | None = None) -> Logo | None:
+    """讀官網首頁、依序試候選圖，回傳第一張可用的縮圖；都不行回 None。"""
+    robots = robots or _Robots(client, website)
+    if not robots.allowed(website):
+        return None
+    resp = client.get(website)
+    page_url = str(resp.url)
+    if "html" not in resp.headers.get("content-type", "html"):
+        return None
+    for cand in candidates(resp.text, page_url, org_name):
+        if not robots.allowed(cand.url):
+            continue
+        try:
+            got = client.get(cand.url)
+        except Exception as exc:  # 一張圖讀不到就試下一張
+            log.info("logo: %s %s failed: %s", cand.method, cand.url, exc)
+            continue
+        if len(got.content) > MAX_IMAGE_BYTES or "svg" in got.headers.get("content-type", ""):
+            continue
+        image = open_image(got.content)
+        if image is None:
+            continue
+        if (why := rejection(image, cand.method)) is not None:
+            log.info("logo: skip %s %s: %s", cand.method, cand.url, why)
+            continue
+        data, w, h = thumbnail(image)
+        return Logo(data, w, h, cand.method, cand.url, page_url)
+    return None
+
+
+def fetch(client: PoliteClient, limit: int | None = None, logo_targets: Iterable[tuple[str, str, str]] = ()) -> Iterator[Item]:
+    """logo_targets：（統編, 名稱, 官網）；limit 算組織數。找不到可用的標誌就不送（組織頁不放圖）。"""
+    done = 0
+    for ubn, name, website in logo_targets:
+        if limit is not None and done >= limit:
+            return
+        if not is_crawlable_site(website):
+            continue
+        done += 1
+        try:
+            logo = pick(client, website, name)
+        except Exception as exc:  # 某個網站整個掛掉不影響其他組織
+            log.warning("logo: %s %s failed: %s", ubn, website, exc)
+            continue
+        if logo is not None:
+            yield logo.item(ubn)

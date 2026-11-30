@@ -18,6 +18,8 @@ export interface OrgSummary {
   tags: CategoryTag[];
   /** 近 5 年內有總收入的最近一年（LK-17）；列表 API 才有，沒有財務數字是 null */
   latest_revenue?: { year: number; total_revenue: number } | null;
+  /** 標誌縮圖網址（LK-68）；列表 API 才有，沒有標誌是 null */
+  logo_url?: string | null;
 }
 
 export interface Page<T> {
@@ -269,6 +271,17 @@ export interface RegistryEntry {
   source_url: string;
 }
 
+/** 組織標誌（LK-68）：官網首頁抓的縮圖（最長邊 256px）。權利屬於該組織，顯示時要標註並附申請移除 */
+export interface OrgLogo {
+  url: string;
+  width: number;
+  height: number;
+  /** 在哪一頁找到（官網首頁）；管理員上傳的是空字串 */
+  page_url: string;
+  /** 管理員換過圖 */
+  manual: boolean;
+}
+
 /** 組織理念（LK-54）：一句話介紹＋宗旨原文。優先順序：管理員改過 > 主管機關名冊 > 組織官網（核准後） */
 export interface OrgMission {
   /** 40 字內，顯示在組織名稱下方與推薦卡 */
@@ -342,6 +355,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   impact: OrgImpact | null;
   /** 近期新聞（LK-55）：近 90 天、新到舊、最多 10 則 */
   news: NewsItem[];
+  /** 標誌（LK-68）；沒有、下架、不再抓取是 null */
+  logo: OrgLogo | null;
   updated_at: string;
 }
 

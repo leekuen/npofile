@@ -53,6 +53,7 @@ class DataReport(models.Model):
         AI = "ai", "AI 摘要或讀出的數字不對"
         MISSING = "missing", "少了資料"
         REMOVE = "remove", "希望下架（例如個人資料）"
+        IMAGE = "image", "圖片（標誌）有誤或希望移除"
         OTHER = "other", "其他"
 
     organization = models.ForeignKey(
