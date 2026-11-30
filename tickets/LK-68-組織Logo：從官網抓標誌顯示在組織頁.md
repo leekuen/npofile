@@ -86,7 +86,7 @@ updated: 2026-11-30
     列表的標誌只佔名稱那一行（手機 48×24、sm 以上 64×32，靠左等比縮，桌機上下各溢出 4px 不撐高列）：
     一開始放成名稱左側一整欄，手機上文字欄被擠窄、那一列從 158px 變 227px，改掉。沒有標誌不放圖（LK-72 補底圖）。
   - 回報類型新增 `image`「圖片（標誌）有誤或希望移除」（後端 choices＋前台選單）。
-  - 排程：每週六 07:00（`deploy/crontab`、`docker/crontab` 兩份），每次最多 180 分鐘，沒跑完的下週從最久沒找的接著。
+  - 排程：每週六 11:30（`deploy/crontab`、`docker/crontab` 兩份；原訂 07:00，跟 LK-69 近期動態同一批官網撞時段，合流時改排在它 07:00～11:00 之後），每次最多 180 分鐘，沒跑完的下週從最久沒找的接著。
   - 新增相依：crawler 加 `Pillow>=10`（正式站 Docker 映像會照 pyproject 裝）。
 - 試跑（本機，資料庫是 11-30 正式站資料的本機複本，有官網的 1,089 家裡從沒找過的前 40 家，真的連到各官網）：
   第一輪 34 家抓到，逐張看過後發現 3 張不該收（勵馨 og:image 是有人物的主視覺插畫、香園抓到發票愛心碼條碼、OURs 白色透明底標誌看不見），
@@ -101,7 +101,7 @@ updated: 2026-11-30
   提示字改成標誌的例子；送出後資料庫存成 kind=image、對到 00969129；後台「資料回報」用類型篩選看得到這一筆（HTTP 腳本確認 200、有內容）。
   （第一次送出卡在本機 CSRF 沒信任 3068 埠、第二次撞到後端重啟，都是本機環境，第三次成功。）
 - 走查（HTTP 腳本）W4 排程：`crawl all` 會略過 orgsite_logo（測試 `LogoScheduleTests.test_crawl_all_skips_weekly_source`）；
-  deploy/crontab、docker/crontab 都是週六 07:00 獨立一行（測試檢查兩份都有）。每晚 02:30 的 crawl all 不受影響。
+  deploy/crontab、docker/crontab 都是週六 11:30 獨立一行（測試檢查兩份都有）。每晚 02:30 的 crawl all 不受影響。
 - 測試：crawler `tests/test_logo.py`（挑選順序、header 優先、橫幅／贊助／條碼不算、太小的 favicon 不用、照片型與插畫型 og:image 不用、
   白色透明底不用、太扁不用、縮圖 256 WebP、robots.txt、某站掛掉不影響其他）；server `crawling/tests/test_logo.py`
   （直接上架、API 與圖片端點／304、紀錄不留圖片、換圖、下架不顯示但照換、不再抓取與管理員換過不覆蓋、列表 logo_url、

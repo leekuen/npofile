@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
 import { api } from "@/lib/client-api";
 
@@ -15,6 +15,10 @@ const KINDS = [
 ] as const;
 
 const MAX = 2000;
+
+/** 頁面上別處的「申請移除」按鈕（LK-69）用這個事件打開表單並帶好內容 */
+export const REPORT_EVENT = "npofile:report";
+export type ReportPrefill = { kind: string; message: string };
 const FIELD =
   "w-full rounded-xl border border-ink-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none";
 
@@ -27,6 +31,26 @@ export function ReportForm({ ubn = "", initialKind }: { ubn?: string; initialKin
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState<"" | "with-contact" | "anonymous">("");
+  const formRef = useRef<HTMLFormElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    function prefill(e: Event) {
+      const { kind: k, message: m } = (e as CustomEvent<ReportPrefill>).detail;
+      setKind(k);
+      setMessage(m);
+      setSent("");
+      // 表單收在「回報這個組織的資料問題」裡：打開、捲過去、游標放在內容欄讓他補一句
+      requestAnimationFrame(() => {
+        const details = formRef.current?.closest("details");
+        if (details) details.open = true;
+        formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        messageRef.current?.focus({ preventScroll: true });
+      });
+    }
+    window.addEventListener(REPORT_EVENT, prefill);
+    return () => window.removeEventListener(REPORT_EVENT, prefill);
+  }, []);
   const trimmed = message.trim();
   const canSend = trimmed.length >= 5 && !sending;
 
@@ -62,7 +86,7 @@ export function ReportForm({ ubn = "", initialKind }: { ubn?: string; initialKin
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
+    <form ref={formRef} onSubmit={submit} className="space-y-3">
       <label className="block text-sm">
         <span className="mb-1 block font-medium text-ink-700">問題類型</span>
         <select value={kind} onChange={(e) => setKind(e.target.value)} className={FIELD}>
@@ -76,6 +100,7 @@ export function ReportForm({ ubn = "", initialKind }: { ubn?: string; initialKin
       <label className="block text-sm">
         <span className="mb-1 block font-medium text-ink-700">哪裡有問題</span>
         <textarea
+          ref={messageRef}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={3}
