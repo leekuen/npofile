@@ -10,6 +10,7 @@ import type {
   FieldPicks,
   Filters,
   Guide,
+  GuidePool,
   OrgDetail,
   OrgSummary,
   Page,
@@ -108,6 +109,13 @@ export async function getDiscover() {
 export async function getGuide(care = "") {
   const q = care ? `?${new URLSearchParams({ care })}` : "";
   return (await get<Guide>(`/api/home/guide${q}`))!;
+}
+
+/** 「再骰三個」（LK-80）：領域 pick 第 round 輪的三個；不認得的領域回 null */
+export async function getGuidePool(pick: string, care = "", round = 0) {
+  const params = new URLSearchParams({ pick, round: String(round) });
+  if (care) params.set("care", care);
+  return (await get<{ pool: GuidePool | null }>(`/api/home/guide/pool?${params}`))?.pool ?? null;
 }
 
 export async function getFieldPicks(query: OrgQuery) {
