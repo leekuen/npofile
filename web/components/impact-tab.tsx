@@ -128,7 +128,7 @@ function formatAsOf(asOf: string): string {
   return m ? `${Number(y) - 1911} 年 ${Number(m)} 月` : `${Number(y) - 1911} 年`;
 }
 
-function MetricCard({ m }: { m: ImpactMetric }) {
+export function MetricCard({ m }: { m: ImpactMetric }) {
   return (
     <Card className="flex h-full flex-col">
       <p className="text-sm text-ink-700">{m.label}</p>
