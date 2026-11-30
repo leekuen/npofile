@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from datetime import date
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
@@ -61,6 +62,14 @@ ROC_YEAR_RE = re.compile(r"(?<!\d)(?:民國\s*)?(1[01]\d)\s*(?:年|學年)")
 # 「113勸募收支彙總表」這種開頭就是民國年、後面直接接中文的標題
 LEADING_ROC_RE = re.compile(r"^(1[01]\d)(?=[\u4e00-\u9fff])")
 AD_YEAR_RE = re.compile(r"(?<!\d)(20[0-3]\d)(?!\d)")
+# 「2025年度」「2024-2025 年」（跨年度取第一年，同 LK-83 雙年報告）
+AD_YEAR_NIAN_RE = re.compile(r"(?<!\d)(20[0-3]\d)(?:\s*[-~～–—至到]\s*20[0-3]\d)?\s*(?:年|學年)")
+# 網址的日期資料夾 /2026/03/、/2026/03/15/：上傳日期（LK-98）
+DATE_PATH_RE = re.compile(r"/20[0-3]\d/(?:0[1-9]|1[0-2])(?:/(?:0[1-9]|[12]\d|3[01]))?/")
+# 沒寫「年」的民國年：前面是開頭、空白或分隔符號，後面緊接中英文字、分隔符號、句點或結尾（LK-98）。
+# 「第112期」（前面是中文字）、「服務 105 位」（後面是空白）不算；範圍只收 ROC_TOKEN_MIN～今年＋1。
+ROC_TOKEN_RE = re.compile(r"(?:^|(?<=[\s_\-(（/]))(1[01]\d)(?=[一-鿿A-Za-z_\-)）.]|$)")
+ROC_TOKEN_MIN = 100
 # 年度捐贈名單清冊可以是 PDF、Excel、ODS（舊版 .xls 讀不了，照樣不收）
 LIST_FILE_RE = re.compile(r"\.(?:pdf|xlsx|ods)$", re.I)
 LIST_PREFIX = "donor_"  # DocLink.doc_kind：donor_receive / donor_pay
@@ -147,15 +156,29 @@ def is_crawlable_site(url: str) -> bool:
 
 
 def find_year(text: str) -> int | None:
-    """回傳民國年度；同時有民國與西元時以民國為準（標題多半寫民國，網址常帶上傳日期的西元）。"""
+    """回傳民國年度；同時有民國與西元時以民國為準（標題多半寫民國，網址常帶上傳日期的西元）。
+
+    網址裡的日期資料夾（WordPress /uploads/2026/03/）是上傳日期、不是報告年度，先拿掉；
+    標題的民國年沒寫「年」（「financial-report-114」「114基金會財務報表」）也認得，優先於西元年（LK-98）。"""
     m = ROC_YEAR_RE.search(text)
     if m:
         return int(m.group(1))
+    m = AD_YEAR_NIAN_RE.search(text)  # 「2025年度服務成果報告」：寫了「年」的西元年跟民國年一樣算數
+    if m:
+        return int(m.group(1)) - 1911
+    text = DATE_PATH_RE.sub("/", text)
+    m = LEADING_ROC_RE.match(text.strip())
+    if m:
+        return int(m.group(1))
+    latest = date.today().year - 1911 + 1
+    for m in ROC_TOKEN_RE.finditer(text):
+        year = int(m.group(1))
+        if ROC_TOKEN_MIN <= year <= latest:
+            return year
     m = AD_YEAR_RE.search(text)
     if m:
         return int(m.group(1)) - 1911
-    m = LEADING_ROC_RE.match(text.strip())
-    return int(m.group(1)) if m else None
+    return None
 
 
 def classify(text: str) -> str | None:
