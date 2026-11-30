@@ -19,6 +19,15 @@ const ORDERINGS = [
   { value: "name", label: "依名稱排序" },
 ];
 
+// 層級篩選（LK-93）：網址只用一個 level 參數，送後端時「○以上」換成 level_min
+const LEVEL_OPTIONS = [
+  { value: "4", label: "鑽石", api: { level: "4" } },
+  { value: "gte3", label: "金以上", api: { level_min: "3" } },
+  { value: "gte2", label: "銀以上", api: { level_min: "2" } },
+  { value: "gte1", label: "銅以上", api: { level_min: "1" } },
+  { value: "0", label: "未分級", api: { level: "0" } },
+];
+
 type Search = Record<string, string | string[] | undefined>;
 
 function pick(sp: Search, key: string) {
@@ -50,12 +59,15 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
     field: pick(sp, "field"),
     sub: pick(sp, "sub"),
     target: pick(sp, "target"),
+    level: pick(sp, "level"),
     page: pick(sp, "page") || "1",
   };
+  const levelOption = LEVEL_OPTIONS.find((o) => o.value === query.level);
+  const apiQuery: OrgQuery = { ...query, level: "", ...levelOption?.api };
 
   let filters, page, taxonomy;
   try {
-    [filters, page, taxonomy] = await Promise.all([getFilters(), listOrgs(query), getTaxonomy()]);
+    [filters, page, taxonomy] = await Promise.all([getFilters(), listOrgs(apiQuery), getTaxonomy()]);
   } catch (e) {
     if (e instanceof ApiUnavailableError) {
       return <ErrorBox title="目前查不到組織資料">資料服務暫時沒有回應，請稍後重新整理。</ErrorBox>;
@@ -74,12 +86,13 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
     targetNode && { label: `服務對象：${targetNode.label}`, clear: { target: "" } },
     query.city && { label: query.city, clear: { city: "" } },
     query.status && { label: statusLabel[query.status] ?? query.status, clear: { status: "" } },
+    levelOption && { label: `層級：${levelOption.label}`, clear: { level: "" } },
   ].filter(Boolean) as { label: string; clear: Partial<OrgQuery> }[];
 
   const current = Number(query.page) || 1;
   const lastPage = Math.max(1, Math.ceil(page.count / PAGE_SIZE));
   // 探索區：什麼條件都沒有、在第 1 頁（改排序不算條件）；領域區：選了領域或服務對象、沒有關鍵字、在第 1 頁（LK-18）
-  const showDiscover = current === 1 && !query.q && !query.city && !query.status && !query.field && !query.sub && !query.target;
+  const showDiscover = current === 1 && !query.q && !query.city && !query.status && !query.level && !query.field && !query.sub && !query.target;
   const showPicks = current === 1 && !query.q && Boolean(query.field || query.sub || query.target);
 
   return (
@@ -99,7 +112,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
           查一個非營利組織的<Marker>募款</Marker>與<Marker delay={1}>裁罰</Marker>紀錄
         </h1>
         <form
-          key={`${query.q}|${query.city}|${query.status}|${query.ordering}|${query.field}|${query.sub}|${query.target}`}
+          key={`${query.q}|${query.city}|${query.status}|${query.level}|${query.ordering}|${query.field}|${query.sub}|${query.target}`}
           action="/"
           method="get"
           style={order(1)}
@@ -126,7 +139,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
               搜尋
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.4fr)]">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]">
             <label className="text-sm">
               <span className="sr-only">縣市</span>
               <select name="city" defaultValue={query.city} className={selectCls}>
@@ -159,6 +172,17 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
               </select>
             </label>
             <label className="text-sm">
+              <span className="sr-only">揭露層級</span>
+              <select name="level" defaultValue={levelOption ? query.level : ""} className={selectCls}>
+                <option value="">全部層級</option>
+                {LEVEL_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="col-span-2 text-sm md:col-span-1">
               <span className="sr-only">排序</span>
               <select name="ordering" defaultValue={query.ordering} className={selectCls}>
                 {ORDERINGS.map((o) => (
@@ -215,7 +239,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
       </div>
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82），不逐筆動 */}
-      <Swap k={`${query.q}|${query.city}|${query.status}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
+      <Swap k={`${query.q}|${query.city}|${query.status}|${query.level}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
         {page.results.length === 0 ? (
           <EmptyState title="找不到符合條件的組織">
             換個關鍵字，或移除上面的條件再試一次。
@@ -251,76 +275,102 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
   );
 }
 
-/** 組織列表（首頁與鑽石級專頁共用，LK-46）。LK-76 參照 Candid 搜尋結果：
- * 名稱＋層級、所在地｜統編｜類型、分類標籤｜右邊三個數字（標籤靠左、數字靠右），列與列用虛線隔開；
- * 清單不放標誌（官網 LOGO 寬窄不一、字母章只是重複名稱第一字，混在清單裡搶走名稱與數字），標誌只在組織頁；
- * 手機數字移到名稱下面、一樣「標籤：數字」一行一個。 */
+/** 組織列表（首頁與鑽石級專頁共用，LK-46）。LK-93 參照 Charity Navigator 搜尋結果改左右分欄：
+ * 左欄是名稱、所在地｜統編｜類型、規模＋分類標籤；右欄是大號層級徽章、一個重點數字、有裁罰才出現的紅字，
+ * 掃清單時眼睛只要往右看。層級只代表公開了多少，不是評價，所以右欄不放分數或好壞字眼。
+ * 清單不放標誌（LK-76）；手機上下排列，徽章移到名稱下面那一行。 */
 export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
   return (
     <ul className="surface divide-y divide-dashed divide-ink-300 px-4 sm:px-6">
-      {orgs.map((org, i) => (
-        <li key={org.ubn} style={order(i)} className="stagger animate-rise">
-          <Link
-            href={`/orgs/${org.ubn}`}
-            className="group -mx-4 grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-3 px-4 py-5 transition-colors hover:bg-brand-50/40 sm:-mx-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-x-8"
-          >
-            <div className="min-w-0 space-y-2">
-              <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="font-display text-lg leading-snug font-bold text-brand-900 underline-offset-2 group-hover:underline">
-                  {org.name}
-                </span>
-                <LevelBadge level={org.disclosure_level} />
-                {org.status !== "active" && <StatusBadge status={org.status} label={org.status_label} />}
-              </p>
-              <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-700">
-                {[org.city, `統編 ${org.ubn}`, org.org_type].filter(Boolean).map((t, j) => (
-                  <span key={j} className="flex items-center gap-x-2 tabular-nums">
-                    {j > 0 && (
-                      <span aria-hidden className="text-ink-300">
-                        |
-                      </span>
-                    )}
-                    {t}
+      {orgs.map((org, i) => {
+        const scale = revenueScale(org.latest_revenue);
+        return (
+          <li key={org.ubn} style={order(i)} className="stagger animate-rise">
+            <Link
+              href={`/orgs/${org.ubn}`}
+              className="group -mx-4 grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-3 px-4 py-5 transition-colors hover:bg-brand-50/40 sm:-mx-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-x-8"
+            >
+              <div className="min-w-0 space-y-2">
+                <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="font-display text-lg leading-snug font-bold text-brand-900 underline-offset-2 group-hover:underline">
+                    {org.name}
                   </span>
-                ))}
-              </p>
-              {org.tags.length > 0 && (
-                <p className="flex flex-wrap gap-1.5 pt-1">
-                  {org.tags.map((t) => (
-                    <CategoryChip key={t.code} tag={t} link={false} />
+                  {org.status !== "active" && <StatusBadge status={org.status} label={org.status_label} />}
+                </p>
+                <div className="lg:hidden">
+                  <LevelBadge level={org.disclosure_level} size="lg" />
+                </div>
+                <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-700">
+                  {[org.city, `統編 ${org.ubn}`, org.org_type].filter(Boolean).map((t, j) => (
+                    <span key={j} className="flex items-center gap-x-2 tabular-nums">
+                      {j > 0 && (
+                        <span aria-hidden className="text-ink-300">
+                          |
+                        </span>
+                      )}
+                      {t}
+                    </span>
                   ))}
                 </p>
-              )}
-            </div>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-2 text-sm sm:max-w-sm lg:max-w-none">
-              <OrgFigure label="近 5 年公開募款">
-                {org.public_raised_5y > 0 ? formatMoney(org.public_raised_5y) : <span className="text-ink-400">—</span>}
-              </OrgFigure>
-              <OrgFigure label={org.latest_revenue ? `總收入（${org.latest_revenue.year} 年度）` : "總收入"}>
-                {org.latest_revenue ? formatMoney(org.latest_revenue.total_revenue) : <span className="text-ink-400">—</span>}
-              </OrgFigure>
-              <OrgFigure label="裁罰">
-                {org.penalty_count_5y > 0 ? (
-                  <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} short />
-                ) : (
-                  <span className="text-ink-500">無</span>
+                {(scale || org.tags.length > 0) && (
+                  <p className="flex flex-wrap gap-1.5 pt-1">
+                    {scale && (
+                      <span
+                        className="inline-flex items-center rounded-full bg-ink-100 px-2.5 py-0.5 text-xs font-medium text-ink-800 tabular-nums"
+                        title={`民國 ${org.latest_revenue!.year} 年度總收入`}
+                      >
+                        {scale}
+                      </span>
+                    )}
+                    {org.tags.map((t) => (
+                      <CategoryChip key={t.code} tag={t} link={false} />
+                    ))}
+                  </p>
                 )}
-              </OrgFigure>
-            </dl>
-          </Link>
-        </li>
-      ))}
+              </div>
+              <div className="flex flex-col gap-2 lg:border-l lg:border-ink-200 lg:pl-8">
+                <div className="hidden lg:block">
+                  <LevelBadge level={org.disclosure_level} size="lg" />
+                </div>
+                <KeyFigure org={org} />
+                {org.penalty_count_5y > 0 && (
+                  <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} />
+                )}
+              </div>
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function OrgFigure({ label, children }: { label: string; children: ReactNode }) {
+/** 右欄的重點數字：近 5 年公開募款；沒有就放最近一年的總收入；兩者都沒有寫「—」（LK-93） */
+function KeyFigure({ org }: { org: OrgSummary }) {
+  const [label, value] =
+    org.public_raised_5y > 0
+      ? ["近 5 年公開募款", formatMoney(org.public_raised_5y)]
+      : org.latest_revenue
+        ? [`總收入（${org.latest_revenue.year} 年度）`, formatMoney(org.latest_revenue.total_revenue)]
+        : ["近 5 年公開募款", null];
   return (
-    <>
-      <dt className="text-ink-600">{label}</dt>
-      <dd className="text-right font-num font-medium whitespace-nowrap text-ink-900 tabular-nums">{children}</dd>
-    </>
+    <p className="flex items-baseline justify-between gap-x-4 text-sm lg:block lg:pt-1">
+      <span className="text-ink-600 lg:block">{label}</span>
+      <span className="font-num font-semibold whitespace-nowrap text-ink-900 tabular-nums lg:block lg:text-lg">
+        {value ?? <span className="text-ink-400">—</span>}
+      </span>
+    </p>
   );
+}
+
+/** 規模標籤（LK-93）：依近 5 年內最近一年的總收入分四級，含下限、不含上限；沒有總收入不出標籤 */
+export function revenueScale(rev: OrgSummary["latest_revenue"]): string | null {
+  if (!rev) return null;
+  const v = rev.total_revenue;
+  if (v >= 1e8) return "年收入 1 億以上";
+  if (v >= 1e7) return "年收入 1,000 萬–1 億";
+  if (v >= 1e6) return "年收入 100 萬–1,000 萬";
+  return "年收入未滿 100 萬";
 }
 
 export function OrgSearchSkeleton() {

@@ -19,6 +19,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // LK-93：/orgs 沒有頁面（組織頁在 /orgs/<統編>），轉到查資料庫；Next 會把原本的查詢參數一起帶過去
+  redirects() {
+    return [{ source: "/orgs", destination: "/?mode=db", permanent: false }];
+  },
   // 瀏覽器端的 /api/* 轉給 Django：同源，登入 cookie 與 CSRF 才會生效
   rewrites() {
     return [{ source: "/api/:path*", destination: `${API_BASE}/api/:path*` }];
