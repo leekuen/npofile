@@ -6,6 +6,7 @@ import { ApiUnavailableError, getGuide } from "@/lib/server-api";
 import type { Guide } from "@/lib/types";
 
 import { FieldIcon } from "./field-icon";
+import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
 import { PickCard, pickItem, pickRow } from "./pick-card";
 import { ErrorBox, order, Skeleton } from "./ui";
@@ -176,13 +177,15 @@ function FieldPicks({ guide, f }: { guide: Guide; f: GuideField }) {
         </p>
       </section>
 
-      <ul className={pickRow}>
-        {f.orgs.map((o, i) => (
-          <li key={o.ubn} style={order(i)} className={`stagger animate-rise ${pickItem}`}>
-            <PickCard o={o} field={f.code} penaltySources={guide.penalty_sources} />
-          </li>
-        ))}
-      </ul>
+      {/* 換到別的領域時，舊卡淡出、新卡依序浮上來（LK-82） */}
+      <SwapList
+        className={pickRow}
+        itemClassName={pickItem}
+        items={f.orgs.map((o) => ({
+          key: o.ubn,
+          node: <PickCard o={o} field={f.code} penaltySources={guide.penalty_sources} />,
+        }))}
+      />
 
       <p>
         <Link href={`/categories/${f.code}`} className={`text-sm font-medium ${link}`}>

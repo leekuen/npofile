@@ -224,14 +224,33 @@ details[open] > :not(summary) {
   animation: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* 展開／收合的高度（LK-82）：打開、關上都平滑撐開收起；仍是原生 details，鍵盤與讀屏照舊。
+   不支援的瀏覽器（目前 Safari）就是直接打開，加上面的淡入。 */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      content-visibility 0.24s allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+  }
+}
+
 /* 分頁：目前這一頁的底線由中間長出來（底線本身照舊是 border，這裡只多一條會動的） */
 [role="tab"][aria-selected="true"],
 nav a[aria-current="page"].border-b-2 {
   position: relative;
   border-bottom-color: transparent;
 }
-[role="tab"][aria-selected="true"]::after,
-nav a[aria-current="page"].border-b-2::after {
+/* 有 data-ink 的分頁（LK-82）用 Motion 的滑動底線（components/motion.tsx 的 TabInk），不畫這條 */
+[role="tab"][aria-selected="true"]:not([data-ink])::after,
+nav a[aria-current="page"].border-b-2:not([data-ink])::after {
   content: "";
   position: absolute;
   inset: auto 0 -2px;

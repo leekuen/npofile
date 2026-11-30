@@ -2,7 +2,9 @@
 
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 
-/** 首頁探索區的分頁列：長相沿用組織頁的分頁（底線＋粗體），可用左右方向鍵切換。 */
+import { TabInk } from "./motion";
+
+/** 首頁探索區的分頁列：長相沿用組織頁的分頁（底線＋粗體），可用左右方向鍵切換；底線切換時滑過去（LK-82）。 */
 export function DiscoverTabs({ tabs }: { tabs: { key: string; label: string; panel: ReactNode }[] }) {
   const [active, setActive] = useState(0);
   const id = useId();
@@ -31,11 +33,13 @@ export function DiscoverTabs({ tabs }: { tabs: { key: string; label: string; pan
             aria-controls={`${id}-panel-${t.key}`}
             tabIndex={i === active ? 0 : -1}
             onClick={() => setActive(i)}
-            className={`-mb-px shrink-0 border-b-2 px-3 py-3 transition-colors duration-200 text-sm font-medium whitespace-nowrap ${
-              i === active ? "border-brand-700 font-bold text-brand-900" : "border-transparent text-ink-600 hover:text-ink-900"
+            data-ink
+            className={`relative -mb-px shrink-0 border-b-2 border-transparent px-3 py-3 transition-colors duration-200 text-sm font-medium whitespace-nowrap ${
+              i === active ? "font-bold text-brand-900" : "text-ink-600 hover:text-ink-900"
             }`}
           >
             {t.label}
+            {i === active && <TabInk group={id} />}
           </button>
         ))}
       </div>

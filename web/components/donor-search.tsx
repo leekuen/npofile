@@ -3,6 +3,7 @@ import Link from "next/link";
 import { formatMoney, formatNumber, formatRocMonth } from "@/lib/format";
 import { ApiUnavailableError, listDonors, type DonorQuery } from "@/lib/server-api";
 
+import { Swap } from "./motion";
 import { Card, EmptyState, ErrorBox, Skeleton } from "./ui";
 
 const PAGE_SIZE = 20;
@@ -99,30 +100,33 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
         ))}
       </div>
 
-      {page.results.length === 0 ? (
-        <EmptyState title="找不到符合條件的企業或團體">換個關鍵字，或移除上面的條件再試一次。</EmptyState>
-      ) : (
-        <ol className="divide-y divide-ink-200 overflow-hidden surface">
-          {page.results.map((d, i) => (
-            <li key={d.id}>
-              <Link href={`/donors/${d.id}`} className="group flex items-center gap-3 px-4 py-3 hover:bg-ink-50">
-                <span className="w-8 shrink-0 text-right font-semibold tabular-nums text-ink-500">{rankBase + i + 1}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="break-words font-semibold text-brand-900 underline-offset-2 group-hover:underline">{d.name}</p>
-                  <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-600">
-                    <span className="rounded bg-ink-100 px-1.5 text-ink-700">{d.kind_label}</span>
-                    {d.ubn && <span className="tabular-nums">統編 {d.ubn}</span>}
-                    <span>捐給 {formatNumber(d.org_count)} 個組織</span>
-                    {d.active_year_count > 0 && <span>支持 {d.active_year_count} 年</span>}
-                    {d.last_donated_on && <span className="tabular-nums">最近 {formatRocMonth(d.last_donated_on)}</span>}
-                  </p>
-                </div>
-                <span className="shrink-0 text-right font-semibold tabular-nums text-ink-900">{formatMoney(d.total)}</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      )}
+      {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82） */}
+      <Swap k={`${query.q}|${query.kind}|${current}`}>
+        {page.results.length === 0 ? (
+          <EmptyState title="找不到符合條件的企業或團體">換個關鍵字，或移除上面的條件再試一次。</EmptyState>
+        ) : (
+          <ol className="divide-y divide-ink-200 overflow-hidden surface">
+            {page.results.map((d, i) => (
+              <li key={d.id}>
+                <Link href={`/donors/${d.id}`} className="group flex items-center gap-3 px-4 py-3 hover:bg-ink-50">
+                  <span className="w-8 shrink-0 text-right font-semibold tabular-nums text-ink-500">{rankBase + i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-semibold text-brand-900 underline-offset-2 group-hover:underline">{d.name}</p>
+                    <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-600">
+                      <span className="rounded bg-ink-100 px-1.5 text-ink-700">{d.kind_label}</span>
+                      {d.ubn && <span className="tabular-nums">統編 {d.ubn}</span>}
+                      <span>捐給 {formatNumber(d.org_count)} 個組織</span>
+                      {d.active_year_count > 0 && <span>支持 {d.active_year_count} 年</span>}
+                      {d.last_donated_on && <span className="tabular-nums">最近 {formatRocMonth(d.last_donated_on)}</span>}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-right font-semibold tabular-nums text-ink-900">{formatMoney(d.total)}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Swap>
 
       {lastPage > 1 && (
         <nav aria-label="分頁" className="flex items-center justify-between text-sm">
