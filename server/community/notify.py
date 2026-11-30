@@ -46,6 +46,45 @@ def report_email(report) -> EmailMessage:
     )
 
 
+def submission_email(sub) -> EmailMessage:
+    """組織提供的報告網址讀完了（LK-106）：附讀取結果與後台待審核連結。"""
+    from crawling.org_submissions import review_path
+
+    site = settings.SITE_URL.rstrip("/")
+    org = sub.organization
+    lines = [
+        f"組織：{org.name}（{org.ubn}）",
+        f"網址：{sub.url}",
+        f"組織說是：{sub.year} 年度{sub.get_kind_display()}",
+        f"說明：{sub.note or '（沒寫）'}",
+        f"聯絡方式：{sub.contact or '（沒留）'}",
+        "",
+        f"讀取結果：{sub.get_status_display()}——{sub.result}",
+        "",
+        f"待審核：{site}{review_path(org.ubn)}",
+        f"這筆送件：{site}/admin/community/orgsubmission/{sub.pk}/change/",
+    ]
+    contact = sub.contact.strip()
+    return EmailMessage(
+        subject=f"[NPOFile] 組織送來新資料：{org.name}（{sub.get_status_display()}）",
+        body="\n".join(lines),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=settings.REPORT_NOTIFY_EMAIL,
+        reply_to=[contact] if _is_email(contact) else None,
+    )
+
+
+def notify_submission(sub) -> bool:
+    if not (settings.REPORT_NOTIFY_EMAIL and settings.EMAIL_HOST):
+        return False
+    try:
+        submission_email(sub).send()
+    except Exception:
+        logger.exception("組織提供 #%s 的通知信寄不出去", sub.pk)
+        return False
+    return True
+
+
 def notify_new_report(report) -> bool:
     """寄出回傳 True；沒設定或寄失敗回傳 False。"""
     if not (settings.REPORT_NOTIFY_EMAIL and settings.EMAIL_HOST):

@@ -6,7 +6,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.exceptions import NotAuthenticated, PermissionDenied, Throttled
+from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied, Throttled
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
@@ -15,7 +15,14 @@ from orgs.models import Organization
 
 from .models import Comment
 from .notify import notify_new_report
-from .serializers import CommentSerializer, DataReportSerializer, LoginSerializer, RegisterSerializer, me_payload
+from .serializers import (
+    CommentSerializer,
+    DataReportSerializer,
+    LoginSerializer,
+    OrgSubmissionSerializer,
+    RegisterSerializer,
+    me_payload,
+)
 
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCK_SECONDS = 15 * 60
@@ -139,4 +146,22 @@ def data_report(request):
     ser.is_valid(raise_exception=True)
     if not ser.validated_data.pop("website", ""):
         notify_new_report(ser.save())
+    return Response({"ok": True}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@throttle_classes([])
+def org_submission(request, ubn):
+    """組織在工具包貼報告網址（LK-106）：不用登入，跟資料回報共用送出次數上限；先排隊，排程每分鐘讀一次。"""
+    _enforce_csrf(request)
+    org = Organization.objects.filter(ubn=ubn).first()
+    if org is None:
+        raise NotFound("找不到這個組織")
+    throttle = ReportCreateThrottle()
+    if not throttle.allow_request(request, None):
+        raise Throttled(wait=throttle.wait(), detail="送出太頻繁，請稍後再試")
+    ser = OrgSubmissionSerializer(data=request.data)
+    ser.is_valid(raise_exception=True)
+    if not ser.validated_data.pop("website", ""):
+        ser.save(organization=org)
     return Response({"ok": True}, status=status.HTTP_201_CREATED)
