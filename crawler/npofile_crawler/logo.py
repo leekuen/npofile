@@ -6,7 +6,8 @@
 挑選順序（前面的有可用的就停）：
 1. 頁面上明確標成標誌的圖：img 的 class／id／alt／檔名有 logo，或 alt 是組織名稱；外層連結或區塊的 class／id 有 logo 也算
 2. apple-touch-icon
-3. og:image：只在看起來是方形的標誌時（長寬比接近 1、顏色少，不是照片）
+3. og:image：只在看起來是方形的標誌時（長寬比接近 1、不是照片，而且網址寫明 logo／icon 或顏色極少）——
+   og:image 多半是主視覺插畫或活動照，插畫的顏色也不多，所以要兩道都過
 4. favicon：最長邊 ≥ 64px 才用
 
 下載後縮成最長邊 THUMB_MAX 的 WebP，只回傳縮圖（不留原尺寸）。SVG 讀不了，跳過換下一張。
@@ -24,7 +25,7 @@ import logging
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -43,12 +44,17 @@ MAX_LOGO_IMGS = 3  # 頁面上標成標誌的圖最多試幾張
 # og:image：長寬比在這之間才算方形；縮成 64×64、每色 4 位元後超過這麼多種顏色就當成照片
 SQUARE_RANGE = (0.8, 1.25)
 PHOTO_COLORS = 600
+# og:image 網址沒寫明是 logo／icon 時，顏色要少到這個數以下才算標誌（實測主視覺插畫約 70 色、單色標誌 2～20 色）
+OG_FLAT_COLORS = 32
+OG_LOGO_URL_RE = re.compile(r"logo|icon|標誌|商標|會徽", re.I)
+# 白色標誌（透明底）：不透明的部分平均亮度超過這個，放在白底上看不到
+LIGHT_LUMA = 235
 
 LOGO_RE = re.compile(r"logo|標誌|商標|會徽|徽章|識別", re.I)
 # 明顯不是標誌的圖：橫幅、輪播、活動照片、社群按鈕、贊助／合作單位
 NOT_LOGO_RE = re.compile(
     r"banner|slide|carousel|swiper|hero|活動|花絮|照片|photo|facebook|fb[-_]|line[-_]|instagram|youtube|"
-    r"sponsor|partner|贊助|合作|協辦|指導單位|qrcode|qr[-_]?code",
+    r"sponsor|partner|贊助|合作|協辦|指導單位|qrcode|qr[-_]?code|barcode|條碼|愛心碼|捐贈碼",
     re.I,
 )
 
@@ -119,7 +125,7 @@ def logo_imgs(soup: BeautifulSoup, base: str, org_name: str = "") -> list[str]:
         if not src:
             continue
         own = _attrs_text(img)
-        path = urlparse(src).path
+        path = unquote(urlparse(src).path)
         near = [p for _, p in zip(range(3), img.parents)]  # 只看最近三層：再外面多半是整頁的版面區塊
         wrappers = " ".join(_attrs_text(p) for p in near if getattr(p, "name", None) in ("a", "div", "span", "h1", "header", "figure"))
         if NOT_LOGO_RE.search(own) or NOT_LOGO_RE.search(path) or NOT_LOGO_RE.search(wrappers):
@@ -175,17 +181,39 @@ def candidates(html: str, page_url: str, org_name: str = "") -> list[Candidate]:
     return unique
 
 
-def looks_like_photo(image) -> bool:
-    """顏色很多＝照片（活動照、人物照）。標誌多半是幾種顏色加上邊緣的漸層。"""
+def color_count(image) -> int:
+    """縮成 64×64、每色留 4 位元後有幾種顏色。取樣不平均（NEAREST）：平均會把照片的細節抹成一片。"""
     from PIL import Image
 
-    # 取樣不平均（NEAREST）：平均會把照片的細節抹成一片，看起來像顏色很少
     small = image.convert("RGB").resize((64, 64), Image.Resampling.NEAREST).point(lambda v: v & 0xF0)
-    return len(small.getcolors(64 * 64) or []) > PHOTO_COLORS
+    return len(small.getcolors(64 * 64) or [])
 
 
-def rejection(image, method: str) -> str | None:
-    """這張圖不能當標誌的原因；可以用回 None。image 是 PIL 圖。"""
+def is_light_on_transparent(image) -> bool:
+    """透明底的白色（或很淺的）標誌：官網放在深色頁首上，到了我們的白底就看不見。"""
+    if "A" not in image.getbands() and image.mode != "P":
+        return False
+    rgba = image.convert("RGBA")
+    rgba.thumbnail((64, 64))
+    alpha = rgba.getchannel("A")
+    if alpha.getextrema()[0] > 200:  # 幾乎沒有透明的地方：有自己的底色，看得到
+        return False
+    mask = alpha.point(lambda a: 255 if a > 128 else 0)
+    if not mask.getbbox():
+        return True  # 整張透明
+    from PIL import ImageStat
+
+    luma = ImageStat.Stat(rgba.convert("L"), mask).mean[0]
+    return luma > LIGHT_LUMA
+
+
+def looks_like_photo(image) -> bool:
+    """顏色很多＝照片（活動照、人物照）。標誌多半是幾種顏色加上邊緣的漸層。"""
+    return color_count(image) > PHOTO_COLORS
+
+
+def rejection(image, method: str, url: str = "") -> str | None:
+    """這張圖不能當標誌的原因；可以用回 None。image 是 PIL 圖，url 是圖片網址（og:image 要看）。"""
     w, h = image.size
     if not w or not h:
         return "讀不到尺寸"
@@ -199,6 +227,10 @@ def rejection(image, method: str) -> str | None:
             return f"og:image 不是方形（{w}×{h}），多半是活動照片或橫幅"
         if looks_like_photo(image):
             return "og:image 看起來是照片，不用"
+        if not OG_LOGO_URL_RE.search(unquote(urlparse(url).path)) and color_count(image) > OG_FLAT_COLORS:
+            return "og:image 網址沒寫明是標誌、顏色也不少，多半是主視覺插畫，不用"
+    if is_light_on_transparent(image):
+        return "透明底的白色標誌，放在白底看不到"
     return None
 
 
@@ -253,7 +285,7 @@ def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots
         image = open_image(got.content)
         if image is None:
             continue
-        if (why := rejection(image, cand.method)) is not None:
+        if (why := rejection(image, cand.method, cand.url)) is not None:
             log.info("logo: skip %s %s: %s", cand.method, cand.url, why)
             continue
         data, w, h = thumbnail(image)
