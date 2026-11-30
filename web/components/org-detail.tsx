@@ -18,9 +18,9 @@ import type {
 } from "@/lib/types";
 
 import { OrgCategoryTags } from "./categories";
+import { OrgAvatar } from "./org-avatar";
 import { Comments } from "./comments";
 import { ReportForm } from "./report-form";
-import { OrgLogoImage } from "./org-logo";
 import { CountUp } from "./count-up";
 import { FinancialChart, TrendChart } from "./financial-chart";
 import { SpendingBar } from "./spending-bar";
@@ -98,16 +98,16 @@ export async function OrgDetailView({
     <div className="space-y-8">
       <PageHeader
         crumbs={[{ href: "/", label: "組織" }]}
-        title={
-          org.logo ? (
-            // 橫式標誌加上長名稱在手機放不下：名稱不到 12rem 寬就換到標誌下一行
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <OrgLogoImage src={org.logo.url} size="lg" width={org.logo.width} height={org.logo.height} />
-              <span className="min-w-0 flex-[1_1_12rem]">{org.name}</span>
-            </span>
-          ) : (
-            org.name
-          )
+        title={org.name}
+        leading={
+          <OrgAvatar
+            name={org.name}
+            field={org.categories.fields[0]?.code}
+            logoUrl={org.logo?.url}
+            logoWidth={org.logo?.width}
+            logoHeight={org.logo?.height}
+            variant="header"
+          />
         }
       >
         {org.mission && <MissionBlurb mission={org.mission} />}

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 
 import { formatCompact, formatMoney, formatNumber } from "@/lib/format";
+import { fieldFromTags } from "@/lib/org-avatar";
 import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
 import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
-import { OrgLogoImage } from "./org-logo";
+import { OrgAvatar } from "./org-avatar";
 import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge } from "./ui";
 
 const PAGE_SIZE = 20;
@@ -271,9 +272,9 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
             <Link href={`/orgs/${org.ubn}`} className={`group ${ROW} grid py-3.5 transition-colors hover:bg-brand-50/50`}>
               <LevelBadge level={org.disclosure_level} />
               <div className="min-w-0">
-                {/* 標誌只佔名稱那一行（LK-68）：下面幾行跟沒有標誌的列同一個起點，列高也不變 */}
+                {/* 標誌／字母章只佔名稱那一行（LK-68、LK-72）：下面幾行起點一樣，列高也不變 */}
                 <p className="flex min-w-0 items-center gap-2">
-                  {org.logo_url && <OrgLogoImage src={org.logo_url} size="sm" />}
+                  <OrgAvatar name={org.name} field={fieldFromTags(org.tags)} logoUrl={org.logo_url} variant="row" />
                   <span className="truncate font-semibold text-brand-900 underline-offset-2 group-hover:underline">{org.name}</span>
                 </p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
