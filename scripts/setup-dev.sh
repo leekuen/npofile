@@ -46,7 +46,7 @@ case "${1:-}" in
       echo "[setup-dev]    請到 https://www.python.org/downloads/ 安裝 Python 3.12（跟正式機同版，掃描檔辨識也裝得起來），裝完重跑 make setup-dev。" >&2
       exit 1
     fi
-    echo "[setup-dev] 用 $cmd（$($cmd --version 2>&1)）建 server/.venv"
+    echo "[setup-dev] 用 ${cmd}（$(${cmd} --version 2>&1)）建 server/.venv"
     # shellcheck disable=SC2086
     $cmd -m venv "$VENV"
     ;;
