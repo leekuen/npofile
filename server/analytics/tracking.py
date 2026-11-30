@@ -1,0 +1,132 @@
+"""把前台送來的一次瀏覽整理成一筆 PageView（LK-94）。
+
+規則都在這裡，view 只負責收與回：
+- 機器人（瀏覽器資訊有 bot、crawler、預覽抓取、無頭瀏覽器…）不記。
+- 同一位訪客 10 秒內重送同一頁只記一次（重新整理、快速來回）。
+- `/admin`、`/api` 不算前台頁面。
+- 來源網站只存外站網域；站內點擊、搜尋引擎以外的空值都留白。
+"""
+
+import hashlib
+import re
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.core.cache import cache
+from django.utils import timezone
+
+from .models import PageView
+
+DEDUPE_SECONDS = 10
+HOURLY_CAP = 300
+MAX_PATH = 300
+
+BOT_RE = re.compile(
+    r"bot|crawl|spider|slurp|scrape|fetch|preview|headless|lighthouse|pagespeed|phantom|"
+    r"python-|curl/|wget/|httpx|axios|node-fetch|go-http|java/|facebookexternalhit|embedly|"
+    r"monitor|uptime|check|validator",
+    re.I,
+)
+TABLET_RE = re.compile(r"ipad|tablet|(android(?!.*mobile))", re.I)
+MOBILE_RE = re.compile(r"mobi|iphone|ipod|android|phone", re.I)
+UBN_RE = re.compile(r"^/orgs/(\d{8})(?:/|$)")
+
+
+def is_bot(user_agent: str) -> bool:
+    return not user_agent or bool(BOT_RE.search(user_agent))
+
+
+def device_of(user_agent: str) -> str:
+    if TABLET_RE.search(user_agent):
+        return PageView.Device.TABLET
+    if MOBILE_RE.search(user_agent):
+        return PageView.Device.MOBILE
+    return PageView.Device.DESKTOP
+
+
+def clean_path(raw: str) -> str | None:
+    """只留路徑（去掉查詢字串與 #），不是前台頁面就回 None。"""
+    if not isinstance(raw, str) or not raw.startswith("/"):
+        return None
+    path = urlsplit(raw).path or "/"
+    if path.startswith(("/admin", "/api", "/_next")):
+        return None
+    if len(path) > 1:
+        path = path.rstrip("/")
+    return path[:MAX_PATH]
+
+
+def kind_of(path: str) -> tuple[str, str]:
+    """回傳 (頁面種類, 組織統編)。"""
+    if path == "/":
+        return PageView.Kind.HOME, ""
+    m = UBN_RE.match(path)
+    if m:
+        return PageView.Kind.ORG, m.group(1)
+    if path.startswith("/donors/"):
+        return PageView.Kind.DONOR, ""
+    if path.startswith("/categories"):
+        return PageView.Kind.CATEGORY, ""
+    if path in ("/orgs", "/donors", "/diamond"):
+        return PageView.Kind.SEARCH, ""
+    return PageView.Kind.OTHER, ""
+
+
+def referrer_host(raw, own_host: str) -> str:
+    if not isinstance(raw, str) or not raw:
+        return ""
+    host = (urlsplit(raw).hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    own = own_host.split(":")[0].lower()
+    if own.startswith("www."):
+        own = own[4:]
+    if not host or host == own or host in ("localhost", "127.0.0.1"):
+        return ""
+    return host[:200]
+
+
+def client_ip(request) -> str:
+    """Cloudflare tunnel → nginx → Next → Django：真正的訪客 IP 在 CF-Connecting-IP 或 X-Forwarded-For 第一段。"""
+    meta = request.META
+    ip = meta.get("HTTP_CF_CONNECTING_IP", "")
+    if not ip:
+        ip = meta.get("HTTP_X_FORWARDED_FOR", "").split(",")[0]
+    return (ip or meta.get("REMOTE_ADDR", "")).strip()
+
+
+def visitor_hash(ip: str, user_agent: str, day=None) -> str:
+    day = day or timezone.localdate()
+    salt = hashlib.sha256(f"{settings.SECRET_KEY}|pv|{day.isoformat()}".encode()).hexdigest()
+    return hashlib.sha256(f"{salt}|{ip}|{user_agent}".encode()).hexdigest()[:16]
+
+
+def record(request, data) -> PageView | None:
+    """記一筆；不該記的（機器人、不是前台頁、10 秒內重送）回 None。"""
+    user_agent = request.META.get("HTTP_USER_AGENT", "")[:500]
+    if is_bot(user_agent):
+        return None
+    path = clean_path(data.get("path") if isinstance(data, dict) else None)
+    if path is None:
+        return None
+    visitor = visitor_hash(client_ip(request), user_agent)
+    key = "pv:" + hashlib.sha1(f"{visitor}|{path}".encode()).hexdigest()
+    if not cache.add(key, 1, DEDUPE_SECONDS):
+        return None
+    # 同一位訪客一小時最多記 HOURLY_CAP 筆：有人刻意灌假網址也灌不滿資料庫
+    cap_key = f"pvcap:{visitor}"
+    cache.add(cap_key, 0, 3600)
+    try:
+        if cache.incr(cap_key) > HOURLY_CAP:
+            return None
+    except ValueError:  # 剛好過期
+        cache.set(cap_key, 1, 3600)
+    kind, ubn = kind_of(path)
+    return PageView.objects.create(
+        path=path,
+        kind=kind,
+        org_ubn=ubn,
+        referrer_host=referrer_host(data.get("referrer"), request.get_host()),
+        device=device_of(user_agent),
+        visitor=visitor,
+    )

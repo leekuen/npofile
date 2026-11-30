@@ -1,0 +1,131 @@
+import json
+from datetime import timedelta
+from io import StringIO
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import TestCase
+from django.utils import timezone
+
+from analytics import tracking
+from analytics.models import PageView
+from orgs.models import Organization
+
+CHROME = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+)
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"
+GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+
+
+class PageViewApiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def send(self, path, ua=CHROME, ip="1.2.3.4", referrer="", **extra):
+        body = json.dumps({"path": path, "referrer": referrer})
+        return self.client.post(
+            "/api/pv", body, content_type="text/plain", HTTP_USER_AGENT=ua, HTTP_CF_CONNECTING_IP=ip, **extra
+        )
+
+    def test_records_org_view_without_ip(self):
+        res = self.send("/orgs/12345678?tab=impact", referrer="https://www.google.com/search?q=x")
+        self.assertEqual(res.status_code, 204)
+        pv = PageView.objects.get()
+        self.assertEqual((pv.path, pv.kind, pv.org_ubn), ("/orgs/12345678", "org", "12345678"))
+        self.assertEqual(pv.referrer_host, "google.com")
+        self.assertEqual(pv.device, "desktop")
+        self.assertEqual(len(pv.visitor), 16)
+        field_names = {f.name for f in PageView._meta.get_fields()}
+        self.assertFalse({"ip", "user_agent", "ua"} & field_names)
+        self.assertNotIn("1.2.3.4", pv.visitor)
+
+    def test_bots_are_ignored(self):
+        self.send("/", ua=GOOGLEBOT)
+        self.send("/", ua="")
+        self.send("/", ua="python-httpx/0.27")
+        self.assertEqual(PageView.objects.count(), 0)
+
+    def test_same_page_within_10s_counts_once(self):
+        self.send("/")
+        self.send("/")
+        self.send("/", ip="5.6.7.8")  # 另一位訪客
+        self.send("/orgs")
+        self.assertEqual(PageView.objects.count(), 3)
+
+    def test_admin_api_and_bad_paths_ignored(self):
+        for p in ["/admin/", "/api/orgs", "https://evil.example/", "", None]:
+            self.client.post("/api/pv", json.dumps({"path": p}), content_type="text/plain", HTTP_USER_AGENT=CHROME)
+        self.client.post("/api/pv", "not json", content_type="text/plain", HTTP_USER_AGENT=CHROME)
+        self.assertEqual(PageView.objects.count(), 0)
+
+    def test_get_not_allowed_and_internal_referrer_blank(self):
+        self.assertEqual(self.client.get("/api/pv").status_code, 405)
+        self.send("/diamond", ua=IPHONE, referrer="http://testserver/orgs")
+        pv = PageView.objects.get()
+        self.assertEqual((pv.referrer_host, pv.device, pv.kind), ("", "mobile", "search"))
+
+    def test_logged_in_user_without_csrf_still_recorded(self):
+        user = get_user_model().objects.create_user("u", password="pw-123456")
+        self.client = self.client_class(enforce_csrf_checks=True)
+        self.client.force_login(user)
+        self.assertEqual(self.send("/").status_code, 204)
+        self.assertEqual(PageView.objects.count(), 1)
+
+    def test_hourly_cap(self):
+        original = tracking.HOURLY_CAP
+        tracking.HOURLY_CAP = 2
+        try:
+            for i in range(4):
+                self.send(f"/orgs/0000000{i}")
+        finally:
+            tracking.HOURLY_CAP = original
+        self.assertEqual(PageView.objects.count(), 2)
+
+    def test_visitor_hash_changes_daily(self):
+        today = timezone.localdate()
+        a = tracking.visitor_hash("1.2.3.4", CHROME, today)
+        self.assertEqual(a, tracking.visitor_hash("1.2.3.4", CHROME, today))
+        self.assertNotEqual(a, tracking.visitor_hash("1.2.3.4", CHROME, today - timedelta(days=1)))
+
+
+class DashboardTests(TestCase):
+    def setUp(self):
+        Organization.objects.create(ubn="12345678", name="測試基金會")
+        for path, ubn, visitor, ref in [
+            ("/orgs/12345678", "12345678", "a", "google.com"),
+            ("/orgs/12345678", "12345678", "b", ""),
+            ("/", "", "a", ""),
+        ]:
+            PageView.objects.create(
+                path=path, kind="org" if ubn else "home", org_ubn=ubn, visitor=visitor, referrer_host=ref
+            )
+        old = PageView.objects.create(path="/", kind="home", visitor="z")
+        PageView.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=401))
+
+    def test_admin_dashboard(self):
+        admin = get_user_model().objects.create_superuser("admin", "a@example.com", "pw-123456")
+        self.client.force_login(admin)
+        res = self.client.get("/admin/analytics/pageview/?days=7")
+        self.assertEqual(res.status_code, 200)
+        s = res.context["s"]
+        self.assertEqual((s["views"], s["visitors"], s["direct"]), (3, 2, 2))
+        self.assertEqual(s["top_orgs"][0]["name"], "測試基金會")
+        self.assertEqual(s["top_orgs"][0]["n"], 2)
+        self.assertContains(res, "測試基金會")
+        self.assertContains(res, "google.com")
+        self.assertEqual(self.client.get("/admin/analytics/pageview/?days=999").context["s"]["days"], 30)
+        self.assertEqual(self.client.get("/admin/analytics/pageview/add/").status_code, 403)
+
+    def test_anonymous_and_staff_without_permission_blocked(self):
+        self.assertEqual(self.client.get("/admin/analytics/pageview/").status_code, 302)
+        staff = get_user_model().objects.create_user("staff", password="pw-123456", is_staff=True)
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get("/admin/analytics/pageview/").status_code, 403)
+
+    def test_prune(self):
+        out = StringIO()
+        call_command("prune_pageviews", stdout=out)
+        self.assertEqual(PageView.objects.count(), 3)
+        self.assertIn("刪掉 1 筆", out.getvalue())

@@ -1,0 +1,117 @@
+{% extends "admin/base_site.html" %}
+{% load humanize %}
+{% comment %}LK-94 網站流量。顏色沿用 base_site.html 的品牌變數（--primary 玻璃青、--secondary 深青墨）。{% endcomment %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .pv-periods { margin: 0 0 20px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pv-periods a { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--hairline-color); color: var(--body-fg); }
+  .pv-periods a.on { background: var(--secondary); border-color: var(--secondary); color: #fff; }
+  .pv-periods .pv-range { color: var(--body-quiet-color); margin-left: 6px; }
+  .pv-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .pv-card { border: 1px solid var(--hairline-color); border-radius: 10px; padding: 14px 16px; background: var(--body-bg); }
+  .pv-card .n { font-size: 28px; font-weight: 700; color: var(--secondary); font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .pv-card .l { color: var(--body-quiet-color); font-size: 13px; margin-top: 4px; }
+  .pv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+  .pv-box { border: 1px solid var(--hairline-color); border-radius: 10px; padding: 14px 16px 10px; margin-bottom: 20px; }
+  .pv-box h2 { font-size: 15px; margin: 0 0 10px; color: var(--body-fg); background: none; padding: 0; text-transform: none; letter-spacing: 0; }
+  .pv-chart { display: flex; align-items: flex-end; gap: 2px; height: 140px; padding-top: 6px; }
+  .pv-chart .bar { flex: 1; background: var(--primary); border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
+  .pv-chart .bar.zero { background: var(--hairline-color); }
+  .pv-chart .bar:hover { background: var(--secondary); }
+  .pv-axis { display: flex; justify-content: space-between; color: var(--body-quiet-color); font-size: 12px; margin-top: 6px; }
+  .pv-table { width: 100%; border-collapse: collapse; }
+  .pv-table td { padding: 6px 4px; border-bottom: 1px solid var(--hairline-color); vertical-align: middle; }
+  .pv-table tr:last-child td { border-bottom: 0; }
+  .pv-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; width: 1%; padding-left: 12px; }
+  .pv-table .path { word-break: break-all; }
+  .pv-meter { height: 6px; background: var(--hairline-color); border-radius: 3px; margin-top: 4px; }
+  .pv-meter span { display: block; height: 100%; background: var(--primary); border-radius: 3px; }
+  .pv-empty { color: var(--body-quiet-color); padding: 8px 0 12px; }
+  .pv-note { color: var(--body-quiet-color); font-size: 13px; margin-top: 8px; line-height: 1.6; }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">首頁</a> › <a href="{% url 'admin:app_list' app_label='analytics' %}">網站流量</a> › 流量統計</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <div class="pv-periods">
+    {% for p in periods %}
+      <a href="?days={{ p }}" class="{% if p == s.days %}on{% endif %}">最近 {{ p }} 天</a>
+    {% endfor %}
+    <span class="pv-range">{{ s.start_day|date:"Y/m/d" }} – {{ s.today|date:"Y/m/d" }}</span>
+  </div>
+
+  <div class="pv-cards">
+    <div class="pv-card"><div class="n">{{ s.views|intcomma }}</div><div class="l">瀏覽數（頁）</div></div>
+    <div class="pv-card"><div class="n">{{ s.visitors|intcomma }}</div><div class="l">不重複訪客（每天各算）</div></div>
+    <div class="pv-card"><div class="n">{{ s.per_visitor }}</div><div class="l">每位訪客平均看幾頁</div></div>
+    <div class="pv-card"><div class="n">{{ s.mobile_share }}%</div><div class="l">用手機看的比例</div></div>
+  </div>
+
+  <div class="pv-box">
+    <h2>每天瀏覽數</h2>
+    <div class="pv-chart" role="img" aria-label="每天瀏覽數長條圖">
+      {% for d in s.daily %}
+        <div class="bar{% if not d.views %} zero{% endif %}" style="height: {{ d.pct }}%" title="{{ d.day|date:'m/d (D)' }}：瀏覽 {{ d.views }}、訪客 {{ d.visitors }}"></div>
+      {% endfor %}
+    </div>
+    <div class="pv-axis"><span>{{ s.start_day|date:"m/d" }}</span><span>{{ s.today|date:"m/d" }}</span></div>
+  </div>
+
+  <div class="pv-grid">
+    <div class="pv-box">
+      <h2>熱門組織（前 20）</h2>
+      {% if s.top_orgs %}
+      <table class="pv-table">
+        {% for r in s.top_orgs %}
+        <tr><td><a href="/orgs/{{ r.org_ubn }}" target="_blank" rel="noopener">{{ r.name }}</a> <span class="pv-note">{{ r.org_ubn }}</span></td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間還沒有人看組織頁。</div>{% endif %}
+    </div>
+
+    <div class="pv-box">
+      <h2>熱門頁面（前 20）</h2>
+      {% if s.top_pages %}
+      <table class="pv-table">
+        {% for r in s.top_pages %}
+        <tr><td class="path"><a href="{{ r.path }}" target="_blank" rel="noopener">{{ r.path }}</a></td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間還沒有瀏覽紀錄。</div>{% endif %}
+    </div>
+
+    <div class="pv-box">
+      <h2>從哪裡來</h2>
+      <table class="pv-table">
+        <tr><td>直接開啟／站內（沒有外站來源）</td><td class="num">{{ s.direct|intcomma }}</td></tr>
+        {% for r in s.referrers %}
+        <tr><td class="path">{{ r.referrer_host }}</td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      <div class="pv-note">只記每位訪客點進來那一頁的外站網域；在站內換頁不算。</div>
+    </div>
+
+    <div class="pv-box">
+      <h2>裝置與頁面種類</h2>
+      <table class="pv-table">
+        {% for r in s.devices %}
+        <tr><td>{{ r.label }}<div class="pv-meter"><span style="width: {{ r.pct }}%"></span></div></td><td class="num">{{ r.n|intcomma }}（{{ r.pct }}%）</td></tr>
+        {% endfor %}
+        {% for r in s.kinds %}
+        <tr><td>{{ r.label }}<div class="pv-meter"><span style="width: {{ r.pct }}%"></span></div></td><td class="num">{{ r.n|intcomma }}（{{ r.pct }}%）</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+
+  <p class="pv-note">
+    開始記錄：{% if s.first_at %}{{ s.first_at|date:"Y/m/d H:i" }}，累計 {{ s.total_all_time|intcomma }} 次瀏覽{% else %}還沒有任何紀錄{% endif %}。
+    不存 IP、不設 cookie；機器人與 10 秒內重複的同一頁不算；紀錄保留 400 天。
+  </p>
+</div>
+{% endblock %}

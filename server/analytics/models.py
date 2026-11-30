@@ -1,0 +1,38 @@
+from django.db import models
+
+
+class PageView(models.Model):
+    """前台的一次瀏覽（LK-94）。
+
+    刻意不存 IP、不存完整瀏覽器資訊、不設 cookie：`visitor` 是「當天的鹽＋IP＋瀏覽器」的雜湊，
+    鹽每天換，同一個人跨天對不起來、也反推不回 IP。只拿來算「當天不重複訪客」。
+    """
+
+    class Kind(models.TextChoices):
+        HOME = "home", "首頁"
+        ORG = "org", "組織頁"
+        DONOR = "donor", "捐款人頁"
+        CATEGORY = "category", "分類"
+        SEARCH = "search", "搜尋／列表"
+        OTHER = "other", "其他"
+
+    class Device(models.TextChoices):
+        MOBILE = "mobile", "手機"
+        TABLET = "tablet", "平板"
+        DESKTOP = "desktop", "電腦"
+
+    created_at = models.DateTimeField("時間", auto_now_add=True, db_index=True)
+    path = models.CharField("頁面", max_length=300)
+    kind = models.CharField("頁面種類", max_length=10, choices=Kind.choices, default=Kind.OTHER)
+    org_ubn = models.CharField("組織統編", max_length=8, blank=True, db_index=True)
+    referrer_host = models.CharField("來源網站", max_length=200, blank=True)
+    device = models.CharField("裝置", max_length=10, choices=Device.choices, default=Device.DESKTOP)
+    visitor = models.CharField("當天訪客代號", max_length=16)
+
+    class Meta:
+        verbose_name = "瀏覽紀錄"
+        verbose_name_plural = "流量統計"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.path}"
