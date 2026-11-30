@@ -165,7 +165,7 @@ export async function FieldPicksSection({ query }: { query: OrgQuery }) {
         <ul className={`mt-4 ${pickRow}`}>
           {picks.orgs.map((o) => (
             <li key={o.ubn} className={pickItem}>
-              <PickCard o={o} penaltySources={picks.penalty_sources} />
+              <PickCard o={o} field={picks.code} penaltySources={picks.penalty_sources} />
             </li>
           ))}
         </ul>
