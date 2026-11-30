@@ -1,7 +1,7 @@
 """首頁的探索區與領域區（口徑見 tickets/LK-18；這些規則只寫在這裡）。
 
 探索區：快截止的公益勸募活動、最新裁罰、清冊上最近的企業捐款。
-領域區：選了領域或服務對象時，列近五年沒有受裁罰、近 5 年有公益勸募紀錄的組織。
+領域區：選了領域或服務對象時，列沒有重大裁罰（LK-84：一般、輕微不看）、近 5 年有公益勸募紀錄的組織。
 """
 
 from __future__ import annotations
@@ -204,7 +204,7 @@ def field_picks(params) -> dict | None:
 
 
 def _ranked(code: str, params, today: date):
-    """候選組織依推薦順序排好（LK-18）：近五年沒有顯示中的裁罰、有進行中募款或近 5 年實募；
+    """候選組織依推薦順序排好（LK-18）：沒有任何重大裁罰（LK-84：不分年份；一般、輕微不影響推薦）、有進行中募款或近 5 年實募；
     揭露層級 → 進行中募款 → 實募 → 名稱。卡片要的 logo_url、raised_5y 一起帶出。"""
     since = period.since_roc_year()
     qs = Organization.objects.all()
@@ -215,7 +215,7 @@ def _ranked(code: str, params, today: date):
     qs = category_api.filter_orgs(qs, params)
     raised = (AnnualFundraising.objects.filter(organization=OuterRef("pk"), year__gte=since)
               .values("organization").annotate(s=Sum("raised")).values("s"))
-    penalized = Penalty.objects.filter(organization=OuterRef("pk")).filter(scoring.penalty_shown_q())
+    penalized = Penalty.objects.filter(organization=OuterRef("pk"), level=Penalty.Level.MAJOR)
     live = Project.objects.filter(_live(today=today), organization=OuterRef("pk"))
     # logo_url（LK-78）：推薦卡頂端的頭像，一次帶出、不逐筆查
     return (logo.with_logo(qs).annotate(pen=Exists(penalized), has_live=Exists(live), raised_5y=Subquery(raised))
@@ -313,14 +313,16 @@ def _data_stamp() -> str:
     快取放在各 worker 自己的記憶體，排程容器碰不到，所以不靠「跑完去清快取」，而是資料一變 key 就跟著變。"""
     org = Organization.objects.aggregate(level=Sum("disclosure_level"), raised=Sum("public_raised_5y"))
     # shown：管理員改等級（LK-57）不會動到筆數與 id，要另外看「直接顯示」的筆數
-    pen = Penalty.objects.aggregate(n=Count("id"), last=Max("id"), shown=Count("id", filter=scoring.penalty_shown_q()))
+    # major：推薦只排除重大（LK-84），管理員把近 5 年的重大改成一般時 shown 不變，要另外看重大筆數
+    pen = Penalty.objects.aggregate(n=Count("id"), last=Max("id"), shown=Count("id", filter=scoring.penalty_shown_q()),
+                                    major=Count("id", filter=Q(level=Penalty.Level.MAJOR)))
     proj = Project.objects.aggregate(n=Count("id"), last=Max("id"), spent=Sum("expense_total"))
     fin = FinancialYear.objects.aggregate(n=Count("id"), last=Max("updated_at"))
     news = NewsArticle.objects.aggregate(n=Count("id"), last=Max("id"), hidden=Count("id", filter=Q(hidden=True)))
     mis = OrgMission.objects.aggregate(n=Count("id"), last=Max("updated_at"))
     reg = RegistryEntry.objects.aggregate(n=Count("id"), last=Max("id"))
     return ":".join(str(v) for v in (
-        timezone.localdate(), org["level"], org["raised"], pen["n"], pen["last"], pen["shown"], proj["n"], proj["last"],
+        timezone.localdate(), org["level"], org["raised"], pen["n"], pen["last"], pen["shown"], pen["major"], proj["n"], proj["last"],
         proj["spent"], mis["n"], mis["last"], reg["n"], reg["last"], fin["n"], fin["last"], news["n"], news["last"],
         news["hidden"]))
 

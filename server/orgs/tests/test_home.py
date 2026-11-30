@@ -124,12 +124,24 @@ class PicksTests(PickBase):
         for o in (by_name, official, penalized, by_project):
             self.raised(o)
         Project.objects.create(organization=by_project, name="流浪動物救援計畫", start_date=date(self.since + 1911, 2, 1))
-        Penalty.objects.create(organization=penalized, decided_on=self.today - timedelta(days=30))
+        Penalty.objects.create(organization=penalized, decided_on=self.today - timedelta(days=30), reason="侵占善款")  # 重大
         categorize()
         r = self.picks(field="animal")
         self.assertEqual(r["label"], "動物保護")
         self.assertEqual([o["ubn"] for o in r["orgs"]], [by_name.ubn, official.ubn])
         self.assertNotIn(no_record.ubn, [o["ubn"] for o in r["orgs"]])
+
+    def test_only_major_excluded(self):
+        """LK-84：只排除重大（不分年份）；近 5 年的一般、輕微照樣推薦"""
+        general = self.org("10000001", "台南市流浪動物協會")
+        old_major = self.org("10000002", "台北市流浪動物協會")
+        for o in (general, old_major):
+            self.raised(o)
+        Penalty.objects.create(organization=general, decided_on=self.today - timedelta(days=30), reason="逾期未報")
+        Penalty.objects.create(organization=old_major, decided_on=self.today - timedelta(days=365 * 10), reason="侵占善款")
+        self.assertEqual(general.penalties.get().level, Penalty.Level.GENERAL)
+        categorize()
+        self.assertEqual([o["ubn"] for o in self.picks(field="animal")["orgs"]], [general.ubn])
 
     def test_campaign_must_match_field(self):
         org = self.org("10000001", "台南市流浪動物協會")
@@ -338,8 +350,18 @@ class GuideTests(PickBase):
         home.guide()
         with self.assertNumQueries(8):  # 只剩算資料摘要那七支＋讀資料庫快取一支（LK-56）
             home.guide()
-        Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=3))  # 新的裁罰 → 不再推薦
+        Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=3), reason="侵占善款")  # 新的重大 → 不再推薦
         self.assertNotIn("animal", [f["code"] for f in home.guide()["fields"]])
+
+    def test_admin_downgrade_major_refreshes(self):
+        """管理員把近 5 年的重大改成一般（LK-57）：顯示中的筆數不變，推薦也要跟著更新（LK-84）"""
+        org = self.org("10000001", "台南市流浪動物協會", level=2)
+        self.raised(org)
+        p = Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=3), reason="侵占善款")
+        categorize()
+        self.assertNotIn("animal", [f["code"] for f in home.guide()["fields"]])
+        Penalty.objects.filter(pk=p.pk).update(level=Penalty.Level.GENERAL, level_source="admin")
+        self.assertIn("animal", [f["code"] for f in home.guide()["fields"]])
 
     def test_warm_builds_every_combo_once(self):
         """排程先算好每種勾選組合（LK-56）：之後前台任何組合都不用重算；資料變了才再算。"""
@@ -473,7 +495,7 @@ class CareTests(PickBase):
     def test_penalty_still_excluded(self):
         a, b, c, d = self.four()
         self.fin(d)
-        Penalty.objects.create(organization=d, decided_on=self.today - timedelta(days=30))
+        Penalty.objects.create(organization=d, decided_on=self.today - timedelta(days=30), reason="侵占善款")
         categorize()
         self.assertNotIn(d.ubn, self.animal(care="spending"))
 
@@ -541,7 +563,8 @@ class PoolTests(PickBase):
 
     def test_penalty_excluded(self):
         u = self.seven()
-        Penalty.objects.create(organization=Organization.objects.get(ubn=u[4]), decided_on=self.today - timedelta(days=30))
+        Penalty.objects.create(organization=Organization.objects.get(ubn=u[4]), decided_on=self.today - timedelta(days=30),
+                               reason="侵占善款")
         self.assertEqual(self.ubns(round=1), [u[3], u[5], u[6]])
         self.assertEqual(home.pool({"pick": "animal"})["total"], 6)
 
