@@ -27,7 +27,7 @@ WORLD_VISION_OCR = [
 class PickValuesTests(unittest.TestCase):
     def test_ocr_rows_take_leftmost_amount_as_this_year(self):
         self.assertEqual(twnpos.pick_values(WORLD_VISION_OCR, row_tol=18),
-                         {"donation": 3_963_597_229, "income_total": 4_152_603_677})
+                         {"donation": 3_963_597_229, "income_total": 4_152_603_677, "expense_total": None})
 
     def test_rejects_donation_larger_than_total(self):
         bad = [(10, 0, 50, "捐款收入"), (10, 100, 200, "9,000,000"), (30, 0, 50, "收入合計"), (30, 100, 200, "1,000,000")]
@@ -37,11 +37,12 @@ class PickValuesTests(unittest.TestCase):
         # 舊鞋救命協會 114 年度（掃描檔）：「奉獻收入」辨識成「奉獻献收入」，收入總額「额」是簡體
         toks = [(5, 0, 80, "奉獻献收入"), (5, 100, 200, "70,396,875"), (5, 220, 240, "94"), (5, 300, 400, "54,460,493"),
                 (20, 0, 80, "收入總额"), (20, 100, 200, "74,557,901"), (20, 300, 400, "57,976,024")]
-        self.assertEqual(twnpos.pick_values(toks, row_tol=5), {"donation": 70_396_875, "income_total": 74_557_901})
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5), {"donation": 70_396_875, "income_total": 74_557_901,
+                                                                            "expense_total": None})
 
     def test_total_may_be_missing(self):
         self.assertEqual(twnpos.pick_values([(10, 0, 50, "捐款收入"), (10, 100, 200, "9,000")], row_tol=5),
-                         {"donation": 9000, "income_total": None})
+                         {"donation": 9000, "income_total": None, "expense_total": None})
 
     def test_needs_donation_row_and_well_formed_amounts(self):
         self.assertIsNone(twnpos.pick_values([(10, 0, 50, "收入合計"), (10, 100, 200, "9,000")], row_tol=5))
@@ -49,15 +50,86 @@ class PickValuesTests(unittest.TestCase):
         self.assertIsNone(twnpos.pick_values([(10, 0, 50, "捐款收入"), (10, 100, 200, "45,98,1479")], row_tol=5))
 
 
+def rows(*lines, gap=40):
+    """[(科目, 金額…), …] → 一行一個 y 座標的詞（科目在左，金額依序往右）。"""
+    out = []
+    for i, (label, *nums) in enumerate(lines):
+        y = 100 + i * gap
+        out.append((y, 0, 90, label))
+        out += [(y, 200 + j * 150, 320 + j * 150, n) for j, n in enumerate(nums)]
+    return out
+
+
+class ExpenseTests(unittest.TestCase):
+    """LK-74 支出合計：2026-11-30 抽樣 24 份自律聯盟財報實際辨識出的寫法。"""
+
+    def test_ocr_expense_with_spaced_digits(self):
+        # 41230651 114 年度：辨識在千分位後面多空白
+        toks = rows(("捐款收入", "24, 657, 671", "66. 01"), ("收入合计", "37, 353, 328", "100. 00"),
+                    ("業務支出", "20,339,838"), ("支出合计", "28, 986, 772", "77. 60", "31, 667, 428"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5),
+                         {"donation": 24_657_671, "income_total": 37_353_328, "expense_total": 28_986_772})
+
+    def test_doubled_suffix_and_parentheses(self):
+        # 09017615：「支出合計计」；99381591：支出寫成括號
+        toks = rows(("捐赠收入", "108, 856, 777"), ("收入合計", "292,501,154"), ("支出合計计", "284, 387, 815"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5)["expense_total"], 284_387_815)
+        toks = rows(("捐赠收入", "32, 866, 364"), ("收入合计", "78, 689,436"), ("支出合计", "(72,555,158)", "(92)"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5)["expense_total"], 72_555_158)
+
+    def test_deficit_year_keeps_expense_above_income(self):
+        # 76740315：支出 7,542,085 大於收入 6,391,110（虧損年度）照收
+        toks = rows(("捐赠收入", "4,123,668"), ("收入合计", "6,391,110"), ("支出合计", "7,542,085"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5)["expense_total"], 7_542_085)
+
+    def test_budget_table_and_other_total_names(self):
+        # 72587727：預算對照表「本會收入／本會支出」；07881155：「經費總收入合计／經費總支出合计」；10903061：「收入净额」
+        toks = rows(("本會收入", "2,306,893", "2,835,300"), ("捐款收入", "2,128,071"), ("本會支出", "1,832,080", "2,318,500"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5),
+                         {"donation": 2_128_071, "income_total": 2_306_893, "expense_total": 1_832_080})
+        toks = rows(("捐赠收入", "47, 931, 814"), ("經费總收入合计", "67,236,095"), ("經费總支出合计", "61,089,235"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5)["expense_total"], 61_089_235)
+        toks = rows(("捐款收入", "5, 988, 224"), ("收入净额", "10,129,864"), ("支出合計", "(9,855,038)"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5)["income_total"], 10_129_864)
+
+    def test_label_notes_are_ignored(self):
+        # 48718777：「捐贈收入（附註三及十五）」
+        toks = rows(("捐贈收入（附註三及十五）", "58,700,000"), ("收入合計", "60,599,671"), ("支出合計", "57,160,011"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5),
+                         {"donation": 58_700_000, "income_total": 60_599_671, "expense_total": 57_160_011})
+
+    def test_cash_statement_and_far_off_amounts_not_used(self):
+        # 現金出納表的「本期支出」跟收支表的支出合計不一樣，不收；差五倍以上的多半是對錯行
+        toks = rows(("捐款收入", "1,800"), ("收入合計", "875,860"), ("本期支出", "808,850"))
+        self.assertIsNone(twnpos.pick_values(toks, row_tol=5)["expense_total"])
+        toks = rows(("捐款收入", "1,000,000"), ("收入合計", "2,000,000"), ("支出合計", "90,000,000"))
+        self.assertIsNone(twnpos.pick_values(toks, row_tol=5)["expense_total"])
+
+    def test_two_column_row_does_not_borrow_the_other_side(self):
+        # 10795773：「收入合计 | 25,250,947|100%（辨識黏在一起）| 支出合計 | 24, 833, 877」——收入讀不到就留空，不拿右邊的支出
+        toks = [(10, 0, 50, "捐款收入"), (10, 100, 200, "384, 500"),
+                (40, 0, 50, "收入合计"), (40, 100, 200, "25,250,947|100%"), (40, 300, 360, "支出合計"),
+                (40, 400, 500, "24, 833, 877")]
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5),
+                         {"donation": 384_500, "income_total": None, "expense_total": 24_833_877})
+
+    def test_expense_on_next_page(self):
+        page1 = rows(("捐款收入", "3,000,000"), ("收入合計", "4,000,000"))
+        page2 = rows(("其他費用", "248,143"), ("費用總計", "3,500,000"))
+        self.assertEqual(twnpos._scan(iter([page1, page2]), row_tol=5),
+                         {"donation": 3_000_000, "income_total": 4_000_000, "expense_total": 3_500_000})
+
+
 class ParseReportTests(unittest.TestCase):
     def test_text_pdf_uses_donation_subtotal(self):
         r = twnpos.parse_report((FX / "twnpos_report_A0364_114.pdf").read_bytes(), ocr=False)
         # 一般捐款 1,443,951＋公益勸募 329,288＋專案 2,211,666＝合計 3,984,905
-        self.assertEqual(r, {"donation": 3_984_905, "income_total": 7_910_950, "method": "文字"})
+        # 費用總計印在第 2 頁（LK-74：捐款那頁沒有支出合計就看下一頁）
+        self.assertEqual(r, {"donation": 3_984_905, "income_total": 7_910_950, "expense_total": 7_018_788, "method": "文字"})
 
     def test_unreadable_gives_no_numbers(self):
         self.assertEqual(twnpos.parse_report(b"not a pdf", ocr=False),
-                         {"donation": None, "income_total": None, "method": ""})
+                         {"donation": None, "income_total": None, "expense_total": None, "method": ""})
 
 
 class FakeResponse:
@@ -112,6 +184,8 @@ class FetchTests(unittest.TestCase):
         a0364 = items[1]
         self.assertEqual(a0364.data["contributions"], 3_984_905)
         self.assertEqual(a0364.data["total_revenue"], 7_910_950)
+        self.assertEqual(a0364.data["total_expenses"], 7_018_788)
+        self.assertEqual(a0364.data["parser"], twnpos.PARSER_VERSION)
         self.assertEqual(a0364.data["method"], "text")
         self.assertEqual(a0364.data["document_url"], "https://drive.google.com/file/d/FILE114/view")
         self.assertEqual(a0364.source_url, "https://drive.google.com/file/d/FILE114/view")
