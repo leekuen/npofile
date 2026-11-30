@@ -198,6 +198,11 @@ class LeftoverTextTests(unittest.TestCase):
         <li><a href="/n/3">【警警相依】2026 公益寫真月曆捐贈儀式 →</a> 2025-12-23</li>""")
         self.assertEqual([p.title for p in posts], ["【警警相依】2026 公益寫真月曆捐贈儀式"])
 
+    def test_nul_characters_removed(self):
+        posts = self.parse('<div><a href="/n/1">年終\x00成果發表</a> 2026-11-01 <p>感謝\x00大家的支持與參與</p></div>')
+        self.assertEqual(posts[0].title, "年終成果發表")
+        self.assertNotIn("\x00", posts[0].summary)
+
     def test_same_title_two_urls_once(self):
         posts = [orgposts.Post("聖誕點燈晚會", "https://npo.example.org/activity/157", date(2026, 11, 5)),
                  orgposts.Post("聖誕點燈晚會", "https://npo.example.org/news/76", date(2026, 11, 5))]
