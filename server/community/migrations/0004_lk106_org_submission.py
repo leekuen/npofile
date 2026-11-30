@@ -22,7 +22,7 @@ class Migration(migrations.Migration):
                 ('note', models.CharField(blank=True, max_length=500, verbose_name='補充說明')),
                 ('contact', models.CharField(blank=True, max_length=200, verbose_name='聯絡 Email（選填）')),
                 ('created_at', models.DateTimeField(auto_now_add=True, verbose_name='送出時間')),
-                ('status', models.CharField(choices=[('queued', '排隊中'), ('reading', '讀取中'), ('read', '已讀，待審核'), ('nothing', '讀了但沒找到報告'), ('failed', '讀不到')], db_index=True, default='queued', max_length=10, verbose_name='狀態')),
+                ('status', models.CharField(choices=[('queued', '排隊中'), ('reading', '讀取中'), ('read', '已讀'), ('nothing', '讀了但沒找到報告'), ('failed', '讀不到')], db_index=True, default='queued', max_length=10, verbose_name='狀態')),
                 ('read_at', models.DateTimeField(blank=True, null=True, verbose_name='讀取時間')),
                 ('result', models.CharField(blank=True, max_length=500, verbose_name='讀取結果')),
                 ('found', models.PositiveSmallIntegerField(default=0, verbose_name='進審核的筆數')),
