@@ -58,7 +58,12 @@ async function KitView({ params }: { params: Promise<{ ubn: string }> }) {
       <section aria-labelledby="fix" className="space-y-3">
         <SectionHeading id="fix">資料有錯？</SectionHeading>
         <p className="text-ink-700">
-          本站的資料都來自政府或你們自己公開的來源，本站不能直接改。請到原始來源更正，下次抓取後這裡會自動更新。
+          政府來源的資料本站不能直接改，請到下面的原始來源更正，下次抓取後這裡會自動更新。
+        </p>
+        <p className="text-ink-700">
+          如果是本站整理時出的錯——AI 讀錯的財報數字、對錯組織的補助或新聞、標誌不對——或希望下架某些內容，請
+          <TextLink href={`/orgs/${org.ubn}?report=wrong#data-notice`}>直接回報給本站</TextLink>
+          ，不用登入，會送到管理員手上。
         </p>
         <ul className="surface divide-y divide-ink-100">
           {CORRECTION_SOURCES.map((s) => (
