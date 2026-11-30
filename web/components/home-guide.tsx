@@ -2,8 +2,8 @@ import Link from "next/link";
 
 import { formatNumber } from "@/lib/format";
 import { avatarColor } from "@/lib/org-avatar";
-import { ApiUnavailableError, getGuide } from "@/lib/server-api";
-import type { Guide } from "@/lib/types";
+import { ApiUnavailableError, getGuide, getGuidePool } from "@/lib/server-api";
+import type { Guide, GuidePool } from "@/lib/types";
 
 import { FieldIcon } from "./field-icon";
 import { SwapList } from "./motion";
@@ -43,11 +43,12 @@ export function ModeTabs({ mode }: { mode: "guide" | "db" }) {
   );
 }
 
-/** 引導模式的網址（LK-78）：pick＝點進的領域、care＝我在意的事（LK-56） */
-function guideHref(pick: string, care: string[] = []) {
+/** 引導模式的網址（LK-78）：pick＝點進的領域、care＝我在意的事（LK-56）、round＝再推薦到第幾輪（LK-80，0 起算、0 不寫） */
+function guideHref(pick: string, care: string[] = [], round = 0) {
   const parts = [];
   if (pick) parts.push(`pick=${encodeURIComponent(pick)}`);
   if (care.length) parts.push(`care=${care.map(encodeURIComponent).join(",")}`);
+  if (round > 0) parts.push(`round=${round}`);
   return parts.length ? `/?${parts.join("&")}` : "/";
 }
 
@@ -143,9 +144,31 @@ function FieldTile({ f, i }: { f: GuideField; i: number }) {
   );
 }
 
-/** 第二層（LK-78）：點進一個領域，看推薦卡 */
-function FieldPicks({ guide, f }: { guide: Guide; f: GuideField }) {
+/** 「再推薦三個」（LK-80）：照推薦順序換下一批三個，最後一輪再按回到第 1 輪；符合的不到 4 個就不出現 */
+function RerollButton({ pool, f, picked }: { pool: GuidePool; f: GuideField; picked: string[] }) {
+  if (pool.rounds < 2) return null;
+  const next = (pool.round + 1) % pool.rounds;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <Link
+        href={guideHref(f.code, picked, next)}
+        scroll={false}
+        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-300 bg-white px-5 text-sm font-semibold text-brand-900 shadow-sm transition-colors hover:border-brand-400 hover:bg-brand-50"
+      >
+        {next === 0 ? "從頭再看一次" : "再推薦三個"}
+        <span aria-hidden>{next === 0 ? "↺" : "→"}</span>
+      </Link>
+      <span className="text-sm tabular-nums text-ink-600">
+        第 {pool.round + 1}／{pool.rounds} 輪・共 {formatNumber(pool.total)} 個符合
+      </span>
+    </div>
+  );
+}
+
+/** 第二層（LK-78）：點進一個領域，看推薦卡；pool 有就照它的那一輪（LK-80），讀不到退回引導模式那三張 */
+function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: GuidePool | null }) {
   const others = guide.fields.filter((x) => x.code !== f.code);
+  const orgs = pool?.orgs.length ? pool.orgs : f.orgs;
   return (
     <div className="space-y-6">
       <Link href={guideHref("", guide.picked)} className={`inline-flex min-h-11 items-center gap-1 text-sm font-medium ${link}`}>
@@ -177,15 +200,18 @@ function FieldPicks({ guide, f }: { guide: Guide; f: GuideField }) {
         </p>
       </section>
 
-      {/* 換到別的領域時，舊卡淡出、新卡依序浮上來（LK-82） */}
+      {/* 換領域、按「再推薦三個」時：舊卡淡出、新卡依序浮上來（LK-82） */}
       <SwapList
+        ariaLabel={`${f.label}推薦組織`}
         className={pickRow}
         itemClassName={pickItem}
-        items={f.orgs.map((o) => ({
+        items={orgs.map((o) => ({
           key: o.ubn,
           node: <PickCard o={o} field={f.code} penaltySources={guide.penalty_sources} />,
         }))}
       />
+
+      {pool && <RerollButton pool={pool} f={f} picked={guide.picked} />}
 
       <p>
         <Link href={`/categories/${f.code}`} className={`text-sm font-medium ${link}`}>
@@ -218,10 +244,12 @@ function FieldPicks({ guide, f }: { guide: Guide; f: GuideField }) {
 }
 
 /** 引導模式（LK-51；LK-78 改成兩層）：先列公益大類方塊，點進一個（網址 pick=）才看那一類最多三張推薦卡；0 個的大類只在最後列名稱 */
-export async function HomeGuide({ care = "", pick = "" }: { care?: string; pick?: string }) {
+export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: string; pick?: string; round?: number }) {
   let guide;
+  let pool: GuidePool | null = null;
   try {
-    guide = await getGuide(care);
+    // 點進領域時一起拿「再推薦三個」那一輪（LK-80）；它壞了不擋整頁，退回引導模式那三張
+    [guide, pool] = await Promise.all([getGuide(care), pick ? getGuidePool(pick, care, round).catch(() => null) : null]);
   } catch (e) {
     if (e instanceof ApiUnavailableError) {
       return (
@@ -241,7 +269,7 @@ export async function HomeGuide({ care = "", pick = "" }: { care?: string; pick?
   }
   // 不認得的 pick（打錯、該領域今天沒有推薦）退回第一層
   const picked = guide.fields.find((f) => f.code === pick);
-  if (picked) return <FieldPicks guide={guide} f={picked} />;
+  if (picked) return <FieldPicks guide={guide} f={picked} pool={pool} />;
   return (
     <div className="space-y-8">
       <GuideIntro />

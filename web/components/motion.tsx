@@ -40,16 +40,18 @@ export function TabInk({ group }: { group: string }) {
  */
 export function SwapList({
   items,
+  ariaLabel,
   className = "",
   itemClassName = "",
 }: {
   items: { key: string; node: ReactNode }[];
+  ariaLabel?: string;
   className?: string;
   itemClassName?: string;
 }) {
   const [first] = useState(() => new Set(items.map((it) => it.key)));
   return (
-    <ul className={`relative ${className}`}>
+    <ul aria-label={ariaLabel} className={`relative ${className}`}>
       <AnimatePresence initial={false} mode="popLayout">
         {items.map((it, i) =>
           first.has(it.key) ? (
