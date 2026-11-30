@@ -374,7 +374,7 @@ function LevelPanel({ org }: { org: OrgDetail }) {
       : "已經是最高一級";
 
   return (
-    <section aria-label="揭露層級" className="rounded-2xl bg-sun-50 p-4 ring-1 ring-sun-100 lg:space-y-4 lg:p-5">
+    <section aria-label="揭露層級" className="rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-100 lg:space-y-4 lg:p-5">
       <div>
         <p className="font-display text-lg font-bold text-ink-900">揭露層級</p>
         <div className="mt-2">
@@ -447,7 +447,7 @@ function FinanceSummaryCard({ org }: { org: OrgDetail }) {
   if (!latest) return null;
   // 顏色跟財務折線圖同一套（收入藍、支出橘、資產綠）
   const rows = [
-    { label: "總收入", value: latest.total_revenue, color: "bg-[#4150b6]" },
+    { label: "總收入", value: latest.total_revenue, color: "bg-[#0f3a42]" },
     { label: "總支出", value: latest.total_expenses, color: "bg-[#c2610f]" },
     { label: "年底總資產", value: latest.total_assets, color: "bg-[#0f8a6c]" },
   ];
@@ -1138,8 +1138,8 @@ function FinanceTab({ org }: { org: OrgDetail }) {
                             <TextLink href={f.document_url}>原始報告</TextLink>
                           </span>
                         )}
-                        {f.method === "ocr" && <span className="mt-0.5 inline-block rounded bg-sun-100 px-1.5 text-xs text-ink-700">影像辨識</span>}
-                        {f.method === "ai" && <span className="mt-0.5 inline-block rounded bg-sun-100 px-1.5 text-xs text-ink-700">AI 讀取</span>}
+                        {f.method === "ocr" && <span className="mt-0.5 inline-block rounded bg-ink-100 px-1.5 text-xs text-ink-700">影像辨識</span>}
+                        {f.method === "ai" && <span className="mt-0.5 inline-block rounded bg-ink-100 px-1.5 text-xs text-ink-700">AI 讀取</span>}
                       </td>
                       {FIN_COLUMNS.map((c) => {
                         const v = f[c.key];
@@ -1189,7 +1189,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
                           </span>
                           <TextLink href={d.url}>{d.title}</TextLink>
                           {d.scanned && (
-                            <span className="rounded bg-sun-100 px-1.5 text-xs text-ink-700">掃描檔，尚未讀取</span>
+                            <span className="rounded bg-ink-100 px-1.5 text-xs text-ink-700">掃描檔，尚未讀取</span>
                           )}
                         </li>
                       ))}

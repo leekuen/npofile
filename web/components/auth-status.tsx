@@ -26,7 +26,7 @@ export function AuthStatus() {
 
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span className="max-w-[10rem] truncate text-ink-700" title={user.display_name}>
+      <span className="max-w-[6rem] truncate text-ink-700 md:max-w-[10rem]" title={user.display_name}>
         {user.display_name}
       </span>
       <button

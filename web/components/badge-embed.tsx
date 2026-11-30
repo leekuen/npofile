@@ -93,7 +93,7 @@ function CodeRow({ label, hint, code, disabled }: { label: string; hint: string;
           type="button"
           onClick={copy}
           disabled={disabled}
-          className="min-h-11 shrink-0 rounded-lg bg-brand-700 px-4 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-50"
+          className="min-h-11 shrink-0 rounded-lg bg-brand-400 px-4 text-sm font-medium text-brand-900 hover:bg-brand-300 disabled:opacity-50"
           aria-live="polite"
         >
           <span key={state} className={`inline-block ${state === "copied" ? "press-pop" : ""}`}>
