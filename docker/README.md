@@ -120,6 +120,8 @@ docker compose up -d --build
 
 失敗通知：`.env` 設 `HEALTHCHECKS_PING_KEY`（healthchecks.io），做法見 `deploy/README.md`〈排程失敗通知〉。
 
+資料回報通知（LK-99）：`.env` 設 `REPORT_NOTIFY_EMAIL`（收件人）與 `EMAIL_HOST`／`EMAIL_HOST_USER`／`EMAIL_HOST_PASSWORD`（Gmail 用 smtp.gmail.com＋應用程式密碼），改完 `docker compose up -d`。沒設就只存後台「資料回報」。
+
 環境部裁處（`moenv_penalties`）：`.env` 設 `MOENV_API_KEY`（到 data.moenv.gov.tw 免費申請），改完 `docker compose up -d` 讓容器吃到。
 
 組織官網財報讀數字（`orgsite`，LK-17）：映像檔裡已經裝了 Claude Code。在任何一台登入過 Claude Code 的電腦跑 `claude setup-token`，
