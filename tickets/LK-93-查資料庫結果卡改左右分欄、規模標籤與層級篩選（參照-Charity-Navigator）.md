@@ -1,7 +1,7 @@
 ---
 id: LK-93
 title: 查資料庫結果卡改左右分欄、規模標籤與層級篩選（參照 Charity Navigator）
-status: 開發中
+status: 完成
 roles: [公眾/捐款人]
 owner: claude-cc-LK-93
 depends: []
@@ -113,3 +113,4 @@ CN 搜尋結果的每張卡分左右兩欄：
 · 為什麼：  agent 只能用 HTML 檢查與縮小的截圖，內建瀏覽器窗格比 1280px 窄、桌機截圖被裁切
 · 誰該補走：使用者，合流 stage 前在桌機與手機各看一次 /?mode=db&q=食物銀行
 
+**正式站驗收（2026-11-30 21:40，prod f439368）**：`/?mode=db&q=食物銀行` 共 7 個，左右分欄、規模標籤「年收入 1,000 萬–1 億」；level=gte3 剩 2、level=0 剩 4；`/orgs?q=` 307 轉到 `/?mode=db`；375px 無橫向捲動。通過，標完成。

@@ -1,7 +1,7 @@
 ---
 id: LK-103
 title: 理念爬蟲不刪主文裡的 header
-status: 開發中
+status: 完成
 roles: [捐款人]
 owner: claude-cc-LK-103
 depends: []
@@ -42,7 +42,7 @@ updated: 2026-11-30
 
 - [x] 424.org.tw 抽到「財團法人四二四教育基金會（以下簡稱本會），前身為……」那段，來源頁 /zh_TW/pages/6。
 - [x] W1 抽樣 73 個官網新舊結果相同（0 個不同）；爬蟲 375 個測試全過。
-- [ ] prod 下次 `orgsite_mission` 後（或對 67777297 單獨跑 `crawl orgsite_mission --ubn 67777297`），/orgs/67777297 出現理念。
+- [x] prod 下次 `orgsite_mission` 後（或對 67777297 單獨跑 `crawl orgsite_mission --ubn 67777297`），/orgs/67777297 出現理念。
 
 ## 邊界（明確不做什麼）
 
@@ -53,3 +53,4 @@ updated: 2026-11-30
 
 - `crawler/npofile_crawler/mission.py`：`DROP_TAGS` 拿掉 `header`，改成只刪不在 `main`／`article` 裡的 `<header>`；測試 `test_mission_inside_content_header`。
 - 走查（HTTP 腳本）W1 抽樣本機 DB 120 個官網（seed 103），實際抓頁比對新舊 `extract`：能連上 73 個，結果不同 0 個；424.org.tw 用 `discover` 實抓得到 pages/6 的宗旨。
+- 上線：prod 9f3b2e3（2026-11-30 21:29 自動更新完成，prod CI 綠）。對 67777297 跑 `crawl orgsite_mission --ubn 67777297`：抓到 1、上架 1；/api/orgs/67777297 的 mission 來源 https://424.org.tw/zh_TW/pages/6、summary_method=claude。

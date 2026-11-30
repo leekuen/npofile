@@ -99,7 +99,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
 
 class PenaltySerializer(serializers.ModelSerializer):
-    # 類別存在資料表（LK-36）：fundraising 公益勸募／labor 勞動法令／environment 環境保護／procurement 政府採購停權
+    # 類別存在資料表（LK-36）：fundraising 公益勸募／labor 勞動法令／environment 環境保護／procurement 政府採購停權／subsidy_stop 社福補助停止（LK-67）
     # 等級（LK-57）：major／general／minor；shown＝組織頁直接顯示（任何時期重大＋近 5 年一般），其餘收在「其他紀錄」
     shown = serializers.SerializerMethodField()
 

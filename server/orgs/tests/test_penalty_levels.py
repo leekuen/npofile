@@ -57,6 +57,13 @@ class RuleTests(SimpleTestCase):
         self.assertEqual(self.level("procurement", content), ("major", "政府採購停權 3 年（至 2027-06-05）"))
         self.assertEqual(self.level("procurement", "停權"), ("major", "政府採購停權"))
 
+    def test_subsidy_stop(self):
+        """LK-67：停止補助一律重大，說明寫事由與停補到哪天。"""
+        content = "停止補助：薪資未全額給付；停止補助期間 115/01/01～116/12/31"
+        self.assertEqual(self.level("subsidy_stop", content), ("major", "薪資未全額給付，被停止政府補助（至 2027-12-31）"))
+        self.assertEqual(self.level("subsidy_stop", "停止補助：薪資回捐"), ("major", "薪資回捐，被停止政府補助"))
+        self.assertEqual(self.level("subsidy_stop", ""), ("major", "被停止政府補助"))
+
     def test_unknown_category_is_general(self):
         self.assertEqual(self.level("newsource", "什麼都有"), ("general", ""))
 

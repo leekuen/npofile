@@ -1505,6 +1505,7 @@ const PENALTY_CATEGORY = {
   fundraising: "公益勸募",
   environment: "環境保護",
   procurement: "政府採購停權",
+  subsidy_stop: "社福補助停止",
 } as const;
 
 function PenaltiesTab({ org }: { org: OrgDetail }) {
