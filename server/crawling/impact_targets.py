@@ -20,9 +20,10 @@ log = logging.getLogger(__name__)
 MOHW_REPORT_URL = "https://sasw.mohw.gov.tw/app39/fundactivity/exportResultReport?P_ID={}"
 
 
-def targets() -> Iterator[tuple[str, str, str]]:
+def targets(only: list[str] | None = None) -> Iterator[tuple[str, str, str]]:
     """有資料（has_data）、有官網的組織；從沒找過的先、再來是最久沒找的，同樣久的揭露層級高的先。
-    爬蟲拿走一個就記一次時間。"""
+    爬蟲拿走一個就記一次時間。
+    only：只看這幾個統編（crawl --ubn，LK-83），排序照舊。"""
     last = OrgImpactCheck.objects.filter(ubn=OuterRef("ubn")).values("checked_at")[:1]
     qs = (
         Organization.objects.filter(has_data=True).exclude(website="")
@@ -30,6 +31,8 @@ def targets() -> Iterator[tuple[str, str, str]]:
         .order_by(F("last_checked").asc(nulls_first=True), "-disclosure_level", "ubn")
         .values_list("ubn", "name", "website")
     )
+    if only:
+        qs = qs.filter(ubn__in=only)
     for ubn, name, website in qs.iterator():
         if not orgsite.is_crawlable_site(website):
             continue
@@ -76,8 +79,8 @@ def probe_url() -> str | None:
     return MOHW_REPORT_URL.format(ext) if ext and ext.isdigit() else None
 
 
-def options(source: CrawlerSource) -> dict:
-    return {"impact_targets": targets(), "impact_extractor": extractor(), "impact_seen": seen(source),
+def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
+    return {"impact_targets": targets(only), "impact_extractor": extractor(), "impact_seen": seen(source),
             "impact_counts": {}, "mohw_probe": probe_url() if settings.IMPACT_PROBE_MOHW else None}
 
 
