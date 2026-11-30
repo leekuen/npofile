@@ -87,7 +87,7 @@ class OrgSubmission(models.Model):
     class Status(models.TextChoices):
         QUEUED = "queued", "排隊中"
         READING = "reading", "讀取中"
-        READ = "read", "已讀，待審核"
+        READ = "read", "已讀"
         NOTHING = "nothing", "讀了但沒找到報告"
         FAILED = "failed", "讀不到"
 
