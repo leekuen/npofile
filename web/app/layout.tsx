@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { AuthStatus } from "@/components/auth-status";
 import { AuthProvider } from "@/components/auth-provider";
 import { MotionProvider } from "@/components/motion";
+import { PageViewTracker } from "@/components/page-view-tracker";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 import { jsonLdString } from "@/lib/org-seo";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
@@ -101,6 +102,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <AuthStatus />
             </div>
           </header>
+          <PageViewTracker />
           <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
             <MotionProvider>{children}</MotionProvider>
           </main>
