@@ -98,7 +98,16 @@ export async function OrgDetailView({
       <PageHeader
         crumbs={[{ href: "/", label: "組織" }]}
         title={org.name}
-        leading={<OrgAvatar name={org.name} field={org.categories.fields[0]?.code} logoUrl={org.logo?.url} size={56} />}
+        leading={
+          <OrgAvatar
+            name={org.name}
+            field={org.categories.fields[0]?.code}
+            logoUrl={org.logo?.url}
+            logoWidth={org.logo?.width}
+            logoHeight={org.logo?.height}
+            size={56}
+          />
+        }
       >
         {org.mission && <MissionBlurb mission={org.mission} />}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-600">

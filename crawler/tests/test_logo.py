@@ -29,6 +29,19 @@ def photo(w, h, seed=1):
     return buf.getvalue()
 
 
+def illustration(w=256, h=256, n=70):
+    """顏色不多但也不少的平塗插畫（模擬主視覺）：n 種顏色的色塊"""
+    img = Image.new("RGB", (w, h))
+    side = 32
+    for i in range((w // side) * (h // side)):
+        c = i % n
+        color = ((c * 37) % 256 & 0xF0, (c * 91) % 256 & 0xF0, (c * 53) % 256 & 0xF0)
+        img.paste(color, ((i % (w // side)) * side, (i // (w // side)) * side, (i % (w // side) + 1) * side, (i // (w // side) + 1) * side))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
 def ico(size):
     buf = io.BytesIO()
     Image.new("RGBA", (size, size), (200, 30, 30, 255)).save(buf, "ICO", sizes=[(size, size)])
@@ -94,6 +107,10 @@ class CandidateTests(unittest.TestCase):
         got = [c.url for c in logo.candidates(html, SITE, "財團法人伊甸社會福利基金會") if c.method == "logo_img"]
         self.assertEqual(got, ["https://npo.example.org/a.png"])
 
+    def test_barcode_named_in_encoded_path_is_not_logo(self):
+        html = '<html><body><div class="logo"><img src="/%E6%84%9B%E5%BF%83%E7%A2%BC3344.jpg"></div></body></html>'
+        self.assertEqual([c.method for c in logo.candidates(html, SITE)], ["favicon"])
+
     def test_header_logo_before_footer_logo(self):
         html = ('<html><body><footer><img src="/f-logo.png"></footer>'
                 '<header><img class="logo" src="/h.png"></header></body></html>')
@@ -131,6 +148,26 @@ class RejectionTests(unittest.TestCase):
 
     def test_too_wide_banner_rejected_even_if_named_logo(self):
         self.assertIn("太扁", logo.rejection(self.open(png(800, 100)), "logo_img"))
+
+    def test_illustration_og_image_rejected_unless_url_says_logo(self):
+        img = self.open(illustration())
+        self.assertGreater(logo.color_count(img), logo.OG_FLAT_COLORS)
+        self.assertIn("插畫", logo.rejection(img, "og_image", "https://npo.example.org/uploads/166主視覺.jpg"))
+        self.assertIsNone(logo.rejection(img, "og_image", "https://npo.example.org/uploads/site-logo-square.png"))
+
+    def test_white_logo_on_transparent_rejected(self):
+        img = Image.new("RGBA", (300, 100), (0, 0, 0, 0))
+        img.paste((255, 255, 255, 255), (20, 20, 280, 80))
+        self.assertIn("看不到", logo.rejection(img, "logo_img"))
+        dark = Image.new("RGBA", (300, 100), (0, 0, 0, 0))
+        dark.paste((30, 60, 120, 255), (20, 20, 280, 80))
+        self.assertIsNone(logo.rejection(dark, "logo_img"))
+
+    def test_white_square_with_own_background_ok(self):
+        self.assertIsNone(logo.rejection(self.open(png(180, 180, (250, 250, 250, 255))), "apple_touch_icon"))
+
+    def test_typical_wide_header_logo_ok(self):
+        self.assertIsNone(logo.rejection(self.open(png(720, 140)), "logo_img"))
 
     def test_logo_img_photo_like_is_still_ok(self):
         # 標成 logo 的圖相信它（照片判斷只用在 og:image）
