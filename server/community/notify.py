@@ -1,0 +1,58 @@
+"""新的資料回報寄 Email 給管理員（LK-99）。
+
+沒設 REPORT_NOTIFY_EMAIL 或 EMAIL_HOST 就不寄（只存後台）；寄不出去只記 log，不影響回報本身。
+回報人留的聯絡方式是 Email 時放進 Reply-To，管理員按「回覆」就能直接回他。
+"""
+
+import logging
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.mail import EmailMessage
+from django.core.validators import validate_email
+
+logger = logging.getLogger(__name__)
+
+
+def _is_email(value: str) -> bool:
+    try:
+        validate_email(value)
+    except ValidationError:
+        return False
+    return True
+
+
+def report_email(report) -> EmailMessage:
+    site = settings.SITE_URL.rstrip("/")
+    org = report.organization
+    who = f"{org.name}（{org.ubn}）" if org else "沒有指定組織"
+    lines = [
+        f"組織：{who}",
+        f"問題類型：{report.get_kind_display()}",
+        f"在哪一頁：{site}{report.page_url}" if report.page_url else "在哪一頁：（沒帶）",
+        f"聯絡方式：{report.contact or '（沒留）'}",
+        "",
+        report.message,
+        "",
+        f"後台處理：{site}/admin/community/datareport/{report.pk}/change/",
+    ]
+    contact = report.contact.strip()
+    return EmailMessage(
+        subject=f"[NPOFile] 新的資料回報：{report.get_kind_display()}｜{org.name if org else '未指定組織'}",
+        body="\n".join(lines),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=settings.REPORT_NOTIFY_EMAIL,
+        reply_to=[contact] if _is_email(contact) else None,
+    )
+
+
+def notify_new_report(report) -> bool:
+    """寄出回傳 True；沒設定或寄失敗回傳 False。"""
+    if not (settings.REPORT_NOTIFY_EMAIL and settings.EMAIL_HOST):
+        return False
+    try:
+        report_email(report).send()
+    except Exception:  # 寄信失敗不能讓回報失敗
+        logger.exception("資料回報 #%s 的通知信寄不出去", report.pk)
+        return False
+    return True

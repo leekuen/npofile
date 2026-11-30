@@ -396,6 +396,21 @@ class ApiTests(TestCase):
     def test_detail_404(self):
         self.assertEqual(self.client.get("/api/orgs/99999999").status_code, 404)
 
+    def test_share_card_fields_match_detail(self):
+        """分享預覽圖（LK-95）：只給圖上用的欄位，數字跟組織頁同口徑；查無統編 404"""
+        r = self.client.get("/api/orgs/11111111/share")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("public", r["Cache-Control"])
+        share = r.json()
+        detail = self.client.get("/api/orgs/11111111").json()
+        self.assertEqual(
+            set(share), {"ubn", "name", "has_data", "disclosure_level", "public_raised_5y", "penalty_count_5y"}
+        )
+        for key in ("ubn", "name", "has_data", "disclosure_level", "penalty_count_5y"):
+            self.assertEqual(share[key], detail[key], key)
+        self.assertEqual(share["penalty_count_5y"], 1)
+        self.assertEqual(self.client.get("/api/orgs/99999999/share").status_code, 404)
+
     def test_achievement_rate(self):
         AnnualFundraising.objects.create(organization=self.c, year=period.since_roc_year() + 1, raised=66358, target=1500000)
         rows = self.client.get("/api/orgs/33333333").json()["annual_records"]

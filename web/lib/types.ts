@@ -391,6 +391,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   /** 標誌（LK-68）；沒有、下架、不再抓取是 null */
   logo: OrgLogo | null;
   updated_at: string;
+  /** 組織頁上有任一種紀錄（LK-46 口徑）；有的才產生專屬分享預覽圖（LK-95） */
+  has_data: boolean;
 }
 
 /** 成果數字（LK-59）：value_text 照官網原寫法；as_of 是西元 YYYY 或 YYYY-MM（空字串＝看不出來）；
@@ -756,4 +758,14 @@ export interface Guide {
   cares: { key: string; label: string }[];
   /** 這次有勾的（後端整理過：認得的、固定順序） */
   picked: string[];
+}
+
+/** 分享預覽圖用的組織摘要（LK-95，/api/orgs/<統編>/share）：數字口徑同組織頁與列表 */
+export interface OrgShareCard {
+  ubn: string;
+  name: string;
+  has_data: boolean;
+  disclosure_level: number;
+  public_raised_5y: number;
+  penalty_count_5y: number;
 }

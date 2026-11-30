@@ -20,11 +20,16 @@ export async function generateMetadata({ params }: PageProps<"/orgs/[ubn]">): Pr
   const title = orgTitle(org);
   const description = orgMetaDescription(org);
   const canonical = `/orgs/${org.ubn}`;
+  // LK-95：有資料的組織用自己的分享預覽圖（名稱、揭露層級、募款、裁罰）；其他沿用全站共用圖
+  const image = org.has_data
+    ? { url: `${canonical}/share.png`, width: 1200, height: 630, alt: `${org.name}：揭露層級、近 5 年公開募款與裁罰筆數` }
+    : SITE_OG_IMAGE;
   return {
     title,
     description,
     alternates: { canonical },
-    openGraph: { type: "website", title, description, url: canonical, locale: "zh_TW", images: [SITE_OG_IMAGE] },
+    openGraph: { type: "website", title, description, url: canonical, locale: "zh_TW", images: [image] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 

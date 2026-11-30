@@ -12,6 +12,7 @@ import type {
   Guide,
   GuidePool,
   OrgDetail,
+  OrgShareCard,
   OrgSummary,
   Page,
   Stats,
@@ -70,6 +71,12 @@ export const getOrg = cache(async (ubn: string) => {
   if (!/^\d{8}$/.test(ubn)) return null;
   return get<OrgDetail>(`/api/orgs/${ubn}`);
 });
+
+/** 分享預覽圖（LK-95）：只拿圖上要用的幾個欄位 */
+export async function getOrgShareCard(ubn: string) {
+  if (!/^\d{8}$/.test(ubn)) return null;
+  return get<OrgShareCard>(`/api/orgs/${ubn}/share`);
+}
 
 /** sitemap.xml 用（LK-79）：有資料的組織統編與更新時間 */
 export async function getSitemapOrgs() {

@@ -1,7 +1,7 @@
 ---
 id: LK-97
 title: 組織介紹只顯示 AI 整理過的
-status: 開發中
+status: 完成
 roles: [大眾]
 owner: claude-cc-LK-97
 depends: []
@@ -55,11 +55,11 @@ updated: 2026-11-30
 
 ## 驗收標準
 
-- [ ] 正式站：顯示中的理念 = 933 筆（registry 656＋twnpos 220＋website 57），只取第一句的 613 筆不顯示
-- [ ] W1 /api/orgs/04140854 的 mission 為 null、組織頁頂端沒有介紹區塊；/orgs/19330558 這類 AI 整理過的照常
-- [ ] W2 推薦卡：只取第一句的組織寫「理念：尚無資料」；有理念的小字是「由本站用 AI 整理」
-- [ ] W3 /about 不再出現「由本站摘要」
-- [ ] 後端測試全過（新增 `test_only_claude_or_admin_missions_shown`）
+- [x] 正式站：顯示中的理念 = 933 筆（registry 656＋twnpos 220＋website 57），只取第一句的 613 筆不顯示
+- [x] W1 /api/orgs/04140854 的 mission 為 null、組織頁頂端沒有介紹區塊；/orgs/19330558 這類 AI 整理過的照常
+- [x] W2 推薦卡：只取第一句的組織寫「理念：尚無資料」；有理念的小字是「由本站用 AI 整理」
+- [x] W3 /about 不再出現「由本站摘要」
+- [x] 後端測試全過（新增 `test_only_claude_or_admin_missions_shown`）
 
 ## 邊界（明確不做什麼）
 
@@ -75,3 +75,7 @@ updated: 2026-11-30
   · 沒走的是：W1、W2、W3（組織頁頁首、推薦卡理念、資料說明頁文字）
   · 為什麼：要正式站的真資料（613 筆只取第一句）才看得出差別；本機以後端測試涵蓋（組織頁 API 不回、推薦卡不算有理念）
   · 誰該補走：上 prod 後由 agent 用 HTTP 腳本看 /api/orgs/04140854、/api/home/guide、/about
+- 正式機驗收（2026-11-30 18:06 上線，prod 470e48a）：走查（HTTP 腳本）W1 /api/orgs/04140854 mission 為 null、/orgs/04140854 頁面不再有那句半截介紹；/api/orgs/19330558 照常顯示 AI 整理的介紹。顯示中理念 933／1,546 筆（只取第一句的 613 筆不顯示）。
+- 走查（HTTP 腳本）W2 /api/home/guide 24 張推薦卡 23 張有理念，都是 AI 整理過的；推薦卡標示文字改「由本站用 AI 整理」。
+- 走查（HTTP 腳本）W3 /about 出現「還沒經過 AI 整理的不顯示」，不再有「由本站摘要」。
+- 使用者要求順便重跑 AI 整理：18:06 起手動跑 `crawl orgsite_mission`（MISSION_SUMMARY_MAX_PER_RUN=700，只取第一句的排最前面），整理好的會自動出現。
