@@ -151,6 +151,14 @@ class ReadTests(TestCase):
         self.assertEqual((rec.payload["url"], rec.payload["doc_kind"]), (page, "annual"))
         self.assertIn("影響力報告", rec.payload["title"])
 
+    def test_homepage_itself_not_a_report(self):
+        page = f"{SITE}/"
+        sub = self.submit(page)
+        self.run_queue({page: ("text/html", "<html><head><title>測試基金會</title></head><body>歡迎</body></html>")})
+        sub.refresh_from_db()
+        self.assertEqual((sub.status, CrawlRecord.objects.count()), ("nothing", 0))
+        self.assertEqual(len(mail.outbox), 1)  # 沒找到也通知，管理員可以聯絡組織
+
     def test_other_domain_flagged_and_unreachable_failed(self):
         pdf = "https://drive.example.com/x/report.pdf"
         self.submit(pdf)
@@ -161,6 +169,21 @@ class ReadTests(TestCase):
         self.assertEqual(bad.status, "failed")
         self.assertIn("讀不到", bad.result)
 
+    def test_already_on_site_skipped_unless_kind_differs(self):
+        pdf = f"{SITE}/files/{YEAR}work-fin.pdf"
+        OrgDocument.objects.create(organization=self.org, year=YEAR, kind="financial", title="工作報告及財務報告", url=pdf)
+        same = self.submit(pdf, kind="financial")
+        self.run_queue({pdf: ("application/pdf", "")})
+        same.refresh_from_db()
+        self.assertEqual((same.found, CrawlRecord.objects.count()), (0, 0))
+        self.assertIn("本站已經有", same.result)
+
+        other = self.submit(pdf, kind="work")  # 組織說這份也是工作報告
+        self.run_queue({pdf: ("application/pdf", "")})
+        rec = CrawlRecord.objects.get()
+        self.assertEqual(rec.payload["doc_kind"], "work")
+        self.assertIn("本站目前把這份歸成「財務報告」", rec.review_note)
+
     def test_resubmit_same_report_not_duplicated(self):
         pdf = f"{SITE}/files/report.pdf"
         self.submit(pdf)
@@ -169,7 +192,7 @@ class ReadTests(TestCase):
         self.run_queue({pdf: ("application/pdf", "")})
         again.refresh_from_db()
         self.assertEqual(CrawlRecord.objects.count(), 1)
-        self.assertIn("之前都送過了", again.result)
+        self.assertIn("沒有新的要審", again.result)
 
     def test_unsafe_url_never_fetched(self):
         sub = self.submit("http://127.0.0.1/a.pdf")
