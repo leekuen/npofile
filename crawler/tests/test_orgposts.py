@@ -159,6 +159,55 @@ class PostListTests(unittest.TestCase):
         self.assertNotIn("jpg", repr(post.as_dict()))
 
 
+class LeftoverTextTests(unittest.TestCase):
+    """正式站第一次跑（2026-11-30）看到的殘留字，照原網頁結構縮短。"""
+
+    def parse(self, html, page="https://npo.example.org/"):
+        return orgposts.parse_posts(html, page)
+
+    def test_see_more_and_read_buttons_dropped(self):
+        # 兒福聯盟：卡片整個是連結，開頭是「觀看更多」；有幾家摘要最後接「Read」
+        posts = self.parse("""
+        <div><a href="/news/3669">觀看更多 【2027愛孩子公益年曆】用365天的暖心插畫陪伴你 活動消息</a><span>2026-11-20</span></div>
+        <div><h3><a href="/news/3671">寒冬送暖計畫｜替孩子擋住寒冬</a></h3><span>2026-11-30</span>
+        <p>觀看更多 9 歲的他和 7 歲的弟弟，從小由 70 多歲的曾祖父母照顧。</p></div>
+        <div><a href="/info/133">重要防詐提醒</a><span>2026-11-10</span><p>守護您的每一份愛心，讓善意安心傳遞 <a href="/info/133">Read</a></p></div>""")
+        got = {p.url.rsplit("/", 1)[1]: p for p in posts}
+        self.assertEqual(got["3669"].title, "【2027愛孩子公益年曆】用365天的暖心插畫陪伴你")
+        self.assertEqual(got["3671"].summary, "9 歲的他和 7 歲的弟弟，從小由 70 多歲的曾祖父母照顧。")
+        self.assertEqual(got["133"].summary, "守護您的每一份愛心，讓善意安心傳遞")
+
+    def test_wordpress_chinese_date_and_image_url(self):
+        # 陳綢阿嬤基金會（WordPress）：日期寫「26 11 月, 2026」，旁邊還有圖片資料夾網址的字
+        posts = self.parse("""<article><h2><a href="/gift">這個聖誕節，你想送出什麼禮物？</a></h2>
+        <span>26 11 月, 2026</span> <span>https://lst.org.tw/wp-content/uploads/2026/11/</span></article>""")
+        self.assertEqual(posts[0].published_on, date(2026, 11, 26))
+        self.assertEqual(posts[0].summary, "")
+        self.assertEqual(orgposts.parse_date("13 10 月, 2026"), date(2026, 10, 13))
+
+    def test_event_fields_cut_from_title(self):
+        # 微風基金會：連結文字只有「詳細內容」，標題得從區塊文字取，後面接活動欄位
+        posts = self.parse("""<div>最新活動 【微風25．光啟新章】聖誕點燈晚會 ※ 活動時間：2026.12.06 ※ 活動地點：微風廣場
+        <a href="/activity_detail157.htm">詳細內容</a></div>""")
+        self.assertEqual(posts[0].title, "【微風25．光啟新章】聖誕點燈晚會")
+
+    def test_category_pages_and_arrows(self):
+        # 陳綢阿嬤基金會：側欄的分類連結也帶日期；微風基金會：標題後面接「→」
+        posts = self.parse("""<li><a href="/category/%e6%b4%bb%e5%8b%95/">活動訊息</a> 26 11 月, 2026</li>
+        <li><a href="/n/2">活動訊息</a> 2026-11-02</li>
+        <li><a href="/n/3">【警警相依】2026 公益寫真月曆捐贈儀式 →</a> 2025-12-23</li>""")
+        self.assertEqual([p.title for p in posts], ["【警警相依】2026 公益寫真月曆捐贈儀式"])
+
+    def test_same_title_two_urls_once(self):
+        posts = [orgposts.Post("聖誕點燈晚會", "https://npo.example.org/activity/157", date(2026, 11, 5)),
+                 orgposts.Post("聖誕點燈晚會", "https://npo.example.org/news/76", date(2026, 11, 5))]
+        self.assertEqual(len(orgposts.recent(posts, TODAY)), 1)
+
+    def test_real_titles_ending_in_event_words_kept(self):
+        posts = self.parse('<div><a href="/n/1">【微風】 聖誕點燈活動</a> 2026-11-01</div>')
+        self.assertEqual(posts[0].title, "【微風】 聖誕點燈活動")
+
+
 class RecentTests(unittest.TestCase):
     def post(self, d, url=None):
         return orgposts.Post(f"文章 {d}", url or f"https://npo.example.org/{d}", d)
