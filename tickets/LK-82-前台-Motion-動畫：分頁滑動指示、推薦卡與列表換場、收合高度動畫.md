@@ -81,12 +81,12 @@ updated: 2026-11-30
   LK-77 還沒合進 stage 的 1px 修正（nav `pb-px`）已一併帶進 OrgTabs。
 - 有 `data-ink` 的分頁不畫 LK-73 的 `::after` 底線（globals.css）；其他分頁照舊。
 - 走查（2026-11-30，本機 next build＋start，API 接線上 prod 唯讀資料，port 3082，launch.json `npofile-lk82`）：
-  - W1 /?pick=welfare → 教育 → 社福：舊卡 0.15 秒淡出、新卡依序浮上、最後停在該領域的 3 張；/?mode=db 探索分頁底線從第 1 頁籤滑到第 3 頁籤（48→165→244 px），只有一條。
-  - W2 /?field=welfare 翻第 2 頁：整批淡出（1→0）再淡入，11,287 筆、20 列不變；移除「臺北市」條件 1,507 → 11,287 筆同樣換場；/donors 翻頁同樣（名次 1 → 21）。
-  - W3 /orgs/04124664 點「財務與年報」：底線途經中間頁籤滑過去、只有一條、網址 ?tab=finance；直接開 ?tab=penalties 停在受裁罰紀錄；分頁列 scrollHeight = clientHeight（沒有直向捲軸）。
+  - 走查（agent 瀏覽器腳本）W1 /?pick=welfare → 教育 → 社福：舊卡 0.15 秒淡出、新卡依序浮上、最後停在該領域的 3 張；合進 LK-80 後按「再推薦三個」同一排換成下一輪 3 張（round=1，aria-label 保留）；/?mode=db 探索分頁底線從第 1 頁籤滑到第 3 頁籤（48→165→244 px），只有一條。
+  - 走查（agent 瀏覽器腳本）W2 /?field=welfare 翻第 2 頁：整批淡出（1→0）再淡入，11,287 筆、20 列不變；移除「臺北市」條件 1,507 → 11,287 筆同樣換場；/donors 翻頁同樣（名次 1 → 21）。
+  - 走查（agent 瀏覽器腳本）W3 /orgs/04124664 點「財務與年報」：底線途經中間頁籤滑過去、只有一條、網址 ?tab=finance；直接開 ?tab=penalties 停在受裁罰紀錄；分頁列 scrollHeight = clientHeight（沒有直向捲軸）。
     收合區塊 4 個（AI 整理說明、看全部 6 筆、其他紀錄、資料問題回報）打開後高度從 20/48 px 撐到內容高度、關上收回；打開後卡片陰影沒被切。
-  - W5 375px：/?pick=welfare、/orgs/04124664、/donors 的 scrollWidth 都是 375。
-  - W6 伺服器輸出的 HTML（fetch 原始頁）沒有任何 opacity:0 的元素；組織頁底線在伺服器 HTML 就有。
+  - 走查（agent 瀏覽器腳本）W5 375px：/?pick=welfare、/orgs/04124664、/donors 的 scrollWidth 都是 375。
+  - 走查（HTML 檢查）W6 伺服器輸出的 HTML（fetch 原始頁）沒有任何 opacity:0 的元素；組織頁底線在伺服器 HTML 就有。
   - lint、tsc、next build、web 測試 9/9 通過。
 
 ⚠️ 走查未完成
