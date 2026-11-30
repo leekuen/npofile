@@ -285,6 +285,8 @@ function OrgSummary({ org }: { org: OrgDetail }) {
       value: penalized ? penaltyCountText(org.penalty_count_5y, org.penalty_major_count) : "近 5 年沒有重大或一般紀錄",
       tone: penalized ? "bg-red-50 text-red-900 ring-1 ring-red-300" : "surface text-ink-900",
       icon: penalized ? "⚠" : "✓",
+      // 這張是一句話不是金額：手機半寬卡片放不下要換行，不能切掉（LK-66）
+      wrap: true,
     },
     {
       tab: "donations",
@@ -328,7 +330,11 @@ function OrgSummary({ org }: { org: OrgDetail }) {
             className={`flex h-full flex-col rounded-2xl px-3 py-2.5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)] motion-reduce:hover:translate-y-0 sm:px-4 sm:py-3 ${it.tone}`}
           >
             <span className="text-xs text-ink-600">{it.label}</span>
-            <span className="mt-1 flex items-center gap-x-1.5 font-num text-sm font-semibold whitespace-nowrap tabular-nums sm:text-base">
+            <span
+              className={`mt-1 flex items-center gap-x-1.5 font-num text-sm font-semibold tabular-nums sm:text-base ${
+                "wrap" in it && it.wrap ? "text-pretty" : "whitespace-nowrap"
+              }`}
+            >
               {it.icon && (
                 <span aria-hidden className="hidden sm:inline">
                   {it.icon}
