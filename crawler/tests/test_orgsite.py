@@ -227,7 +227,7 @@ DRIVE_2025 = "https://drive.google.com/file/d/1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X/
 DRIVE_2023 = "https://drive.google.com/file/d/1DR6xfd5WiSHrjzVC0OtvILBobnPCd8uZ/view"
 # 均一官網的報告列表（LK-89）：年報是網頁、近兩年財報用自家短網址
 JUNYI_REPORT = """<html><body>
-<a href="/2025-annual-report/">年度報告</a> <a href="/2024/05/annual-report-launch/">發表會</a>
+<a href="/2025-annual-report/">年度報告</a> <a href="/2024/05/annual-report-launch/">發表會</a> <a href="/news/annual-report/114-1">向陽114年1-2月大事紀</a>
 <a href="/reports/">年度報告</a> <a href="/fundraising-activity-report">勸募活動報告</a>
 <a href="https://official.junyiacademy.org/2025-annual-report/">2025 年度影響力報告</a>
 <a href="https://link.junyiacademy.org/9abbtt">2025 年財務報表暨會計師查核報告</a>
@@ -300,6 +300,7 @@ class WebReportTests(unittest.TestCase):
             self.assertNotIn(JUNYI + skipped, by_url)
         self.assertNotIn("https://other-news.com/2024-annual-report", by_url)
         self.assertNotIn(JUNYI + "2024/05/annual-report-launch/", by_url)  # 年度只在網址上（文章日期）不算
+        self.assertNotIn(JUNYI + "news/annual-report/114-1", by_url)  # 「報告」只在網址上不算
         self.assertIn(JUNYI + "2025-annual-report/", nav)  # 報告網頁照樣往下走
 
     def test_discover_resolves_short_links(self):

@@ -302,8 +302,9 @@ def _web_report(own: str, url_text: str, url: str, page_url: str) -> DocLink | N
         return None
     title = _title(own, url_text, year, KIND_LABELS[kind])
     if _host(url) == _host(page_url):
-        # 年度要寫在連結字上：導覽列「年度報告」連到最新一期、網址帶西元的，標題不清楚；WordPress 文章網址的日期也不算
-        if kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(own_all) and find_year(own) is not None:
+        # 年度寫在連結字上：導覽列「年度報告」連到最新一期、網址帶西元的，標題不清楚；WordPress 文章網址的日期也不算
+        # 「報告」也要寫在連結字上：網址分類叫 annual-report 的雙月大事紀不算（向陽協會 /news/annual-report/）
+        if kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(own) and find_year(own) is not None:
             return DocLink(year, kind, title, url, page_url)
         return None
     host = _host(url)
