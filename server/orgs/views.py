@@ -210,5 +210,5 @@ def home_guide(request):
 
 @api_view(["GET"])
 def home_guide_pool(request):
-    """引導模式「再骰三個」（LK-80）：一個領域第 round 輪的三個推薦；不認得的領域回 {"pool": null}。"""
+    """引導模式「再推薦三個」（LK-80）：一個領域第 round 輪的三個推薦；不認得的領域回 {"pool": null}。"""
     return Response({"pool": home.pool(request.query_params)})

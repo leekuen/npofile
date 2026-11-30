@@ -497,7 +497,7 @@ class CareTests(PickBase):
 
 
 class PoolTests(PickBase):
-    """引導模式「再骰三個」（LK-80）：同一套候選與順序往下翻三個，翻到底繞回第 1 輪。"""
+    """引導模式「再推薦三個」（LK-80）：同一套候選與順序往下翻三個，翻到底繞回第 1 輪。"""
 
     def setUp(self):
         super().setUp()

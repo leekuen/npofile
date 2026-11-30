@@ -42,7 +42,7 @@ export function ModeTabs({ mode }: { mode: "guide" | "db" }) {
   );
 }
 
-/** 引導模式的網址（LK-78）：pick＝點進的領域、care＝我在意的事（LK-56）、round＝再骰到第幾輪（LK-80，0 起算、0 不寫） */
+/** 引導模式的網址（LK-78）：pick＝點進的領域、care＝我在意的事（LK-56）、round＝再推薦到第幾輪（LK-80，0 起算、0 不寫） */
 function guideHref(pick: string, care: string[] = [], round = 0) {
   const parts = [];
   if (pick) parts.push(`pick=${encodeURIComponent(pick)}`);
@@ -143,7 +143,7 @@ function FieldTile({ f, i }: { f: GuideField; i: number }) {
   );
 }
 
-/** 「再骰三個」（LK-80）：照推薦順序換下一批三個，最後一輪再按回到第 1 輪；符合的不到 4 個就不出現 */
+/** 「再推薦三個」（LK-80）：照推薦順序換下一批三個，最後一輪再按回到第 1 輪；符合的不到 4 個就不出現 */
 function RerollButton({ pool, f, picked }: { pool: GuidePool; f: GuideField; picked: string[] }) {
   if (pool.rounds < 2) return null;
   const next = (pool.round + 1) % pool.rounds;
@@ -154,8 +154,8 @@ function RerollButton({ pool, f, picked }: { pool: GuidePool; f: GuideField; pic
         scroll={false}
         className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-300 bg-white px-5 text-sm font-semibold text-brand-900 shadow-sm transition-colors hover:border-brand-400 hover:bg-brand-50"
       >
-        <span aria-hidden>🎲</span>
-        {next === 0 ? "從頭再看一次" : "再骰三個"}
+        {next === 0 ? "從頭再看一次" : "再推薦三個"}
+        <span aria-hidden>{next === 0 ? "↺" : "→"}</span>
       </Link>
       <span className="text-sm tabular-nums text-ink-600">
         第 {pool.round + 1}／{pool.rounds} 輪・共 {formatNumber(pool.total)} 個符合
@@ -244,7 +244,7 @@ export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: st
   let guide;
   let pool: GuidePool | null = null;
   try {
-    // 點進領域時一起拿「再骰三個」那一輪（LK-80）；它壞了不擋整頁，退回引導模式那三張
+    // 點進領域時一起拿「再推薦三個」那一輪（LK-80）；它壞了不擋整頁，退回引導模式那三張
     [guide, pool] = await Promise.all([getGuide(care), pick ? getGuidePool(pick, care, round).catch(() => null) : null]);
   } catch (e) {
     if (e instanceof ApiUnavailableError) {
