@@ -2,13 +2,11 @@ import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 
 import { formatMoney, formatNumber } from "@/lib/format";
-import { fieldFromTags } from "@/lib/org-avatar";
 import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
 import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
-import { OrgAvatar } from "./org-avatar";
 import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge } from "./ui";
 
 const PAGE_SIZE = 20;
@@ -250,7 +248,8 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
 }
 
 /** 組織列表（首頁與鑽石級專頁共用，LK-46）。LK-76 參照 Candid 搜尋結果：
- * 左邊標誌｜中間名稱＋層級、所在地｜統編｜類型、分類標籤｜右邊三個數字（標籤靠左、數字靠右），列與列用虛線隔開；
+ * 名稱＋層級、所在地｜統編｜類型、分類標籤｜右邊三個數字（標籤靠左、數字靠右），列與列用虛線隔開；
+ * 清單不放標誌（官網 LOGO 寬窄不一、字母章只是重複名稱第一字，混在清單裡搶走名稱與數字），標誌只在組織頁；
  * 手機數字移到名稱下面、一樣「標籤：數字」一行一個。 */
 export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
   return (
@@ -259,9 +258,8 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
         <li key={org.ubn} style={order(i)} className="stagger animate-rise">
           <Link
             href={`/orgs/${org.ubn}`}
-            className="group -mx-4 grid grid-cols-[3rem_minmax(0,1fr)] gap-x-4 gap-y-3 px-4 py-5 transition-colors hover:bg-brand-50/40 sm:-mx-6 sm:grid-cols-[6rem_minmax(0,1fr)] sm:px-6 lg:grid-cols-[6rem_minmax(0,1fr)_17rem] lg:gap-x-8"
+            className="group -mx-4 grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-3 px-4 py-5 transition-colors hover:bg-brand-50/40 sm:-mx-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-x-8"
           >
-            <OrgAvatar name={org.name} field={fieldFromTags(org.tags)} logoUrl={org.logo_url} variant="card" />
             <div className="min-w-0 space-y-2">
               <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span className="font-display text-lg leading-snug font-bold text-brand-900 underline-offset-2 group-hover:underline">
@@ -290,7 +288,7 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
                 </p>
               )}
             </div>
-            <dl className="col-span-2 grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-2 text-sm sm:col-start-2 sm:col-end-3 sm:max-w-sm lg:col-span-1 lg:col-start-3 lg:max-w-none">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-2 text-sm sm:max-w-sm lg:max-w-none">
               <OrgFigure label="近 5 年公開募款">
                 {org.public_raised_5y > 0 ? formatMoney(org.public_raised_5y) : <span className="text-ink-400">—</span>}
               </OrgFigure>
@@ -332,7 +330,6 @@ export function OrgSearchSkeleton() {
       <div className="surface divide-y divide-dashed divide-ink-300 px-4 sm:px-6">
         {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className="flex items-start gap-4 py-5">
-            <Skeleton className="size-12 rounded-xl sm:h-14 sm:w-24" />
             <div className="flex-1 space-y-2">
               <Skeleton className="h-5 w-1/2" />
               <Skeleton className="h-3 w-1/3" />
