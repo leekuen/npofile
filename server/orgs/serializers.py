@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from . import category_api, company_esg, donor_rules, period, scoring, spending
 from . import impact as org_impact
+from . import logo as org_logo
 from . import mission as org_mission
 
 from .models import (
@@ -31,13 +32,18 @@ class OrganizationListSerializer(serializers.ModelSerializer):
     penalty_major_count = serializers.IntegerField()
     tags = serializers.SerializerMethodField()
     latest_revenue = serializers.SerializerMethodField()
+    # 標誌縮圖網址（LK-68）；沒有是 null。查詢要先過 orgs.logo.with_logo
+    logo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
         fields = (
             "ubn", "name", "org_type", "city", "status", "status_label", "disclosure_level", "penalty_count_5y",
-            "penalty_major_count", "public_raised_5y", "tags", "latest_revenue",
+            "penalty_major_count", "public_raised_5y", "tags", "latest_revenue", "logo_url",
         )
+
+    def get_logo_url(self, obj):
+        return org_logo.list_url(obj)
 
     def get_latest_revenue(self, obj):
         year = getattr(obj, "fin_year", None)
@@ -224,6 +230,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     news = serializers.SerializerMethodField()
     # 近期動態（LK-69）：官網上的社群帳號與近 12 個月的官網文章標題；都沒有是 null
     updates = serializers.SerializerMethodField()
+    # 標誌（LK-68）：{url, width, height, page_url, manual}；沒有、下架、不再抓取是 null
+    logo = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
@@ -233,7 +241,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "news", "updates", "updated_at",
+            "spending", "mission", "impact", "news", "updates", "logo", "updated_at",
         )
 
     def get_grants(self, obj):
@@ -283,6 +291,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_impact(self, obj):
         return org_impact.for_org(obj)
+
+    def get_logo(self, obj):
+        return org_logo.for_org(obj)
 
     def get_mission(self, obj):
         """組織理念（LK-54）：官網抓到的要管理員核准才有；優先順序見 orgs/mission.py。"""

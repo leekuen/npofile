@@ -10,6 +10,7 @@ const KINDS = [
   { value: "ai", label: "AI 摘要或讀出的數字不對" },
   { value: "missing", label: "少了資料" },
   { value: "remove", label: "希望下架（例如個人資料）" },
+  { value: "image", label: "圖片（標誌）有誤或希望移除" },
   { value: "other", label: "其他" },
 ] as const;
 
@@ -21,9 +22,9 @@ export type ReportPrefill = { kind: string; message: string };
 const FIELD =
   "w-full rounded-xl border border-ink-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none";
 
-export function ReportForm({ ubn = "" }: { ubn?: string }) {
+export function ReportForm({ ubn = "", initialKind }: { ubn?: string; initialKind?: string }) {
   const pathname = usePathname();
-  const [kind, setKind] = useState<string>("wrong");
+  const [kind, setKind] = useState<string>(initialKind ?? "wrong");
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
   const [website, setWebsite] = useState(""); // 給機器人填的陷阱，畫面上藏起來
@@ -104,7 +105,11 @@ export function ReportForm({ ubn = "" }: { ubn?: string }) {
           onChange={(e) => setMessage(e.target.value)}
           rows={3}
           maxLength={MAX}
-          placeholder="例：113 年總收入多了一個零，原始報告寫 3,691 萬"
+          placeholder={
+            kind === "image"
+              ? "例：這不是本會的標誌／本會不同意使用標誌，請移除"
+              : "例：113 年總收入多了一個零，原始報告寫 3,691 萬"
+          }
           className={`field-sizing-content min-h-24 ${FIELD}`}
           aria-invalid={error ? true : undefined}
         />

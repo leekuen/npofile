@@ -1,0 +1,220 @@
+"""組織標誌（LK-68）：抓到直接上架、組織頁與列表看得到、管理員換圖／下架／不再抓取、不進 crawl all。"""
+
+import base64
+import io
+from io import StringIO
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import TestCase
+from npofile_crawler import logo as crawler_logo
+from npofile_crawler.items import Item
+from PIL import Image
+
+from crawling import logo_targets
+from crawling.ingest import run_source
+from crawling.models import CrawlerSource, CrawlRecord, OrgLogoCheck
+from orgs.models import Organization, OrgLogo
+
+UBN = "00968297"
+
+
+def webp(w=120, h=120, color=(10, 120, 200, 255)):
+    buf = io.BytesIO()
+    Image.new("RGBA", (w, h), color).save(buf, "WEBP")
+    return buf.getvalue()
+
+
+def item(data=None, ubn=UBN, method="logo_img"):
+    data = data or webp()
+    logo = crawler_logo.Logo(data, 120, 120, method, "https://npo.example.org/img/logo.png", "https://npo.example.org/")
+    return logo.item(ubn)
+
+
+class LogoIngestTests(TestCase):
+    def setUp(self):
+        self.source = CrawlerSource.objects.get(key="orgsite_logo")
+        self.org = Organization.objects.create(ubn=UBN, name="財團法人自閉症基金會", website="https://npo.example.org/")
+
+    def detail(self):
+        return self.client.get(f"/api/orgs/{UBN}").json()["logo"]
+
+    def test_published_directly_and_shown(self):
+        self.assertTrue(self.source.auto_approve)
+        run = run_source(self.source, items=[item()])
+        self.assertEqual((run.created, run.applied, run.pending), (1, 1, 0))
+        logo = self.detail()
+        self.assertTrue(logo["url"].startswith(f"/api/orgs/{UBN}/logo?v="))
+        self.assertEqual((logo["width"], logo["height"], logo["page_url"]), (120, 120, "https://npo.example.org/"))
+        resp = self.client.get(logo["url"])
+        self.assertEqual((resp.status_code, resp["Content-Type"]), (200, "image/webp"))
+        self.assertIn("max-age=604800", resp["Cache-Control"])
+        self.assertEqual(self.client.get(logo["url"], HTTP_IF_NONE_MATCH=resp["ETag"]).status_code, 304)
+        saved = OrgLogo.objects.get()
+        self.assertEqual((saved.method, saved.image_url), ("logo_img", "https://npo.example.org/img/logo.png"))
+        self.assertIsNotNone(saved.fetched_on)
+
+    def test_record_keeps_no_image_bytes(self):
+        run_source(self.source, items=[item()])
+        payload = CrawlRecord.objects.get(kind="logo").payload
+        self.assertNotIn("image_b64", payload)
+        self.assertEqual(len(payload["sha256"]), 64)
+
+    def test_no_logo_is_null_and_endpoint_404(self):
+        self.assertIsNone(self.detail())
+        self.assertEqual(self.client.get(f"/api/orgs/{UBN}/logo").status_code, 404)
+
+    def test_new_image_replaces_old(self):
+        run_source(self.source, items=[item()])
+        first = self.detail()["url"]
+        run_source(self.source, items=[item(webp(color=(200, 10, 10, 255)))])
+        self.assertNotEqual(self.detail()["url"], first)
+        self.assertEqual(OrgLogo.objects.count(), 1)
+
+    def test_hidden_not_shown_but_still_updated(self):
+        run_source(self.source, items=[item()])
+        OrgLogo.objects.update(status=OrgLogo.Status.HIDDEN)
+        self.assertIsNone(self.detail())
+        self.assertEqual(self.client.get(f"/api/orgs/{UBN}/logo").status_code, 404)
+        old = OrgLogo.objects.get().sha256
+        run_source(self.source, items=[item(webp(color=(0, 200, 0, 255)))])
+        logo = OrgLogo.objects.get()
+        self.assertNotEqual(logo.sha256, old)
+        self.assertEqual(logo.status, OrgLogo.Status.HIDDEN)
+
+    def test_blocked_and_manual_not_overwritten(self):
+        for kw in ({"status": OrgLogo.Status.BLOCKED}, {"manual": True}):
+            OrgLogo.objects.all().delete()
+            OrgLogo.objects.create(organization=self.org, sha256="a" * 64, image=b"x", **kw)
+            run_source(self.source, items=[item(webp(color=(kw.get("manual") and 1 or 2, 0, 0, 255)))])
+            self.assertEqual(OrgLogo.objects.get().sha256, "a" * 64)
+        self.assertIn("沒有覆蓋", CrawlRecord.objects.filter(kind="logo").last().review_note)
+
+    def test_list_has_logo_url(self):
+        Organization.objects.create(ubn="11111111", name="沒有標誌協會", has_data=True)
+        self.org.has_data = True
+        self.org.save()
+        run_source(self.source, items=[item()])
+        rows = {r["ubn"]: r for r in self.client.get("/api/orgs").json()["results"]}
+        self.assertTrue(rows[UBN]["logo_url"].startswith(f"/api/orgs/{UBN}/logo?v="))
+        self.assertIsNone(rows["11111111"]["logo_url"])
+
+    def test_bad_image_data_does_not_break_batch(self):
+        bad = Item("logo", UBN, {"image_b64": "", "sha256": "", "width": 0, "height": 0}, external_id=UBN)
+        run = run_source(self.source, items=[bad])
+        self.assertEqual(run.status, "success")
+        self.assertFalse(OrgLogo.objects.exists())
+
+
+class LogoTargetTests(TestCase):
+    def test_skips_blocked_manual_social_and_no_website(self):
+        mk = Organization.objects.create
+        a = mk(ubn="11111111", name="甲", website="https://a.example.org/")
+        b = mk(ubn="22222222", name="乙", website="https://b.example.org/")
+        c = mk(ubn="33333333", name="丙", website="https://c.example.org/")
+        mk(ubn="44444444", name="丁", website="https://www.facebook.com/d")
+        mk(ubn="55555555", name="戊")
+        OrgLogo.objects.create(organization=b, status=OrgLogo.Status.BLOCKED)
+        OrgLogo.objects.create(organization=c, manual=True)
+        self.assertEqual([t[0] for t in logo_targets.targets()], [a.ubn])
+        self.assertTrue(OrgLogoCheck.objects.filter(ubn=a.ubn).exists())
+
+    def test_least_recently_checked_first(self):
+        Organization.objects.create(ubn="11111111", name="甲", website="https://a.example.org/")
+        Organization.objects.create(ubn="22222222", name="乙", website="https://b.example.org/")
+        list(logo_targets.targets())  # 兩家都找過了；甲先
+        gen = logo_targets.targets()
+        self.assertEqual(next(gen)[0], "11111111")
+        self.assertEqual([t[0] for t in logo_targets.targets()], ["22222222", "11111111"])
+
+
+class LogoScheduleTests(TestCase):
+    def test_crawl_all_skips_weekly_source(self):
+        CrawlerSource.objects.exclude(key="orgsite_logo").update(enabled=False)
+        out = StringIO()
+        with mock.patch("crawling.management.commands.crawl.run_source") as run:
+            call_command("crawl", "all", stdout=out)
+        run.assert_not_called()
+        self.assertIn("另外排程", out.getvalue())
+
+    def test_named_run_uses_targets(self):
+        Organization.objects.create(ubn=UBN, name="甲", website="https://npo.example.org/")
+        with mock.patch("npofile_crawler.logo.pick", return_value=None) as pick:
+            run = run_source(CrawlerSource.objects.get(key="orgsite_logo"), client=mock.Mock())
+        self.assertEqual(run.status, "success")
+        self.assertEqual(pick.call_args.args[1:], ("https://npo.example.org/", "甲"))
+
+    def test_default_minutes(self):
+        self.assertEqual(CrawlerSource.objects.get(key="orgsite_logo").max_minutes, 180)
+
+    def test_crontab_has_own_slot(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[3]
+        for name in ("deploy/crontab", "docker/crontab"):
+            text = (root / name).read_text(encoding="utf-8")
+            self.assertIn("crawl orgsite_logo", text, name)
+
+
+class LogoAdminTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser("admin", "a@example.org", "pw")
+        self.client.force_login(self.admin)
+        self.org = Organization.objects.create(ubn=UBN, name="甲基金會", website="https://npo.example.org/")
+
+    def test_upload_replaces_and_locks(self):
+        buf = io.BytesIO()
+        Image.new("RGB", (600, 300), (255, 0, 0)).save(buf, "PNG")
+        resp = self.client.post("/admin/orgs/orglogo/add/", {
+            "organization": self.org.pk, "status": "shown", "note": "組織寄來新標誌",
+            "upload": SimpleUploadedFile("logo.png", buf.getvalue(), content_type="image/png"),
+        })
+        self.assertEqual(resp.status_code, 302, getattr(resp, "context", None) and resp.context["adminform"].form.errors)
+        logo = OrgLogo.objects.get()
+        self.assertEqual((logo.width, logo.height, logo.manual, logo.method), (256, 128, True, "manual"))
+        self.assertEqual(Image.open(io.BytesIO(bytes(logo.image))).format, "WEBP")
+        self.assertIsNotNone(self.client.get(f"/api/orgs/{UBN}").json()["logo"])
+        self.assertEqual(self.client.get(f"/admin/orgs/orglogo/{logo.pk}/change/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/orgs/orglogo/").status_code, 200)
+
+    def test_bad_upload_rejected(self):
+        resp = self.client.post("/admin/orgs/orglogo/add/", {
+            "organization": self.org.pk, "status": "shown",
+            "upload": SimpleUploadedFile("x.png", b"not an image", content_type="image/png"),
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(OrgLogo.objects.exists())
+
+    def test_actions_hide_show_block(self):
+        logo = OrgLogo.objects.create(organization=self.org, image=webp(), sha256="b" * 64, width=120, height=120)
+        for action, status in (("hide", "hidden"), ("show", "shown"), ("block", "blocked")):
+            self.client.post("/admin/orgs/orglogo/", {"action": action, "_selected_action": [str(logo.pk)]})
+            logo.refresh_from_db()
+            self.assertEqual(logo.status, status)
+        self.assertIsNone(self.client.get(f"/api/orgs/{UBN}").json()["logo"])
+
+
+class ImageReportKindTests(TestCase):
+    def test_image_kind_accepted(self):
+        from django.core.cache import cache
+        from rest_framework.test import APIClient
+
+        from community.models import DataReport
+
+        cache.clear()
+        Organization.objects.create(ubn=UBN, name="甲基金會")
+        c = APIClient(enforce_csrf_checks=True)
+        c.get("/api/auth/csrf")
+        resp = c.post("/api/reports", {"ubn": UBN, "page_url": f"/orgs/{UBN}", "kind": "image",
+                                       "message": "這不是我們的標誌，請移除"}, format="json",
+                      HTTP_X_CSRFTOKEN=c.cookies["csrftoken"].value)
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(DataReport.objects.get().get_kind_display(), "圖片（標誌）有誤或希望移除")
+
+
+class DecodeTests(TestCase):
+    def test_item_payload_roundtrip(self):
+        d = item().payload()
+        self.assertEqual(Image.open(io.BytesIO(base64.b64decode(d["image_b64"]))).format, "WEBP")
