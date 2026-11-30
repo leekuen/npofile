@@ -7,7 +7,7 @@ import shutil
 from collections.abc import Iterator
 
 from django.conf import settings
-from django.db.models import F, OuterRef, Subquery
+from django.db.models import Exists, F, OuterRef, Subquery
 from django.utils import timezone
 from npofile_crawler import mission, orgsite
 
@@ -18,21 +18,23 @@ from .models import CrawlerSource, CrawlRecord, OrgMissionCheck
 log = logging.getLogger(__name__)
 
 
-def targets() -> Iterator[tuple[str, str, str]]:
+def targets(redo_first: bool = False) -> Iterator[tuple[str, str, str]]:
     """有官網、主管機關名冊沒有宗旨（官方的優先，官網只補空白的）、管理員也沒改過理念的組織；
-    從沒找過的先、再來是最久沒找的。爬蟲拿走一個就記一次時間。"""
+    從沒找過的先、再來是最久沒找的。爬蟲拿走一個就記一次時間。
+    redo_first：這次有 Claude——以前只取第一句的組織排最前面，先重新整理（LK-65）。"""
     last = OrgMissionCheck.objects.filter(ubn=OuterRef("ubn")).values("checked_at")[:1]
     has_registry = RegistryEntry.objects.exclude(purpose="").exclude(organization=None).values("organization_id")
     locked = OrgMission.objects.filter(locked=True).values("organization_id")
     # 會員頁（twnpos）已經有介紹的，不再到官網找（LK-65）
     better = OrgMission.objects.filter(origin=OrgMission.Origin.TWNPOS).values("organization_id")
+    redo = OrgMission.objects.filter(organization_id=OuterRef("pk"), summary_method=OrgMission.Method.FIRST_SENTENCE, locked=False)
     qs = (
         Organization.objects.exclude(website="")
         .exclude(id__in=has_registry)
         .exclude(id__in=locked)
         .exclude(id__in=better)
-        .annotate(last_checked=Subquery(last))
-        .order_by(F("last_checked").asc(nulls_first=True), "-disclosure_level", "ubn")
+        .annotate(last_checked=Subquery(last), redo=Exists(redo))
+        .order_by(*(["-redo"] if redo_first else []), F("last_checked").asc(nulls_first=True), "-disclosure_level", "ubn")
         .values_list("ubn", "name", "website")
     )
     for ubn, name, website in qs.iterator():
@@ -101,5 +103,5 @@ def seen(source: CrawlerSource, with_claude: bool = False) -> dict[str, str]:
 
 def options(source: CrawlerSource) -> dict:
     summ = summarizer()
-    return {"mission_raw": raw(), "mission_targets": targets(), "summarizer": summ,
+    return {"mission_raw": raw(), "mission_targets": targets(redo_first=summ is not None), "summarizer": summ,
             "mission_seen": seen(source, with_claude=summ is not None)}
