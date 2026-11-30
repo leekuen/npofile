@@ -186,7 +186,7 @@ export async function OrgDetailView({
         </div>
       </div>
 
-      <DataNotice ubn={org.ubn} kind={sp.report === "image" ? "image" : undefined} />
+      <DataNotice ubn={org.ubn} report={sp.report === "image" ? "image" : sp.report === "wrong" ? "wrong" : undefined} />
       <Comments ubn={org.ubn} />
     </div>
   );
@@ -217,8 +217,9 @@ function LogoCredit({ logo, reportHref }: { logo: OrgLogo; reportHref: string })
 }
 
 /** 資料怎麼來的＋回報（LK-61）：資料抓到就直接上架、沒有人工逐筆核對，所以每頁都給回報的地方。
- * kind：從標誌旁的「申請移除或更正」進來時是 image，表單直接打開、類型先選好（LK-68） */
-function DataNotice({ ubn, kind }: { ubn: string; kind?: "image" }) {
+ * report：從標誌旁的「申請移除或更正」進來時是 image（LK-68）、從組織工具包「回報給本站」進來是 wrong（LK-96）：
+ * 表單直接打開、類型先選好，並捲到表單 */
+function DataNotice({ ubn, report }: { ubn: string; report?: "image" | "wrong" }) {
   return (
     <section id="data-notice" aria-labelledby="data-notice-title" className="surface scroll-mt-20 space-y-2 px-4 py-4 sm:px-5">
       <h2 id="data-notice-title" className="font-semibold text-ink-900">
@@ -228,11 +229,11 @@ function DataNotice({ ubn, kind }: { ubn: string; kind?: "image" }) {
         這頁由程式從公開來源自動整理後直接上架，沒有人工逐筆核對；財報數字與一句話介紹有些是 AI 讀的。
         <TextLink href="/about#ai">怎麼產生的</TextLink>
       </p>
-      <details key={kind ?? "closed"} open={kind ? true : undefined} className="group/report text-sm">
+      <details key={report ?? "closed"} open={report ? true : undefined} className="group/report text-sm">
         <summary className="cursor-pointer list-none font-medium text-brand-800 underline underline-offset-2 group-open/report:mb-3">
           回報這個組織的資料問題
         </summary>
-        <ReportForm ubn={ubn} initialKind={kind} />
+        <ReportForm ubn={ubn} initialKind={report} focusOnMount={Boolean(report)} />
       </details>
     </section>
   );

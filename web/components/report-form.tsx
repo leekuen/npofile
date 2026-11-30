@@ -15,6 +15,8 @@ const KINDS = [
 ] as const;
 
 const MAX = 2000;
+/** 比 globals.css 的展開動畫（0.24s）多一點 */
+const REVEAL_DELAY_MS = 300;
 
 /** 頁面上別處的「申請移除」按鈕（LK-69）用這個事件打開表單並帶好內容 */
 export const REPORT_EVENT = "npofile:report";
@@ -22,7 +24,16 @@ export type ReportPrefill = { kind: string; message: string };
 const FIELD =
   "w-full rounded-xl border border-ink-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none";
 
-export function ReportForm({ ubn = "", initialKind }: { ubn?: string; initialKind?: string }) {
+/** focusOnMount：從別頁或標誌旁連結帶 ?report= 進來時，表單在頁面很下面——自己捲過去並把游標放進內容欄（LK-96） */
+export function ReportForm({
+  ubn = "",
+  initialKind,
+  focusOnMount = false,
+}: {
+  ubn?: string;
+  initialKind?: string;
+  focusOnMount?: boolean;
+}) {
   const pathname = usePathname();
   const [kind, setKind] = useState<string>(initialKind ?? "wrong");
   const [message, setMessage] = useState("");
@@ -34,6 +45,22 @@ export function ReportForm({ ubn = "", initialKind }: { ubn?: string; initialKin
   const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
 
+  /** 打開外層的「回報這個組織的資料問題」、捲過去、游標放在內容欄。
+   * 剛打開時展開動畫（LK-82 ::details-content）的內容還是隱藏的，捲動與 focus 都會落空，所以等動畫跑完再做（LK-96） */
+  function reveal() {
+    const details = formRef.current?.closest("details");
+    const wasClosed = Boolean(details && !details.open);
+    if (details) details.open = true;
+    window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      messageRef.current?.focus({ preventScroll: true });
+    }, wasClosed ? REVEAL_DELAY_MS : 0);
+  }
+
+  useEffect(() => {
+    if (focusOnMount) reveal();
+  }, [focusOnMount]);
+
   useEffect(() => {
     function prefill(e: Event) {
       const { kind: k, message: m } = (e as CustomEvent<ReportPrefill>).detail;
@@ -41,12 +68,7 @@ export function ReportForm({ ubn = "", initialKind }: { ubn?: string; initialKin
       setMessage(m);
       setSent("");
       // 表單收在「回報這個組織的資料問題」裡：打開、捲過去、游標放在內容欄讓他補一句
-      requestAnimationFrame(() => {
-        const details = formRef.current?.closest("details");
-        if (details) details.open = true;
-        formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-        messageRef.current?.focus({ preventScroll: true });
-      });
+      reveal();
     }
     window.addEventListener(REPORT_EVENT, prefill);
     return () => window.removeEventListener(REPORT_EVENT, prefill);
