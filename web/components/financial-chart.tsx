@@ -68,14 +68,18 @@ export function TrendChart<K extends string>({
   const uid = useId().replace(/:/g, "");
   // 依實際寬度畫，不用 viewBox 整張縮放：手機上字才不會縮到看不見
   const ref = useRef<HTMLElement>(null);
-  const [W, setW] = useState(640);
+  // 量到實際寬度前不以固定寬度渲染：外層是 grid／flex 子元素時，640 寬的 svg 會把容器撐爆
+  // （min-width:auto），ResizeObserver 之後量到的就一直是被撐開的 640、縮不回來（LK-100）。
+  // null = 還沒量到；量到前只佔高度、不畫 svg，首次載入也不會先閃一張 640 寬的圖。
+  const [measuredW, setMeasuredW] = useState<number | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setW(Math.max(280, Math.round(entry.contentRect.width))));
+    const ro = new ResizeObserver(([entry]) => setMeasuredW(Math.max(280, Math.round(entry.contentRect.width))));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const W = measuredW ?? 320; // 僅供計算的暫時值；measuredW 為 null 時不會真的畫出 svg
   const narrow = W < 480;
   const H = narrow ? 220 : 260;
   const PAD = { top: 16, right: narrow ? 72 : 96, bottom: 32, left: narrow ? 52 : 64 };
@@ -106,7 +110,7 @@ export function TrendChart<K extends string>({
   const hovered = hover === null ? null : data[hover];
 
   return (
-    <figure ref={ref} className="relative">
+    <figure ref={ref} className="relative w-full min-w-0 max-w-full">
       <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-700" aria-hidden>
         {SERIES.map((s) => (
           <li key={s.key} className="flex items-center gap-1.5">
@@ -117,6 +121,10 @@ export function TrendChart<K extends string>({
           </li>
         ))}
       </ul>
+      {measuredW === null ? (
+        // 首次載入：先佔住高度等量到寬度，不先畫一張固定寬度的圖再縮（LK-100）
+        <div style={{ height: 260 }} aria-hidden />
+      ) : (
       <svg
         width={W}
         height={H}
@@ -230,6 +238,7 @@ export function TrendChart<K extends string>({
           );
         })}
       </svg>
+      )}
       {hovered && hover !== null && (
         <div
           className="pointer-events-none absolute top-8 z-10 w-56 rounded-lg border border-ink-200 bg-white p-2.5 text-xs shadow-md"
