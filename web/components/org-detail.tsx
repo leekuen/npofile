@@ -138,7 +138,6 @@ export async function OrgDetailView({
         logoWidth={org.logo?.width}
         logoHeight={org.logo?.height}
         level={org.levels.level}
-        donationCode={org.donation_codes[0]?.code}
         website={org.website}
       />
       {/* ① 身分帶（LK-104）：淡青底；名稱最大、✓ 徽章緊貼名字；右側（手機在下方）是揭露層級卡 */}
