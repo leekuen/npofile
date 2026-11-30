@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import logging
 import re
 import time
@@ -20,6 +21,7 @@ from npofile_crawler.items import Item
 from npofile_crawler.sources import SOURCES
 
 from orgs import annual_lists, period, scoring
+from orgs import logo as org_logo
 from orgs.categorize import categorize
 from orgs.models import (
     CRAWLABLE_FIELDS,
@@ -35,6 +37,7 @@ from orgs.models import (
     OrgDocument,
     Organization,
     OrgMetric,
+    OrgLogo,
     OrgMission,
     OrgProgram,
     CourtRegistration,
@@ -44,7 +47,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import impact_targets, mission_targets, orgsite_targets, out_of_scope, progress
+from . import impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, progress
 from .checks import nothing_to_show, record_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
@@ -55,7 +58,7 @@ BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
-              "mission": 13, "impact": 14}
+              "mission": 13, "impact": 14, "logo": 15}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -75,8 +78,9 @@ def record_source_name(source: CrawlerSource) -> str:
 # 新建來源時的「每次最多跑幾分鐘」：勸募活動與捐贈人清冊每晚接著抓，不讓一次跑整晚（已存在的來源照後台設定）
 # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）；orgsite：整份官網名單一晚爬不完（約 6 小時），最久沒爬的先、隔天接著爬（LK-60）
 # orgsite_impact：每週日一次，每次 90 分鐘，接著上次最久沒找的組織（LK-59）
+# orgsite_logo：每週六一次，每次 180 分鐘（約兩千家、每家三到五個請求、每秒一個），沒跑完的下週接著（LK-68）
 DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
-                   "orgsite_impact": 90}
+                   "orgsite_impact": 90, "orgsite_logo": 180}
 
 
 def ensure_sources() -> None:
@@ -159,6 +163,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values.update(mission_targets.options(source))
                     if source.key == "orgsite_impact":
                         values.update(impact_targets.options(source))
+                    if source.key == "orgsite_logo":
+                        values.update(logo_targets.options(source))
                     items = src.fetch(client, limit, **{k: values[k] for k in src.options})
                 org_ubns = None
                 if source.key in SOURCES and SOURCES[source.key].known_orgs_only:
@@ -231,7 +237,7 @@ def penalty_category(source_name: str, data: dict) -> str:
 
 
 # 不影響揭露層級與分類的資料：存了不用重算
-NO_SCORE_KINDS = {"court_reg"}
+NO_SCORE_KINDS = {"court_reg", "logo"}  # 標誌（LK-68）不影響指數與分類
 
 
 def court_registration_options() -> dict:
@@ -530,6 +536,8 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_mission(rec, org, source_name)
     elif rec.kind == "impact":
         _apply_impact(rec, org, source_name)
+    elif rec.kind == "logo":
+        _apply_logo(rec, org)
 
 
 def _gift_donor(d: dict) -> Donor:
@@ -615,6 +623,34 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
                   "source_url": (d.get("page_url") or rec.source_url)[:1000],
                   "fetched_on": rec.created_at.date() if rec.created_at else timezone.now().date()},
     )
+
+
+def _apply_logo(rec: CrawlRecord, org: Organization) -> None:
+    """組織標誌（LK-68）：一個組織一筆。管理員換過圖、標成「不再抓取」的不動；下架的照樣換圖但維持下架。
+    縮圖寫進 OrgLogo 之後，紀錄裡的圖片資料清掉（只留雜湊與網址），審核表才不會越存越大。"""
+    d = rec.payload
+    existing = OrgLogo.objects.filter(organization=org).first()
+    if existing and (existing.manual or existing.status == OrgLogo.Status.BLOCKED):
+        rec.review_note = "管理員換過圖或標成不再抓取，沒有覆蓋"
+    else:
+        try:
+            data = base64.b64decode(d.get("image_b64") or "", validate=True)
+        except ValueError:
+            data = b""
+        if not data:
+            rec.review_note = "沒有圖片資料"
+            return
+        logo = existing or OrgLogo(organization=org)
+        org_logo.save_thumbnail(logo, data, int(d.get("width") or 0), int(d.get("height") or 0))
+        method = d.get("method") if d.get("method") in OrgLogo.Method.values else ""
+        logo.method = method
+        logo.image_url = (d.get("image_url") or "")[:1000]
+        logo.page_url = (d.get("page_url") or rec.source_url)[:1000]
+        logo.fetched_on = rec.created_at.date() if rec.created_at else timezone.now().date()
+        logo.save()
+    if "image_b64" in d:
+        rec.payload = {k: v for k, v in d.items() if k != "image_b64"}
+        CrawlRecord.objects.filter(pk=rec.pk).update(payload=rec.payload)
 
 
 def _apply_impact(rec: CrawlRecord, org: Organization, source_name: str) -> None:

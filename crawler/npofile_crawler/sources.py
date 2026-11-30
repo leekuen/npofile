@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, mission, mohw, orgsite, procurement, registries,
+from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, mohw, orgsite, procurement, registries,
                swft, twnpos, violations, wabay)
 from .http import PoliteClient
 from .items import Item
@@ -28,6 +28,7 @@ class Source:
     # have＝已經收過的財報編號（不再下載）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
     # mission_raw＝主管機關名冊的宗旨（LK-65）、mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝整理介紹的 mission.ClaudeSummarizer／ClaudeCodeSummarizer（都沒設是 None）、
     # mission_seen＝{統編: 上次抓到的宗旨原文雜湊}（沒變就不再送審）
+    # logo_targets＝要找標誌的（統編, 名稱, 官網）（LK-68）
     # impact_targets／impact_extractor／impact_seen／impact_counts／mohw_probe＝官網服務與成果（LK-59），意思同上，見 impact.fetch
     # moenv_api_key＝環境部開放資料 API 金鑰、since_date＝上次成功抓取往前推的日期（只抓新的）
     options: tuple[str, ...] = ()
@@ -151,6 +152,13 @@ SOURCES = {
                "網頁文字跟上次一樣的不再整理、不再送審。每週日另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
                data_name=impact.SOURCE_NAME,
                options=("impact_targets", "impact_extractor", "impact_seen", "impact_counts", "mohw_probe"), own_schedule=True),
+        # LK-68：標誌是組織自己的、用來指出「這是誰」；只縮成小圖保存，活動照片一律不抓
+        Source("orgsite_logo", logo.SOURCE_NAME, "", False, logo.fetch,
+               "組織自己官網首頁上的標誌（Logo）：依序找標成 logo 的圖、apple-touch-icon、方形而且不像照片的 og:image、"
+               "64px 以上的 favicon；縮成最長邊 256px 的小圖保存（不留原圖），記下原始網址。只找有官網的組織；"
+               "管理員換過圖或標成「不再抓取」的不動。抓到直接上架，顯示在組織頁與列表。每週六另外排程跑一次，"
+               "不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
+               options=("logo_targets",), own_schedule=True),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",

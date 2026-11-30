@@ -660,6 +660,52 @@ class OrgMission(models.Model):
         return f"{self.organization_id} {self.summary}"
 
 
+class OrgLogo(models.Model):
+    """組織標誌（LK-68）：從組織官網首頁抓、縮成最長邊 256px 的小圖存在資料庫（不留原圖）。一個組織一筆。
+
+    用途是讓人認出是哪個組織；權利屬於該組織，前台一律標註並附「申請移除或更正」。
+    管理員換過圖（manual）的，官網重抓不覆蓋；「不再抓取」的不顯示、也不再抓（組織申請移除時用）。"""
+
+    class Status(models.TextChoices):
+        SHOWN = "shown", "顯示"
+        HIDDEN = "hidden", "下架（不顯示；官網重抓照樣更新圖，但不會自己恢復顯示）"
+        BLOCKED = "blocked", "不再抓取（不顯示，也不再到官網抓；組織申請移除時用）"
+
+    class Method(models.TextChoices):
+        LOGO_IMG = "logo_img", "首頁標成 logo 的圖"
+        APPLE_TOUCH_ICON = "apple_touch_icon", "apple-touch-icon"
+        OG_IMAGE = "og_image", "og:image（方形標誌）"
+        FAVICON = "favicon", "favicon（64px 以上）"
+        MANUAL = "manual", "管理員上傳"
+
+    organization = models.OneToOneField(Organization, on_delete=models.CASCADE, related_name="logo", verbose_name="組織")
+    image = models.BinaryField("縮圖", blank=True, default=b"", editable=False)
+    sha256 = models.CharField("縮圖雜湊", max_length=64, blank=True, editable=False)
+    width = models.PositiveSmallIntegerField("寬", default=0, editable=False)
+    height = models.PositiveSmallIntegerField("高", default=0, editable=False)
+    content_type = models.CharField("格式", max_length=30, default="image/webp", editable=False)
+    status = models.CharField("狀態", max_length=10, choices=Status.choices, default=Status.SHOWN, db_index=True)
+    method = models.CharField("怎麼找到的", max_length=20, choices=Method.choices, blank=True)
+    manual = models.BooleanField("管理員換過圖", default=False, help_text="勾起後官網重抓不會覆蓋。")
+    image_url = models.URLField("原始圖片網址", max_length=1000, blank=True)
+    page_url = models.URLField("在哪一頁找到", max_length=1000, blank=True)
+    fetched_on = models.DateField("抓取日", null=True, blank=True)
+    note = models.CharField("備註", max_length=300, blank=True, help_text="例：哪一天誰申請移除、為什麼下架。")
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "組織標誌"
+        verbose_name_plural = "組織標誌"
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.get_status_display()}"
+
+    @property
+    def visible(self) -> bool:
+        return self.status == self.Status.SHOWN and bool(self.sha256)
+
+
 class DonationCode(SourceMixin):
     """電子發票捐贈碼（LK-32）：用清單上的統編對組織（讀的時候才對，財政部名冊之後才出現的組織也對得到）；
     統編不在組織名冊的照樣存、前台不顯示。"""
