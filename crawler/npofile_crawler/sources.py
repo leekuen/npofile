@@ -164,9 +164,10 @@ SOURCES = {
         Source("orgsite_logo", logo.SOURCE_NAME, "", False, logo.fetch,
                "組織自己官網首頁上的標誌（Logo）：依序找標成 logo 的圖、apple-touch-icon、方形而且不像照片的 og:image、"
                "64px 以上的 favicon；縮成最長邊 256px 的小圖保存（不留原圖），記下原始網址。只找有官網的組織；"
-               "管理員換過圖或標成「不再抓取」的不動。抓到直接上架，顯示在組織頁與列表。每週六另外排程跑一次，"
+               "管理員換過圖或標成「不再抓取」的不動。抓到直接上架，顯示在組織頁與列表。每天另外排程跑一次"
+               "（同一家一週只找一次，官網換網址的隔天就找；同時找好幾個網站，每個網站仍是每秒一個請求），"
                "不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
-               options=("logo_targets",), own_schedule=True),
+               options=("logo_targets", "workers"), own_schedule=True),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",

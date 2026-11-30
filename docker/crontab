@@ -15,8 +15,8 @@
 0 11 * * 0 /app/deploy/run-job.sh impact python manage.py crawl orgsite_impact
 # 每週六 07:00 讀組織官網上的社群帳號連結與「最新消息」標題（LK-69；不存圖片、不讀臉書與 IG；最多 4 小時，下週接著找最久沒找的）
 0 7 * * 6 /app/deploy/run-job.sh updates python manage.py crawl_updates --minutes 240
-# 每週六 11:30 從組織官網首頁找標誌、縮成小圖（LK-68；標誌不常換，不放進每晚的 crawl all；最多跑 180 分鐘，沒跑完的下週接著；排在 LK-69 近期動態 07:00～11:00 之後，同一批官網不同時被兩支爬）
-30 11 * * 6 /app/deploy/run-job.sh logo python manage.py crawl orgsite_logo
+# 每天 11:30 從組織官網首頁找標誌、縮成小圖（LK-68；不放進每晚的 crawl all；LK-121 起每天跑、同一家一週只找一次、官網換網址隔天就找，同時找 8 個網站、每站每秒一個請求；最多 180 分鐘）
+30 11 * * * /app/deploy/run-job.sh logo python manage.py crawl orgsite_logo
 # 07:15～23:15 每 2 小時讀一次中央社、自由時報 RSS，比對組織名稱記下近期新聞（LK-55；RSS 只留最近半天到一天）。
 # 避開 02:00～06:30 的備份與重算；夜間爬取拖過 07:15 也照讀（只讀 RSS、只寫新聞表，LK-60）
 15 7-23/2 * * * /app/deploy/run-job.sh news python manage.py fetch_news

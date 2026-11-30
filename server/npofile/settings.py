@@ -188,6 +188,8 @@ FINANCIAL_EXTRACT_MAX_PER_RUN = int(os.environ.get("FINANCIAL_EXTRACT_MAX_PER_RU
 # 組織官網成立宗旨（LK-54）：設了 ANTHROPIC_API_KEY 才請 Claude 濃縮成一句話介紹；每次最多摘要幾個組織（0＝不限）
 MISSION_SUMMARY_MODEL = os.environ.get("MISSION_SUMMARY_MODEL", "claude-haiku-5-5")
 MISSION_SUMMARY_MAX_PER_RUN = int(os.environ.get("MISSION_SUMMARY_MAX_PER_RUN", "500"))
+# 官網標誌同時找幾個網站（每個網站仍是每秒一個請求，LK-121）
+LOGO_WORKERS = int(os.environ.get("LOGO_WORKERS", "8"))
 # 組織官網服務與成果（LK-59）：用 Claude 把官網文字整理成服務計畫與成果數字；金鑰沿用上面兩個（API 優先、沒有就走訂閱）。
 # 每次最多整理幾家（0＝不限）：走訂閱時額度有上限，整理太多會卡住自己用 Claude
 IMPACT_EXTRACT_MODEL = os.environ.get("IMPACT_EXTRACT_MODEL", "claude-opus-5-5")
