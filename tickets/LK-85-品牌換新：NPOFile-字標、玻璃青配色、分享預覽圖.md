@@ -1,7 +1,7 @@
 ---
 id: LK-85
 title: 品牌換新：NPOFile 字標、玻璃青配色、分享預覽圖
-status: 開發中
+status: 完成
 roles: [公眾／捐款人, 非營利組織, 管理員／編輯]
 owner: claude-cc-LK-85
 depends: []
@@ -96,4 +96,6 @@ updated: 2026-11-30
   - `web/Dockerfile` 執行階段補 `COPY public`：舊的映像檔沒帶 public/，字標與分享圖在 Docker 裡會 404。
 - 走查（真人眼看）W1 首頁（2026-11-30，本機 :3085／:8085，本機資料庫）：查資料庫的搜尋按鈕是玻璃青底深青墨字、幫我挑的推薦卡與領域入口顏色正常；W2 組織頁（台灣世界展望會）：揭露層級面板霧白底＋青色進度條、切到受裁罰紀錄分頁，紅色「一般」卡與青色分得開；W3 捐款企業列表與明細（中國信託）、裁罰怎麼分級頁：連結深青＋底線、表頭灰底深字；W4 登入、註冊：主要按鈕玻璃青、未填完時灰色停用、錯誤訊息紅框看得清楚（錯誤本身是本機非 3000 埠的 CSRF 設定，與本票無關）；W5 `/api/orgs/04124664/badge.svg`：左半深青墨白字、右半金色不變；W6 管理後台用本機測試管理員登入，首頁、組織列表、組織編輯、爬蟲來源設定都開過，標題列深青墨＋圖示＋玻璃青字、功能照常；W7 375px：字標 78px、選單在第二排、沒有任何東西互相壓到，640px 與桌機一排正常。
 - 走查（HTML 檢查）首頁 `<head>` 有 og:image／twitter:image（1200×630）、favicon.ico、icon.svg、apple-touch-icon。
-- 還沒驗的：LINE／FB 預覽工具要等上正式機才抓得到圖（本機網址外部抓不到）。
+- 上線：stage `db551dc`（merge＋SPEC）；prod 只放 LK-85（`87a92b8` release＋`6b56e83` SPEC，stage 上的 LK-86／87 沒帶），伺服器 2026-11-30 15:21 更新完成。
+- 走查（HTTP 腳本）正式機 2026-11-30：首頁、`/brand/og-default.png`、`/brand/npofile-wordmark.svg`、`/icon.svg`、`/apple-icon.png`、`/api/orgs/04124664/badge.svg` 都 200；首頁 og:image＝`https://npofile.leekuen.com/brand/og-default.png`；徽章左半 `#0f3a42`。正式機首頁真人眼看：新字標、玻璃青搜尋鈕。
+- 還沒驗的：沒有實際貼到 LINE／FB 預覽工具看（FB 分享偵錯工具要登入；LINE 有快取，舊網址可能要過一陣子才換圖）。og 標記與圖檔在正式機已確認讀得到。
