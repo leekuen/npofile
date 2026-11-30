@@ -168,6 +168,17 @@ DONOR_INDIVIDUAL_THRESHOLD = int(os.environ.get("DONOR_INDIVIDUAL_THRESHOLD", "1
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # 環境部開放資料 API 金鑰（LK-36，crawl moenv_penalties）；不設就不抓環境部裁處
 MOENV_API_KEY = os.environ.get("MOENV_API_KEY", "")
+
+# 新的資料回報寄 Email 給管理員（LK-99）：REPORT_NOTIFY_EMAIL（逗號分隔）與 EMAIL_HOST 都有設才寄
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
+REPORT_NOTIFY_EMAIL = env_list("REPORT_NOTIFY_EMAIL", "")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "") or EMAIL_HOST_USER or "webmaster@localhost"
 FINANCIAL_EXTRACT_MODEL = os.environ.get("FINANCIAL_EXTRACT_MODEL", "claude-opus-5-5")
 # 不用 API 金鑰、改用訂閱帳號讀：在裝了 Claude Code 的機器上跑 `claude setup-token`，把拿到的權杖設在這裡。
 # 每次爬取最多讀幾份（訂閱額度有上限，讀太多會卡住自己用 Claude）

@@ -138,6 +138,13 @@ export interface LevelCheck {
   met: boolean;
   /** 補充說明，例如「已備查 3／4」；沒有是空字串 */
   hint: string;
+  /** LK-91：這一項為什麼重要（固定一句） */
+  why: string;
+  /** LK-91：資料出處；查不到是空字串 */
+  source_name: string;
+  source_url: string;
+  /** LK-91：出處的民國年度；不分年度的（例如基本資料）是 null */
+  year: number | null;
 }
 
 export interface LevelLayer {

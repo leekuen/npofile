@@ -7,6 +7,8 @@ import { absoluteUrl } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
+import { CHECKLIST_ID } from "@/lib/disclosure-checklist";
+import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES } from "@/lib/sources";
 import type {
   CourtRegistration,
@@ -26,9 +28,13 @@ import { ReportForm } from "./report-form";
 import { CountUp } from "./count-up";
 import { FinancialChart, TrendChart } from "./financial-chart";
 import { SpendingBar } from "./spending-bar";
+import { FinancialSourceLine } from "./source-line";
+import { IncomeSources, latestIncomeYear } from "./income-sources";
 import { HashHighlight } from "./hash-highlight";
 import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
+import { OrgStickyBar } from "./org-sticky-bar";
+import { LevelHero } from "./level-hero";
 import { OrgTabs } from "./org-tabs";
 import { SocialLinks } from "./org-updates";
 import { PenaltyLevelTag } from "./penalty-level";
@@ -37,8 +43,6 @@ import {
   EmptyState,
   ErrorBox,
   PageHeader,
-  LevelBadge,
-  LevelProgress,
   order,
   penaltyCountText,
   Skeleton,
@@ -106,6 +110,19 @@ export async function OrgDetailView({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdString(orgJsonLd(org, absoluteUrl(`/orgs/${org.ubn}`))) }}
       />
+      {/* 頁首捲出畫面後，頂部滑出固定列（LK-90） */}
+      <OrgStickyBar
+        watchId="org-header"
+        name={org.name}
+        field={org.categories.fields[0]?.code}
+        logoUrl={org.logo?.url}
+        logoWidth={org.logo?.width}
+        logoHeight={org.logo?.height}
+        level={org.levels.level}
+        donationCode={org.donation_codes[0]?.code}
+        website={org.website}
+      />
+      <div id="org-header">
       <PageHeader
         crumbs={[{ href: "/", label: "組織" }]}
         title={org.name}
@@ -141,6 +158,7 @@ export async function OrgDetailView({
           </div>
         )}
       </PageHeader>
+      </div>
 
       {/* 桌機：左欄摘要＋分頁，右欄揭露層級＋基本資料；手機依序疊成摘要、右欄、分頁 */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start">
@@ -150,7 +168,8 @@ export async function OrgDetailView({
           <p className="text-sm leading-relaxed text-pretty text-ink-600">{orgSummarySentence(org)}</p>
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        {/* 手機：aside 拆開排，層級卡排到頁首下第一個（LK-90），其餘照舊在摘要後面 */}
+        <aside className="max-lg:contents lg:sticky lg:space-y-4 lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <LevelPanel org={org} />
           <ContactCard org={org} />
           <CourtRegistrationsCard regs={org.court_registrations} />
@@ -221,7 +240,7 @@ function LogoCredit({ logo, reportHref }: { logo: OrgLogo; reportHref: string })
  * 表單直接打開、類型先選好，並捲到表單 */
 function DataNotice({ ubn, report }: { ubn: string; report?: "image" | "wrong" }) {
   return (
-    <section id="data-notice" aria-labelledby="data-notice-title" className="surface scroll-mt-20 space-y-2 px-4 py-4 sm:px-5">
+    <section id="data-notice" aria-labelledby="data-notice-title" className="surface scroll-mt-28 space-y-2 px-4 py-4 sm:px-5">
       <h2 id="data-notice-title" className="font-semibold text-ink-900">
         資料有誤？
       </h2>
@@ -279,6 +298,13 @@ function MissionBlurb({ mission }: { mission: OrgMission }) {
   );
 }
 
+/** 近 5 年公開募款的出處（LK-92）：有申報勸募的算衛福部，有計入的群眾集資算集資平台 */
+function publicRaisedSources(org: OrgDetail) {
+  const pr = org.public_raised;
+  const names = [pr.permit > 0 && "衛福部公益勸募管理系統", pr.crowdfunding_counted > 0 && "群眾集資平台"].filter(Boolean);
+  return names.length ? names.join("、") : null;
+}
+
 /** 頁首摘要：裁罰、近 5 年公開募款、專案數、政府補助，點了跳到對應分頁 */
 function OrgSummary({ org }: { org: OrgDetail }) {
   const raised = org.public_raised.total;
@@ -299,6 +325,7 @@ function OrgSummary({ org }: { org: OrgDetail }) {
       value: raised > 0 ? <CountUp value={raised} format="money" /> : "沒有紀錄",
       tone: "surface text-ink-900",
       icon: null,
+      source: raised > 0 ? publicRaisedSources(org) : null,
     },
     {
       tab: "projects",
@@ -347,6 +374,7 @@ function OrgSummary({ org }: { org: OrgDetail }) {
               )}
               {it.value}
             </span>
+            {"source" in it && it.source && <span className="mt-1 text-xs text-ink-600">來源：{it.source}</span>}
           </Link>
         </li>
       ))}
@@ -362,29 +390,18 @@ const CHECK_TAB: Record<string, string> = {
   report: "finance",
 };
 
-/** 揭露層級卡（LK-35）：四層依序達成；沒達到的寫還差哪一條 */
+/** 揭露層級卡（LK-35）：四層依序達成；沒達到的寫還差哪一條。
+ * LK-90 放大成頁首右側的焦點：斜角標＋大獎牌＋「4 層已達 N 層」（LevelHero）；手機排在頁首下第一個、清單也照列 */
 function LevelPanel({ org }: { org: OrgDetail }) {
   const lv = org.levels;
-  const next = lv.layers.find((l) => l.level === lv.level + 1);
-  const nextMissing = next ? next.checks.filter((c) => !c.met).map((c) => (c.hint ? `${c.label}（${c.hint}）` : c.label)) : [];
-  // 手機版只留一句：下一層還差什麼
-  const oneLine = !lv.active
-    ? `${org.status_label}，不分層級`
-    : next
-      ? `升到「${next.medal}」還差：${nextMissing.join("、")}`
-      : "已經是最高一級";
 
   return (
-    <section aria-label="揭露層級" className="rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-100 lg:space-y-4 lg:p-5">
-      <div>
-        <p className="font-display text-lg font-bold text-ink-900">揭露層級</p>
-        <div className="mt-2">
-          <LevelBadge level={lv.level} size="lg" />
-        </div>
-        {lv.active && <LevelProgress level={lv.level} />}
-        <p className="mt-2 text-sm text-ink-800 lg:hidden">{oneLine}</p>
-      </div>
-      <ol className={`hidden space-y-3 text-sm ${lv.active ? "lg:block" : ""}`}>
+    <section
+      aria-label="揭露層級"
+      className="space-y-4 overflow-hidden rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-100 max-lg:order-first lg:p-5"
+    >
+      <LevelHero levels={lv} statusLabel={org.status_label} />
+      <ol className={`space-y-3 text-sm ${lv.active ? "" : "hidden"}`}>
         {lv.layers.map((layer) => {
           const reached = layer.level <= lv.level;
           return (
@@ -429,12 +446,18 @@ function LevelPanel({ org }: { org: OrgDetail }) {
           );
         })}
       </ol>
-      {!lv.active && <p className="hidden text-sm text-ink-800 lg:block">{org.status_label}的組織不分層級。</p>}
-      <p className="hidden text-xs text-ink-500 lg:block">
+      {!lv.active && <p className="text-sm text-ink-800">{org.status_label}的組織不分層級。</p>}
+      {/* LK-91：逐項的檢核表在總覽分頁 */}
+      <p className="text-sm">
+        <TextLink href={`/orgs/${org.ubn}#${CHECKLIST_ID}`}>
+          看檢核表 ›
+        </TextLink>
+      </p>
+      <p className="text-xs text-ink-500">
         層級只代表公開了多少資料，不代表本站背書或評價；受裁罰紀錄不影響層級，另外標示。
       </p>
       {/* LK-42：給組織承辦人的入口（徽章與升級建議），桌機手機都看得到 */}
-      <p className="mt-2 text-sm lg:mt-0">
+      <p className="text-sm">
         <TextLink href={`/orgs/${org.ubn}/kit`}>你是這個組織？取得徽章與升級建議</TextLink>
       </p>
     </section>
@@ -475,6 +498,7 @@ function FinanceSummaryCard({ org }: { org: OrgDetail }) {
           </div>
         ))}
       </dl>
+      <FinancialSourceLine f={latest} className="mt-3" />
     </OverviewSection>
   );
 }
@@ -1083,6 +1107,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
   const docYears = [...new Set([...org.documents, ...lists].map((d) => d.year))].sort((a, b) => b - a);
   const hasDocs = org.documents.length > 0 || lists.length > 0;
   const spending = org.spending ?? [];
+  const income = latestIncomeYear(years);
 
   if (years.length === 0 && !hasDocs && spending.length === 0) {
     return (
@@ -1104,6 +1129,13 @@ function FinanceTab({ org }: { org: OrgDetail }) {
           </Card>
         )}
       </section>
+
+      {income && (
+        <section>
+          <SectionTitle>收入從哪裡來</SectionTitle>
+          <IncomeSources f={income} />
+        </section>
+      )}
 
       {(years.length > 0 || hasDocs) && (
       <section>
@@ -1155,6 +1187,13 @@ function FinanceTab({ org }: { org: OrgDetail }) {
                 </tbody>
               </table>
             </Card>
+            <ul className="space-y-1">
+              {years.map((f) => (
+                <li key={f.year}>
+                  <FinancialSourceLine f={f} />
+                </li>
+              ))}
+            </ul>
             <p className="text-xs text-ink-600">金額單位：元。業務支出占比＝業務（服務）支出 ÷ 總支出。報告沒有列的項目顯示「—」。
               {years.some((f) => f.method === "ocr" || f.method === "ai") &&
                 "標「影像辨識」「AI 讀取」的年度是程式從報告讀出、自動對帳過的數字，沒有人工核對，可能有誤，請以原始報告為準。"}
@@ -1679,6 +1718,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
   const hasImpact = Boolean(org.impact?.metrics.length || org.impact?.programs.length);
   return (
     <div className="space-y-4">
+      <DisclosureChecklist org={org} />
       <FinanceSummaryCard org={org} />
       <ImpactPreview org={org} />
       <OrgNews news={news} />

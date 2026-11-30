@@ -259,7 +259,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_levels(self, obj):
         # 組織頁的補助已預先載入近 5 年那幾筆，直接用，不再查一次
-        return scoring.levels(obj, has_grants=bool(obj.grants.all()))
+        return scoring.levels(obj, grants=list(obj.grants.all()))
 
     def get_public_raised(self, obj):
         return scoring.public_raised(list(obj.annual_records.all()), list(obj.projects.all()))

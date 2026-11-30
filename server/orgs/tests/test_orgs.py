@@ -259,6 +259,67 @@ class LevelTests(TestCase):
         self.assertEqual(self.level(org), before)
 
 
+class CheckSourceTests(TestCase):
+    """LK-91 揭露檢核表：每一項附「為什麼重要」、來源名稱、網址、民國年度；查不到就留空。不影響層級。"""
+
+    fin = LevelTests.fin
+    doc = LevelTests.doc
+
+    FIELDS = {"key", "label", "met", "hint", "why", "source_name", "source_url", "year"}
+
+    def all_checks(self, lv):
+        return [c for layer in lv["layers"] for c in layer["checks"]]
+
+    def test_empty_org_has_why_but_blank_source(self):
+        lv = scoring.levels(make_org())
+        for c in self.all_checks(lv):
+            self.assertEqual(set(c), self.FIELDS)
+            self.assertTrue(c["why"], c["key"])
+            self.assertEqual((c["source_name"], c["source_url"], c["year"]), ("", "", None), c["key"])
+
+    def test_sources_and_years(self):
+        org = full_identity(source_links=[{"name": "財政部非營利名冊", "url": "https://fia.example/x"}])
+        Project.objects.create(organization=org, name="舊活動", raised=10, start_date=on_year(roc_now() - 2),
+                               result_filed_on=on_year(roc_now() - 1),
+                               source_name="衛福部公益勸募管理系統", source_url="https://mohw.example/p1")
+        y = roc_now() - 1
+        self.fin(org, y, source_name="衛福部社家署決算", document_url="https://mohw.example/f.pdf")
+        self.fin(org, y - 1, source_name="衛福部社家署決算")
+        self.fin(org, y - 2, source_name="衛福部社家署決算")
+        d = self.doc(org, y - 1)
+        d.source_name = "組織官網"
+        d.save()
+        lv = scoring.levels(org)
+        by = {c["key"]: c for c in self.all_checks(lv)}
+        self.assertEqual(lv["level"], 4)  # 加了出處，層級照舊
+        self.assertEqual((by["ubn"]["source_name"], by["ubn"]["source_url"]), ("財政部非營利名冊", "https://fia.example/x"))
+        self.assertIsNone(by["ubn"]["year"])
+        self.assertEqual((by["activity"]["source_name"], by["activity"]["year"]), ("衛福部公益勸募管理系統", roc_now() - 2))
+        self.assertEqual(by["results_filed"]["year"], roc_now() - 2)  # 到期的那一筆
+        self.assertEqual((by["financial_recent"]["source_name"], by["financial_recent"]["source_url"],
+                          by["financial_recent"]["year"]), ("衛福部社家署決算", "https://mohw.example/f.pdf", y))
+        self.assertEqual(by["financial_consecutive"]["year"], y)
+        self.assertIn(str(y - 2), by["financial_consecutive"]["hint"])
+        self.assertEqual((by["report"]["source_name"], by["report"]["source_url"], by["report"]["year"]),
+                         ("組織官網", f"https://a.tw/annual-{y - 1}.pdf", y - 1))
+
+    def test_grant_source_when_no_permit(self):
+        org = full_identity()
+        g = Grant.objects.create(organization=org, external_id="g1", year=roc_now() - 1, agency="教育部",
+                                 recipient=org.name, purpose="營隊", amount=1000,
+                                 source_name="政府補助公開資料", source_url="https://grant.example/1")
+        lv = scoring.levels(org, grants=[g])
+        act = lv["layers"][1]["checks"][0]
+        self.assertTrue(act["met"])
+        self.assertEqual((act["source_name"], act["year"]), ("政府補助公開資料", roc_now() - 1))
+
+    def test_api_returns_check_sources(self):
+        org = full_identity("10000091", source_links=[{"name": "財政部非營利名冊", "url": "https://fia.example/x"}])
+        checks = APIClient().get(f"/api/orgs/{org.ubn}").json()["levels"]["layers"][0]["checks"]
+        self.assertEqual(set(checks[0]), self.FIELDS)
+        self.assertEqual(checks[0]["source_name"], "財政部非營利名冊")
+
+
 class ApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -297,6 +358,25 @@ class ApiTests(TestCase):
         self.assertEqual(self.client.get("/api/orgs?status=cancelled").json()["count"], 1)
         names = [o["name"] for o in self.client.get("/api/orgs?ordering=name").json()["results"]]
         self.assertEqual(names, sorted(names))
+
+    def test_level_min_and_unrated_filter(self):
+        # LK-93：查資料庫的層級下拉（金以上＝level_min=3；未分級＝level=0）
+        Organization.objects.filter(pk=self.a.pk).update(disclosure_level=4)
+        Organization.objects.filter(pk=self.b.pk).update(disclosure_level=3)
+        Organization.objects.filter(pk=self.c.pk).update(disclosure_level=0)
+        ubns = lambda qs: sorted(o["ubn"] for o in self.client.get("/api/orgs" + qs).json()["results"])
+        self.assertEqual(ubns("?level_min=3"), ["11111111", "22222222"])
+        self.assertEqual(ubns("?level_min=4"), ["11111111"])
+        self.assertEqual(ubns("?level=0"), ["33333333"])
+        self.assertEqual(ubns("?level_min=3&city=臺北市"), ["11111111"])
+        self.assertEqual(len(ubns("?level_min=abc")), 3)  # 不是數字就不篩
+        # 防 N+1：多建幾筆，查詢次數不跟著筆數變
+        with self.assertNumQueries(3):  # 筆數、列表、分類一次預取
+            self.client.get("/api/orgs?level_min=0")
+        for i in range(5):
+            make_org(f"4444444{i}", name=f"丁{i}協會")
+        with self.assertNumQueries(3):
+            self.client.get("/api/orgs?level_min=0")
 
     def test_detail_hides_anonymous_donor(self):
         r = self.client.get("/api/orgs/11111111").json()

@@ -72,16 +72,34 @@ def kind_of(path: str) -> tuple[str, str]:
     return PageView.Kind.OTHER, ""
 
 
-def referrer_host(raw, own_host: str) -> str:
+def _bare(host: str) -> str:
+    host = (host or "").split(":")[0].strip().lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def own_hosts(request=None) -> set[str]:
+    """本站自己的網域：ALLOWED_HOSTS（正式機有 npofile.leekuen.com）＋這次請求的 Host／X-Forwarded-Host。
+
+    只看 request.get_host() 不夠：正式機是 Cloudflare → nginx → Next → Django，Django 收到的 Host 是內部名稱，
+    站內來源會被當成外站（LK-94 上線後實測）。
+    """
+    hosts = {_bare(h.lstrip(".")) for h in settings.ALLOWED_HOSTS if h and h != "*"}
+    hosts |= {"localhost", "127.0.0.1"}
+    if request is not None:
+        hosts.add(_bare(request.META.get("HTTP_X_FORWARDED_HOST", "").split(",")[0]))
+        try:
+            hosts.add(_bare(request.get_host()))
+        except Exception:  # 不在 ALLOWED_HOSTS 的 Host 會丟 DisallowedHost
+            pass
+    hosts.discard("")
+    return hosts
+
+
+def referrer_host(raw, own: set[str]) -> str:
     if not isinstance(raw, str) or not raw:
         return ""
-    host = (urlsplit(raw).hostname or "").lower()
-    if host.startswith("www."):
-        host = host[4:]
-    own = own_host.split(":")[0].lower()
-    if own.startswith("www."):
-        own = own[4:]
-    if not host or host == own or host in ("localhost", "127.0.0.1"):
+    host = _bare(urlsplit(raw).hostname or "")
+    if not host or host in own or any(host.endswith("." + h) for h in own):
         return ""
     return host[:200]
 
@@ -126,7 +144,7 @@ def record(request, data) -> PageView | None:
         path=path,
         kind=kind,
         org_ubn=ubn,
-        referrer_host=referrer_host(data.get("referrer"), request.get_host()),
+        referrer_host=referrer_host(data.get("referrer"), own_hosts(request)),
         device=device_of(user_agent),
         visitor=visitor,
     )
