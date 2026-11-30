@@ -52,6 +52,8 @@ export interface OrgQuery {
   target?: string;
   /** 揭露層級 0～4（鑽石級專頁用 4） */
   level?: string;
+  /** 揭露層級下限（「金以上」＝3，LK-93） */
+  level_min?: string;
   page?: string;
 }
 

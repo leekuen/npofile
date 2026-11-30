@@ -7,7 +7,7 @@ import { StatsCards, StatsSkeleton } from "@/components/stats-cards";
 type Search = Record<string, string | string[] | undefined>;
 
 /** 網址帶這些參數（有值沒值都算）就是查資料庫模式：舊連結（搜尋、篩選、排序、分頁）照舊（LK-51） */
-const DB_PARAMS = ["q", "city", "status", "ordering", "field", "sub", "target", "page"];
+const DB_PARAMS = ["q", "city", "status", "ordering", "field", "sub", "target", "level", "page"];
 
 function isDbMode(sp: Search) {
   return sp.mode === "db" || DB_PARAMS.some((k) => k in sp);
