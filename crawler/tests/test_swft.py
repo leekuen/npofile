@@ -120,5 +120,80 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
 
 
+class AttachmentClient:
+    """getDetail 回已公開附件（settlementReportFile）、沒有決算（只驗附件這一段，不需要 PDF fixture）。"""
+
+    def __init__(self, files):
+        self.files, self.calls = files, []
+
+    def post(self, url, json=None, **kw):
+        self.calls.append(("POST", url, json))
+        if url.endswith("/searchFront"):
+            return FakeResponse({"pagination": {"total": 1, "page": 1, "pageSize": 12},
+                                 "resultList": [{"uuid": "U1", "no": "A0001", "name": "財團法人基督教芥菜種會"}]})
+        raise AssertionError(url)
+
+    def get(self, url, **kw):
+        self.calls.append(("GET", url, None))
+        if "/getYearList/" in url:
+            return FakeResponse({"yearList": ["2025"], "isSuccess": True})
+        if "/getDetail/" in url:
+            return FakeResponse({"fSRSettlementReportList": [], "settlementReportFile": self.files})
+        raise AssertionError(url)
+
+
+class AttachmentTests(unittest.TestCase):
+    ORGS = [("10000001", "財團法人基督教芥菜種會")]
+    FILES = [
+        {"id": "W1", "officialFileName": "工作報告及財務報表", "isPublished": "Y"},
+        {"id": "N1", "officialFileName": "財務報表附註", "isPublished": "Y"},
+        {"id": "C1", "officialFileName": "會計師財務查核簽證報告", "isPublished": "Y"},
+        {"id": "U1", "officialFileName": "工作報告及財務報表", "isPublished": None},   # 未公開：即使是工作報告也不收
+        {"id": "S1", "officialFileName": "監察人報告書", "isPublished": "Y"},          # 已公開但不是報告本體
+        {"id": "B1", "officialFileName": "董事會議紀錄（含簽到表）", "isPublished": "Y"},  # 已公開但不收
+    ]
+
+    def run_fetch(self, files=None, **kw):
+        client = AttachmentClient(self.FILES if files is None else files)
+        return client, list(swft.fetch(client, since_roc=113, orgs=self.ORGS, **kw))
+
+    def test_only_published_reports_become_documents(self):
+        _, items = self.run_fetch()
+        # 工作報告→work、財務報表附註與會計師查核報告→financial；未公開與監察人報告、董事會議紀錄都不產生
+        self.assertEqual(
+            [(i.kind, i.data["doc_kind"], i.external_id) for i in items],
+            [("document", "work", "A0001-114-doc-W1"),
+             ("document", "financial", "A0001-114-doc-N1"),
+             ("document", "financial", "A0001-114-doc-C1")],
+        )
+
+    def test_unpublished_and_non_report_attachments_produce_no_item(self):
+        _, items = self.run_fetch()
+        ids = {i.external_id for i in items}
+        self.assertNotIn("A0001-114-doc-U1", ids)  # 未公開的工作報告
+        self.assertNotIn("A0001-114-doc-S1", ids)  # 監察人報告書
+        self.assertNotIn("A0001-114-doc-B1", ids)  # 董事會議紀錄
+        self.assertEqual(len(items), 3)
+
+    def test_document_fields(self):
+        _, items = self.run_fetch()
+        work = items[0]
+        self.assertEqual(work.data["year"], 114)   # 2025 查詢年回的是 114 年度檔
+        self.assertEqual(work.data["title"], "工作報告及財務報表")
+        self.assertEqual(work.data["url"], "https://swft.sfaa.gov.tw/api/system/announcement/download/W1")
+        self.assertEqual((work.data["found_on"], work.source_url), (swft.SITE_URL, swft.SITE_URL))
+        json.dumps(work.payload())  # 能存成 JSON
+
+    def test_already_collected_attachments_are_not_refetched(self):
+        # 已收過的附件 id 接到 have 就不再產出；同年其他新公開的照收
+        _, items = self.run_fetch(have={"A0001-114-doc-W1"})
+        self.assertEqual([i.external_id for i in items],
+                         ["A0001-114-doc-N1", "A0001-114-doc-C1"])
+
+    def test_no_published_attachments_produces_nothing(self):
+        _, items = self.run_fetch(files=[])
+        self.assertEqual(items, [])
+
+
 if __name__ == "__main__":
     unittest.main()

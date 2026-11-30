@@ -7,9 +7,18 @@ from npofile_crawler.items import Item
 from crawling.ingest import run_source
 from crawling.models import CrawlerSource, CrawlRecord, CrawlRun
 from orgs import period
-from orgs.models import FinancialYear, Organization
+from orgs.models import FinancialYear, OrgDocument, Organization
 
 UBN = "31006107"
+
+
+def document(year: int, doc_kind="work", attach_id="W1", no="A0003") -> Item:
+    return Item(
+        kind="document", ubn=UBN, source_url=swft.SITE_URL,
+        external_id=f"{no}-{year}-doc-{attach_id}",
+        data={"year": year, "doc_kind": doc_kind, "title": "工作報告及財務報表",
+              "url": f"{swft.API}/system/announcement/download/{attach_id}", "found_on": swft.SITE_URL},
+    )
 
 
 def ministry(year: int, contributions=1000, total=5000, no="A0003") -> Item:
@@ -55,6 +64,33 @@ class MinistrySettlementTests(TestCase):
         run_source(self.source, items=[ministry(self.year)])
         rows = self.client.get(f"/api/orgs/{UBN}").json()["financials"]
         self.assertEqual([(r["year"], r["contributions"], r["method"]) for r in rows], [(self.year, 1000, "official")])
+
+    def test_swft_published_attachment_becomes_org_document(self):
+        # LK-81：社家署已公開的工作報告檔進「報告文件」（OrgDocument），自動上架、來源寫社家署
+        run = run_source(self.source, items=[document(self.year)])
+        self.assertEqual((run.created, run.applied, run.pending), (1, 1, 0))
+        doc = OrgDocument.objects.get()
+        self.assertEqual((doc.organization, doc.kind, doc.year), (self.org, OrgDocument.Kind.WORK, self.year))
+        self.assertEqual(doc.source_name, swft.SOURCE_NAME)
+        self.assertTrue(doc.url.endswith("/system/announcement/download/W1"))
+
+    def test_swft_attachment_external_id_passed_to_crawler_as_have(self):
+        # 收過的附件 id 下次接到 have，不重抓
+        run_source(self.source, items=[document(self.year)])
+        seen = {}
+
+        def fake_fetch(client, limit=None, since_roc=None, orgs=(), have=(), listed=None):
+            seen["have"] = set(have)
+            return iter(())
+
+        from npofile_crawler import sources
+        real = sources.SOURCES["swft"]
+        sources.SOURCES["swft"] = real.__class__(**{**real.__dict__, "fetch": fake_fetch})
+        try:
+            run_source(self.source, client=object())
+        finally:
+            sources.SOURCES["swft"] = real
+        self.assertIn(f"A0003-{self.year}-doc-W1", seen["have"])
 
     def test_known_reports_are_passed_to_crawler(self):
         run_source(self.source, items=[ministry(self.year)])

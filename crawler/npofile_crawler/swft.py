@@ -1,4 +1,4 @@
-"""衛福部社會及家庭署「社會福利民間資源友善查詢網」：全國性社會福利財團法人的年度決算（LK-25）。
+"""衛福部社會及家庭署「社會福利民間資源友善查詢網」：全國性社會福利財團法人的年度決算（LK-25）＋已公開附件（LK-81）。
 
 財團法人法第 25 條：財團法人每年結束後五個月內把前一年度工作報告與財務報表送主管機關備查，
 備查後一個月內主動公開。全國性社福財團法人報衛福部，社家署在這個網站逐家、逐年公開。
@@ -198,12 +198,50 @@ def report_id(f: Foundation, roc_year: int) -> str:
     return f"{f.no or f.uuid}-{roc_year}"
 
 
+# LK-81：社家署把財團法人法第 25 條送備查的附件放在 getDetail 的 settlementReportFile，
+# 網站前台只列 isPublished == "Y" 的。officialFileName → 報告文件種類（不在表內的不收：
+# 監察人報告（書）、董事會議紀錄不是報告本體；人事概況、工作人員名冊含個資）。
+DOCUMENT_KINDS = {
+    "工作報告及財務報表": "work",
+    "財務報表附註": "financial",
+    "會計師財務查核簽證報告": "financial",
+}
+
+
+def document_id(f: Foundation, roc_year: int, attach_id: str) -> str:
+    """附件的穩定來源編號（決算備查後不會再變）：接到 crawl 傳進來的 have 就不重抓。"""
+    return f"{f.no or f.uuid}-{roc_year}-doc-{attach_id}"
+
+
+def _documents(f: Foundation, ubn: str, roc_year: int, detail: dict, done: set[str]) -> Iterator[Item]:
+    """getDetail 的已公開附件 → 報告文件 Item（kind="document"）。
+
+    只收 isPublished == "Y" 且 officialFileName 對得到種類的；下載連結是政府網站的端點，不抓檔案本身。"""
+    for a in detail.get("settlementReportFile") or []:
+        if a.get("isPublished") != "Y":
+            continue
+        kind = DOCUMENT_KINDS.get((a.get("officialFileName") or "").strip())
+        attach_id = a.get("id")
+        if kind is None or not attach_id:
+            continue
+        xid = document_id(f, roc_year, attach_id)
+        if xid in done:
+            continue
+        yield Item(
+            "document", ubn,
+            {"year": roc_year, "doc_kind": kind, "title": a["officialFileName"].strip()[:200],
+             "url": f"{API}/system/announcement/download/{attach_id}", "found_on": SITE_URL},
+            source_url=SITE_URL, external_id=xid,
+        )
+
+
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
           orgs: Iterable[tuple[str, str]] = (), have: Iterable[str] = (),
           listed: list[int] | None = None) -> Iterator[Item]:
-    """近 5 年（到去年）每家每年一份決算，對到組織的一筆一個 Item。
+    """近 5 年（到去年）每家每年一份決算，對到組織的一筆一個 Item；同時收已公開的工作報告與財報附件（LK-81）。
 
-    have：已經收過的來源編號（例 A0001-114），不再抓——決算備查後不會再變，每天只補新公開的。
+    have：已經收過的來源編號（決算例 A0001-114、附件例 A0001-114-doc-{附件id}），不再抓——
+    決算備查後不會再變，每天只補新公開的；附件是各家後來才陸續按「公開」的，所以 getDetail 照呼叫、只有決算 PDF 靠 have 跳過。
     limit 算的是下載的決算份數。名稱對不到組織的財團法人整家跳過（不下載它的決算）。
     listed：給一個 [0]，會累加清單上讀到幾家財團法人（含對不到的）：已收過的不再抓，沒有新公開的決算時
     一份都不會產出，crawl 改看這個數字判斷網站有沒有改版（LK-60）。"""
@@ -222,9 +260,12 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             roc = ad - 1911
             if since_roc is not None and roc < since_roc:
                 continue
+            detail = client.get(f"{API}/main/foundBasic/found/getDetail/{f.uuid}/{ad}").json()
+            # LK-81：順手收已公開的工作報告與財報附件。決算收過與否都要看——附件是各家後來才陸續按「公開」的，
+            # 決算早就收過的年度也可能新增已公開附件，所以 getDetail 照呼叫（決算 PDF 才靠 done 跳過）。
+            yield from _documents(f, ubn, roc, detail, done)
             if report_id(f, roc) in done:
                 continue
-            detail = client.get(f"{API}/main/foundBasic/found/getDetail/{f.uuid}/{ad}").json()
             s = settlement_of(detail)
             if s is None:  # 今年度只有預算、還沒有決算
                 continue
