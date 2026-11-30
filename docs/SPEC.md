@@ -310,7 +310,7 @@
 > 效能、資安、相容性等跨功能的承諾與現況；沒有就留空。
 
 - 祕密走環境變數（`server/.env.example`）；正式環境沒設 `DJANGO_SECRET_KEY` 拒絕啟動。登入／註冊檢查 CSRF，前台經同源 `/api/*` 轉給後端。
-- 正式環境資料庫為 PostgreSQL（`DATABASE_URL`），目前只驗過設定解析，尚未實際連 PostgreSQL 跑過；本機用 SQLite。
+- 資料庫一律 PostgreSQL（`DATABASE_URL`）。本機開發也用 PostgreSQL 16（LK-75）：每棵工作樹連自己的 `npofile_<工作樹>`（`.env` 寫 `npofile_{worktree}`，`settings.py` 代換），用 `make dev-db`／`scripts/dev-db.sh` 從範本庫 `npofile_template`（正式機 `pg_dump` 還原）複製；排序規則照正式機（ICU `en-US`）。沒設 `DATABASE_URL` 仍退回 SQLite。
 - 部署：DigitalOcean 單機（nginx → Next.js＋gunicorn／Django＋PostgreSQL＋cron），伺服器只拉 `prod`，更新跑 `deploy/deploy.sh`；步驟見 `deploy/README.md`（LK-10）。2026-11-27 起正式站 https://npofile-kuen.duckdns.org，與 LINE CRM 共用同一台 512MB Droplet（CRM 的 Caddy 轉到主機 nginx :8080），做法見 `deploy/README.md`〈與 LINE CRM 共用主機〉。
 - Docker Compose 部署（LK-14）：`compose.yaml`（db、backend、web、nginx、scheduler、cloudflared），映像檔支援 linux/arm64 與 amd64；資料路徑用 `.env` 變數（`PG_DATA_DIR`、`BACKUP_DIR_HOST`、`LOG_DIR_HOST`）；對外走 Cloudflare Tunnel 指向 `nginx:80`，主機不開 port；每次推送 GitHub Actions 在 x86 與 ARM64 各整套測一次。`updater`（profile `autoupdate`）每 5 分鐘看 GitHub 的 `prod`，有新版就自己 pull 並重建。步驟見 `docker/README.md`。
 - 排程失敗通知：每天的備份、爬蟲、重算都經過 `deploy/run-job.sh`，回報 Healthchecks.io；工作失敗、沒準時開始或沒跑完都會寄信（要設 `HEALTHCHECKS_PING_KEY`，沒設只寫紀錄）（LK-12）。
@@ -326,6 +326,7 @@
 
 | 日期 | 變更內容 | 對應功能 | 原因 / 來源 | 狀態 |
 |------|----------|----------|-------------|------|
+| 2026-11-30 | 本機開發改用 PostgreSQL：每個工作區各自一個資料庫，從正式機資料的範本複製；排序規則與正式機一致 | 4 | 使用者：本機與工作區都用同一個方式；SQLite 與 PostgreSQL 行為不同出過兩次事（LK-75） | ✅ |
 | 2026-11-30 | 字母章：沒有標誌的組織在組織頁與列表顯示依領域配色的組織簡稱第一個字；標誌與字母章共用同一個元件、同一個位置 | 3.3 | 使用者：沒 Logo 的組織用本站產生的預設底圖，不存圖檔、不用 AI 圖（LK-72） | 🚧 |
 | 2026-11-30 | 組織標誌：組織頁名稱左側與列表名稱那一行顯示官網首頁抓的 Logo 小圖，標註權利屬於該組織並附申請移除；只抓標誌不抓活動照片；回報新增「圖片」類型；後台可下架、換圖、不再抓取 | 3.3 | 使用者：參考 Candid，Logo 直接抓用來辨識組織、活動照片不抓（著作權與受助者肖像），沒 Logo 的之後用預設底圖（LK-68、LK-72） | 🚧 |
 | 2026-11-30 | 近期動態：組織頁「做了什麼」最後加官網最新消息（近 12 個月最多 5 則，只有標題、日期、摘要、原文連結）、YouTube 最新影片（按了才載入）與社群帳號連結；基本資料加「社群」；每則可申請移除；每週六抓。Facebook／IG 只放連結（Page Plugin 未登入看不到貼文） | 3.3 | 使用者：想讓捐款人看到組織最近做了什麼，但官網照片有著作權與受助者肖像風險，改用官方嵌入與標題連結（LK-69） | 🚧 |
