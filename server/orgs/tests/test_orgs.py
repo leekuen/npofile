@@ -298,6 +298,25 @@ class ApiTests(TestCase):
         names = [o["name"] for o in self.client.get("/api/orgs?ordering=name").json()["results"]]
         self.assertEqual(names, sorted(names))
 
+    def test_level_min_and_unrated_filter(self):
+        # LK-93：查資料庫的層級下拉（金以上＝level_min=3；未分級＝level=0）
+        Organization.objects.filter(pk=self.a.pk).update(disclosure_level=4)
+        Organization.objects.filter(pk=self.b.pk).update(disclosure_level=3)
+        Organization.objects.filter(pk=self.c.pk).update(disclosure_level=0)
+        ubns = lambda qs: sorted(o["ubn"] for o in self.client.get("/api/orgs" + qs).json()["results"])
+        self.assertEqual(ubns("?level_min=3"), ["11111111", "22222222"])
+        self.assertEqual(ubns("?level_min=4"), ["11111111"])
+        self.assertEqual(ubns("?level=0"), ["33333333"])
+        self.assertEqual(ubns("?level_min=3&city=臺北市"), ["11111111"])
+        self.assertEqual(len(ubns("?level_min=abc")), 3)  # 不是數字就不篩
+        # 防 N+1：多建幾筆，查詢次數不跟著筆數變
+        with self.assertNumQueries(3):  # 筆數、列表、分類一次預取
+            self.client.get("/api/orgs?level_min=0")
+        for i in range(5):
+            make_org(f"4444444{i}", name=f"丁{i}協會")
+        with self.assertNumQueries(3):
+            self.client.get("/api/orgs?level_min=0")
+
     def test_detail_hides_anonymous_donor(self):
         r = self.client.get("/api/orgs/11111111").json()
         self.assertEqual(r["penalty_count_5y"], 1)
