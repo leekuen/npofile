@@ -52,7 +52,7 @@ export const CHECK_GUIDE: Record<string, CheckGuide> = {
     links: [MOHW],
   },
   financial_recent: {
-    how: "在官網公開最近兩個年度內的財務報告（PDF 即可，要看得到總收入與總支出），本站會定期到官網抓；社福財團法人在衛福部公開的決算、加入台灣公益團體自律聯盟並公開財報也算。",
+    how: "在官網公開最近兩個年度內的財務報告（PDF 即可），本站會定期到官網抓；社福財團法人在衛福部公開的決算、加入台灣公益團體自律聯盟並公開財報也算。",
     links: [{ label: "台灣公益團體自律聯盟", href: "https://www.twnpos.org.tw/" }],
   },
   financial_consecutive: {
