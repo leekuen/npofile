@@ -3,18 +3,20 @@ import type { ReactNode } from "react";
 import { formatRocDate } from "@/lib/format";
 import type { ImpactMetric, OrgDetail, Project } from "@/lib/types";
 
+import { OrgUpdatesSection } from "./org-updates";
 import { Card, EmptyState, TextLink } from "./ui";
 
 /** 做了什麼（LK-59）：組織官網整理出的成果數字與服務計畫（管理員核准後才有），
- *  加上衛福部勸募活動的目的與成果報告連結、官網的工作／成果報告與年報。 */
+ *  加上衛福部勸募活動的目的與成果報告連結、官網的工作／成果報告與年報，最後是近期動態（LK-69）。 */
 export function ImpactTab({ org }: { org: OrgDetail }) {
   const metrics = org.impact?.metrics ?? [];
   const programs = org.impact?.programs ?? [];
   const permits = org.projects.filter((p) => p.channel === "permit");
   const reports = org.documents.filter((d) => d.kind === "work" || d.kind === "annual");
   const reportYears = [...new Set(reports.map((d) => d.year))].sort((a, b) => b - a);
+  const updates = org.updates;
 
-  if (!metrics.length && !programs.length && !permits.length && !reports.length) {
+  if (!metrics.length && !programs.length && !permits.length && !reports.length && !updates) {
     return (
       <EmptyState title="這個組織還沒有公開的服務成果資料">
         是這個組織的人嗎？<TextLink href="/for-orgs">看看怎麼讓捐款人看到你們的成果</TextLink>
@@ -109,6 +111,8 @@ export function ImpactTab({ org }: { org: OrgDetail }) {
           </Card>
         </section>
       )}
+
+      {updates && <OrgUpdatesSection updates={updates} />}
     </div>
   );
 }
