@@ -460,6 +460,8 @@ class OrgDocument(models.Model):
     url = models.URLField("檔案網址", max_length=1000)
     found_on = models.URLField("在哪一頁找到", max_length=1000, blank=True)
     source_name = models.CharField("來源名稱", max_length=100, blank=True)
+    # 財報與工作報告的合訂本（LK-122）：種類是財務報告，揭露層級的「年報或工作／成果報告」也算它
+    also_report = models.BooleanField("也是年報／工作報告（合訂本）", default=False)
     created_at = models.DateTimeField("收錄時間", auto_now_add=True)
 
     class Meta:

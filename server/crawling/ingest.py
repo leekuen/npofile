@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
-from npofile_crawler import judicial, labor
+from npofile_crawler import judicial, labor, orgsite
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -528,11 +528,7 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
     elif rec.kind == "donor_list":
         _apply_donor_list(rec, org, source_name)
     elif rec.kind == "document":
-        OrgDocument.objects.update_or_create(
-            organization=org, url=d["url"][:1000],
-            defaults={"year": d["year"], "kind": d["doc_kind"], "title": (d.get("title") or "")[:200],
-                      "found_on": (d.get("found_on") or "")[:1000], "source_name": source_name},
-        )
+        _apply_document(d, org, source_name)
     elif rec.kind == "financial":
         _apply_financial(rec, org, source_name)
     elif rec.kind == "annual_list":
@@ -545,6 +541,28 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_impact(rec, org, source_name)
     elif rec.kind == "logo":
         _apply_logo(rec, org)
+
+
+REPORT_KINDS = (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK)
+
+
+def _apply_document(d: dict, org: Organization, source_name: str) -> None:
+    """報告文件；財報與工作報告的合訂本（LK-122）存成財務報告、勾「也是年報／工作報告」：
+    標題看得出合訂，或同一份檔案一邊說是財報、一邊說是年報／工作報告（例：組織在工具包說這份財報也是工作報告，LK-106）。"""
+    url, kind, title = d["url"][:1000], d["doc_kind"], (d.get("title") or "")[:200]
+    existing = OrgDocument.objects.filter(organization=org, url=url).first()
+    also = kind == OrgDocument.Kind.FINANCIAL and orgsite.also_report(title)
+    if existing is not None:
+        kinds = {existing.kind, kind}
+        if OrgDocument.Kind.FINANCIAL in kinds and kinds & set(REPORT_KINDS):
+            kind, also = OrgDocument.Kind.FINANCIAL, True
+        elif existing.also_report and kind == OrgDocument.Kind.FINANCIAL:
+            also = True  # 合過的不會因為下次爬到同一份財報又拆掉
+    OrgDocument.objects.update_or_create(
+        organization=org, url=url,
+        defaults={"year": d["year"], "kind": kind, "title": title, "also_report": also,
+                  "found_on": (d.get("found_on") or "")[:1000], "source_name": source_name},
+    )
 
 
 def _gift_donor(d: dict) -> Donor:

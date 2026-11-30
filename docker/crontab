@@ -22,5 +22,7 @@
 15 7-23/2 * * * /app/deploy/run-job.sh news python manage.py fetch_news
 # 每分鐘看有沒有後台按的「排入完整爬取」（LK-26）；沒有就馬上結束，一次只跑一個
 * * * * * python manage.py run_crawl_requests >> /logs/crawl-requests.log 2>&1
+# 每分鐘讀組織在工具包貼的報告網址（LK-106）；沒有排隊的就馬上結束，讀到的進審核佇列、寄信給管理員
+* * * * * python manage.py read_org_submissions >> /logs/org-submissions.log 2>&1
 # 每 5 分鐘先把首頁引導模式每種「我在意的事」組合算好放進共用快取（LK-56）；快取還在就馬上結束，有重算才寫紀錄
 */5 * * * * python manage.py warm_home_cache >> /logs/warm-home.log 2>&1
