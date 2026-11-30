@@ -104,8 +104,9 @@ def close_interrupted_runs(source: CrawlerSource) -> int:
 
 
 def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[Item] | None = None,
-               min_interval: float = 1.0, client=None) -> CrawlRun:
-    """client：測試可塞假的；不給就照來源設定開一個每秒最多一個請求的。"""
+               min_interval: float = 1.0, client=None, only_ubns: list[str] | None = None) -> CrawlRun:
+    """client：測試可塞假的；不給就照來源設定開一個每秒最多一個請求的。
+    only_ubns：官網類來源只爬這幾個組織（crawl --ubn，LK-83）。"""
     close_interrupted_runs(source)
     run = CrawlRun.objects.create(source=source)
     limit = limit if limit is not None else (source.max_items or None)
@@ -161,13 +162,13 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                     if "labor_docs" in src.options:
                         values["labor_docs"] = labor_docs(source.key)
                     if source.key == "orgsite":
-                        values.update(orgsite_targets.options(source))
+                        values.update(orgsite_targets.options(source, only_ubns))
                     if source.key == "orgsite_mission":
-                        values.update(mission_targets.options(source))
+                        values.update(mission_targets.options(source, only_ubns))
                     if source.key == "orgsite_impact":
-                        values.update(impact_targets.options(source))
+                        values.update(impact_targets.options(source, only_ubns))
                     if source.key == "orgsite_logo":
-                        values.update(logo_targets.options(source))
+                        values.update(logo_targets.options(source, only_ubns))
                     items = src.fetch(client, limit, **{k: values[k] for k in src.options})
                 org_ubns = None
                 if source.key in SOURCES and SOURCES[source.key].known_orgs_only:

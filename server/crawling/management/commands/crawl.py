@@ -15,6 +15,8 @@ from orgs import period
 # mops_donations 第一次回補近 5 年要兩個多小時，之後每晚約十分鐘（LK-49）
 # 會建新組織的名冊（LK-62）：跑完有新資料就把待審的企業捐贈重新對一次組織
 ORG_SOURCES = ("fia", "fia_business")
+# 官網類來源：可以用 --ubn 只爬指定組織（LK-83）
+UBN_SOURCES = ("orgsite", "orgsite_mission", "orgsite_impact", "orgsite_logo")
 SLOW_LAST = ("mops_donations", "judicial", "mohw_activities", "swft", "twnpos", "orgsite")
 
 
@@ -46,9 +48,15 @@ class Command(BaseCommand):
             "--group", action="append", default=[],
             help="只抓指定的公益勸募團體編號（網址 fundgroupDetails/ 後面的數字，可重複；限 mohw_activities）",
         )
+        parser.add_argument(
+            "--ubn", action="append", default=[],
+            help="只爬指定組織的官網（統一編號，可重複；限 " + "、".join(UBN_SOURCES) + "）",
+        )
 
-    def handle(self, *args, sources, limit, force, group, **opts):
+    def handle(self, *args, sources, limit, force, group, ubn, **opts):
         ensure_sources()
+        if ubn and (sources == ["all"] or set(sources) - set(UBN_SOURCES)):
+            raise CommandError("--ubn 只能搭配 " + "、".join(UBN_SOURCES))
         qs = CrawlerSource.objects.all() if sources == ["all"] else CrawlerSource.objects.filter(key__in=sources)
         missing = set(sources) - {"all"} - set(qs.values_list("key", flat=True))
         if missing:
@@ -78,7 +86,8 @@ class Command(BaseCommand):
                     client, group, settings.DONOR_INDIVIDUAL_THRESHOLD, period.since_roc_year()
                 )
             try:
-                run = run_source(source, limit=limit, items=items, min_interval=settings.CRAWLER_MIN_INTERVAL)
+                run = run_source(source, limit=limit, items=items, min_interval=settings.CRAWLER_MIN_INTERVAL,
+                                 only_ubns=ubn or None)
             finally:
                 if client is not None:
                     client.close()

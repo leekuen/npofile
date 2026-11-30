@@ -18,8 +18,9 @@ from .models import CrawlerSource, CrawlRecord, OrgSiteCheck
 log = logging.getLogger(__name__)
 
 
-def targets() -> Iterator[tuple[str, str]]:
-    """有官網的組織，從沒爬過的先、再來是最久沒爬的。爬蟲拿走一個就記一次時間（拿走才記，沒跑到的下次優先）。"""
+def targets(only: list[str] | None = None) -> Iterator[tuple[str, str]]:
+    """有官網的組織，從沒爬過的先、再來是最久沒爬的。爬蟲拿走一個就記一次時間（拿走才記，沒跑到的下次優先）。
+    only：只看這幾個統編（crawl --ubn，LK-83），排序照舊。"""
     last = OrgSiteCheck.objects.filter(ubn=OuterRef("ubn")).values("checked_at")[:1]
     qs = (
         Organization.objects.exclude(website="")
@@ -28,6 +29,8 @@ def targets() -> Iterator[tuple[str, str]]:
         .order_by(F("last_checked").asc(nulls_first=True), "-disclosure_level", "ubn")
         .values_list("ubn", "website")
     )
+    if only:
+        qs = qs.filter(ubn__in=only)
     for ubn, website in qs.iterator():
         if not orgsite.is_crawlable_site(website):
             continue
@@ -73,8 +76,8 @@ def seen_docs(source: CrawlerSource) -> set[str]:
     return {p.get("document_url") for p in payloads if p.get("document_url")}
 
 
-def options(source: CrawlerSource) -> dict:
-    return {"targets": targets(), "extractor": extractor(), "seen_docs": seen_docs(source), "skipped_docs": [0]}
+def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
+    return {"targets": targets(only), "extractor": extractor(), "seen_docs": seen_docs(source), "skipped_docs": [0]}
 
 
 def skipped_note(values: dict) -> str:

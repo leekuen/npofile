@@ -90,6 +90,13 @@ class TargetsTests(TestCase):
         self.assertEqual(got, ["22222222", "11111111"])
         self.assertEqual(OrgSiteCheck.objects.count(), 2)
 
+    def test_only_listed_ubns(self):
+        """crawl --ubn（LK-83）：只爬指定的組織，其他組織的檢查時間不動"""
+        Organization.objects.create(ubn="11111111", name="甲", website="https://a.example.org/")
+        Organization.objects.create(ubn="22222222", name="乙", website="https://b.example.org/")
+        self.assertEqual([u for u, _ in orgsite_targets.targets(only=["22222222"])], ["22222222"])
+        self.assertEqual(list(OrgSiteCheck.objects.values_list("ubn", flat=True)), ["22222222"])
+
     @override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="")
     def test_no_key_no_extractor(self):
         self.assertIsNone(orgsite_targets.extractor())

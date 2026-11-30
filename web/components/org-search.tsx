@@ -7,6 +7,7 @@ import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
+import { Swap } from "./motion";
 import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge } from "./ui";
 
 const PAGE_SIZE = 20;
@@ -213,13 +214,16 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
         ))}
       </div>
 
-      {page.results.length === 0 ? (
-        <EmptyState title="找不到符合條件的組織">
-          換個關鍵字，或移除上面的條件再試一次。
-        </EmptyState>
-      ) : (
-        <OrgRows orgs={page.results} />
-      )}
+      {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82），不逐筆動 */}
+      <Swap k={`${query.q}|${query.city}|${query.status}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
+        {page.results.length === 0 ? (
+          <EmptyState title="找不到符合條件的組織">
+            換個關鍵字，或移除上面的條件再試一次。
+          </EmptyState>
+        ) : (
+          <OrgRows orgs={page.results} />
+        )}
+      </Swap>
 
       {lastPage > 1 && (
         <nav aria-label="分頁" className="flex items-center justify-between text-sm">

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { AuthStatus } from "@/components/auth-status";
 import { AuthProvider } from "@/components/auth-provider";
+import { MotionProvider } from "@/components/motion";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 import { jsonLdString } from "@/lib/org-seo";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -85,7 +86,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </header>
           <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
-            {children}
+            <MotionProvider>{children}</MotionProvider>
           </main>
           <footer className="mt-8 border-t border-ink-200 bg-white">
             <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-12">

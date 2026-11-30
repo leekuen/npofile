@@ -53,7 +53,7 @@ EXCLUDE_RE = re.compile(
 KIND_PATTERNS = (
     ("financial", re.compile(r"財務|財報|查核|決算|收支|資產負債|audit|financ", re.I)),
     ("annual", re.compile(r"年報|年度報告|annual", re.I)),
-    ("work", re.compile(r"工作報告|成果報告|成果|服務報告|活動報告|impact", re.I)),
+    ("work", re.compile(r"工作報告|成果報告|成果|服務報告|活動報告|影響力報告|impact", re.I)),
 )
 KIND_LABELS = {"financial": "財務報告", "annual": "年報", "work": "工作／成果報告"}
 ROC_YEAR_RE = re.compile(r"(?<!\d)(?:民國\s*)?(1[01]\d)\s*(?:年|學年)")
@@ -64,6 +64,12 @@ AD_YEAR_RE = re.compile(r"(?<!\d)(20[0-3]\d)(?!\d)")
 LIST_FILE_RE = re.compile(r"\.(?:pdf|xlsx|ods)$", re.I)
 LIST_PREFIX = "donor_"  # DocLink.doc_kind：donor_receive / donor_pay
 DRIVE_FILE_RE = re.compile(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?)", re.I)
+# 電子書（LK-83）：報告放在 heyzine 翻頁電子書，官網只連到電子書頁（常常寫在頁面的資料區、不是 <a>）。
+# 電子書頁的 <title> 是報告名稱，頁裡有原始 PDF 的網址。
+FLIPBOOK_RE = re.compile(r"https?://(?:www\.)?heyzine\.com/flip-book/[\w-]+\.html", re.I)
+FLIPBOOK_PDF_RE = re.compile(r"https://cdnm\.heyzine\.com/files/uploaded/[\w/-]+\.pdf", re.I)
+FLIPBOOK_TITLE_SUFFIX = re.compile(r"\s*\|\s*PDF to Flipbook\s*$", re.I)
+MAX_FLIPBOOKS = 10  # 每個網站最多看幾本電子書
 
 
 @dataclass(frozen=True)
@@ -137,6 +143,30 @@ def is_list_file(url: str) -> bool:
 def is_document_url(url: str) -> bool:
     path = urlparse(url).path.lower()
     return path.endswith(".pdf") or bool(DRIVE_FILE_RE.search(url))
+
+
+def find_flipbooks(html: str) -> list[str]:
+    """頁面裡（連結或資料區）出現的電子書網址，依出現順序、不重複。"""
+    text = html.replace("\\/", "/").replace("\\u002F", "/")  # JSON 裡跳脫過的斜線
+    return list(dict.fromkeys(FLIPBOOK_RE.findall(text)))
+
+
+def flipbook_doc(client: PoliteClient, url: str, found_on: str) -> DocLink | None:
+    """讀電子書頁：標題看得出年度與種類、頁裡有 PDF 網址才收；網址存 PDF（跟其他報告一樣可以直接下載）。"""
+    try:
+        resp = client.get(url)
+    except Exception as exc:
+        log.info("orgsite: flipbook skip %s (%s)", url, exc)
+        return None
+    soup = BeautifulSoup(resp.text, "html.parser")
+    title = _clean(FLIPBOOK_TITLE_SUFFIX.sub("", soup.title.get_text() if soup.title else ""))
+    pdf = FLIPBOOK_PDF_RE.search(resp.text)
+    if not title or pdf is None:
+        return None
+    year, kind = find_year(title), classify(title)
+    if year is None or kind is None:
+        return None
+    return DocLink(year, kind, title[:200], pdf.group(0), found_on)
 
 
 def _clean(text: str) -> str:
@@ -246,6 +276,7 @@ def discover(client: PoliteClient, website: str, since_roc: int | None = None, m
     queue: list[tuple[str, int]] = [(website, 0)]
     seen: set[str] = set()
     found: dict[str, DocLink] = {}
+    flipbooks: dict[str, str] = {}  # 電子書網址 → 在哪一頁看到
     pages = 0
     while queue and pages < max_pages:
         url, depth = queue.pop(0)
@@ -267,8 +298,14 @@ def discover(client: PoliteClient, website: str, since_roc: int | None = None, m
         for d in docs:
             if since_roc is None or d.year >= since_roc:
                 found.setdefault(d.url, d)
+        for fb in find_flipbooks(resp.text):
+            flipbooks.setdefault(fb, page_url)
         if depth < MAX_DEPTH:
             queue.extend((n, depth + 1) for n in nav if n not in seen)
+    for fb, page_url in list(flipbooks.items())[:MAX_FLIPBOOKS]:
+        d = flipbook_doc(client, fb, page_url)
+        if d is not None and (since_roc is None or d.year >= since_roc):
+            found.setdefault(d.url, d)
     return sorted(found.values(), key=lambda d: (-d.year, d.doc_kind, d.url))
 
 

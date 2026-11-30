@@ -29,6 +29,7 @@ import { SpendingBar } from "./spending-bar";
 import { HashHighlight } from "./hash-highlight";
 import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
+import { OrgTabs } from "./org-tabs";
 import { SocialLinks } from "./org-updates";
 import { PenaltyLevelTag } from "./penalty-level";
 import {
@@ -156,41 +157,15 @@ export async function OrgDetailView({
         </aside>
 
         <div className="min-w-0 lg:col-start-1">
-          <nav
-            aria-label="資料分類"
-            className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0"
-          >
-            <ul className="flex min-w-max gap-1 border-b border-ink-200">
-              {TABS.map((t) => {
-                const active = t.key === tab;
-                return (
-                  <li key={t.key}>
-                    <Link
-                      href={
-                        t.key === DEFAULT_TAB
-                          ? `/orgs/${org.ubn}`
-                          : `/orgs/${org.ubn}?tab=${t.key}`
-                      }
-                      scroll={false}
-                      aria-current={active ? "page" : undefined}
-                      className={`-mb-px inline-flex items-center gap-1 border-b-2 px-2.5 py-3 text-sm font-medium lg:px-2 xl:px-3 ${
-                        active
-                          ? "border-brand-700 font-bold text-brand-900"
-                          : "border-transparent text-ink-600 hover:text-ink-900"
-                      }`}
-                    >
-                      {t.label}
-                      {counts[t.key] !== null && (
-                        <span className="rounded-full bg-red-100 px-1.5 text-xs tabular-nums text-red-800">
-                          {counts[t.key]}
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
+          <OrgTabs
+            active={tab}
+            tabs={TABS.map((t) => ({
+              key: t.key,
+              label: t.label,
+              href: t.key === DEFAULT_TAB ? `/orgs/${org.ubn}` : `/orgs/${org.ubn}?tab=${t.key}`,
+              count: counts[t.key],
+            }))}
+          />
           <div key={tab} className="animate-rise pt-5">
             {/* 做了什麼（LK-59）的成果數字照官網公布的時間，不限近 5 年；各區自己寫期間 */}
             {tab !== "impact" && tab !== "overview" && (
