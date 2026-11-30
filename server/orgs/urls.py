@@ -12,6 +12,7 @@ urlpatterns = [
     path("filters", views.filters, name="filters"),
     path("orgs", views.OrganizationList.as_view(), name="org-list"),
     path("orgs/<str:ubn>/badge.svg", views.organization_badge, name="org-badge"),
+    path("orgs/<str:ubn>/share", views.organization_share, name="org-share"),
     path("orgs/<str:ubn>/logo", views.organization_logo, name="org-logo"),
     path("orgs/<str:ubn>", views.organization_detail, name="org-detail"),
     path("donors", views.DonorList.as_view(), name="donor-list"),
