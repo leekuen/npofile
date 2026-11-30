@@ -101,6 +101,30 @@ const SOURCES = [
   },
 ];
 
+// 揭露層級（LK-102）：桌機畫表格、手機畫卡片，兩邊同一份資料，數字與用語一致
+const LEVELS = [
+  {
+    medal: "銅",
+    what: "身分可查",
+    need: "營運中，而且統一編號、團體類型、地址、宗旨（勸募用途或主管機關名冊的成立宗旨）、電話或官網都有",
+  },
+  {
+    medal: "銀",
+    what: "活動可查",
+    need: "近 5 年有看得到的活動：政府許可的勸募活動、政府補助，或主管機關名冊上的主要業務。有辦勸募的，募到款、而且成果備查期限已過的活動都要已向主管機關成果備查（依公益勸募條例第 18 條，期限是勸募活動期滿後 30 日；還沒到期的先不算，逾期才補交的也算交了）",
+  },
+  {
+    medal: "金",
+    what: "財務可查",
+    need: "最近兩個年度內有財務報告，至少看得到總收入與總支出",
+  },
+  {
+    medal: "鑽石",
+    what: "長期可查",
+    need: "連續 3 個年度都有財務報告，而且最近兩個年度內有年報或工作／成果報告（不看有沒有經會計師查核：公開了財報就算）",
+  },
+];
+
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="space-y-3">
@@ -200,38 +224,40 @@ async function AboutBody() {
           揭露層級看組織在政府與公開來源上留下了多少看得到的資料，分銅、銀、金、鑽石四級，要依序達到：前一級達到了，下一級才算。
           每一條都是站上查得到來源的資料，不收組織自己填的內容。層級不是好壞評等，也不代表本站背書；受裁罰不影響層級，另外標示。
         </p>
-        <div className="surface overflow-x-auto px-4 sm:px-5">
-          <table className="w-full min-w-[28rem] border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-ink-200 text-left text-ink-600">
-                <th scope="col" className="py-2 pr-4 font-medium">等級</th>
-                <th scope="col" className="py-2 pr-4 font-medium">代表什麼</th>
-                <th scope="col" className="py-2 font-medium">要有哪些資料（全部都要）</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100">
-              <tr>
-                <td className="py-2 pr-4 whitespace-nowrap tabular-nums">銅</td>
-                <td className="py-2 pr-4 whitespace-nowrap font-medium">身分可查</td>
-                <td className="py-2">營運中，而且統一編號、團體類型、地址、宗旨（勸募用途或主管機關名冊的成立宗旨）、電話或官網都有</td>
-              </tr>
-              <tr>
-                <td className="py-2 pr-4 whitespace-nowrap tabular-nums">銀</td>
-                <td className="py-2 pr-4 whitespace-nowrap font-medium">活動可查</td>
-                <td className="py-2">近 5 年有看得到的活動：政府許可的勸募活動、政府補助，或主管機關名冊上的主要業務。有辦勸募的，募到款、而且成果備查期限已過的活動都要已向主管機關成果備查（依公益勸募條例第 18 條，期限是勸募活動期滿後 30 日；還沒到期的先不算，逾期才補交的也算交了）</td>
-              </tr>
-              <tr>
-                <td className="py-2 pr-4 whitespace-nowrap tabular-nums">金</td>
-                <td className="py-2 pr-4 whitespace-nowrap font-medium">財務可查</td>
-                <td className="py-2">最近兩個年度內有財務報告，至少看得到總收入與總支出</td>
-              </tr>
-              <tr>
-                <td className="py-2 pr-4 whitespace-nowrap tabular-nums">鑽石</td>
-                <td className="py-2 pr-4 whitespace-nowrap font-medium">長期可查</td>
-                <td className="py-2">連續 3 個年度都有財務報告，而且最近兩個年度內有年報或工作／成果報告（不看有沒有經會計師查核：公開了財報就算）</td>
-              </tr>
-            </tbody>
-          </table>
+        <div className="surface px-4 sm:px-5">
+          {/* 桌機（md 以上）維持原表格 */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[28rem] border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-ink-200 text-left text-ink-600">
+                  <th scope="col" className="py-2 pr-4 font-medium">等級</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">代表什麼</th>
+                  <th scope="col" className="py-2 font-medium">要有哪些資料（全部都要）</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {LEVELS.map((l) => (
+                  <tr key={l.medal}>
+                    <td className="py-2 pr-4 whitespace-nowrap tabular-nums">{l.medal}</td>
+                    <td className="py-2 pr-4 whitespace-nowrap font-medium">{l.what}</td>
+                    <td className="py-2">{l.need}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {/* 手機（md 以下）：一級一張卡，不用左右滑就讀得完 */}
+          <ul className="divide-y divide-ink-100 md:hidden">
+            {LEVELS.map((l) => (
+              <li key={l.medal} className="py-3 first:pt-0 last:pb-0">
+                <p className="flex items-baseline gap-2">
+                  <span className="font-semibold tabular-nums text-ink-900">{l.medal}</span>
+                  <span className="font-medium text-ink-800">{l.what}</span>
+                </p>
+                <p className="mt-1 text-ink-700">{l.need}</p>
+              </li>
+            ))}
+          </ul>
         </div>
         <p className="text-ink-600">還沒達到銅級的是「未分級」，多半是只有財政部名冊上的名稱與縣市。已註銷、撤銷或歇業的組織不分層級。群眾集資平台上的專案沒有政府的成果備查，不算勸募活動。</p>
         <p>

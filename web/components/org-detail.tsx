@@ -505,6 +505,25 @@ function FinanceSummaryCard({ org }: { org: OrgDetail }) {
 
 const NA = <span className="text-ink-500">未收錄</span>;
 
+/** 官網顯示（LK-102）：手機只顯示網域（如 ccf.org.tw），`md:`（768px）以上顯示完整網址；
+ * 連結一律指向完整網址。沒有子路徑、也沒有 www 的網址兩種寫法相同，就不拆成兩段。 */
+function websiteParts(website: string) {
+  const full = website.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const host = full.split("/")[0].replace(/^www\./, "");
+  return { full, host };
+}
+
+function WebsiteText({ website }: { website: string }) {
+  const { full, host } = websiteParts(website);
+  if (full === host) return <>{full}</>;
+  return (
+    <>
+      <span className="md:hidden">{host}</span>
+      <span className="hidden md:inline">{full}</span>
+    </>
+  );
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
@@ -545,7 +564,7 @@ function ContactFields({ org }: { org: OrgDetail }) {
       <Field label="官網">
         {org.website ? (
           <TextLink href={org.website}>
-            {org.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+            <WebsiteText website={org.website} />
           </TextLink>
         ) : (
           NA
@@ -1100,6 +1119,30 @@ const FIN_COLUMNS = [
   { key: "net_assets", label: "年底淨資產" },
 ] as const;
 
+type Financial = OrgDetail["financials"][number];
+
+/** 一格財務數字：占比加 %、其餘千分位，沒有的顯示「—」。桌機表格與手機卡片共用，確保數字口徑一致 */
+function finCell(f: Financial, c: (typeof FIN_COLUMNS)[number]) {
+  const v = f[c.key];
+  return v === null ? "—" : c.key === "program_expense_ratio" ? `${v}%` : formatNumber(v);
+}
+
+/** 年度格：年度數字＋「原始報告」連結＋影像辨識／AI 讀取標。桌機表格的年度欄與手機卡片的卡頭共用 */
+function FinYearCell({ f }: { f: Financial }) {
+  return (
+    <>
+      {f.year}
+      {f.document_url && (
+        <span className="block text-xs">
+          <TextLink href={f.document_url}>原始報告</TextLink>
+        </span>
+      )}
+      {f.method === "ocr" && <span className="mt-0.5 inline-block rounded bg-ink-100 px-1.5 text-xs text-ink-700">影像辨識</span>}
+      {f.method === "ai" && <span className="mt-0.5 inline-block rounded bg-ink-100 px-1.5 text-xs text-ink-700">AI 讀取</span>}
+    </>
+  );
+}
+
 /** 財務與年報（LK-17）：組織官網公開的報告；數字由程式或 AI 讀出、自動對帳後直接上架（LK-61） */
 function FinanceTab({ org }: { org: OrgDetail }) {
   const years = [...org.financials].sort((a, b) => b.year - a.year);
@@ -1151,7 +1194,8 @@ function FinanceTab({ org }: { org: OrgDetail }) {
                 />
               </Card>
             )}
-            <Card className="overflow-x-auto p-0! sm:p-0!">
+            {/* 桌機（md 以上）維持原本的歷年表格，外觀不變 */}
+            <Card className="hidden overflow-x-auto p-0! sm:p-0! md:block">
               <table className="w-full text-sm">
                 <thead className="bg-ink-50 text-ink-700">
                   <tr>
@@ -1165,28 +1209,36 @@ function FinanceTab({ org }: { org: OrgDetail }) {
                   {years.map((f) => (
                     <tr key={f.year}>
                       <td className="sticky left-0 bg-white px-2.5 py-2 whitespace-nowrap">
-                        {f.year}
-                        {f.document_url && (
-                          <span className="block text-xs">
-                            <TextLink href={f.document_url}>原始報告</TextLink>
-                          </span>
-                        )}
-                        {f.method === "ocr" && <span className="mt-0.5 inline-block rounded bg-ink-100 px-1.5 text-xs text-ink-700">影像辨識</span>}
-                        {f.method === "ai" && <span className="mt-0.5 inline-block rounded bg-ink-100 px-1.5 text-xs text-ink-700">AI 讀取</span>}
+                        <FinYearCell f={f} />
                       </td>
-                      {FIN_COLUMNS.map((c) => {
-                        const v = f[c.key];
-                        return (
-                          <td key={c.key} className="px-2.5 py-2 text-right align-top whitespace-nowrap">
-                            {v === null ? "—" : c.key === "program_expense_ratio" ? `${v}%` : formatNumber(v)}
-                          </td>
-                        );
-                      })}
+                      {FIN_COLUMNS.map((c) => (
+                        <td key={c.key} className="px-2.5 py-2 text-right align-top whitespace-nowrap">
+                          {finCell(f, c)}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </Card>
+            {/* 手機（md 以下）：一年一張卡，六欄全保留、不用左右滑就讀得到每年數字 */}
+            <div className="space-y-3 md:hidden">
+              {years.map((f) => (
+                <Card key={f.year}>
+                  <div className="border-b border-ink-100 pb-2 font-num text-base font-semibold tabular-nums text-ink-900">
+                    <FinYearCell f={f} />
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm tabular-nums">
+                    {FIN_COLUMNS.map((c) => (
+                      <div key={c.key}>
+                        <dt className="text-ink-600">{c.label}</dt>
+                        <dd className="font-num text-ink-900">{finCell(f, c)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Card>
+              ))}
+            </div>
             <ul className="space-y-1">
               {years.map((f) => (
                 <li key={f.year}>
@@ -1620,7 +1672,7 @@ function OrgInfo({ org }: { org: OrgDetail }) {
           label: "官方網站",
           value: (
             <TextLink href={org.website}>
-              {org.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+              <WebsiteText website={org.website} />
             </TextLink>
           ),
         }
