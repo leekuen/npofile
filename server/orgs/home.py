@@ -225,7 +225,7 @@ def _ranked(code: str, params, today: date):
 
 def _ordered(code: str, ranked, cares: tuple[str, ...], limit: int | None) -> list[Organization]:
     """推薦順序：勾了「我在意的事」照 _care_order；沒勾就名稱看得出相關的先、官方勸募用途其次。
-    limit＝只要前幾個（引導模式三張就停，不掃完）；None＝整份候選（LK-80 再骰三個）。"""
+    limit＝只要前幾個（引導模式三張就停，不掃完）；None＝整份候選（LK-80 再推薦三個）。"""
     if cares:
         return _care_order([o for o in ranked[:PICK_SCAN] if _related(code, o) is not None], code, cares, limit)
     by_relation: dict[int, list[Organization]] = {0: [], 1: []}
@@ -266,7 +266,7 @@ def parse_round(params) -> int:
 
 
 def pool(params) -> dict | None:
-    """「再骰三個」（LK-80）：同一個領域、同一套候選與順序，第 round 輪的三個（第 1 輪＝引導模式那三張）；
+    """「再推薦三個」（LK-80）：同一個領域、同一套候選與順序，第 round 輪的三個（第 1 輪＝引導模式那三張）；
     超過最後一輪就繞回來。候選名單只存 id、快取 key 跟著資料變動（同 guide）。不認得的領域回 None。"""
     code = (params.get("pick") or "").strip()
     if code not in {f.code for f in taxonomy.FIELDS} or code.startswith("other"):

@@ -102,7 +102,7 @@ export async function getGuide(care = "") {
   return (await get<Guide>(`/api/home/guide${q}`))!;
 }
 
-/** 「再骰三個」（LK-80）：領域 pick 第 round 輪的三個；不認得的領域回 null */
+/** 「再推薦三個」（LK-80）：領域 pick 第 round 輪的三個；不認得的領域回 null */
 export async function getGuidePool(pick: string, care = "", round = 0) {
   const params = new URLSearchParams({ pick, round: String(round) });
   if (care) params.set("care", care);
