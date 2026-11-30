@@ -54,7 +54,9 @@ NOISE_RE = re.compile(r"版權|copyright|cookie|隱私|地址|電話|傳真|e-?m
 # 官網公告與客服文字（LK-87）：「若接到請打 165 反詐騙…☎ 03-…」、商品「出貨前…退換貨」。
 # 只列這幾種寫法：「反詐騙聯盟」這種以防詐為宗旨的組織，介紹裡會有「詐騙」但不會叫人打 165。
 JUNK_RE = re.compile(r"☎|打\s*165|出貨|退換貨|訂單|購物車")
-DROP_TAGS = ("script", "style", "noscript", "nav", "header", "footer", "form", "aside", "iframe", "svg")
+DROP_TAGS = ("script", "style", "noscript", "nav", "footer", "form", "aside", "iframe", "svg")
+# <header> 只刪頁首那種；主文（<main>／<article>）裡的 <header> 常放標題＋引言，有的網站把宗旨整段寫在裡面（LK-103）
+CONTENT_TAGS = ("main", "article")
 HEAD_TAGS = ("h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "dt", "th", "legend")
 BLOCK_TAGS = ("p", "div", "li", "dd", "td", "section", "article", "span")
 SENTENCE_END = "。！？!?；;\n"
@@ -159,6 +161,9 @@ def _extract(html: str) -> str | None:
     description = _clean(meta.get("content", "")) if meta else ""
     for tag in soup.find_all(DROP_TAGS):
         tag.decompose()
+    for tag in soup.find_all("header"):
+        if tag.find_parent(CONTENT_TAGS) is None:
+            tag.decompose()
     # 1. 「宗旨」「使命」標題底下那一段
     for head in soup.find_all(HEAD_TAGS):
         label = _clean(head.get_text(" "))

@@ -106,6 +106,14 @@ class ExtractTests(unittest.TestCase):
         fraud = "<html><body><p>我們成立反詐騙聯盟，致力於協助詐騙受害者、推動法規改革，讓更多人免於受騙。</p></body></html>"
         self.assertTrue(mission.extract(fraud).startswith("我們成立反詐騙聯盟"))
 
+    def test_mission_inside_content_header(self):
+        # LK-103：四二四教育基金會把「緣起&宗旨」標題和整段宗旨都寫在 <main> 裡的 <header>；頁首的 <header> 照樣刪
+        page = """<html><body><header><nav><a href="/">首頁</a></nav><p>本會網站提供最新活動資訊與各項服務說明給大家參考。</p></header>
+<main><header><h1><div>四二四基金會緣起&amp;宗旨</div>
+<div>財團法人四二四教育基金會（以下簡稱本會），前身為「財團法人綠色台灣文教基金會」。本會透過教育活動推廣台灣歷史真相。</div>
+</h1></header><div><p>1. 促進島內外交流。</p></div></main></body></html>"""
+        self.assertTrue(mission.extract(page).startswith("財團法人四二四教育基金會（以下簡稱本會）"))
+
     def test_nothing_found(self):
         self.assertIsNone(mission.extract(NOTHING_PAGE))
 
