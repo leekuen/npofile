@@ -200,6 +200,13 @@ class MissionSourcesTests(TestCase):
         self.assertEqual(rows[0]["text"], "成立宗旨：推動特殊教育\n主要業務：教師研習\n服務對象：身心障礙學生")
         self.assertEqual(rows[0]["source_name"], "教育部名冊")
 
+    def test_raw_only_listed_ubns(self):
+        """crawl --ubn（LK-83）：名冊宗旨也只整理指定的組織"""
+        RegistryEntry.objects.create(organization=self.org, external_id="1", authority="教育部", registry_name=self.org.name,
+                                     purpose="推動特殊教育")
+        self.assertEqual(len(list(mission_targets.raw(only=[UBN]))), 1)
+        self.assertEqual(list(mission_targets.raw(only=["99999999"])), [])
+
     @override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="token")
     def test_subscription_token_uses_claude_cli(self):
         from npofile_crawler import mission

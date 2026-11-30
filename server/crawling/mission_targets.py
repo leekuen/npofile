@@ -69,11 +69,14 @@ def summarizer():
     return mission.ClaudeCodeSummarizer(command, model=settings.MISSION_SUMMARY_MODEL, max_calls=max_calls)
 
 
-def raw() -> Iterator[dict]:
-    """主管機關名冊上有宗旨的組織（LK-65）：宗旨＋主要業務＋服務對象一起給 Claude 整理，不用上網。管理員改過的跳過。"""
+def raw(only: list[str] | None = None) -> Iterator[dict]:
+    """主管機關名冊上有宗旨的組織（LK-65）：宗旨＋主要業務＋服務對象一起給 Claude 整理，不用上網。管理員改過的跳過。
+    only：只看這幾個統編（crawl --ubn，LK-83）。"""
     locked = set(OrgMission.objects.filter(locked=True).values_list("organization_id", flat=True))
     rows = (RegistryEntry.objects.exclude(purpose="").exclude(organization=None).select_related("organization")
             .order_by("organization_id", "authority", "id"))
+    if only:
+        rows = rows.filter(organization__ubn__in=only)
     last = None
     for r in rows.iterator():
         if r.organization_id == last or r.organization_id in locked:
@@ -106,5 +109,5 @@ def seen(source: CrawlerSource, with_claude: bool = False) -> dict[str, str]:
 
 def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
     summ = summarizer()
-    return {"mission_raw": raw(), "mission_targets": targets(redo_first=summ is not None, only=only), "summarizer": summ,
+    return {"mission_raw": raw(only), "mission_targets": targets(redo_first=summ is not None, only=only), "summarizer": summ,
             "mission_seen": seen(source, with_claude=summ is not None)}
