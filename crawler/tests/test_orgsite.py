@@ -81,6 +81,18 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(orgsite.find_year("2025 年度影響力報告 /2025-annual-report/"), 114)
         self.assertEqual(orgsite.find_year("2023 Annual Report /wp-content/uploads/2024/05/ar.pdf"), 112)
 
+    def test_link_without_text_prefers_filename_year_over_folder(self):
+        """LK-107：連結字沒有年度時，檔名的年度優先於資料夾的年度（真實案例）"""
+        html = """<a href="/sites/default/files/report/2025/聖道兒童之家2024服務成果報告.pdf">下載</a>
+        <a href="/storage/annual-reports/June2024/_2023南迴年報.pdf">PDF</a>
+        <a href="/storage/annual-reports/June2024/annual.pdf">PDF</a>"""
+        docs, _ = orgsite.parse_links(html, SITE + "report")
+        got = {d.url.rsplit("/", 1)[-1]: d.year for d in docs}
+        self.assertEqual(got["聖道兒童之家2024服務成果報告.pdf"], 113)
+        self.assertEqual(got["_2023南迴年報.pdf"], 112)
+        if "annual.pdf" in got:  # 檔名沒有年度：照舊看資料夾
+            self.assertEqual(got["annual.pdf"], 113)
+
     def test_year_ignores_other_three_digit_numbers(self):
         self.assertIsNone(orgsite.find_year("服務 105 位長輩"))
         self.assertIsNone(orgsite.find_year("第112期會訊"))
