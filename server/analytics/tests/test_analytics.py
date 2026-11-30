@@ -5,7 +5,7 @@ from io import StringIO
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from analytics import tracking
@@ -65,6 +65,16 @@ class PageViewApiTests(TestCase):
         self.send("/diamond", ua=IPHONE, referrer="http://testserver/orgs")
         pv = PageView.objects.get()
         self.assertEqual((pv.referrer_host, pv.device, pv.kind), ("", "mobile", "search"))
+
+    @override_settings(ALLOWED_HOSTS=["npofile.example.org", "backend", "testserver"])
+    def test_own_domain_referrer_blank_behind_proxy(self):
+        # 正式機：Django 收到的 Host 是內部名稱 backend，訪客從本站另一頁來
+        self.send("/orgs", referrer="https://npofile.example.org/diamond", HTTP_HOST="backend")
+        self.send("/donors", referrer="https://www.npofile.example.org/", HTTP_HOST="backend")
+        self.send("/", referrer="https://m.facebook.com/", HTTP_HOST="backend")
+        self.assertEqual(
+            list(PageView.objects.order_by("id").values_list("referrer_host", flat=True)), ["", "", "m.facebook.com"]
+        )
 
     def test_logged_in_user_without_csrf_still_recorded(self):
         user = get_user_model().objects.create_user("u", password="pw-123456")
