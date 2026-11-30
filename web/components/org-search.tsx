@@ -270,10 +270,12 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
           <li key={org.ubn} style={order(i)} className="stagger animate-rise">
             <Link href={`/orgs/${org.ubn}`} className={`group ${ROW} grid py-3.5 transition-colors hover:bg-brand-50/50`}>
               <LevelBadge level={org.disclosure_level} />
-              <div className="flex min-w-0 items-start gap-3">
-                {org.logo_url && <OrgLogoImage src={org.logo_url} size="sm" />}
-                <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-brand-900 underline-offset-2 group-hover:underline">{org.name}</p>
+              <div className="min-w-0">
+                {/* 標誌只佔名稱那一行（LK-68）：下面幾行跟沒有標誌的列同一個起點，列高也不變 */}
+                <p className="flex min-w-0 items-center gap-2">
+                  {org.logo_url && <OrgLogoImage src={org.logo_url} size="sm" />}
+                  <span className="truncate font-semibold text-brand-900 underline-offset-2 group-hover:underline">{org.name}</span>
+                </p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
                   <span className="tabular-nums">統編 {org.ubn}</span>
                   {org.city && <span>{org.city}</span>}
@@ -300,7 +302,6 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
                     ))}
                   </p>
                 )}
-                </div>
               </div>
               <span className="hidden text-right font-num text-sm whitespace-nowrap tabular-nums sm:block">
                 {org.public_raised_5y > 0 ? (
