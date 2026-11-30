@@ -97,9 +97,23 @@ export function levelName(level: number) {
 }
 
 /** 揭露層級徽章：獎牌名稱（顏色只是輔助，一定有字）；大尺寸再寫這一級代表什麼。只代表公開了多少，不做好壞評等 */
-export function LevelBadge({ level, size = "sm" }: { level: number; size?: "sm" | "lg" }) {
+export function LevelBadge({ level, size = "sm" }: { level: number; size?: "sm" | "lg" | "xl" }) {
   const lg = size === "lg";
   const n = clampLevel(level);
+  // xl：組織頁層級卡的大獎牌（LK-90），只有圓形獎牌與名稱；層名由卡片自己寫
+  if (size === "xl") {
+    return (
+      <span
+        className={`inline-flex size-20 shrink-0 items-center justify-center rounded-full font-display font-extrabold ring-2 ${MEDAL_STYLES[n]} ${n >= 3 ? "medal-sheen" : ""} ${
+          n === 0 ? "text-xl" : "text-4xl"
+        }`}
+        title={`揭露層級：${levelMedal(n)}（${levelName(n)}）`}
+      >
+        <span className="sr-only">揭露層級 </span>
+        {levelMedal(n)}
+      </span>
+    );
+  }
   return (
     <span className={`inline-flex shrink-0 items-center ${lg ? "gap-2" : ""}`} title={`揭露層級：${levelMedal(n)}（${levelName(n)}）`}>
       <span
