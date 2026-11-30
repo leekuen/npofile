@@ -119,7 +119,6 @@ export async function OrgDetailView({
         logoWidth={org.logo?.width}
         logoHeight={org.logo?.height}
         level={org.levels.level}
-        donationCode={org.donation_codes[0]?.code}
         website={org.website}
       />
       <div id="org-header">
