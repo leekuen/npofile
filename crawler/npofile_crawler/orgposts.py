@@ -39,19 +39,26 @@ CONTEXT_LEVELS = 5  # 從連結往上找日期最多幾層
 CONTEXT_MAX = 800   # 一則文章的區塊超過這麼多字，就不是一則（是整個列表）
 
 # 日期：西元 2025-11-30／2025/11/30／2025.11.30／2025年11月30日，或民國 114-11-30／114 年 11 月 30 日
-# 英文月份：Sep. 30. 2026／Nov 19, 2026
+# 英文月份：Sep. 30. 2026／Nov 19, 2026；WordPress 中文版的「26 11 月, 2026」（日 月 月, 年）
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 DATE_RE = re.compile(
     r"(?<!\d)(20\d{2}|1[01]\d)\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})(?!\d)(?:\s*日)?"
-    r"|(?<![a-z])(" + "|".join(MONTHS) + r")[a-z]*\.?\s*(\d{1,2})(?:st|nd|rd|th)?[.,]?\s*(20\d{2})(?!\d)",
+    r"|(?<![a-z])(" + "|".join(MONTHS) + r")[a-z]*\.?\s*(\d{1,2})(?:st|nd|rd|th)?[.,]?\s*(20\d{2})(?!\d)"
+    r"|(?<!\d)(\d{1,2})\s+(\d{1,2})\s*月\s*,?\s*(20\d{2})(?!\d)",
     re.I,
 )
 # 「看更多」這類連結文字不是標題
 GENERIC_RE = re.compile(
-    r"^(?:more\+?|read ?more|詳細內容|詳全文|全文|閱讀更多|閱讀全文|看更多|更多|更多消息|了解更多|繼續閱讀|查看|查看更多|"
-    r"more ?info|detail|details|›|»|>|\.\.\.|…)$",
+    r"^(?:more\+?|read ?more|read|詳細內容|詳全文|全文|閱讀更多|閱讀全文|閱讀|看更多|觀看更多|觀看|更多|更多消息|了解更多|了解詳情|"
+    r"繼續閱讀|查看|查看更多|查看詳情|看詳情|詳情|看全文|more ?info|detail|details|›|»|>|→|\.\.\.|…)$",
     re.I,
 )
+# 分類、標籤、作者頁不是文章（WordPress 的 /category/…、/tag/…）
+ARCHIVE_RE = re.compile(r"/(?:category|tag|tags|author|page)/", re.I)
+URL_RE = re.compile(r"https?://\S+")
+LABEL_RE = re.compile(r"^\S{0,2}(?:消息|活動|公告|新聞|動態|訊息|花絮)$")
+# 標題後面接的活動欄位（「※ 活動時間：… ※ 活動地點：…」）
+FIELDS_RE = re.compile(r"\s※|\s(?:活動)?(?:時間|日期|地點|地址)[:：]")
 FILE_RE = re.compile(r"\.(?:pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|webp|zip|mp4)$", re.I)
 # 「最新消息」這類列表頁（分數高的先讀）
 LIST_PATTERNS = (
@@ -182,6 +189,8 @@ def parse_date(text: str) -> date | None:
         return None
     if m.group(4):
         y, mo, d = int(m.group(6)), MONTHS.index(m.group(4).lower()) + 1, int(m.group(5))
+    elif m.group(7):
+        y, mo, d = int(m.group(9)), int(m.group(8)), int(m.group(7))
     else:
         y, mo, d = (int(g) for g in m.groups()[:3])
     if y < 1000:
@@ -231,8 +240,14 @@ def _strip(text: str, *remove: str) -> str:
         if r:
             text = text.replace(r, " ")
     text = DATE_RE.sub(" ", text)
+    text = URL_RE.sub(" ", text)  # 圖片路徑之類跑進文字的網址
     text = re.sub(r"(?:中華)?民國(?=\s)", " ", text)  # 「本會於中華民國 115 年 11 月 16 日」扣掉日期剩下的
     words = [w for w in _clean(text).split(" ") if not GENERIC_RE.match(w)]
+    # 頭尾的分類標籤（「最新活動」「活動消息」「即時公告」）不是標題的一部分
+    while len(words) > 1 and LABEL_RE.match(words[0]):
+        words.pop(0)
+    while len(words) > 1 and LABEL_RE.match(words[-1]):
+        words.pop()
     return _clean(" ".join(words)).strip(" ｜|-–—:：")
 
 
@@ -287,7 +302,7 @@ def parse_posts(html: str, page_url: str, skip: Iterable[str] = ()) -> list[Post
     ranks: dict[str, int] = {}
     for a in soup.find_all("a", href=True):
         url = _link_url(a, page_url)
-        if url is None or url.rstrip("/") in skip_set:
+        if url is None or url.rstrip("/") in skip_set or ARCHIVE_RE.search(unquote(urlparse(url).path)):
             continue
         own = _clean(a.get_text(" ") or a.get("title", ""))
         node, container = a, None
@@ -320,8 +335,9 @@ def parse_posts(html: str, page_url: str, skip: Iterable[str] = ()) -> list[Post
             rank, title = 1, heading
         else:
             rank, title = 0, (own_title or _strip(ctx))
+        title = FIELDS_RE.split(title, 1)[0].strip()
         title = title[:MAX_TITLE]
-        if len(title) < 4:
+        if len(title) < 4 or LABEL_RE.match(title):  # 只有「活動訊息」這種分類名
             continue
         # 摘要不收別的連結的字（「線上捐款」「分享」這類按鈕）
         elsewhere = [_clean(x.get_text(" ")) for x in container.find_all("a", href=True)
@@ -343,9 +359,10 @@ def recent(posts: Iterable[Post], today: date, limit: int = MAX_POSTS) -> list[P
     seen: set[str] = set()
     out = []
     for p in sorted(posts, key=lambda p: p.published_on, reverse=True):
-        if not (since <= p.published_on <= today + timedelta(days=1)) or p.url in seen:
+        # 同一篇放在兩個網址（活動頁＋消息頁）：同標題只留一則
+        if not (since <= p.published_on <= today + timedelta(days=1)) or p.url in seen or p.title in seen:
             continue
-        seen.add(p.url)
+        seen.update((p.url, p.title))
         out.append(p)
     return out[:limit]
 
