@@ -1585,7 +1585,8 @@ function AchievementRate({ rate }: { rate: number }) {
 /** 頁首基本資料格（LK-77，參照 Candid 組織頁頁首的 Info）：一格一個「標籤／內容」，沒資料的不出 */
 function OrgInfo({ org }: { org: OrgDetail }) {
   const authority = org.registries.find((r) => r.authority)?.authority;
-  const items: { label: string; value: ReactNode }[] = [
+  type Info = { label: string; value: ReactNode };
+  const all: (Info | null)[] = [
     { label: "統一編號", value: <span className="font-num tabular-nums">{org.ubn}</span> },
     org.city ? { label: "所在地", value: org.city } : null,
     org.org_type ? { label: "組織類型", value: org.org_type } : null,
@@ -1601,7 +1602,8 @@ function OrgInfo({ org }: { org: OrgDetail }) {
           ),
         }
       : null,
-  ].filter((x): x is { label: string; value: ReactNode } => x !== null);
+  ];
+  const items = all.filter((x): x is Info => x !== null);
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-dashed border-ink-300 py-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
       {items.map((it) => (
