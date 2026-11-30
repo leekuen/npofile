@@ -6,6 +6,7 @@ import { ApiUnavailableError, getGuide, getGuidePool } from "@/lib/server-api";
 import type { Guide, GuidePool } from "@/lib/types";
 
 import { FieldIcon } from "./field-icon";
+import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
 import { PickCard, pickItem, pickRow } from "./pick-card";
 import { ErrorBox, order, Skeleton } from "./ui";
@@ -199,13 +200,16 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
         </p>
       </section>
 
-      <ul key={pool?.round ?? 0} aria-label={`${f.label}推薦組織`} className={pickRow}>
-        {orgs.map((o, i) => (
-          <li key={o.ubn} style={order(i)} className={`stagger animate-rise ${pickItem}`}>
-            <PickCard o={o} field={f.code} penaltySources={guide.penalty_sources} />
-          </li>
-        ))}
-      </ul>
+      {/* 換領域、按「再推薦三個」時：舊卡淡出、新卡依序浮上來（LK-82） */}
+      <SwapList
+        ariaLabel={`${f.label}推薦組織`}
+        className={pickRow}
+        itemClassName={pickItem}
+        items={orgs.map((o) => ({
+          key: o.ubn,
+          node: <PickCard o={o} field={f.code} penaltySources={guide.penalty_sources} />,
+        }))}
+      />
 
       {pool && <RerollButton pool={pool} f={f} picked={guide.picked} />}
 
