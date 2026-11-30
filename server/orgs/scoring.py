@@ -138,7 +138,9 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
     ]
 
     # 第 3 層：財務可查
-    fin_years = sorted({f.year for f in financials if _has_report(f)}, reverse=True)
+    # 官網、社家署收到的財報檔存成報告文件（OrgDocument kind=financial），沒有讀出數字也算公開了（LK-86）
+    fin_years = sorted({f.year for f in financials if _has_report(f)}
+                       | {d.year for d in documents if d.kind == OrgDocument.Kind.FINANCIAL}, reverse=True)
     recent_from = roc - FINANCIAL_RECENT_YEARS
     layer3 = [
         _check("financial_recent", f"{recent_from} 年以後公開的財務報告",
