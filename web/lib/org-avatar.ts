@@ -13,7 +13,7 @@ export const FIELD_COLORS: Record<string, string> = {
 };
 
 /** 沒分類、非公益類（other）、或分類代號不認得，用中性灰（= ink-600） */
-export const NEUTRAL_COLOR = "#5a6083";
+export const NEUTRAL_COLOR = "#4b5f62";
 
 export function avatarColor(field?: string | null): string {
   return (field && FIELD_COLORS[field]) || NEUTRAL_COLOR;

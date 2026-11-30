@@ -10,10 +10,10 @@ import { TextLink } from "./ui";
 /** 每 100 元花在哪（LK-53）：一條 100% 長條分三～四段，可切年度。
  *  顏色沿用趨勢圖那組（色盲可分）；每段同時有文字標籤與數字，不只靠顏色。 */
 const COLORS: Record<string, string> = {
-  service: "#4150b6",
+  service: "#0f3a42",
   admin: "#c2610f",
   fundraising: "#0f8a6c",
-  other: "#9ca2bf",
+  other: "#90a5a7",
 };
 
 export function SpendingBar({ years }: { years: YearSpending[] }) {
@@ -84,7 +84,7 @@ export function SpendingBar({ years }: { years: YearSpending[] }) {
           </>
         )}
         {s.machine_read && (
-          <span className="ml-1.5 inline-block rounded bg-sun-100 px-1.5 text-ink-700">機器讀取、可能有誤</span>
+          <span className="ml-1.5 inline-block rounded bg-ink-100 px-1.5 text-ink-700">機器讀取、可能有誤</span>
         )}
       </p>
     </div>

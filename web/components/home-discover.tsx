@@ -24,7 +24,7 @@ function Empty({ children }: { children: string }) {
 function EndingCard({ e }: { e: DiscoverEnding }) {
   return (
     <Link href={`/orgs/${e.org_ubn}?tab=projects#p-${e.project_id}`} className={cardLink}>
-      <span className="self-start rounded-full bg-sun-100 px-2.5 py-0.5 text-xs font-semibold text-ink-900">
+      <span className="self-start rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-semibold text-brand-900">
         {e.days_left === 0 ? "今天截止" : `剩 ${e.days_left} 天`}
       </span>
       <span className="line-clamp-2 font-semibold text-ink-900">{e.name}</span>

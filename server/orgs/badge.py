@@ -19,7 +19,7 @@ LEVEL_COLORS = {
     3: "#a16207",  # 金
     4: "#0369a1",  # 鑽石
 }
-LABEL_COLOR = "#1e1b4b"  # 左半邊：站上的靛藍主色（brand-950）
+LABEL_COLOR = "#0f3a42"  # 左半邊：品牌深青墨（LK-85，brand-900）
 MUTED = "#6b7280"
 INACTIVE_TEXT = "不分層級"
 UNKNOWN_TEXT = "未收錄"
