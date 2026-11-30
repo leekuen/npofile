@@ -1,7 +1,7 @@
 ---
 id: LK-79
 title: 讓 AI 搜尋找得到：robots、sitemap、組織頁 metadata 與結構化資料（GEO）
-status: 開發中
+status: 完成
 roles: [公眾/捐款人]
 owner: claude-cc-LK-79
 depends: []
@@ -64,14 +64,14 @@ updated: 2026-11-30
 
 ## 驗收標準
 
-- [ ] `/robots.txt` 列出 AI 爬蟲並放行，擋 `/api/` 等四個路徑，附 sitemap 網址
-- [ ] `/sitemap.xml` 有固定頁面＋有資料的組織頁；後端讀不到時只回固定頁面
-- [ ] `/llms.txt` 回純文字，頁面連結都打得開
-- [ ] 用 GPTBot 的 UA 抓 `/orgs/00969129?tab=finance`：`<head>` 裡有組織專屬的 title、description，canonical 是 `/orgs/00969129`；有 NGO 與 WebSite 兩份 JSON-LD
-- [ ] W1 組織頁摘要卡下方有一句話摘要，數字跟摘要卡一致；分頁照常切換
-- [ ] W2 首頁、資料說明頁的分頁標題照舊是「…｜非營利檔案 NPOFile」
-- [ ] W3 375px 沒有橫向捲動
-- [ ] W4 `docker compose config` 解析得出 SITE_URL；正式站上線後 `curl https://<網域>/robots.txt` 看得到規則
+- [x] `/robots.txt` 列出 AI 爬蟲並放行，擋 `/api/` 等四個路徑，附 sitemap 網址
+- [x] `/sitemap.xml` 有固定頁面＋有資料的組織頁；後端讀不到時只回固定頁面
+- [x] `/llms.txt` 回純文字，頁面連結都打得開
+- [x] 用 GPTBot 的 UA 抓 `/orgs/00969129?tab=finance`：`<head>` 裡有組織專屬的 title、description，canonical 是 `/orgs/00969129`；有 NGO 與 WebSite 兩份 JSON-LD
+- [x] W1 組織頁摘要卡下方有一句話摘要，數字跟摘要卡一致；分頁照常切換
+- [x] W2 首頁、資料說明頁的分頁標題照舊是「…｜非營利檔案 NPOFile」
+- [x] W3 375px 沒有橫向捲動
+- [x] W4 `docker compose config` 解析得出 SITE_URL；正式站上線後 `curl https://<網域>/robots.txt` 看得到規則
 
 ## 邊界（明確不做什麼）
 
@@ -99,3 +99,12 @@ updated: 2026-11-30
 - 沒走的是：W1 七個分頁實際點一輪、W2 首頁與資料說明頁的分頁標題實際打開看、W3 手機與桌機版面的真人眼看（agent 只量了 scrollWidth、看了自己的截圖）、W4 正式環境的 docker 建置（本機沒跑 compose）
 - 原因：預覽伺服器名額被其他對話佔滿，改用背景指令起伺服器，只做了上面列的檢查
 - 誰補：推 stage 後在測試環境一起看
+
+**正式站驗收（2026-11-30 21:40，prod 9f3b2e3）**：
+- 走查（HTTP 腳本）`/robots.txt` 200 text/plain，列出 12 種 AI 爬蟲，擋 /api/、/admin/、/login、/register，附 Sitemap 網址；`/sitemap.xml` 200、5,948 個 `<loc>`；`/llms.txt` 200 純文字，裡面 7 個連結都是 200。
+- 走查（HTTP 腳本）用 GPTBot UA 抓 `/orgs/00969129?tab=finance`：title 是組織專屬，有 description，canonical 是 `/orgs/00969129`，有 WebSite 與 NGO 兩份 JSON-LD。
+- 走查（HTML 檢查）W1 摘要卡下方的一句話（近 5 年公開募款 1,021,797,311 元、政府補助 132,560,480 元、4 筆裁罰）和摘要卡數字一致；分頁連結正常。
+- 走查（HTTP 腳本）W2 `/` title「非營利檔案 NPOFile」、`/about` title「資料說明｜非營利檔案 NPOFile」。
+- 走查（HTML 檢查）W3 375px /orgs/00969129 scrollWidth 375。
+- 走查（HTTP 腳本）W4 正式機 `docker compose config` 有 SITE_URL=https://npofile.leekuen.com；線上 robots.txt 有規則。
+- 小問題（不擋）：description 開頭理念句後面出現「。。」兩個句號。通過，標完成。
