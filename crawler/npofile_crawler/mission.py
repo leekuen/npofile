@@ -51,6 +51,9 @@ INLINE_RE = re.compile(r"(?:成立宗旨|本會宗旨|宗旨|使命|理念|成�
 SELF_RE = re.compile(r"本會|本協會|本基金會|本學會|本中心|我們|致力|宗旨|成立於|創立於|服務")
 # 不是在講組織在做什麼的段落
 NOISE_RE = re.compile(r"版權|copyright|cookie|隱私|地址|電話|傳真|e-?mail|統一編號|捐款專線|劃撥|帳號|登入|訂閱|瀏覽人次", re.I)
+# 官網公告與客服文字（LK-87）：「若接到請打 165 反詐騙…☎ 03-…」、商品「出貨前…退換貨」。
+# 只列這幾種寫法：「反詐騙聯盟」這種以防詐為宗旨的組織，介紹裡會有「詐騙」但不會叫人打 165。
+JUNK_RE = re.compile(r"☎|打\s*165|出貨|退換貨|訂單|購物車")
 DROP_TAGS = ("script", "style", "noscript", "nav", "header", "footer", "form", "aside", "iframe", "svg")
 HEAD_TAGS = ("h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "dt", "th", "legend")
 BLOCK_TAGS = ("p", "div", "li", "dd", "td", "section", "article", "span")
@@ -100,7 +103,7 @@ def _link_heavy(el) -> bool:
 
 
 def _usable(text: str) -> bool:
-    return len(text) >= MIN_TEXT and not NOISE_RE.search(text) and not _menu_like(text)
+    return len(text) >= MIN_TEXT and not NOISE_RE.search(text) and not JUNK_RE.search(text) and not _menu_like(text)
 
 
 def _after_heading(head) -> str:
@@ -131,7 +134,7 @@ def _after_heading(head) -> str:
             continue
         if not text or text in parts:
             continue
-        if NOISE_RE.search(text):
+        if NOISE_RE.search(text) or JUNK_RE.search(text):
             break
         if parts and len(text) < 15 and not re.search(r"[，。；、,.;]", text):
             break  # 段落後面的短字（「立即參加」按鈕、沒用 h 標籤的小標題）：宗旨段落到此為止
