@@ -203,8 +203,9 @@ def field_picks(params) -> dict | None:
     return _picks_for(code, params)
 
 
-def _picks_for(code: str, params, cares: tuple[str, ...] = ()) -> dict:
-    today = timezone.localdate()
+def _ranked(code: str, params, today: date):
+    """候選組織依推薦順序排好（LK-18）：近五年沒有顯示中的裁罰、有進行中募款或近 5 年實募；
+    揭露層級 → 進行中募款 → 實募 → 名稱。卡片要的 logo_url、raised_5y 一起帶出。"""
     since = period.since_roc_year()
     qs = Organization.objects.all()
     if city := (params.get("city") or "").strip():
@@ -217,32 +218,77 @@ def _picks_for(code: str, params, cares: tuple[str, ...] = ()) -> dict:
     penalized = Penalty.objects.filter(organization=OuterRef("pk")).filter(scoring.penalty_shown_q())
     live = Project.objects.filter(_live(today=today), organization=OuterRef("pk"))
     # logo_url（LK-78）：推薦卡頂端的頭像，一次帶出、不逐筆查
-    ranked = (logo.with_logo(qs).annotate(pen=Exists(penalized), has_live=Exists(live), raised_5y=Subquery(raised))
-              .filter(pen=False).filter(Q(has_live=True) | Q(raised_5y__gt=0))
-              .order_by("-disclosure_level", "-has_live", F("raised_5y").desc(nulls_last=True), "name"))
+    return (logo.with_logo(qs).annotate(pen=Exists(penalized), has_live=Exists(live), raised_5y=Subquery(raised))
+            .filter(pen=False).filter(Q(has_live=True) | Q(raised_5y__gt=0))
+            .order_by("-disclosure_level", "-has_live", F("raised_5y").desc(nulls_last=True), "name"))
+
+
+def _ordered(code: str, ranked, cares: tuple[str, ...], limit: int | None) -> list[Organization]:
+    """推薦順序：勾了「我在意的事」照 _care_order；沒勾就名稱看得出相關的先、官方勸募用途其次。
+    limit＝只要前幾個（引導模式三張就停，不掃完）；None＝整份候選（LK-80 再骰三個）。"""
     if cares:
-        orgs = _care_order([o for o in ranked[:PICK_SCAN] if _related(code, o) is not None], code, cares)
-    else:
-        by_relation: dict[int, list[Organization]] = {0: [], 1: []}
-        for org in ranked[:PICK_SCAN]:
-            rel = _related(code, org)
-            if rel is not None:
-                by_relation[rel].append(org)
-            if len(by_relation[0]) >= PICK_LIMIT:
-                break
-        orgs = (by_relation[0] + by_relation[1])[:PICK_LIMIT]
+        return _care_order([o for o in ranked[:PICK_SCAN] if _related(code, o) is not None], code, cares, limit)
+    by_relation: dict[int, list[Organization]] = {0: [], 1: []}
+    for org in ranked[:PICK_SCAN]:
+        rel = _related(code, org)
+        if rel is not None:
+            by_relation[rel].append(org)
+        if limit is not None and len(by_relation[0]) >= limit:
+            break
+    orgs = by_relation[0] + by_relation[1]
+    return orgs if limit is None else orgs[:limit]
+
+
+def _cards(code: str, orgs: list[Organization], today: date) -> list[dict]:
     missions = mission.summaries(o.id for o in orgs)
     lines = spending.card_lines(o.id for o in orgs)
     news = news_services.latest_by_org(o.id for o in orgs)
+    return [_pick_card(o, code, today, missions, lines, news) for o in orgs]
+
+
+def _picks_for(code: str, params, cares: tuple[str, ...] = ()) -> dict:
+    today = timezone.localdate()
+    orgs = _ordered(code, _ranked(code, params, today), cares, PICK_LIMIT)
     return {
         "code": code,
         "label": taxonomy.LABELS[code],
         "penalty_sources": list(PENALTY_SOURCES.values()),
-        "orgs": [_pick_card(o, code, today, missions, lines, news) for o in orgs],
+        "orgs": _cards(code, orgs, today),
     }
 
 
-def _care_order(candidates: list[Organization], code: str, cares: tuple[str, ...]) -> list[Organization]:
+def parse_round(params) -> int:
+    """網址的 round（LK-80）：0 起算；不是數字或負數當 0。超過的由 pool 取餘數。"""
+    try:
+        return max(int(params.get("round") or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def pool(params) -> dict | None:
+    """「再骰三個」（LK-80）：同一個領域、同一套候選與順序，第 round 輪的三個（第 1 輪＝引導模式那三張）；
+    超過最後一輪就繞回來。候選名單只存 id、快取 key 跟著資料變動（同 guide）。不認得的領域回 None。"""
+    code = (params.get("pick") or "").strip()
+    if code not in {f.code for f in taxonomy.FIELDS} or code.startswith("other"):
+        return None
+    cares = parse_cares(params)
+    today = timezone.localdate()
+    key = f"home:pool:v1:{code}:{','.join(cares)}:" + hashlib.sha1(_data_stamp().encode()).hexdigest()
+    ids = cache.get(key)
+    if ids is None:
+        ids = [o.id for o in _ordered(code, _ranked(code, {"field": code}, today), cares, None)]
+        cache.set(key, ids, GUIDE_CACHE_SECONDS)
+    rounds = max((len(ids) + PICK_LIMIT - 1) // PICK_LIMIT, 1)
+    r = parse_round(params) % rounds
+    chunk = ids[r * PICK_LIMIT:(r + 1) * PICK_LIMIT]
+    by_id = {o.id: o for o in _ranked(code, {"field": code}, today).filter(id__in=chunk)}
+    orgs = [by_id[i] for i in chunk if i in by_id]  # 快取之後才被裁罰的那幾個就少一張，不補
+    return {"code": code, "label": taxonomy.LABELS[code], "penalty_sources": list(PENALTY_SOURCES.values()),
+            "round": r, "rounds": rounds, "total": len(ids), "orgs": _cards(code, orgs, today)}
+
+
+def _care_order(candidates: list[Organization], code: str, cares: tuple[str, ...],
+                limit: int | None = PICK_LIMIT) -> list[Organization]:
     """勾了「我在意的事」（LK-56）：符合的項目越多越前面；同樣多再照 LK-18 原本的順序
     （名稱看得出相關 → 官方勸募用途，各自依揭露層級、進行中募款、實募）。
     用卡片上同一套判斷，卡片寫「尚無資料」的不會因為勾選被排前面。"""
@@ -258,7 +304,7 @@ def _care_order(candidates: list[Organization], code: str, cares: tuple[str, ...
         i, org = item
         return (-sum(org.id in has[c] for c in cares), _related(code, org), i)
 
-    return [o for _, o in sorted(enumerate(candidates), key=key)[:PICK_LIMIT]]
+    return [o for _, o in sorted(enumerate(candidates), key=key)[:limit]]
 
 
 def _data_stamp() -> str:

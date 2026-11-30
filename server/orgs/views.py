@@ -190,3 +190,9 @@ def home_picks(request):
 def home_guide(request):
     """首頁引導模式：所有公益大類各推薦最多三個組織，一次回（LK-51）。"""
     return Response(home.guide(request.query_params))
+
+
+@api_view(["GET"])
+def home_guide_pool(request):
+    """引導模式「再骰三個」（LK-80）：一個領域第 round 輪的三個推薦；不認得的領域回 {"pool": null}。"""
+    return Response({"pool": home.pool(request.query_params)})
