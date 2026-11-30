@@ -99,7 +99,7 @@ function GuideIntro() {
         不知道捐給誰？
       </h1>
       <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">
-        先挑一個你關心的領域，看看裡面資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。
+        先挑一個你關心的領域，看看裡面資料公開得最齊、沒有重大裁罰的組織。
       </p>
       <p className="mt-3 text-sm text-ink-500">推薦只看資料公開了多少，不代表本站背書。</p>
     </section>
@@ -189,7 +189,7 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
             <p className="mt-0.5 text-sm tabular-nums text-ink-600">{formatNumber(f.count)} 個組織</p>
           </div>
         </div>
-        <p className="mt-4 max-w-2xl text-base text-ink-800">資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。</p>
+        <p className="mt-4 max-w-2xl text-base text-ink-800">資料公開得最齊、沒有重大裁罰的組織。</p>
         {guide.cares.length > 0 && (
           <div className="mt-4">
             <CarePicker cares={guide.cares} picked={guide.picked} pick={f.code} />
