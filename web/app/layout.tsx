@@ -84,7 +84,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {/* 手機（LK-85）：字標比舊的「檔」字方塊寬，選單換到第二排，第一排只放字標與登入狀態；sm 以上照舊一排 */}
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 px-4 py-2.5 sm:flex-nowrap sm:px-6">
               <div className="contents sm:flex sm:min-w-0 sm:items-center sm:gap-5">
-                <Link href="/" className="flex shrink-0 items-center gap-3 py-1 text-brand-900">
+                <Link href="/" className="flex min-h-[44px] shrink-0 items-center gap-3 py-1 text-brand-900 sm:min-h-0">
                   <Wordmark className="h-5 w-auto sm:h-6" />
                   <span className="hidden border-l border-brand-900 pl-3 text-xs leading-tight font-bold tracking-[0.2em] sm:block">
                     非營利
@@ -117,7 +117,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     檔案
                   </span>
                 </p>
-                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                {/* LK-101：手機上每個頁尾連結至少 44px 高的點擊區，md 以上還原原本行高 */}
+                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm [&_a]:inline-flex [&_a]:min-h-[44px] [&_a]:items-center md:[&_a]:min-h-0">
                   <li>
                     <Link href="/" className="text-ink-700 hover:text-brand-800 hover:underline">
                       組織
