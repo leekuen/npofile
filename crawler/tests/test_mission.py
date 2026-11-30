@@ -95,6 +95,17 @@ class ExtractTests(unittest.TestCase):
         page = "<html><body><p>本會宗旨：人心淨化、社會祥和、天下無災無難&amp;nbsp;，推動環保與助人。</p></body></html>"
         self.assertEqual(mission.extract(page), "人心淨化、社會祥和、天下無災無難 ，推動環保與助人。")
 
+    def test_notice_and_shop_text_not_mission(self):
+        # LK-87：靈醫會首頁的反詐騙公告、天后慈善會的商品退換貨說明被當成理念
+        notice = ("<html><body><div><p>若接到請打 165 反詐騙 ，有疑慮也可來電本會確認 ☎ 03-9556631、03-9568470</p></div>"
+                  "<div><p>本會成立於民國四十一年，致力於偏鄉醫療與長期照顧服務，陪伴蘭陽地區的長者與家庭。</p></div></body></html>")
+        self.assertTrue(mission.extract(notice).startswith("本會成立於民國四十一年"))
+        shop = "<html><body><p>本會在出貨前都會進行產品嚴格的把關，若收到產品有破損請聯繫我們辦理退換貨服務。</p></body></html>"
+        self.assertIsNone(mission.extract(shop))
+        # 以防詐為宗旨的組織，介紹裡有「詐騙」照樣收
+        fraud = "<html><body><p>我們成立反詐騙聯盟，致力於協助詐騙受害者、推動法規改革，讓更多人免於受騙。</p></body></html>"
+        self.assertTrue(mission.extract(fraud).startswith("我們成立反詐騙聯盟"))
+
     def test_nothing_found(self):
         self.assertIsNone(mission.extract(NOTHING_PAGE))
 
