@@ -153,9 +153,12 @@ class LogoScheduleTests(TestCase):
         from pathlib import Path
 
         root = Path(__file__).resolve().parents[3]
-        for name in ("deploy/crontab", "docker/crontab"):
-            text = (root / name).read_text(encoding="utf-8")
-            self.assertIn("crawl orgsite_logo", text, name)
+        # Docker 映像檔裡只有 docker/crontab、沒有 deploy/crontab：有哪份查哪份，一份都沒有才跳過
+        found = [root / n for n in ("deploy/crontab", "docker/crontab") if (root / n).exists()]
+        if not found:
+            self.skipTest("這個環境沒有排程檔")
+        for path in found:
+            self.assertIn("crawl orgsite_logo", path.read_text(encoding="utf-8"), str(path))
 
 
 class LogoAdminTests(TestCase):
