@@ -31,6 +31,8 @@ class Source:
     # impact_targets／impact_extractor／impact_seen／impact_counts／mohw_probe＝官網服務與成果（LK-59），意思同上，見 impact.fetch
     # moenv_api_key＝環境部開放資料 API 金鑰、since_date＝上次成功抓取往前推的日期（只抓新的）
     options: tuple[str, ...] = ()
+    # 解析規則的版本（LK-74）：payload 的 parser 比這個小的報告，「have」不算已收過，下次會重新下載、重新解析
+    parser_version: int = 0
     # 統編不在組織資料庫的資料不存（例：挖貝上公司提的商品集資），不進審核清單
     known_orgs_only: bool = False
     # 先審核的來源：同一筆（同編號）核准過之後，數字更新直接上架，不再每天進審核清單
@@ -156,10 +158,10 @@ SOURCES = {
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",
                options=("since_roc", "orgs", "have", "listed")),
         Source("twnpos", twnpos.SOURCE_NAME, twnpos.SITE_URL, False, twnpos.fetch,
-               "自律聯盟會員自己上傳的年度財務報告（公開雲端資料夾的 PDF），讀出捐款收入與收入合計；掃描檔用影像辨識，"
+               "自律聯盟會員自己上傳的年度財務報告（公開雲端資料夾的 PDF），讀出捐款收入、收入合計與支出合計；掃描檔用影像辨識，"
                "讀不到就只留報告連結；近 5 年，已收過的年度不再下載；名稱跟組織完全相同才收；"
                "影像辨識很慢，每次最多跑的分鐘數到了就停，下次接著抓",
-               options=("since_roc", "orgs", "have", "listed"), known_orgs_only=True),
+               options=("since_roc", "orgs", "have", "listed"), known_orgs_only=True, parser_version=twnpos.PARSER_VERSION),
         Source("moe_registry", registries.MOE_NAME, registries.DATASET_PAGE.format(id=registries.MOE_DATASET), True,
                registries.fetch_moe,
                "政府公開資料：教育部主管的教育財團法人名冊（主管機關、登記財產、成立宗旨、服務對象、基金會狀態）；"
