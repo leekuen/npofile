@@ -262,7 +262,7 @@ function MissionBlurb({ mission }: { mission: OrgMission }) {
         <details className="group/mission text-sm text-ink-600">
           <summary className="cursor-pointer list-none">
             {mission.summarized_by_site && (
-              <span>{mission.summary_method === "claude" ? "由本站用 AI 整理，" : "由本站摘要，"}</span>
+              <span>由本站用 AI 整理，</span>
             )}
             <span className="text-brand-800 underline underline-offset-2 group-open/mission:hidden">看原文</span>
             <span className="hidden text-brand-800 underline underline-offset-2 group-open/mission:inline">收起</span>
