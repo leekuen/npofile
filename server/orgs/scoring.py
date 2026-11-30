@@ -91,8 +91,11 @@ def result_filed(p: Project) -> bool:
     return bool(p.result_filed_on or p.result_done)
 
 
-def _has_numbers(f) -> bool:
-    return f.total_revenue is not None and f.total_expenses is not None
+def _has_report(f) -> bool:
+    """這個年度算「有公開財報」：有報告檔可看，或有總收入與總支出（衛福部決算只有數字）。
+
+    有檔案就算，不看本站讀不讀得出數字（LK-71）：自律聯盟財報多是掃描檔、格式不一，讀不到支出不是組織沒公開。"""
+    return bool(f.document_url) or (f.total_revenue is not None and f.total_expenses is not None)
 
 
 def levels(org: Organization, *, projects=None, financials=None, documents=None, registries=None,
@@ -135,10 +138,10 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
     ]
 
     # 第 3 層：財務可查
-    fin_years = sorted({f.year for f in financials if _has_numbers(f)}, reverse=True)
+    fin_years = sorted({f.year for f in financials if _has_report(f)}, reverse=True)
     recent_from = roc - FINANCIAL_RECENT_YEARS
     layer3 = [
-        _check("financial_recent", f"{recent_from} 年以後的財務報告（至少有總收入、總支出）",
+        _check("financial_recent", f"{recent_from} 年以後公開的財務報告",
                bool(fin_years) and fin_years[0] >= recent_from),
     ]
 
