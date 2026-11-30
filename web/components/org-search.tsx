@@ -272,7 +272,7 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
             <Link href={`/orgs/${org.ubn}`} className={`group ${ROW} grid py-3.5 transition-colors hover:bg-brand-50/50`}>
               <LevelBadge level={org.disclosure_level} />
               <div className="flex min-w-0 items-start gap-3">
-                <OrgAvatar name={org.name} field={fieldFromTags(org.tags)} size={32} className="mt-0.5" />
+                <OrgAvatar name={org.name} field={fieldFromTags(org.tags)} logoUrl={org.logo_url} size={32} className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold text-brand-900 underline-offset-2 group-hover:underline">{org.name}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">

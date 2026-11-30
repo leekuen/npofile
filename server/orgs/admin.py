@@ -1,8 +1,10 @@
 from django import forms
 from django.contrib import admin, messages
 from django.db.models import Count, Sum
+from django.utils.html import format_html
 
 from . import company_esg, taxonomy
+from . import logo as org_logo
 
 from .models import (
     CRAWLABLE_FIELDS,
@@ -21,6 +23,7 @@ from .models import (
     Organization,
     Penalty,
     Project,
+    OrgLogo,
     OrgMetric,
     OrgMission,
     OrgProgram,
@@ -232,6 +235,96 @@ class RegistryEntryAdmin(admin.ModelAdmin):
         if "organization" in form.changed_data:
             obj.org_manual = True
         super().save_model(request, obj, form, change)
+
+
+class OrgLogoForm(forms.ModelForm):
+    upload = forms.FileField(
+        label="換一張圖", required=False,
+        help_text="PNG、JPG、WebP 或 GIF；會縮成最長邊 256px。換過就勾「管理員換過圖」，官網重抓不覆蓋。",
+    )
+
+    class Meta:
+        model = OrgLogo
+        fields = ("organization", "status", "manual", "note")
+
+    def clean_upload(self):
+        f = self.cleaned_data.get("upload")
+        if not f:
+            return None
+        if f.size > 5 * 1024 * 1024:
+            raise forms.ValidationError("圖檔太大（上限 5MB）")
+        try:
+            return org_logo.make_thumbnail(f.read())
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+
+@admin.register(OrgLogo)
+class OrgLogoAdmin(admin.ModelAdmin):
+    """組織標誌（LK-68）：官網首頁抓的小圖。要下架改「狀態」；組織申請移除就選「不再抓取」並在備註寫來由。
+    不要直接刪掉這一筆：同一張圖之後重抓會被當成「抓過了」而不會回來，要恢復請改狀態。"""
+
+    form = OrgLogoForm
+    list_display = ("preview", "organization", "status", "method", "manual", "fetched_on", "updated_at")
+    list_filter = ("status", "method", "manual")
+    search_fields = ("organization__name", "organization__ubn", "note")
+    autocomplete_fields = ("organization",)
+    readonly_fields = ("preview_large", "method", "image_url", "page_url", "fetched_on", "size")
+    fields = ("organization", "preview_large", "upload", "status", "manual", "note", "method", "size", "image_url",
+              "page_url", "fetched_on")
+    actions = ("hide", "show", "block")
+
+    @admin.display(description="標誌")
+    def preview(self, obj):
+        if not obj.sha256:
+            return "—"
+        if obj.status != OrgLogo.Status.SHOWN:
+            return "（不顯示）"
+        return format_html('<img src="{}" alt="" style="height:32px;width:32px;object-fit:contain">',
+                           org_logo.url(obj.organization.ubn, obj.sha256))
+
+    @admin.display(description="目前的圖")
+    def preview_large(self, obj):
+        if not obj or not obj.sha256:
+            return "（沒有圖）"
+        # 下架、不再抓取的圖前台網址是 404，後台改用 data URL 顯示
+        import base64
+
+        return format_html('<img src="data:{};base64,{}" alt="" style="max-height:128px;max-width:128px;background:#f4f4f5">',
+                           obj.content_type, base64.b64encode(bytes(obj.image)).decode("ascii"))
+
+    @admin.display(description="尺寸")
+    def size(self, obj):
+        return f"{obj.width}×{obj.height}" if obj.width else "—"
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("organization").defer("image")
+
+    def save_model(self, request, obj, form, change):
+        thumb = form.cleaned_data.get("upload")
+        if thumb:
+            data, w, h = thumb
+            org_logo.save_thumbnail(obj, data, w, h)
+            obj.manual = True
+            obj.method = OrgLogo.Method.MANUAL
+            obj.image_url = ""
+            obj.page_url = ""
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description="下架（不顯示）")
+    def hide(self, request, queryset):
+        n = queryset.update(status=OrgLogo.Status.HIDDEN)
+        self.message_user(request, f"已下架 {n} 個標誌")
+
+    @admin.action(description="恢復顯示")
+    def show(self, request, queryset):
+        n = queryset.update(status=OrgLogo.Status.SHOWN)
+        self.message_user(request, f"已恢復顯示 {n} 個標誌")
+
+    @admin.action(description="不再抓取（組織申請移除）")
+    def block(self, request, queryset):
+        n = queryset.update(status=OrgLogo.Status.BLOCKED)
+        self.message_user(request, f"{n} 個標誌改成不再抓取")
 
 
 @admin.register(OrgMission)

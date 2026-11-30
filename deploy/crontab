@@ -17,6 +17,8 @@ JOB=/home/npofile/app/deploy/run-job.sh
 # 每週日 07:00 從組織官網找成立宗旨與一句話介紹（LK-54；理念不常變，不放進每晚的 crawl all；抓到的先待審核）
 0 7 * * 0 $JOB mission bash -c "cd $APP && .venv/bin/python manage.py crawl orgsite_mission"
 0 11 * * 0 $JOB impact bash -c "cd $APP && .venv/bin/python manage.py crawl orgsite_impact"
+# 每週六 07:00 從組織官網首頁找標誌、縮成小圖（LK-68；標誌不常換，不放進每晚的 crawl all；最多跑 180 分鐘，沒跑完的下週接著）
+0 7 * * 6 $JOB logo bash -c "cd $APP && .venv/bin/python manage.py crawl orgsite_logo"
 # 07:15～23:15 每 2 小時讀一次中央社、自由時報 RSS，比對組織名稱記下近期新聞（LK-55；RSS 只留最近半天到一天）。
 # 避開 02:00～06:30 的備份與重算；夜間爬取拖過 07:15 也照讀（只讀 RSS、只寫新聞表，LK-60）
 15 7-23/2 * * * $JOB news bash -c "cd $APP && .venv/bin/python manage.py fetch_news"

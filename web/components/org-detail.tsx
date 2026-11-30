@@ -10,6 +10,7 @@ import type {
   CourtRegistration,
   Grant,
   OrgDetail,
+  OrgLogo,
   OrgMission,
   Penalty,
   Project,
@@ -97,7 +98,7 @@ export async function OrgDetailView({
       <PageHeader
         crumbs={[{ href: "/", label: "組織" }]}
         title={org.name}
-        leading={<OrgAvatar name={org.name} field={org.categories.fields[0]?.code} size={56} />}
+        leading={<OrgAvatar name={org.name} field={org.categories.fields[0]?.code} logoUrl={org.logo?.url} size={56} />}
       >
         {org.mission && <MissionBlurb mission={org.mission} />}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-600">
@@ -127,6 +128,7 @@ export async function OrgDetailView({
         <div className="pt-1">
           <OrgCategoryTags categories={org.categories} />
         </div>
+        {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
         {org.court_dissolution && (
           <div role="alert" className="mt-4 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-red-900">
             <p className="font-semibold">
@@ -212,16 +214,41 @@ export async function OrgDetailView({
         </div>
       </div>
 
-      <DataNotice ubn={org.ubn} />
+      <DataNotice ubn={org.ubn} kind={sp.report === "image" ? "image" : undefined} />
       <Comments ubn={org.ubn} />
     </div>
   );
 }
 
-/** 資料怎麼來的＋回報（LK-61）：資料抓到就直接上架、沒有人工逐筆核對，所以每頁都給回報的地方 */
-function DataNotice({ ubn }: { ubn: string }) {
+/** 「申請移除或更正」標誌：回到同一頁、打開下面的回報表單並先選好「圖片」 */
+function reportHref(ubn: string, tab: TabKey) {
+  const q = tab === DEFAULT_TAB ? "report=image" : `tab=${tab}&report=image`;
+  return `/orgs/${ubn}?${q}#data-notice`;
+}
+
+/** 標誌的權利聲明（LK-68）：標誌是組織的，我們只拿來指出「這是誰」；組織不同意可以申請移除 */
+function LogoCredit({ logo, reportHref }: { logo: OrgLogo; reportHref: string }) {
   return (
-    <section aria-labelledby="data-notice-title" className="surface space-y-2 px-4 py-4 sm:px-5">
+    <p className="text-xs text-ink-500">
+      標誌權利屬於該組織
+      {logo.page_url && (
+        <>
+          ｜來源：<TextLink href={logo.page_url}>官網</TextLink>
+        </>
+      )}
+      <span aria-hidden className="mx-1.5 text-ink-300">·</span>
+      <Link href={reportHref} scroll={false} className="text-brand-800 underline underline-offset-2 hover:text-brand-900">
+        申請移除或更正
+      </Link>
+    </p>
+  );
+}
+
+/** 資料怎麼來的＋回報（LK-61）：資料抓到就直接上架、沒有人工逐筆核對，所以每頁都給回報的地方。
+ * kind：從標誌旁的「申請移除或更正」進來時是 image，表單直接打開、類型先選好（LK-68） */
+function DataNotice({ ubn, kind }: { ubn: string; kind?: "image" }) {
+  return (
+    <section id="data-notice" aria-labelledby="data-notice-title" className="surface scroll-mt-20 space-y-2 px-4 py-4 sm:px-5">
       <h2 id="data-notice-title" className="font-semibold text-ink-900">
         資料有誤？
       </h2>
@@ -229,11 +256,11 @@ function DataNotice({ ubn }: { ubn: string }) {
         這頁由程式從公開來源自動整理後直接上架，沒有人工逐筆核對；財報數字與一句話介紹有些是 AI 讀的。
         <TextLink href="/about#ai">怎麼產生的</TextLink>
       </p>
-      <details className="group/report text-sm">
+      <details key={kind ?? "closed"} open={kind ? true : undefined} className="group/report text-sm">
         <summary className="cursor-pointer list-none font-medium text-brand-800 underline underline-offset-2 group-open/report:mb-3">
           回報這個組織的資料問題
         </summary>
-        <ReportForm ubn={ubn} />
+        <ReportForm ubn={ubn} initialKind={kind} />
       </details>
     </section>
   );

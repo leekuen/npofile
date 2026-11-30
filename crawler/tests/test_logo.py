@@ -1,0 +1,196 @@
+"""組織官網標誌（LK-68）：挑選順序、太小的 favicon 不用、活動照片型 og:image 不用、縮圖。不連網。"""
+
+import base64
+import io
+import random
+import unittest
+
+from PIL import Image
+
+from npofile_crawler import logo
+
+SITE = "https://npo.example.org/"
+
+
+def png(w, h, color=(20, 90, 160, 255), mode="RGBA"):
+    img = Image.new(mode, (w, h), color if mode == "RGBA" else color[:3])
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def photo(w, h, seed=1):
+    """顏色很多的圖（模擬活動照片）"""
+    rnd = random.Random(seed)
+    img = Image.new("RGB", (w, h))
+    img.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)) for _ in range(w * h)])
+    buf = io.BytesIO()
+    img.save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def ico(size):
+    buf = io.BytesIO()
+    Image.new("RGBA", (size, size), (200, 30, 30, 255)).save(buf, "ICO", sizes=[(size, size)])
+    return buf.getvalue()
+
+
+class FakeResponse:
+    def __init__(self, url, content=b"", text="", ctype=""):
+        self.url = url
+        self.content = content
+        self.text = text
+        self.headers = {"content-type": ctype or ("text/html" if text else "image/png")}
+
+
+class FakeClient:
+    def __init__(self, pages=None, files=None, robots=""):
+        self.pages = pages or {}
+        self.files = files or {}
+        self.robots = robots
+        self.requested = []
+
+    def get(self, url, **kwargs):
+        self.requested.append(url)
+        if url.endswith("/robots.txt"):
+            if not self.robots:
+                raise RuntimeError("404")
+            return FakeResponse(url, text=self.robots, ctype="text/plain")
+        if url in self.pages:
+            return FakeResponse(url, text=self.pages[url])
+        if url in self.files:
+            return FakeResponse(url, content=self.files[url])
+        raise RuntimeError(f"404 {url}")
+
+
+HOME = """<html><head>
+<link rel="icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-icon.png">
+<meta property="og:image" content="https://npo.example.org/og.jpg">
+</head><body>
+<header><a class="navbar-brand" href="/"><img src="/img/site-logo.png" alt="首頁"></a></header>
+<div class="banner"><img src="/img/banner-2026.jpg" alt="年度活動"></div>
+<div class="partner"><img src="/img/sponsor-logo.png" alt="贊助單位 logo"></div>
+<img src="/img/kids.jpg" alt="課輔班孩子合照">
+</body></html>"""
+
+
+class CandidateTests(unittest.TestCase):
+    def test_order_logo_then_apple_then_og_then_favicon(self):
+        got = [(c.method, c.url) for c in logo.candidates(HOME, SITE)]
+        self.assertEqual(got, [
+            ("logo_img", "https://npo.example.org/img/site-logo.png"),
+            ("apple_touch_icon", "https://npo.example.org/apple-icon.png"),
+            ("og_image", "https://npo.example.org/og.jpg"),
+            ("favicon", "https://npo.example.org/favicon.ico"),
+        ])
+
+    def test_banner_activity_and_sponsor_images_are_not_logos(self):
+        urls = [c.url for c in logo.candidates(HOME, SITE)]
+        self.assertFalse(any("banner" in u or "sponsor" in u or "kids" in u for u in urls))
+
+    def test_alt_with_org_name_counts_as_logo(self):
+        html = '<html><body><div><img src="/a.png" alt="伊甸社會福利基金會"></div><img src="/b.png" alt="活動照片"></body></html>'
+        got = [c.url for c in logo.candidates(html, SITE, "財團法人伊甸社會福利基金會") if c.method == "logo_img"]
+        self.assertEqual(got, ["https://npo.example.org/a.png"])
+
+    def test_header_logo_before_footer_logo(self):
+        html = ('<html><body><footer><img src="/f-logo.png"></footer>'
+                '<header><img class="logo" src="/h.png"></header></body></html>')
+        got = [c.url for c in logo.candidates(html, SITE) if c.method == "logo_img"]
+        self.assertEqual(got, ["https://npo.example.org/h.png", "https://npo.example.org/f-logo.png"])
+
+    def test_svg_skipped_and_default_favicon_when_none_declared(self):
+        html = '<html><body><img class="logo" src="/logo.svg"></body></html>'
+        got = [(c.method, c.url) for c in logo.candidates(html, SITE)]
+        self.assertEqual(got, [("favicon", "https://npo.example.org/favicon.ico")])
+
+    def test_lazy_loaded_src(self):
+        html = '<html><body><img class="logo" src="data:image/gif;base64,R0lGOD" data-src="/real-logo.png"></body></html>'
+        self.assertEqual(logo.candidates(html, SITE)[0].url, "https://npo.example.org/real-logo.png")
+
+
+class RejectionTests(unittest.TestCase):
+    def open(self, data):
+        return logo.open_image(data)
+
+    def test_small_favicon_rejected(self):
+        self.assertIn("太小", logo.rejection(self.open(ico(32)), "favicon"))
+
+    def test_big_favicon_ok(self):
+        self.assertIsNone(logo.rejection(self.open(ico(128)), "favicon"))
+
+    def test_photo_og_image_rejected(self):
+        self.assertIn("照片", logo.rejection(self.open(photo(200, 200)), "og_image"))
+
+    def test_wide_og_image_rejected(self):
+        self.assertIn("不是方形", logo.rejection(self.open(png(1200, 630)), "og_image"))
+
+    def test_flat_square_og_image_ok(self):
+        self.assertIsNone(logo.rejection(self.open(png(400, 400)), "og_image"))
+
+    def test_too_wide_banner_rejected_even_if_named_logo(self):
+        self.assertIn("太扁", logo.rejection(self.open(png(800, 100)), "logo_img"))
+
+    def test_logo_img_photo_like_is_still_ok(self):
+        # 標成 logo 的圖相信它（照片判斷只用在 og:image）
+        self.assertIsNone(logo.rejection(self.open(photo(120, 120)), "logo_img"))
+
+
+class ThumbnailTests(unittest.TestCase):
+    def test_longest_side_256_webp_keeps_ratio(self):
+        data, w, h = logo.thumbnail(logo.open_image(png(1024, 512)))
+        self.assertEqual((w, h), (256, 128))
+        self.assertEqual(Image.open(io.BytesIO(data)).format, "WEBP")
+
+    def test_small_image_not_enlarged(self):
+        _, w, h = logo.thumbnail(logo.open_image(png(100, 80)))
+        self.assertEqual((w, h), (100, 80))
+
+
+class PickTests(unittest.TestCase):
+    def test_falls_through_to_next_candidate(self):
+        client = FakeClient(
+            pages={SITE: HOME},
+            files={
+                "https://npo.example.org/img/site-logo.png": png(900, 90),  # 太扁
+                "https://npo.example.org/apple-icon.png": png(180, 180),
+            },
+        )
+        got = logo.pick(client, SITE)
+        self.assertEqual((got.method, got.image_url, got.width), ("apple_touch_icon", "https://npo.example.org/apple-icon.png", 180))
+
+    def test_photo_og_and_tiny_favicon_gives_nothing(self):
+        html = ('<html><head><meta property="og:image" content="/og.jpg"><link rel="icon" href="/favicon.ico"></head>'
+                '<body></body></html>')
+        client = FakeClient(pages={SITE: html}, files={
+            "https://npo.example.org/og.jpg": photo(300, 300),
+            "https://npo.example.org/favicon.ico": ico(32),
+        })
+        self.assertIsNone(logo.pick(client, SITE))
+
+    def test_robots_disallow_respected(self):
+        client = FakeClient(pages={SITE: HOME}, files={"https://npo.example.org/img/site-logo.png": png(200, 200)},
+                            robots="User-agent: *\nDisallow: /img/\n")
+        got = logo.pick(client, SITE)
+        self.assertNotIn("https://npo.example.org/img/site-logo.png", client.requested)
+        self.assertIsNone(got)  # 其他候選都沒有檔案
+
+    def test_fetch_item_and_limit(self):
+        client = FakeClient(pages={SITE: HOME}, files={"https://npo.example.org/img/site-logo.png": png(300, 300)})
+        targets = [("11111111", "某基金會", SITE), ("22222222", "臉書", "https://www.facebook.com/x"),
+                   ("33333333", "另一家", SITE)]
+        items = list(logo.fetch(client, limit=1, logo_targets=targets))
+        self.assertEqual(len(items), 1)
+        d = items[0].data
+        self.assertEqual((items[0].kind, items[0].ubn, d["method"], d["width"]), ("logo", "11111111", "logo_img", 256))
+        self.assertEqual(Image.open(io.BytesIO(base64.b64decode(d["image_b64"]))).format, "WEBP")
+
+    def test_site_down_does_not_stop_others(self):
+        client = FakeClient(pages={SITE: HOME}, files={"https://npo.example.org/img/site-logo.png": png(300, 300)})
+        targets = [("11111111", "掛掉", "https://down.example.org/"), ("22222222", "好的", SITE)]
+        self.assertEqual([i.ubn for i in logo.fetch(client, logo_targets=targets)], ["22222222"])
+
+
+if __name__ == "__main__":
+    unittest.main()

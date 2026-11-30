@@ -72,6 +72,7 @@ class CrawlRecord(models.Model):
         GIFT = "gift", "企業捐贈公告"
         MISSION = "mission", "成立宗旨"
         IMPACT = "impact", "服務與成果"
+        LOGO = "logo", "組織標誌"
 
     class Status(models.TextChoices):
         PENDING = "pending", "待審核"
@@ -211,6 +212,22 @@ class OrgImpactCheck(models.Model):
     class Meta:
         verbose_name = "組織官網服務與成果爬取進度"
         verbose_name_plural = "組織官網服務與成果爬取進度"
+        ordering = ["-checked_at"]
+
+    def __str__(self):
+        return f"{self.ubn} {self.checked_at:%Y-%m-%d}"
+
+
+class OrgLogoCheck(models.Model):
+    """組織官網標誌最近一次被找的時間（LK-68）：每次從最久沒找（或從沒找過）的組織開始。"""
+
+    ubn = models.CharField("統一編號", max_length=8, unique=True)
+    website = models.URLField("官網", max_length=500, blank=True)
+    checked_at = models.DateTimeField("最近找過", db_index=True)
+
+    class Meta:
+        verbose_name = "組織標誌爬取進度"
+        verbose_name_plural = "組織標誌爬取進度"
         ordering = ["-checked_at"]
 
     def __str__(self):
