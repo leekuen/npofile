@@ -25,7 +25,7 @@ import { CountUp } from "./count-up";
 import { FinancialChart, TrendChart } from "./financial-chart";
 import { SpendingBar } from "./spending-bar";
 import { HashHighlight } from "./hash-highlight";
-import { ImpactTab } from "./impact-tab";
+import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import { SocialLinks } from "./org-updates";
 import { PenaltyLevelTag } from "./penalty-level";
@@ -44,8 +44,10 @@ import {
   TextLink,
 } from "./ui";
 
-// 基本資料改放右側欄（LK-11），分頁只留資料；舊連結 ?tab=basic 會落到預設分頁
+// 基本資料改放右側欄（LK-11），分頁只留資料；舊連結 ?tab=basic 會落到預設分頁。
+// LK-77 參照 Candid 組織頁的 Summary：預設分頁改成「總覽」，每一區給一小段、再連到完整的分頁
 const TABS = [
+  { key: "overview", label: "總覽" },
   { key: "donations", label: "募款與捐款人" },
   { key: "impact", label: "做了什麼" },
   { key: "finance", label: "財務與年報" },
@@ -54,7 +56,7 @@ const TABS = [
   { key: "penalties", label: "受裁罰紀錄" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
-const DEFAULT_TAB: TabKey = "donations";
+const DEFAULT_TAB: TabKey = "overview";
 
 export async function OrgDetailView({
   params,
@@ -86,6 +88,7 @@ export async function OrgDetailView({
 
   // 只有裁罰需要一眼看到筆數；其他分頁的數字不會改變點不點進去
   const counts: Record<TabKey, number | null> = {
+    overview: null,
     donations: null,
     impact: null,
     finance: null,
@@ -111,30 +114,7 @@ export async function OrgDetailView({
         }
       >
         {org.mission && <MissionBlurb mission={org.mission} />}
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-600">
-          <StatusBadge status={org.status} label={org.status_label} />
-          <span className="font-num tabular-nums">統一編號 {org.ubn}</span>
-          {org.city && (
-            <span className="whitespace-nowrap">
-              <span aria-hidden className="mr-2 text-ink-300">·</span>
-              {org.city}
-            </span>
-          )}
-          {org.org_type && (
-            <span className="whitespace-nowrap">
-              <span aria-hidden className="mr-2 text-ink-300">·</span>
-              {org.org_type}
-            </span>
-          )}
-          {org.website && (
-            <span className="whitespace-nowrap">
-              <span aria-hidden className="mr-2 text-ink-300">·</span>
-              <TextLink href={org.website}>
-                官方網站<span aria-hidden> ↗</span>
-              </TextLink>
-            </span>
-          )}
-        </p>
+        <OrgInfo org={org} />
         <div className="pt-1">
           <OrgCategoryTags categories={org.categories} />
         </div>
@@ -159,12 +139,10 @@ export async function OrgDetailView({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start">
         <div className="space-y-4 lg:col-start-1">
           <OrgSummary org={org} />
-          <OrgNews news={org.news ?? []} />
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <LevelPanel org={org} />
-          <FinanceSummaryCard org={org} />
           <ContactCard org={org} />
           <CourtRegistrationsCard regs={org.court_registrations} />
         </aside>
@@ -187,7 +165,7 @@ export async function OrgDetailView({
                       }
                       scroll={false}
                       aria-current={active ? "page" : undefined}
-                      className={`-mb-px inline-flex items-center gap-1 border-b-2 px-3 py-3 text-sm font-medium ${
+                      className={`-mb-px inline-flex items-center gap-1 border-b-2 px-2.5 py-3 text-sm font-medium lg:px-2 xl:px-3 ${
                         active
                           ? "border-brand-700 font-bold text-brand-900"
                           : "border-transparent text-ink-600 hover:text-ink-900"
@@ -207,13 +185,14 @@ export async function OrgDetailView({
           </nav>
           <div key={tab} className="animate-rise pt-5">
             {/* 做了什麼（LK-59）的成果數字照官網公布的時間，不限近 5 年；各區自己寫期間 */}
-            {tab !== "impact" && (
+            {tab !== "impact" && tab !== "overview" && (
               <p className="mb-4 text-sm text-ink-600">
                 {tab === "penalties"
                   ? "近 5 年（從今天往前算 5 年），重大的不論多久以前都列出"
                   : `近 5 年（民國 ${org.since_roc_year} 年起）`}
               </p>
             )}
+            {tab === "overview" && <OverviewTab org={org} />}
             {tab === "donations" && <DonationsTab org={org} />}
             {tab === "impact" && <ImpactTab org={org} />}
             {tab === "finance" && <FinanceTab org={org} />}
@@ -478,7 +457,8 @@ function LevelPanel({ org }: { org: OrgDetail }) {
   );
 }
 
-/** 右欄財務摘要（LK-17，參照 Candid 組織頁的 Financials 卡）：最近一年三個數字＋連到財務分頁；沒有數字就不出 */
+/** 財務摘要（LK-17，參照 Candid 組織頁的 Financials 卡）：最近一年三個數字＋連到財務分頁；沒有數字就不出。
+ * LK-77 從右欄搬進「總覽」分頁 */
 function FinanceSummaryCard({ org }: { org: OrgDetail }) {
   const latest = [...org.financials].sort((a, b) => b.year - a.year)[0];
   if (!latest) return null;
@@ -490,12 +470,8 @@ function FinanceSummaryCard({ org }: { org: OrgDetail }) {
   ];
   const maxV = Math.max(0, ...rows.map((r) => r.value ?? 0));
   return (
-    <section aria-labelledby="finance-summary-title" className="surface p-4 lg:p-5">
-      <h2 id="finance-summary-title" className="font-display text-lg font-bold text-ink-900">
-        財務摘要
-      </h2>
-      <p className="mt-0.5 text-xs text-ink-600">民國 {latest.year} 年度</p>
-      <dl className="mt-3 space-y-3 text-sm">
+    <OverviewSection id="overview-finance" title="財務摘要" note={`民國 ${latest.year} 年度`} more={{ href: `/orgs/${org.ubn}?tab=finance`, label: "看更多財務資料" }}>
+      <dl className="space-y-3 text-sm sm:max-w-md">
         {rows.map((r, i) => (
           <div key={r.label}>
             <div className="flex items-baseline justify-between gap-3">
@@ -515,12 +491,7 @@ function FinanceSummaryCard({ org }: { org: OrgDetail }) {
           </div>
         ))}
       </dl>
-      <p className="mt-3 border-t border-ink-100 pt-3 text-sm">
-        <TextLink href={`/orgs/${org.ubn}?tab=finance`} scroll={false}>
-          看更多財務資料
-        </TextLink>
-      </p>
-    </section>
+    </OverviewSection>
   );
 }
 
@@ -1608,5 +1579,127 @@ function AchievementRate({ rate }: { rate: number }) {
       </span>
       <span className={full ? "font-semibold text-emerald-800" : ""}>{rate}%</span>
     </span>
+  );
+}
+
+/** 頁首基本資料格（LK-77，參照 Candid 組織頁頁首的 Info）：一格一個「標籤／內容」，沒資料的不出 */
+function OrgInfo({ org }: { org: OrgDetail }) {
+  const authority = org.registries.find((r) => r.authority)?.authority;
+  const items: { label: string; value: ReactNode }[] = [
+    { label: "統一編號", value: <span className="font-num tabular-nums">{org.ubn}</span> },
+    org.city ? { label: "所在地", value: org.city } : null,
+    org.org_type ? { label: "組織類型", value: org.org_type } : null,
+    { label: "營運狀態", value: <StatusBadge status={org.status} label={org.status_label} /> },
+    authority ? { label: "主管機關", value: authority } : null,
+    org.website
+      ? {
+          label: "官方網站",
+          value: (
+            <TextLink href={org.website}>
+              {org.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+            </TextLink>
+          ),
+        }
+      : null,
+  ].filter((x): x is { label: string; value: ReactNode } => x !== null);
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-dashed border-ink-300 py-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+      {items.map((it) => (
+        <div key={it.label} className="min-w-0">
+          <dt className="text-xs text-ink-500">{it.label}</dt>
+          <dd className="mt-0.5 break-words text-ink-900">{it.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** 總覽分頁裡的一區：標題、副標、內容、最後一行「看更多…」連到完整的分頁（Candid 的 See more） */
+function OverviewSection({
+  id,
+  title,
+  note,
+  more,
+  children,
+}: {
+  id: string;
+  title: string;
+  note?: string;
+  more?: { href: string; label: string };
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="surface p-4 sm:p-5">
+      <h2 id={id} className="font-display text-lg font-bold text-ink-900">
+        {title}
+      </h2>
+      {note && <p className="mt-0.5 text-xs text-ink-600">{note}</p>}
+      <div className="mt-3">{children}</div>
+      {more && (
+        <p className="mt-4 border-t border-ink-100 pt-3 text-sm">
+          <TextLink href={more.href} scroll={false}>
+            {more.label} ›
+          </TextLink>
+        </p>
+      )}
+    </section>
+  );
+}
+
+const OVERVIEW_METRICS = 3;
+const OVERVIEW_PROGRAMS = 2;
+
+/** 做了什麼的預覽：前幾個成果數字與服務計畫 */
+function ImpactPreview({ org }: { org: OrgDetail }) {
+  const metrics = org.impact?.metrics ?? [];
+  const programs = org.impact?.programs ?? [];
+  if (!metrics.length && !programs.length) return null;
+  return (
+    <OverviewSection
+      id="overview-impact"
+      title="做了什麼"
+      note={programs.length ? `服務計畫 ${formatNumber(programs.length)} 個` : undefined}
+      more={{ href: `/orgs/${org.ubn}?tab=impact`, label: "看所有成果與服務計畫" }}
+    >
+      <div className="space-y-4">
+        {metrics.length > 0 && (
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3">
+            {metrics.slice(0, OVERVIEW_METRICS).map((m) => (
+              <li key={m.label}>
+                <MetricCard m={m} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {programs.length > 0 && (
+          <ul className="space-y-3">
+            {programs.slice(0, OVERVIEW_PROGRAMS).map((p) => (
+              <li key={p.name}>
+                <p className="font-semibold text-ink-900">{p.name}</p>
+                {p.description && <p className="mt-0.5 line-clamp-3 text-sm text-ink-700">{p.description}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </OverviewSection>
+  );
+}
+
+/** 總覽（LK-77，Candid 的 Summary）：財務摘要、做了什麼、近期新聞各一小段，最後是資料更新日期 */
+function OverviewTab({ org }: { org: OrgDetail }) {
+  const news = org.news ?? [];
+  const hasFinance = org.financials.length > 0;
+  const hasImpact = Boolean(org.impact?.metrics.length || org.impact?.programs.length);
+  return (
+    <div className="space-y-4">
+      <FinanceSummaryCard org={org} />
+      <ImpactPreview org={org} />
+      <OrgNews news={news} />
+      {!hasFinance && !hasImpact && (
+        <p className="text-sm text-ink-700">這個組織還沒有公開財報或服務成果；募款、補助與裁罰紀錄在上面的分頁裡。</p>
+      )}
+      <p className="text-xs text-ink-500">資料最後更新：民國 {formatRocDate(org.updated_at)}</p>
+    </div>
   );
 }
