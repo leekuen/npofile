@@ -164,6 +164,64 @@ RAW = {
 }
 
 
+FLIP = "https://heyzine.com/flip-book/fc9c833cf7.html"
+FLIP_OLD = "https://heyzine.com/flip-book/9af068c361.html"
+FLIP_PDF = "https://cdnm.heyzine.com/files/uploaded/v3/fc9c833cf769d5add1ea74dc89558ebb78096602.pdf"
+# 官網把電子書寫在頁面資料區（Nuxt 的 JSON），不是 <a>；斜線有時被跳脫
+FLIP_HOME = (
+    '<html><body><nav><a href="/advocacy#impactreport">成果報告書</a></nav>'
+    '<script type="application/json">["2024-2025 年雙年成果報告書","' + FLIP + '",'
+    r'"https:\/\/heyzine.com\/flip-book\/9af068c361.html"]</script></body></html>'
+)
+
+
+def flip_page(title, pdf):
+    return (f"<html><head><title>{title} | PDF to Flipbook</title></head><body>"
+            f"<svg><title>Facebook</title></svg><script>var pdf='{pdf}';</script></body></html>")
+
+
+class FlipbookTests(unittest.TestCase):
+    """LK-83：報告放在 heyzine 電子書（小紅帽 With Red 的官網）"""
+
+    def client(self):
+        return FakeClient({
+            SITE: FLIP_HOME, SITE + "advocacy": "<html></html>",
+            FLIP: flip_page("2024-2025 年小紅帽雙年成果報告書｜嘿，跟你說一個故事喔", FLIP_PDF),
+            FLIP_OLD: flip_page("小紅帽 2019-2021 影響力報告書", "https://cdnm.heyzine.com/files/uploaded/v3/old.pdf"),
+        })
+
+    def test_find_flipbooks_in_data_and_escaped(self):
+        self.assertEqual(orgsite.find_flipbooks(FLIP_HOME), [FLIP, FLIP_OLD])
+
+    def test_discover_reads_flipbook_title_and_pdf(self):
+        docs = orgsite.discover(self.client(), SITE, since_roc=111)
+        self.assertEqual(len(docs), 1)  # 2019-2021 那本太舊
+        d = docs[0]
+        self.assertEqual((d.year, d.doc_kind, d.url, d.found_on), (113, "work", FLIP_PDF, SITE))
+        self.assertEqual(d.title, "2024-2025 年小紅帽雙年成果報告書｜嘿，跟你說一個故事喔")
+
+    def test_impact_report_counts_as_work(self):
+        docs = orgsite.discover(self.client(), SITE, since_roc=None)
+        self.assertIn((108, "work"), [(d.year, d.doc_kind) for d in docs])
+
+    def test_flipbook_without_pdf_or_kind_skipped(self):
+        client = self.client()
+        client.pages[FLIP] = flip_page("2025 年小紅帽活動相簿", FLIP_PDF)  # 看不出種類
+        client.pages[FLIP_OLD] = "<html><head><title>2024 年報 | PDF to Flipbook</title></head></html>"  # 沒有 PDF
+        self.assertEqual(orgsite.discover(client, SITE, since_roc=None), [])
+
+    def test_flipbook_page_failure_skipped(self):
+        client = self.client()
+        del client.pages[FLIP]
+        self.assertEqual([d.year for d in orgsite.discover(client, SITE, since_roc=None)], [108])
+
+    def test_max_flipbooks(self):
+        many = "".join(f'"https://heyzine.com/flip-book/b{i}.html",' for i in range(15))
+        client = FakeClient({SITE: f"<html><script>[{many}]</script></html>"})
+        orgsite.discover(client, SITE)
+        self.assertEqual(sum("heyzine" in u for u in client.requested), orgsite.MAX_FLIPBOOKS)
+
+
 class CleanTests(unittest.TestCase):
     def test_clean_fills_net_assets_and_keeps_nulls(self):
         d = financials.clean(dict(RAW), 113)
