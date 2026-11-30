@@ -105,7 +105,7 @@ export async function OrgDetailView({
             logoUrl={org.logo?.url}
             logoWidth={org.logo?.width}
             logoHeight={org.logo?.height}
-            size={56}
+            variant="header"
           />
         }
       >

@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { avatarColor, avatarLetter } from "@/lib/org-avatar";
 
 /**
- * 組織頭像（LK-72／LK-68 共用）：有 Logo（logoUrl）就顯示 Logo，沒有或載入失敗就顯示本站產生的字母章——
+ * 組織頭像（LK-72／LK-68 共用）：有 Logo（logoUrl）就顯示 Logo，沒有或載入失敗（下架的回 404）就顯示本站產生的字母章——
  * 圓角方塊＋組織簡稱第一個字，底色依 LK-09 大類領域（field，例 "welfare"；沒分類用灰色）。
- * 官網標誌多半是橫的（圖案＋名稱）：Logo 固定高度 size、寬度隨圖，最寬 maxLogoWidth（預設 size 的 3 倍）。
- * slot：列表用，給一個固定寬的格子（例 56），Logo 與字母章都靠左放在裡面，每一列名稱起點一樣。
- * 純裝飾：名稱一定寫在旁邊，所以對螢幕閱讀器隱藏。尺寸：組織頁頂端 56、列表 32（slot 56）。
+ * 純裝飾：名稱一定寫在旁邊，所以對螢幕閱讀器隱藏。
+ *
+ * - variant="header"（組織頁標題左邊）：高 56；官網標誌多半是橫的（圖案＋名稱），Logo 寬度隨圖、最寬 168。
+ * - variant="row"（列表名稱那一行）：手機 48×24、sm 以上 64×32 的格子，Logo 與字母章都靠左放，
+ *   每一列名稱起點一樣；sm 以上 -my-1 不把那一行撐高。
  */
 export function OrgAvatar({
   name,
@@ -17,10 +19,7 @@ export function OrgAvatar({
   logoUrl,
   logoWidth,
   logoHeight,
-  size = 32,
-  maxLogoWidth,
-  slot,
-  className = "",
+  variant,
 }: {
   name: string;
   field?: string | null;
@@ -28,10 +27,7 @@ export function OrgAvatar({
   /** Logo 縮圖的原始寬高（後端給的），先佔好位置、不跳版 */
   logoWidth?: number;
   logoHeight?: number;
-  size?: number;
-  maxLogoWidth?: number;
-  slot?: number;
-  className?: string;
+  variant: "header" | "row";
 }) {
   const [broken, setBroken] = useState(false);
   const img = useRef<HTMLImageElement>(null);
@@ -40,12 +36,11 @@ export function OrgAvatar({
     const el = img.current;
     if (el && el.complete && el.naturalWidth === 0) setBroken(true);
   }, [logoUrl]);
-  const radius = Math.round(size * 0.22);
+  const row = variant === "row";
 
   const body =
     logoUrl && !broken ? (
-      // 外部官網的圖，網域不固定，不走 next/image
-      // eslint-disable-next-line @next/next/no-img-element
+      // eslint-disable-next-line @next/next/no-img-element -- 後端給的小縮圖（最長邊 256px），不走 next/image
       <img
         ref={img}
         src={logoUrl}
@@ -56,28 +51,25 @@ export function OrgAvatar({
         loading="lazy"
         decoding="async"
         onError={() => setBroken(true)}
-        style={{
-          height: size,
-          width: slot ?? "auto",
-          maxWidth: slot ?? maxLogoWidth ?? size * 3,
-          borderRadius: radius,
-          padding: Math.max(2, Math.round(size * 0.08)),
-        }}
-        className={`shrink-0 border border-ink-200 bg-white object-contain ${slot ? "object-left" : ""} ${slot ? "" : className}`}
+        className={`shrink-0 border border-ink-200 bg-white object-contain ${
+          row ? "h-6 w-12 rounded-md p-0.5 object-left sm:h-8 sm:w-16" : "h-14 w-auto max-w-[10.5rem] rounded-xl p-1"
+        }`}
       />
     ) : (
       <span
         aria-hidden
-        style={{ width: size, height: size, borderRadius: radius, backgroundColor: avatarColor(field), fontSize: Math.round(size * 0.5) }}
-        className={`inline-flex shrink-0 items-center justify-center leading-none font-bold text-white select-none ${slot ? "" : className}`}
+        style={{ backgroundColor: avatarColor(field) }}
+        className={`inline-flex shrink-0 items-center justify-center leading-none font-bold text-white select-none ${
+          row ? "size-6 rounded-md text-xs sm:size-8 sm:text-base" : "size-14 rounded-xl text-[28px]"
+        }`}
       >
         {avatarLetter(name)}
       </span>
     );
 
-  if (!slot) return body;
+  if (!row) return body;
   return (
-    <span aria-hidden style={{ width: slot }} className={`flex shrink-0 ${className}`}>
+    <span aria-hidden className="flex w-12 shrink-0 sm:-my-1 sm:w-16">
       {body}
     </span>
   );
