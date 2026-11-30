@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { jsonLdString, orgJsonLd, orgSummarySentence } from "@/lib/org-seo";
+import { absoluteUrl } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
@@ -99,6 +101,10 @@ export async function OrgDetailView({
 
   return (
     <div className="space-y-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdString(orgJsonLd(org, absoluteUrl(`/orgs/${org.ubn}`))) }}
+      />
       <PageHeader
         crumbs={[{ href: "/", label: "組織" }]}
         title={org.name}
@@ -137,8 +143,10 @@ export async function OrgDetailView({
 
       {/* 桌機：左欄摘要＋分頁，右欄揭露層級＋基本資料；手機依序疊成摘要、右欄、分頁 */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start">
-        <div className="space-y-4 lg:col-start-1">
+        <div className="space-y-3 lg:col-start-1">
           <OrgSummary org={org} />
+          {/* 一句話講完這頁的重點（LK-79）：捐款人一眼看懂，搜尋引擎與 AI 也能直接引用；數字同上面四張卡 */}
+          <p className="text-sm leading-relaxed text-pretty text-ink-600">{orgSummarySentence(org)}</p>
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
