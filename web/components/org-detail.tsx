@@ -150,7 +150,7 @@ export async function OrgDetailView({
         <div className="min-w-0 lg:col-start-1">
           <nav
             aria-label="資料分類"
-            className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0"
+            className="-mx-4 overflow-x-auto px-4 pb-px lg:mx-0 lg:px-0"
           >
             <ul className="flex min-w-max gap-1 border-b border-ink-200">
               {TABS.map((t) => {
