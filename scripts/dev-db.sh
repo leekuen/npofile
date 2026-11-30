@@ -63,10 +63,10 @@ exists() { [ "$(psql_q -c "select 1 from pg_database where datname='$1'")" = "1"
 
 create() {
   if exists "$DB"; then echo "[dev-db] ✅ $DB 已經有了（要重來：scripts/dev-db.sh reset）"; return; fi
-  exists "$TEMPLATE" || die "沒有範本庫 $TEMPLATE：先 scripts/dev-db.sh template <pg_dump 檔>"
+  exists "$TEMPLATE" || die "沒有範本庫 ${TEMPLATE}：先 scripts/dev-db.sh template <pg_dump 檔>"
   psql_q -c "CREATE DATABASE \"$DB\" TEMPLATE \"$TEMPLATE\" OWNER \"$PGUSER\"" \
     || die "複製失敗：範本庫正被連著時不能複製（關掉連到 $TEMPLATE 的 psql／DBeaver 再試）"
-  echo "[dev-db] ✅ 已從 $TEMPLATE 複製出 $DB；接著跑 migrate 補上這條分支的資料庫更新"
+  echo "[dev-db] ✅ 已從 $TEMPLATE 複製出 ${DB}；接著跑 migrate 補上這條分支的資料庫更新"
 }
 
 drop() {
