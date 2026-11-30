@@ -38,6 +38,8 @@ GIFT_LIMIT = 6
 PICK_LIMIT = 3
 PICK_SCAN = 3000  # 依揭露層級排好的候選，最多看這麼多個找「名稱看得出相關」的
 GUIDE_CACHE_SECONDS = 6 * 3600
+# 回傳的欄位改了（例 LK-78 加 subs、logo_url）就加一：快取 key 跟著換，換版後不會拿到少欄位的舊結果
+GUIDE_SHAPE = 2
 # 引導模式頂端「我在意的事」（LK-56）：勾了的項目符合越多越前面，只改排序、不篩掉。網址參數 care=spending,mission
 CARES = {
     "spending": "有經費去向資料",  # 推薦卡「經費」那一行有每 100 元花在哪（LK-53 spending.card_lines）
@@ -278,7 +280,7 @@ def _data_stamp() -> str:
 
 
 def _guide_key(cares: tuple[str, ...], stamp: str) -> str:
-    return f"home:guide:{','.join(cares)}:" + hashlib.sha1(stamp.encode()).hexdigest()
+    return f"home:guide:v{GUIDE_SHAPE}:{','.join(cares)}:" + hashlib.sha1(stamp.encode()).hexdigest()
 
 
 def guide(params=None) -> dict:
