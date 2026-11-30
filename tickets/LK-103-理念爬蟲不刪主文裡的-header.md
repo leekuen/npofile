@@ -3,7 +3,7 @@ id: LK-103
 title: 理念爬蟲不刪主文裡的 header
 status: 開發中
 roles: [捐款人]
-owner: claude claude-cc-LK-103
+owner: claude-cc-LK-103
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-11-30
