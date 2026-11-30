@@ -1,9 +1,9 @@
 ---
 id: LK-68
 title: 組織Logo：從官網抓標誌顯示在組織頁
-status: 待開發        # 待開發 | 開發中 | 完成 | 作廢
+status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
 roles: [公眾/捐款人]
-owner:
+owner: claude（dev session，縮小走查：W1–W4）
 depends: []
 spec: docs/SPEC.md#33-組織列表組織資訊頁與揭露層級
 created: 2026-11-30
