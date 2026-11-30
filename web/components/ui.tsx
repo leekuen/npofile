@@ -143,10 +143,13 @@ export function PageHeader({
   title,
   description,
   aside,
+  leading,
   children,
 }: {
   crumbs?: { href?: string; label: string }[];
   title: ReactNode;
+  /** 標題左邊的圖像（組織頁的 Logo／字母章，LK-72） */
+  leading?: ReactNode;
   description?: ReactNode;
   aside?: ReactNode;
   children?: ReactNode;
@@ -175,9 +178,18 @@ export function PageHeader({
       )}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1 space-y-2">
-          <h1 className="font-display text-2xl font-extrabold text-balance break-words text-ink-900 sm:text-[2rem] sm:leading-tight">
-            {title}
-          </h1>
+          {leading ? (
+            <div className="flex items-center gap-3 sm:gap-4">
+              {leading}
+              <h1 className="min-w-0 font-display text-2xl font-extrabold text-balance break-words text-ink-900 sm:text-[2rem] sm:leading-tight">
+                {title}
+              </h1>
+            </div>
+          ) : (
+            <h1 className="font-display text-2xl font-extrabold text-balance break-words text-ink-900 sm:text-[2rem] sm:leading-tight">
+              {title}
+            </h1>
+          )}
           {description && <div className="max-w-2xl text-ink-700">{description}</div>}
           {children}
         </div>

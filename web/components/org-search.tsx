@@ -2,10 +2,12 @@ import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 
 import { formatCompact, formatMoney, formatNumber } from "@/lib/format";
+import { fieldFromTags } from "@/lib/org-avatar";
 import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
 import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
+import { OrgAvatar } from "./org-avatar";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
 import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge } from "./ui";
 
@@ -269,34 +271,37 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
           <li key={org.ubn} style={order(i)} className="stagger animate-rise">
             <Link href={`/orgs/${org.ubn}`} className={`group ${ROW} grid py-3.5 transition-colors hover:bg-brand-50/50`}>
               <LevelBadge level={org.disclosure_level} />
-              <div className="min-w-0">
-                <p className="truncate font-semibold text-brand-900 underline-offset-2 group-hover:underline">{org.name}</p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
-                  <span className="tabular-nums">統編 {org.ubn}</span>
-                  {org.city && <span>{org.city}</span>}
-                  {org.org_type && <span>{org.org_type}</span>}
-                  {org.public_raised_5y > 0 && (
-                    <span className="tabular-nums sm:hidden">近 5 年公開募款 {formatMoney(org.public_raised_5y)}</span>
-                  )}
-                  {org.latest_revenue && (
-                    <span className="tabular-nums">
-                      總收入 {formatCompact(org.latest_revenue.total_revenue)}（{org.latest_revenue.year} 年度）
+              <div className="flex min-w-0 items-start gap-3">
+                <OrgAvatar name={org.name} field={fieldFromTags(org.tags)} size={32} className="mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-brand-900 underline-offset-2 group-hover:underline">{org.name}</p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
+                    <span className="tabular-nums">統編 {org.ubn}</span>
+                    {org.city && <span>{org.city}</span>}
+                    {org.org_type && <span>{org.org_type}</span>}
+                    {org.public_raised_5y > 0 && (
+                      <span className="tabular-nums sm:hidden">近 5 年公開募款 {formatMoney(org.public_raised_5y)}</span>
+                    )}
+                    {org.latest_revenue && (
+                      <span className="tabular-nums">
+                        總收入 {formatCompact(org.latest_revenue.total_revenue)}（{org.latest_revenue.year} 年度）
+                      </span>
+                    )}
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
+                      <StatusBadge status={org.status} label={org.status_label} />
+                      <span className="sm:hidden">
+                        <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} />
+                      </span>
                     </span>
-                  )}
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
-                    <StatusBadge status={org.status} label={org.status_label} />
-                    <span className="sm:hidden">
-                      <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} />
-                    </span>
-                  </span>
-                </p>
-                {org.tags.length > 0 && (
-                  <p className="mt-1.5 flex flex-wrap gap-1">
-                    {org.tags.map((t) => (
-                      <CategoryChip key={t.code} tag={t} link={false} />
-                    ))}
                   </p>
-                )}
+                  {org.tags.length > 0 && (
+                    <p className="mt-1.5 flex flex-wrap gap-1">
+                      {org.tags.map((t) => (
+                        <CategoryChip key={t.code} tag={t} link={false} />
+                      ))}
+                    </p>
+                  )}
+                </div>
               </div>
               <span className="hidden text-right font-num text-sm whitespace-nowrap tabular-nums sm:block">
                 {org.public_raised_5y > 0 ? (

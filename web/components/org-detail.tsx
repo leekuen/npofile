@@ -17,6 +17,7 @@ import type {
 } from "@/lib/types";
 
 import { OrgCategoryTags } from "./categories";
+import { OrgAvatar } from "./org-avatar";
 import { Comments } from "./comments";
 import { ReportForm } from "./report-form";
 import { CountUp } from "./count-up";
@@ -93,7 +94,11 @@ export async function OrgDetailView({
 
   return (
     <div className="space-y-8">
-      <PageHeader crumbs={[{ href: "/", label: "組織" }]} title={org.name}>
+      <PageHeader
+        crumbs={[{ href: "/", label: "組織" }]}
+        title={org.name}
+        leading={<OrgAvatar name={org.name} field={org.categories.fields[0]?.code} size={56} />}
+      >
         {org.mission && <MissionBlurb mission={org.mission} />}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-600">
           <StatusBadge status={org.status} label={org.status_label} />
