@@ -90,7 +90,7 @@ ROOT_URLCONF = "npofile.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],  # LK-85：admin/base_site.html 換品牌（admin app 排在最前，app 內的範本蓋不過它）
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [

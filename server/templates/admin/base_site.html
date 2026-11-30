@@ -1,0 +1,44 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+LK-85 品牌換新：只換標題列與連結、按鈕顏色，不動後台版面與功能。
+顏色取自前台 web/app/globals.css 的 brand 色階（深青墨 #0F3A42、玻璃青 #56C2B0）。
+圖示是 web/public/brand/npofile-icon.svg 的內嵌版（後台不依賴靜態檔）。
+{% endcomment %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  :root {
+    --primary: #56c2b0;
+    --secondary: #0f3a42;
+    --accent: #56c2b0;
+    --primary-fg: #fff;
+    --header-color: #edf6f4;
+    --header-branding-color: #edf6f4;
+    --header-bg: #0f3a42;
+    --header-link-color: #edf6f4;
+    --breadcrumbs-fg: #a9ddd2;
+    --breadcrumbs-link-fg: #fff;
+    --breadcrumbs-bg: #16564f;
+    --link-fg: #1a6b61;
+    --link-hover-color: #0f3a42;
+    --link-selected-fg: #0f3a42;
+    --selected-row: #edf6f4;
+    --button-fg: #fff;
+    --button-bg: #1a6b61;
+    --button-hover-bg: #0f3a42;
+    --default-button-bg: #0f3a42;
+    --default-button-hover-bg: #1a6b61;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --link-fg: #7fcfbf; --link-hover-color: #a9ddd2; --link-selected-fg: #7fcfbf; --selected-row: #16564f; }
+  }
+  :root[data-theme="dark"] { --link-fg: #7fcfbf; --link-hover-color: #a9ddd2; --link-selected-fg: #7fcfbf; --selected-row: #16564f; }
+  #site-name a { display: inline-flex; align-items: center; gap: 10px; }
+  #site-name .npofile-icon { width: 28px; height: 28px; flex: none; }
+</style>
+{% endblock %}
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}"><svg class="npofile-icon" viewBox="0 0 96 96" aria-hidden="true"><path fill="#edf6f4" d="M14 18h18l7 8h37a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6V24a6 6 0 0 1 6-6z"/><path fill="#56c2b0" fill-opacity=".85" d="M30 34h18l7 8h29a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6H30a6 6 0 0 1-6-6V40a6 6 0 0 1 6-6z"/></svg>{{ site_header|default:_('Django administration') }}</a></div>
+{% if user.is_anonymous %}
+  {% include "admin/color_theme_toggle.html" %}
+{% endif %}
+{% endblock %}

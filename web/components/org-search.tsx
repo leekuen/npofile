@@ -92,7 +92,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
         {/* LK-50：兩團光暈慢慢飄（減少動態時靜止） */}
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
           <div className="hero-glow absolute -top-1/2 -left-1/4 h-[44rem] w-[64rem] max-w-none rounded-full bg-[radial-gradient(closest-side,var(--color-brand-100),transparent)] opacity-80" />
-          <div className="hero-glow-2 absolute -top-40 -right-32 h-[26rem] w-[34rem] max-w-none rounded-full bg-[radial-gradient(closest-side,var(--color-sun-100),transparent)] opacity-90" />
+          <div className="hero-glow-2 absolute -top-40 -right-32 h-[26rem] w-[34rem] max-w-none rounded-full bg-[radial-gradient(closest-side,var(--color-brand-100),transparent)] opacity-90" />
         </div>
         <div className="min-w-0 space-y-5">
         <h1 id="search-title" className="animate-rise font-display max-w-2xl text-3xl leading-tight font-extrabold text-balance text-ink-900 sm:text-[2.5rem]">
@@ -121,7 +121,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
             />
             <button
               type="submit"
-              className="shrink-0 rounded-r-xl border-2 border-l-0 border-ink-900 bg-sun-400 px-6 text-base font-bold text-ink-900 transition-colors hover:bg-sun-500 sm:px-8"
+              className="shrink-0 rounded-r-xl border-2 border-l-0 border-ink-900 bg-brand-400 px-6 text-base font-bold text-brand-900 transition-colors hover:bg-brand-300 sm:px-8"
             >
               搜尋
             </button>
@@ -353,7 +353,7 @@ function Marker({ children, delay = 0 }: { children: ReactNode; delay?: number }
       <span
         aria-hidden
         style={{ animationDelay: `${0.35 + delay * 0.2}s` }}
-        className="animate-grow-x absolute inset-x-0 bottom-[0.08em] -z-10 h-[0.38em] origin-left rounded-sm bg-sun-400/45"
+        className="animate-grow-x absolute inset-x-0 bottom-[0.08em] -z-10 h-[0.38em] origin-left rounded-sm bg-brand-300/50"
       />
       {children}
     </span>

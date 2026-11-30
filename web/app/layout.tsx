@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Chiron_GoRound_TC, Inter, Noto_Sans_TC } from "next/font/google";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -8,7 +9,7 @@ import { AuthProvider } from "@/components/auth-provider";
 import { MotionProvider } from "@/components/motion";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 import { jsonLdString } from "@/lib/org-seo";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
@@ -23,8 +24,21 @@ export const metadata: Metadata = {
   title: { default: SITE_NAME, template: `%s｜${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
-  openGraph: { type: "website", siteName: SITE_NAME, locale: "zh_TW", title: SITE_NAME, description: SITE_DESCRIPTION },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "zh_TW",
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    images: [SITE_OG_IMAGE],
+  },
+  twitter: { card: "summary_large_image", title: SITE_NAME, description: SITE_DESCRIPTION, images: [SITE_OG_IMAGE] },
 };
+
+/** 品牌字標（LK-85）：NPOFile 是轉外框的 SVG，不靠字體載入；寬高比 3174:813 */
+function Wordmark({ className }: { className: string }) {
+  return <Image src="/brand/npofile-wordmark.svg" alt="NPOFile" width={3174} height={813} priority className={className} />;
+}
 
 // LK-79：全站一份 WebSite（含站內搜尋）與 Organization，讓搜尋引擎與 AI 認得這個網站是誰、怎麼搜
 const SITE_JSON_LD = {
@@ -66,21 +80,23 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             跳到主要內容
           </a>
           <header className="sticky top-0 z-30 border-b border-ink-200/80 bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/75">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-              <div className="flex min-w-0 items-center gap-3 sm:gap-5">
-                <Link href="/" className="flex shrink-0 items-center gap-2 text-ink-900">
-                  <span
-                    aria-hidden
-                    className="grid h-8 w-8 place-items-center rounded-xl bg-brand-700 font-display text-base font-bold text-white"
-                  >
-                    檔
+            {/* 手機（LK-85）：字標比舊的「檔」字方塊寬，選單換到第二排，第一排只放字標與登入狀態；sm 以上照舊一排 */}
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 px-4 py-2.5 sm:flex-nowrap sm:px-6">
+              <div className="contents sm:flex sm:min-w-0 sm:items-center sm:gap-5">
+                <Link href="/" className="flex shrink-0 items-center gap-3 py-1 text-brand-900">
+                  <Wordmark className="h-5 w-auto sm:h-6" />
+                  <span className="hidden border-l border-brand-900 pl-3 text-xs leading-tight font-bold tracking-[0.2em] sm:block">
+                    非營利
+                    <br />
+                    檔案
                   </span>
-                  <span className="hidden font-display text-xl font-bold sm:inline">非營利檔案</span>
                   <span className="sr-only sm:hidden">非營利檔案</span>
                 </Link>
-                <Suspense fallback={<SiteNavFallback />}>
-                  <SiteNav />
-                </Suspense>
+                <div className="order-last -mx-2 mt-1 w-full sm:order-none sm:mx-0 sm:mt-0 sm:w-auto">
+                  <Suspense fallback={<SiteNavFallback />}>
+                    <SiteNav />
+                  </Suspense>
+                </div>
               </div>
               <AuthStatus />
             </div>
@@ -91,11 +107,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <footer className="mt-8 border-t border-ink-200 bg-white">
             <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-12">
               <div className="space-y-3">
-                <p className="flex items-center gap-2 font-display font-bold text-ink-900">
-                  <span aria-hidden className="grid h-7 w-7 place-items-center rounded-lg bg-brand-700 text-sm text-white">
-                    檔
+                <p className="flex items-center gap-3 text-brand-900">
+                  <Wordmark className="h-6 w-auto" />
+                  <span className="border-l border-brand-900 pl-3 text-xs leading-tight font-bold tracking-[0.2em]">
+                    非營利
+                    <br />
+                    檔案
                   </span>
-                  非營利檔案
                 </p>
                 <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                   <li>

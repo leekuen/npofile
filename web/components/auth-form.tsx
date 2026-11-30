@@ -123,7 +123,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <button
         type="submit"
         disabled={!canSubmit}
-        className="w-full rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-800 disabled:cursor-not-allowed disabled:bg-ink-300 disabled:text-ink-600"
+        className="w-full rounded-xl bg-brand-400 px-4 py-2.5 text-sm font-semibold text-brand-900 hover:bg-brand-300 disabled:cursor-not-allowed disabled:bg-ink-300 disabled:text-ink-600"
       >
         {busy ? "處理中…" : isRegister ? "註冊並登入" : "登入"}
       </button>

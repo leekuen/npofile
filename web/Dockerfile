@@ -18,6 +18,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 TZ=Asia/Taipei
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /app/.next ./.next
+# LK-85：品牌圖檔（字標、分享圖）放在 public/，執行階段要一起帶
+COPY --from=build /app/public ./public
 COPY --from=build /app/next.config.ts ./next.config.ts
 ARG API_BASE=http://backend:8000
 ARG SITE_URL=http://localhost:3000

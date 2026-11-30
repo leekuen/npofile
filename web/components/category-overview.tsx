@@ -48,7 +48,7 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-2 text-sm">
           <Link
             href={listHref(c)}
-            className="rounded-xl bg-brand-700 px-4 py-2.5 font-semibold text-white shadow-sm transition-colors hover:bg-brand-800"
+            className="rounded-xl bg-brand-400 px-4 py-2.5 font-semibold text-brand-900 shadow-sm transition-colors hover:bg-brand-300"
           >
             看全部 {formatNumber(c.org_count)} 個組織
           </Link>

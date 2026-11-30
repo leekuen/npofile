@@ -75,7 +75,7 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
               ))}
             </select>
           </label>
-          <button type="submit" className="h-10 rounded-xl bg-brand-700 px-5 text-sm font-semibold text-white hover:bg-brand-800">
+          <button type="submit" className="h-10 rounded-xl bg-brand-400 px-5 text-sm font-semibold text-brand-900 hover:bg-brand-300">
             查詢
           </button>
         </form>
