@@ -96,7 +96,9 @@ function CodeRow({ label, hint, code, disabled }: { label: string; hint: string;
           className="min-h-11 shrink-0 rounded-lg bg-brand-700 px-4 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-50"
           aria-live="polite"
         >
-          {state === "copied" ? "已複製" : state === "failed" ? "已選取，請按 Ctrl+C" : "複製"}
+          <span key={state} className={`inline-block ${state === "copied" ? "press-pop" : ""}`}>
+            {state === "copied" ? "✓ 已複製" : state === "failed" ? "已選取，請按 Ctrl+C" : "複製"}
+          </span>
         </button>
       </div>
     </div>

@@ -156,6 +156,96 @@ a:hover .medal-sheen::after,
   animation: sheen 0.9s ease-out;
 }
 
+/*
+ * LK-73 互動微動效：只在使用者「動手」的那一刻給回饋——按下去縮一下、滑過去顏色慢慢換、
+ * 輸入框聚焦時外圈亮起、展開的內容淡入、分頁底線長出來、「已複製」彈一下。
+ * 都在 0.25 秒內結束、不循環；「減少動態」時由下面的 media query 一起關掉。
+ */
+@keyframes press-pop {
+  0% { transform: scale(0.92); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+@keyframes tab-ink {
+  from { transform: scaleX(0.3); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+/* 通用元素的過場放在 base 層：頁面上個別寫的 transition／ring 工具類照樣蓋得過它 */
+@layer base {
+  /* 按鈕：顏色與陰影慢慢換，按下去縮一下（不能按的不縮） */
+  button,
+  [type="submit"],
+  summary {
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease,
+      border-color 0.18s ease,
+      box-shadow 0.18s ease,
+      opacity 0.18s ease,
+      transform 0.12s ease;
+  }
+  button:not(:disabled):not([role="tab"]):active,
+  [type="submit"]:not(:disabled):active {
+    transform: scale(0.96);
+  }
+
+  /* 連結：滑過時顏色慢慢換、底線往下讓一點 */
+  a {
+    transition:
+      color 0.15s ease,
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      text-underline-offset 0.15s ease;
+  }
+  a.underline:hover,
+  summary.underline:hover {
+    text-underline-offset: 4px;
+  }
+
+  /* 輸入框：聚焦時邊框換色、外圈淡淡亮起 */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    transition:
+      border-color 0.18s ease,
+      box-shadow 0.18s ease,
+      background-color 0.18s ease;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  select:focus,
+  textarea:focus {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-600) 15%, transparent);
+  }
+}
+
+/* 展開／收合：打開時裡面的內容淡入上浮 */
+details[open] > :not(summary) {
+  animation: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 分頁：目前這一頁的底線由中間長出來（底線本身照舊是 border，這裡只多一條會動的） */
+[role="tab"][aria-selected="true"],
+nav a[aria-current="page"].border-b-2 {
+  position: relative;
+  border-bottom-color: transparent;
+}
+[role="tab"][aria-selected="true"]::after,
+nav a[aria-current="page"].border-b-2::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  background: var(--color-brand-700);
+  animation: tab-ink 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+}
+
+/* 操作成功的那一下（例：「已複製」）：彈一下 */
+.press-pop {
+  animation: press-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
