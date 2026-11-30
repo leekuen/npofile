@@ -2,6 +2,7 @@
 
 從官網首頁出發，跟著「財務、年報、資訊公開、徵信」這類連結最多走兩層、每個網站最多讀 MAX_PAGES 頁，
 只在同一個網站裡往下走；遵守 robots.txt。找到的 PDF／Google 雲端檔案依標題與網址判斷年度與種類。
+年報／工作報告做成網頁的也收（網址就是那個網頁，不下載、不讀數字）；報告連結是短網址的，追一次轉址再判斷（LK-89）。
 給了 extractor（financials.ClaudeExtractor 走 API、ClaudeCodeExtractor 走訂閱帳號）才會下載報告、讀出年度財務數字。
 
 Item 種類：
@@ -17,7 +18,7 @@ import hashlib
 import logging
 import re
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
@@ -70,6 +71,18 @@ FLIPBOOK_RE = re.compile(r"https?://(?:www\.)?heyzine\.com/flip-book/[\w-]+\.htm
 FLIPBOOK_PDF_RE = re.compile(r"https://cdnm\.heyzine\.com/files/uploaded/[\w/-]+\.pdf", re.I)
 FLIPBOOK_TITLE_SUFFIX = re.compile(r"\s*\|\s*PDF to Flipbook\s*$", re.I)
 MAX_FLIPBOOKS = 10  # 每個網站最多看幾本電子書
+# 網頁形式的年報／工作報告（LK-89）：官網把年報做成網頁（例：均一 /2025-annual-report/「2025 年度影響力報告」）。
+# 連結要明講是「報告」才收，免得「成果展」「年度活動」這類網頁被當成報告；財務報告只收檔案（要能讀數字）。
+WEB_REPORT_RE = re.compile(
+    r"年報|年度報告|影響力報告|成果報告|工作報告|服務報告|annual[\s_-]*report|impact[\s_-]*report", re.I
+)
+WEB_REPORT_KINDS = ("annual", "work")
+# 短網址（LK-89）：報告連結是組織自己的短網址（link.junyiacademy.org/…）或常見短網址服務，轉址後才是雲端檔案。
+SHORTENER_HOSTS = (
+    "bit.ly", "reurl.cc", "tinyurl.com", "pse.is", "lihi.cc", "lihi1.cc", "lihi1.com", "lihi.io", "ppt.cc",
+    "goo.gl", "t.ly", "rebrand.ly", "is.gd", "cutt.ly", "s.yam.com",
+)
+MAX_RESOLVE = 10  # 每個網站最多追幾個轉址連結
 
 
 @dataclass(frozen=True)
@@ -81,6 +94,12 @@ class DocLink:
     title: str
     url: str
     found_on: str
+    resolve: bool = False  # 短網址：網址還要追一次轉址才知道是不是報告檔（LK-89；discover 追完就清掉）
+
+    @property
+    def is_file(self) -> bool:
+        """報告檔（PDF／雲端檔案）；網頁形式的報告不是（LK-89），不下載、不讀數字。"""
+        return is_document_url(self.url)
 
     @property
     def is_donor_list(self) -> bool:
@@ -101,6 +120,19 @@ def url_id(url: str) -> str:
 def _host(url: str) -> str:
     host = (urlparse(url).hostname or "").lower()
     return host[4:] if host.startswith("www.") else host
+
+
+def _site_key(host: str) -> str:
+    """同一個組織的網域：official.junyiacademy.org、link.junyiacademy.org → junyiacademy.org；xx.org.tw 留三段。"""
+    labels = host.split(".")
+    if len(labels) >= 3 and labels[-2] in ("org", "com", "edu", "gov", "net", "idv") and len(labels[-1]) == 2:
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:])
+
+
+def _same_org_site(a: str, b: str) -> bool:
+    ha, hb = _host(a), _host(b)
+    return bool(ha) and _site_key(ha) == _site_key(hb)
 
 
 def is_crawlable_site(url: str) -> bool:
@@ -249,9 +281,73 @@ def parse_links(html: str, page_url: str) -> tuple[list[DocLink], list[str]]:
             if year is None or kind is None:
                 continue
             docs[url] = DocLink(year, kind, _title(own, url_text, year, KIND_LABELS[kind]), url, page_url)
-        elif _host(url) == _host(page_url) and (NAV_RE.search(own) or NAV_RE.search(unquote(url))):
-            nav.append(url)
+            continue
+        if url not in docs:
+            web = _web_report(own, url_text, url, page_url)
+            if web is not None:
+                docs[url] = web
+        if _host(url) == _host(page_url) and (NAV_RE.search(own) or NAV_RE.search(unquote(url))):
+            nav.append(url)  # 網頁形式的報告照樣往下走：報告頁裡常有財報檔
     return list(docs.values()), nav
+
+
+def _web_report(own: str, url_text: str, url: str, page_url: str) -> DocLink | None:
+    """不是檔案網址的報告連結（LK-89）：同站網頁 → 網頁形式的年報／工作報告；同組織網域的其他主機或短網址服務
+    → 先記下、discover 再追一次轉址。年度與種類只看連結自己的字與網址（不看外層），總列表頁看不出年度就不收。"""
+    own_all = f"{own} {url_text}"
+    if EXCLUDE_RE.search(own_all):
+        return None
+    year, kind = find_year(own_all), classify(own_all)
+    if year is None or kind is None:
+        return None
+    title = _title(own, url_text, year, KIND_LABELS[kind])
+    if _host(url) == _host(page_url):
+        # 年度寫在連結字上：導覽列「年度報告」連到最新一期、網址帶西元的，標題不清楚；WordPress 文章網址的日期也不算
+        # 「報告」也要寫在連結字上：網址分類叫 annual-report 的雙月大事紀不算（向陽協會 /news/annual-report/）
+        if kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(own) and find_year(own) is not None:
+            return DocLink(year, kind, title, url, page_url)
+        return None
+    host = _host(url)
+    if is_crawlable_site(url) and (_same_org_site(url, page_url) or host in SHORTENER_HOSTS):
+        return DocLink(year, kind, title, url, page_url, resolve=True)
+    return None
+
+
+def _final_url(client: PoliteClient, url: str) -> str | None:
+    """追轉址拿最後的網址：先用 HEAD（不下載內容），不支援再用 GET。"""
+    try:
+        return str(client.request("HEAD", url).url)
+    except Exception:
+        pass
+    try:
+        return str(client.get(url).url)
+    except Exception as exc:
+        log.info("orgsite: resolve failed %s (%s)", url, exc)
+        return None
+
+
+def resolve_links(client: PoliteClient, docs: Iterable[DocLink]) -> list[DocLink]:
+    """短網址追一次轉址（LK-89）：轉到 PDF／雲端檔案 → 當報告檔；轉到組織自己網站上明講是報告的網頁 → 網頁形式的報告；
+    其他（首頁、表單、外站）不收。每個網站最多追 MAX_RESOLVE 個。"""
+    out: list[DocLink] = []
+    tried = 0
+    for d in docs:
+        if not d.resolve:
+            out.append(d)
+            continue
+        if tried >= MAX_RESOLVE:
+            continue
+        tried += 1
+        final = _final_url(client, d.url)
+        if not final:
+            continue
+        if is_document_url(final):
+            out.append(replace(d, url=final, resolve=False))
+        elif (d.doc_kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(d.title) and _same_org_site(final, d.found_on)
+              and (WEB_REPORT_RE.search(path := unquote(urlparse(final).path)) or find_year(path) is not None)):
+            # 轉到的網頁網址本身也要看得出是報告或年度：轉到首頁、捐款頁的不算
+            out.append(replace(d, url=final, resolve=False))
+    return out
 
 
 class _Robots:
@@ -302,6 +398,10 @@ def discover(client: PoliteClient, website: str, since_roc: int | None = None, m
             flipbooks.setdefault(fb, page_url)
         if depth < MAX_DEPTH:
             queue.extend((n, depth + 1) for n in nav if n not in seen)
+    resolved = resolve_links(client, found.values())
+    found = {}
+    for d in resolved:
+        found.setdefault(d.url, d)  # 短網址轉到的檔案跟直接連的同一份，只留一筆
     for fb, page_url in list(flipbooks.items())[:MAX_FLIPBOOKS]:
         d = flipbook_doc(client, fb, page_url)
         if d is not None and (since_roc is None or d.year >= since_roc):
@@ -363,6 +463,8 @@ def pick_for_extraction(docs: Iterable[DocLink]) -> list[DocLink]:
     best: dict[int, DocLink] = {}
     for d in docs:
         if d.doc_kind not in KIND_PRIORITY:  # 工作／成果報告通常沒有完整報表；捐贈名單清冊另外讀
+            continue
+        if not d.is_file:  # 網頁形式的年報（LK-89）不下載、不讀數字
             continue
         cur = best.get(d.year)
         if cur is None or KIND_PRIORITY[d.doc_kind] < KIND_PRIORITY[cur.doc_kind]:

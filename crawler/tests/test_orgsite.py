@@ -222,6 +222,122 @@ class FlipbookTests(unittest.TestCase):
         self.assertEqual(sum("heyzine" in u for u in client.requested), orgsite.MAX_FLIPBOOKS)
 
 
+JUNYI = "https://official.junyiacademy.org/"
+DRIVE_2025 = "https://drive.google.com/file/d/1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X/view?usp=sharing"
+DRIVE_2023 = "https://drive.google.com/file/d/1DR6xfd5WiSHrjzVC0OtvILBobnPCd8uZ/view"
+# 均一官網的報告列表（LK-89）：年報是網頁、近兩年財報用自家短網址
+JUNYI_REPORT = """<html><body>
+<a href="/2025-annual-report/">年度報告</a> <a href="/2024/05/annual-report-launch/">發表會</a> <a href="/news/annual-report/114-1">向陽114年1-2月大事紀</a>
+<a href="/reports/">年度報告</a> <a href="/fundraising-activity-report">勸募活動報告</a>
+<a href="https://official.junyiacademy.org/2025-annual-report/">2025 年度影響力報告</a>
+<a href="https://link.junyiacademy.org/9abbtt">2025 年財務報表暨會計師查核報告</a>
+<a href="https://official.junyiacademy.org/2024-annual-report/">2024 年度影響力報告</a>
+<a href="https://link.junyiacademy.org/7t8rba">2024 年財務報表暨會計師查核報告</a>
+<a href="https://official.junyiacademy.org/reports/2023-annual-report/">2023 年度報告</a>
+<a href="https://drive.google.com/file/d/1DR6xfd5WiSHrjzVC0OtvILBobnPCd8uZ/view">2023 年財務報表暨會計師查核報告</a>
+<a href="https://link.junyiacademy.org/dup">2023 年財務報告</a>
+<a href="/2025-workplan/">2025 年度工作計畫</a>
+<a href="/2024-finance/">2024 年財務報告</a>
+<a href="/news/2024-results-show/">2024 成果展活動花絮</a>
+<a href="https://link.junyiacademy.org/home">2024 年度報告</a>
+<a href="https://other-news.com/2024-annual-report">2024 年度報告報導</a>
+</body></html>"""
+
+
+class RedirectClient(FakeClient):
+    """短網址：HEAD／GET 都跟著轉址；head_fails 的網址 HEAD 會失敗（要改用 GET）"""
+
+    def __init__(self, pages, redirects, head_fails=()):
+        super().__init__(pages)
+        self.redirects = redirects
+        self.head_fails = set(head_fails)
+
+    def request(self, method, url, **kwargs):
+        self.requested.append(f"{method} {url}")
+        if method == "HEAD" and url in self.head_fails:
+            raise RuntimeError("405")
+        if url in self.redirects:
+            return FakeResponse(self.redirects[url])
+        if url in self.pages:
+            return FakeResponse(url)
+        raise RuntimeError(f"404 {url}")
+
+    def get(self, url, **kwargs):
+        if url in self.redirects:
+            self.requested.append(url)
+            return FakeResponse(self.redirects[url])
+        return super().get(url, **kwargs)
+
+
+class WebReportTests(unittest.TestCase):
+    """LK-89：網頁形式的年報、短網址連到的報告檔（均一平台教育基金會）"""
+
+    def client(self, **kw):
+        return RedirectClient(
+            {JUNYI: JUNYI_REPORT},
+            {"https://link.junyiacademy.org/9abbtt": DRIVE_2025,
+             "https://link.junyiacademy.org/7t8rba": "https://drive.google.com/file/d/1vtZ/view?usp=sharing",
+             "https://link.junyiacademy.org/dup": DRIVE_2023,
+             "https://link.junyiacademy.org/home": JUNYI},
+            **kw,
+        )
+
+    def docs(self, client):
+        # 只看首頁那一頁（報告網頁本身沒放進 pages，讀不到就略過）
+        return {(d.year, d.doc_kind, d.url) for d in orgsite.discover(client, JUNYI, since_roc=None)}
+
+    def test_parse_marks_web_reports_and_short_links(self):
+        docs, nav = orgsite.parse_links(JUNYI_REPORT, JUNYI)
+        by_url = {d.url: d for d in docs}
+        web = by_url[JUNYI + "2025-annual-report/"]
+        self.assertEqual((web.year, web.doc_kind, web.title, web.resolve, web.is_file),
+                         (114, "annual", "2025 年度影響力報告", False, False))
+        self.assertEqual(by_url[JUNYI + "reports/2023-annual-report/"].year, 112)
+        short = by_url["https://link.junyiacademy.org/9abbtt"]
+        self.assertEqual((short.year, short.doc_kind, short.resolve), (114, "financial", True))
+        for skipped in ("reports/", "fundraising-activity-report", "2025-workplan/", "2024-finance/",
+                        "news/2024-results-show/"):
+            self.assertNotIn(JUNYI + skipped, by_url)
+        self.assertNotIn("https://other-news.com/2024-annual-report", by_url)
+        self.assertNotIn(JUNYI + "2024/05/annual-report-launch/", by_url)  # 年度只在網址上（文章日期）不算
+        self.assertNotIn(JUNYI + "news/annual-report/114-1", by_url)  # 「報告」只在網址上不算
+        self.assertIn(JUNYI + "2025-annual-report/", nav)  # 報告網頁照樣往下走
+
+    def test_discover_resolves_short_links(self):
+        docs = self.docs(self.client())
+        self.assertIn((114, "annual", JUNYI + "2025-annual-report/"), docs)
+        self.assertIn((113, "annual", JUNYI + "2024-annual-report/"), docs)
+        self.assertIn((114, "financial", DRIVE_2025), docs)
+        self.assertIn((113, "financial", "https://drive.google.com/file/d/1vtZ/view?usp=sharing"), docs)
+        # 短網址轉到已經直接連過的檔案只留一筆；轉到首頁的不收
+        self.assertEqual(sum(1 for d in docs if d[2] == DRIVE_2023), 1)
+        self.assertNotIn(JUNYI, {d[2] for d in docs})
+        self.assertFalse(any("link.junyiacademy.org" in d[2] for d in docs))
+
+    def test_head_fails_falls_back_to_get_and_errors_skipped(self):
+        client = self.client(head_fails={"https://link.junyiacademy.org/9abbtt"})
+        del client.redirects["https://link.junyiacademy.org/7t8rba"]  # 短網址壞了
+        docs = self.docs(client)
+        self.assertIn((114, "financial", DRIVE_2025), docs)
+        self.assertNotIn(113, {d[0] for d in docs if d[1] == "financial"})
+
+    def test_max_resolve(self):
+        many = "".join(f'<a href="https://bit.ly/r{i}">{2010 + i} 年財務報告</a>' for i in range(15))
+        client = RedirectClient({JUNYI: f"<html>{many}</html>"}, {})
+        orgsite.discover(client, JUNYI)
+        self.assertEqual(sum(u.startswith("HEAD https://bit.ly") for u in client.requested), orgsite.MAX_RESOLVE)
+
+    def test_web_reports_not_downloaded_for_numbers(self):
+        """讀數字只挑檔案：網頁年報那年沒有財報檔就不讀；有財報檔照舊挑財報。"""
+        web = orgsite.DocLink(114, "annual", "2025 年度影響力報告", JUNYI + "2025-annual-report/", JUNYI)
+        web_only = orgsite.DocLink(110, "annual", "2021 年度報告", JUNYI + "reports/2021-annual-report/", JUNYI)
+        fin = orgsite.DocLink(114, "financial", "2025 財報", DRIVE_2025, JUNYI)
+        self.assertEqual(orgsite.pick_for_extraction([web, web_only, fin]), [fin])
+        skipped = [0]
+        list(orgsite.fetch(self.client(), targets=[("72818419", JUNYI)], skipped_docs=skipped))
+        self.assertEqual(skipped, [3])  # 114、113 短網址財報＋112 直接連的財報；網頁年報不算
+
+
 class CleanTests(unittest.TestCase):
     def test_clean_fills_net_assets_and_keeps_nulls(self):
         d = financials.clean(dict(RAW), 113)
