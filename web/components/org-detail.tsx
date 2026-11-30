@@ -7,6 +7,8 @@ import { absoluteUrl } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
+import { CHECKLIST_ID } from "@/lib/disclosure-checklist";
+import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES } from "@/lib/sources";
 import type {
   CourtRegistration,
@@ -445,6 +447,12 @@ function LevelPanel({ org }: { org: OrgDetail }) {
         })}
       </ol>
       {!lv.active && <p className="text-sm text-ink-800">{org.status_label}的組織不分層級。</p>}
+      {/* LK-91：逐項的檢核表在總覽分頁 */}
+      <p className="text-sm">
+        <TextLink href={`/orgs/${org.ubn}#${CHECKLIST_ID}`}>
+          看檢核表 ›
+        </TextLink>
+      </p>
       <p className="text-xs text-ink-500">
         層級只代表公開了多少資料，不代表本站背書或評價；受裁罰紀錄不影響層級，另外標示。
       </p>
@@ -1710,6 +1718,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
   const hasImpact = Boolean(org.impact?.metrics.length || org.impact?.programs.length);
   return (
     <div className="space-y-4">
+      <DisclosureChecklist org={org} />
       <FinanceSummaryCard org={org} />
       <ImpactPreview org={org} />
       <OrgNews news={news} />
