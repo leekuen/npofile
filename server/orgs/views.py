@@ -112,6 +112,22 @@ def organization_logo(request, ubn):
     return resp
 
 
+# 一個 sitemap 檔最多 5 萬個網址（sitemaps.org 規範）
+SITEMAP_MAX_ORGS = 50_000
+
+
+@api_view(["GET"])
+def sitemap_orgs(request):
+    """前台 sitemap.xml 用（LK-79）：組織頁上有任一種紀錄的組織，統編＋最後更新時間。
+    只有名冊一行字的組織不列，免得搜尋引擎把整站當成大量空頁；這些頁面照樣開放爬取。"""
+    rows = (
+        Organization.objects.filter(has_data=True)
+        .order_by("ubn")
+        .values_list("ubn", "updated_at")[:SITEMAP_MAX_ORGS]
+    )
+    return Response({"results": [{"ubn": ubn, "updated_at": updated.isoformat()} for ubn, updated in rows]})
+
+
 @api_view(["GET"])
 def stats(request):
     orgs = Organization.objects.all()

@@ -7,7 +7,9 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 ARG API_BASE=http://backend:8000
-ENV API_BASE=$API_BASE NEXT_TELEMETRY_DISABLED=1
+# 對外網址（LK-79）：canonical、sitemap、robots、llms.txt 用；compose 依 .env 的 DOMAIN 帶進來
+ARG SITE_URL=http://localhost:3000
+ENV API_BASE=$API_BASE SITE_URL=$SITE_URL NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM node:22-slim
@@ -18,7 +20,8 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/next.config.ts ./next.config.ts
 ARG API_BASE=http://backend:8000
-ENV API_BASE=$API_BASE
+ARG SITE_URL=http://localhost:3000
+ENV API_BASE=$API_BASE SITE_URL=$SITE_URL
 USER node
 EXPOSE 3000
 CMD ["npx", "next", "start", "-H", "0.0.0.0", "-p", "3000"]
