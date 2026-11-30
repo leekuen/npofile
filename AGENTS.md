@@ -208,7 +208,7 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
    **push 前一律先同步遠端**（`git pull --rebase origin <分支>`，在本地解衝突再推）——此規則由 PreToolUse hook
    （`scripts/git-sync-gate-hook.sh`）機制化強制。**合流的同一次把這張票的變更寫進 `docs/SPEC.md`**
    （依票的開發備註寫；合流沒帶 SPEC 更新 = 這次合流未完成）。合流後的檢查由合流那條 session 跑（`run-checks` skill）。
-   部署方式見下方〈部署〉（推 `prod` 後在伺服器上跑 `deploy/deploy.sh`，沒有自動 CD）。
+   部署方式見下方〈部署〉（推 `prod` 就會自動上線，不用登入伺服器）。
 7. **驗收**：實機驗收通過 → 票標 `完成`、開發備註寫實作決策與 commit、`docs/SPEC.md` 該功能的狀態改成 ✅。
 
 **分支模型**：`stage` 是預設整合分支（所有 `feature/*` 從它開——票的 `depends` 有還沒進 `stage` 的票時例外）；
@@ -356,13 +356,17 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
 
 ## 部署
 
-DigitalOcean 單機（一台 Ubuntu 24.04 Droplet：nginx → Next.js＋gunicorn／Django＋PostgreSQL＋cron），LK-10 起。
-完整步驟、環境變數、看紀錄、回滾都在 [`deploy/README.md`](deploy/README.md)。
+Docker Compose 單機（LK-14 起；LK-10 的 DigitalOcean 主機已撤）：Cloudflare Tunnel → nginx → Next.js／Django＋gunicorn，
+加 PostgreSQL、排程（scheduler）、自動更新（updater）共七個服務。完整步驟、環境變數、看紀錄、還原都在
+[`docker/README.md`](docker/README.md)。`deploy/` 裡的排程腳本（`run-job.sh`、`backup-db.sh`）容器還在用；`deploy.sh`、`*.service`、`deploy/nginx.conf` 是 LK-10 舊主機的，`deploy.sh` 不要跑。
 
-- **觸發**：沒有自動 CD。`stage` 驗過 → `make confirm-lint-prod t="…"` → 合進 `prod` 推上去 →
-  SSH 到伺服器跑 `sudo -iu npofile ~/app/deploy/deploy.sh`（推 `prod` 與部署都是對外動作，先取得使用者同意）。
-- **伺服器只拉 `prod`**；`server/.env` 只存在伺服器上，不進版控。
-- **回滾**：對 `prod` 做 `git revert` 再跑一次 `deploy.sh`；有不可逆 migration 時先 `pg_dump`。
+- **觸發＝推 `prod`**：`stage` 驗過 → `make confirm-lint-prod t="…"` → 合進 `prod` 推上去（推 `prod` 是對外動作，先取得使用者同意）。
+  伺服器上的 `updater` 每 5 分鐘看一次 `prod`，有新版就自己 `git` 快轉＋`docker compose up -d --build`，不用登入伺服器。
+- **有排程工作在跑會延後上線**（LK-44）：每晚爬蟲、備份、重算還在跑時，log 寫「有新版，但排程工作還在跑，先不更新」，
+  等跑完才重建，最多等 12 小時。推完要確認上線：看伺服器 repo 的 `git rev-parse --short HEAD` 是不是剛推的那個，
+  或 `docker compose logs --tail 20 updater`；還在等就跟使用者說「已推、排隊中」，**不要為了趕上線手動重建把爬蟲砍掉**（除非使用者明說要）。
+- **伺服器只拉 `prod`**；`.env` 只存在伺服器上，不進版控；不要在伺服器上直接改程式檔（`updater` 會停下來不更新）。
+- **回滾**：對 `prod` 做 `git revert` 再推，`updater` 會照樣更新；有不可逆 migration 時先備份資料庫（`docker/README.md`〈從備份還原〉）。
 
 ## 更多文件
 
