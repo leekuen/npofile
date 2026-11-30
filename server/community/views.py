@@ -14,6 +14,7 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from orgs.models import Organization
 
 from .models import Comment
+from .notify import notify_new_report
 from .serializers import CommentSerializer, DataReportSerializer, LoginSerializer, RegisterSerializer, me_payload
 
 LOGIN_MAX_FAILURES = 5
@@ -137,5 +138,5 @@ def data_report(request):
     ser = DataReportSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
     if not ser.validated_data.pop("website", ""):
-        ser.save()
+        notify_new_report(ser.save())
     return Response({"ok": True}, status=status.HTTP_201_CREATED)
