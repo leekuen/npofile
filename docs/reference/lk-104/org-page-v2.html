@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>LK-104 參考圖 v2：分層與視覺動線</title>
+<style>
+:root{--b50:#edf6f4;--b100:#d3eee8;--b200:#a9ddd2;--b300:#7fcfbf;--b400:#56c2b0;--b500:#2aa891;--b600:#1b7e70;--b700:#1a6b61;--b800:#16564f;--b900:#0f3a42;--b950:#0a272d;
+--i50:#f5f9f8;--i100:#ebf2f0;--i200:#dce6e4;--i300:#c2d1ce;--i400:#90a5a7;--i500:#5d7376;--i600:#4b5f62;--i700:#3f5256;--i900:#0f2328;
+--money:#1b7e70;--proj:#2563a8;--fin:#7a4fb3;--rec:#0f8a6c}
+*{box-sizing:border-box}
+body{margin:0;background:#d9e2e0;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--i900);line-height:1.55;padding:32px}
+.num{font-family:Inter,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.label{font-size:13px;font-weight:700;color:var(--i600);margin:0 0 10px}
+.stage{display:flex;gap:32px;align-items:flex-start}
+.frame{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(15,35,40,.15);position:relative}
+.desk{width:1180px}.mob{width:375px}
+.nav{height:56px;background:#fff;border-bottom:1px solid var(--i200);display:flex;align-items:center;padding:0 32px;gap:24px;font-size:14px}
+.logo{font-weight:900;font-size:18px;color:var(--b900)}.logo span{color:var(--b500)}
+.nav .sp{flex:1}.nav .a{color:var(--i600)}.nav .on{color:var(--i900);font-weight:700}
+
+/* 第 1 層：身分帶 */
+.hero{background:linear-gradient(180deg,var(--b50),#fff 92%);padding:24px 32px 22px;display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:32px;align-items:start}
+.crumb{font-size:12px;color:var(--i500)}
+.idrow{display:flex;gap:16px;align-items:center;margin-top:6px}
+.av{width:64px;height:64px;border-radius:18px;background:var(--b700);color:#fff;font-weight:800;font-size:28px;display:grid;place-items:center;flex:none;box-shadow:0 4px 10px rgba(15,58,66,.18)}
+h1{margin:0;font-size:30px;line-height:1.2;letter-spacing:-.01em}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 12px 4px 8px;border-radius:999px;background:#fff;color:#0b6b4f;box-shadow:inset 0 0 0 1px #9fdcc4}
+.badge i{width:16px;height:16px;border-radius:50%;background:#0f8a6c;color:#fff;font-style:normal;font-size:11px;display:grid;place-items:center}
+.lead{font-size:18px;font-weight:700;margin:16px 0 4px;max-width:720px}
+.intro{font-size:14px;color:var(--i600);margin:0;max-width:720px}
+.intro b{color:var(--b700)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;font-size:13px}
+.tag{padding:3px 10px;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1px var(--i200);color:var(--i700)}
+.tag.f{background:var(--b100);box-shadow:none;color:var(--b800);font-weight:600}
+.toggle{color:var(--b700);font-weight:600;margin-left:4px}
+.level{background:#fff;border-radius:18px;padding:16px;box-shadow:0 2px 10px rgba(15,58,66,.08),inset 0 0 0 1px var(--b100);text-align:center}
+.level .k{font-size:12px;color:var(--i500);font-weight:600}
+.gem{width:64px;height:64px;margin:8px auto 4px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9ecff 45%,#6fbfe4);display:grid;place-items:center;font-size:30px;box-shadow:0 3px 8px rgba(15,58,66,.2)}
+.level .t{font-size:22px;font-weight:800}
+.steps{display:flex;gap:4px;margin:10px 0 4px}.steps i{flex:1;height:6px;border-radius:9px;background:var(--b500)}
+.level .s{font-size:12px;color:var(--i600)}
+.level .lk{font-size:12px;color:var(--b700);font-weight:600;margin-top:8px}
+
+/* 第 2 層：重點數字帶 */
+.stats{margin:4px 32px 0;background:var(--b900);border-radius:20px;color:#fff;display:grid;grid-template-columns:1.5fr 1fr 1fr;overflow:hidden;box-shadow:0 8px 20px rgba(10,39,45,.25)}
+.stat{padding:18px 22px;position:relative}
+.stat+.stat{border-left:1px solid rgba(255,255,255,.12)}
+.stat .k{font-size:12px;color:var(--b200);font-weight:600;letter-spacing:.04em}
+.stat .v{font-size:36px;font-weight:800;line-height:1.1;margin-top:4px}
+.stat .v small{font-size:15px;font-weight:700;margin-left:3px;color:var(--b100)}
+.stat .s{font-size:12px;color:var(--b200);margin-top:2px}
+.stat .arr{position:absolute;right:18px;top:18px;color:var(--b300);font-size:16px}
+.stat svg{position:absolute;right:22px;bottom:16px}
+
+/* 第 3 層：分頁＋內容 */
+.body{padding:22px 32px 30px}
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--i200);font-size:15px;white-space:nowrap}
+.tabs span{padding:10px 0;color:var(--i600)}
+.tabs .on{color:var(--i900);font-weight:800;box-shadow:inset 0 -3px 0 var(--b600)}
+.tabs .c{font-size:11px;background:var(--i100);border-radius:999px;padding:1px 7px;margin-left:5px;color:var(--i700);font-weight:700}
+.tabs .off{color:var(--i300)}
+.feature{margin-top:18px;border-radius:18px;padding:20px 22px;background:#fff;box-shadow:0 1px 2px rgba(15,35,40,.05),inset 0 0 0 1px var(--i200);display:grid;grid-template-columns:300px 1fr;gap:28px;align-items:center;border-top:4px solid var(--money)}
+.chip{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:.05em;padding:3px 10px 3px 6px;border-radius:999px}
+.chip i{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;font-style:normal;font-size:11px;color:#fff}
+.c-money{background:#e3f4f0;color:var(--money)}.c-money i{background:var(--money)}
+.c-proj{background:#e6effa;color:var(--proj)}.c-proj i{background:var(--proj)}
+.c-fin{background:#f1eafa;color:var(--fin)}.c-fin i{background:var(--fin)}
+.c-rec{background:#e2f5ee;color:var(--rec)}.c-rec i{background:var(--rec)}
+.say{font-size:20px;font-weight:800;margin-top:8px;line-height:1.35}
+.small .say{font-size:16px}
+.big{font-size:40px;font-weight:800;line-height:1.05;margin-top:8px}
+.big small{font-size:16px;margin-left:3px}
+.sub{font-size:12px;color:var(--i500)}
+.go{font-size:13px;font-weight:700;margin-top:12px}
+.bars{display:flex;align-items:flex-end;gap:18px;height:150px;padding-top:10px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.bars b{font-size:13px;margin-bottom:6px}
+.bars span{width:100%;border-radius:10px 10px 4px 4px;background:linear-gradient(180deg,var(--b400),var(--b700))}
+.bars em{font-style:normal;font-size:12px;color:var(--i500);margin-top:6px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+.small{background:#fff;border-radius:16px;padding:16px 18px;box-shadow:0 1px 2px rgba(15,35,40,.05),inset 0 0 0 1px var(--i200);display:flex;flex-direction:column}
+.small .go{margin-top:auto;padding-top:12px}
+.t-proj{border-top:4px solid var(--proj)}.t-fin{border-top:4px solid var(--fin)}.t-rec{border-top:4px solid var(--rec)}
+.row{display:flex;align-items:center;gap:8px}
+.bar{height:8px;border-radius:99px;background:var(--i100);overflow:hidden;flex:1}.bar i{display:block;height:100%;border-radius:99px;background:var(--proj)}
+.pct{font-weight:700;font-size:13px;width:40px;text-align:right}
+.yr{font-size:12px;width:34px;color:var(--i600)}
+.mid{font-size:22px;font-weight:800}
+.docs{display:flex;gap:5px;margin-top:10px}.docs span{flex:1;text-align:center;font-size:11px;font-weight:700;color:var(--fin);background:#f6f1fc;box-shadow:inset 0 0 0 1px #ddcdf2;border-radius:8px;padding:8px 0 6px;line-height:1.3}
+.rec{list-style:none;padding:0;margin:10px 0 0;font-size:14px}.rec li{margin:6px 0;display:flex;gap:8px}
+.rec .ck{color:var(--rec);font-weight:800}
+.src{font-size:11px;color:var(--i400);margin-top:8px}
+.meta{margin-top:14px;display:flex;gap:12px}
+.meta div{flex:1;font-size:13px;color:var(--i600);background:var(--i50);border-radius:12px;padding:12px 16px}
+
+/* 動線標記 */
+.pin{position:absolute;min-width:26px;height:26px;padding:0 8px;border-radius:999px;background:#e3572b;color:#fff;font-size:13px;font-weight:800;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.25);z-index:5}
+.legend{margin-top:22px;background:#fff;border-radius:16px;padding:16px 22px;font-size:14px;width:1180px}
+.legend h3{margin:0 0 8px;font-size:15px}
+.flow{display:flex;gap:10px;align-items:stretch}
+.flow div{flex:1;background:var(--i50);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--i700)}
+.flow div b{display:block;color:var(--i900);font-size:14px;margin-bottom:2px}
+.flow .ar{flex:none;align-self:center;color:var(--i400);background:none;padding:0;font-size:18px}
+.flow span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e3572b;color:#fff;font-size:12px;font-weight:800;margin-right:6px}
+.legend ul{margin:12px 0 0;padding-left:18px;color:var(--i700)}.legend li{margin:3px 0}
+
+/* 手機 */
+.mob .hero{grid-template-columns:1fr;padding:16px;gap:12px}
+.mob .av{width:48px;height:48px;font-size:21px;border-radius:14px}
+.mob h1{font-size:21px}
+.mob .lead{font-size:15px;margin-top:12px}
+.mob .intro{font-size:13px}
+.mob .badge{font-size:12px}
+.mob .level{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px}
+.mob .gem{width:44px;height:44px;font-size:21px;margin:0}
+.mob .stats{margin:0 16px;grid-template-columns:1fr 1fr}
+.mob .stat{padding:14px 16px}
+.mob .stat .v{font-size:24px}
+.mob .stat.wide{grid-column:span 2;border-bottom:1px solid rgba(255,255,255,.12)}
+.mob .stat.wide .v{font-size:30px}
+.mob .stat+.stat{border-left:none}
+.mob .stat.r{border-left:1px solid rgba(255,255,255,.12)}
+.mob .body{padding:16px}
+.mob .tabs{font-size:13px;gap:16px;overflow:hidden}
+.mob .feature{grid-template-columns:1fr;padding:16px;gap:10px}
+.mob .big{font-size:32px}
+.mob .bars{height:96px;gap:10px}
+</style>
+</head>
+<body>
+<div class="stage">
+<div>
+<p class="label">桌機 1180px</p>
+<div class="frame desk">
+  <div class="nav"><span class="logo">NP<span>O</span>File</span><span class="a on">組織</span><span class="a">捐款企業</span><span class="a">資料說明</span><span class="sp"></span><span class="a">登入</span></div>
+
+  <!-- 第 1 層 -->
+  <div class="hero">
+    <div>
+      <div class="crumb">組織 ›</div>
+      <div class="idrow">
+        <div class="av">均</div>
+        <div>
+          <h1>財團法人均一平台教育基金會</h1>
+          <div class="badges"><span class="badge"><i>✓</i>近 5 年 5 次勸募成果都已備查</span><span class="badge"><i>✓</i>近 5 年沒有重大或一般裁罰</span></div>
+        </div>
+      </div>
+      <p class="lead">以免費學習影片與練習題，幫助國小到高中學生自主學習、落實教育平權。</p>
+      <p class="intro">相信教育的本質是培養孩子自主學習的能力，期望每位孩子都能成為終身學習者。平台涵蓋數萬部學習影片搭配練習題，並運用科技… <b>看更多</b></p>
+      <div class="tags"><span class="tag f">教育</span><span class="tag">宜蘭縣</span><span class="tag">財團法人</span><span class="tag" style="color:#0b6b4f">● 營運中</span><span class="toggle">基本資料（電話、地址、官網）▾</span></div>
+    </div>
+    <div class="level">
+      <div class="k">揭露層級</div>
+      <div class="gem">💎</div>
+      <div class="t">鑽石</div>
+      <div class="s">長期可查・4 層已達 4 層</div>
+      <div class="steps"><i></i><i></i><i></i><i></i></div>
+      <div class="lk">看檢核表 ›</div>
+    </div>
+  </div>
+
+  <!-- 第 2 層 -->
+  <div class="stats">
+    <div class="stat">
+      <div class="k">近 5 年公開募款</div>
+      <div class="v num">1.61<small>億元</small></div>
+      <div class="s">衛福部公益勸募 · 民國 111–114 年</div>
+      <svg width="150" height="46" viewBox="0 0 150 46"><polyline points="4,38 52,18 100,15 146,5" fill="none" stroke="#7fcfbf" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="146" cy="5" r="4" fill="#fff"/></svg>
+    </div>
+    <div class="stat"><span class="arr">›</span>
+      <div class="k">勸募案達成目標</div>
+      <div class="v num">5<small>/ 5 案</small></div>
+      <div class="s">最高 165%・另 1 案進行中</div>
+    </div>
+    <div class="stat"><span class="arr">›</span>
+      <div class="k">公開年報與財報</div>
+      <div class="v num">8<small>份</small></div>
+      <div class="s">連續 4 年（2022–2025）</div>
+    </div>
+  </div>
+
+  <!-- 第 3 層 -->
+  <div class="body">
+    <div class="tabs"><span class="on">總覽</span><span>募款與捐款人</span><span class="off">做了什麼</span><span>財務與年報<span class="c">8 份</span></span><span>捐款專案<span class="c">6</span></span><span class="off">政府補助</span><span>受裁罰紀錄</span></div>
+
+    <div class="feature">
+      <div>
+        <span class="chip c-money"><i>$</i>錢從哪來</span>
+        <div class="say">近 4 年募款成長 3.4 倍</div>
+        <div class="big num" style="color:var(--money)">5,933<small>萬元</small></div>
+        <div class="sub">民國 114 年公益勸募實募</div>
+        <div class="src">來源：衛福部公益勸募管理系統</div>
+        <div class="go" style="color:var(--money)">看募款趨勢與捐款人 ›</div>
+      </div>
+      <div class="bars">
+        <div><b class="num">1,762 萬</b><span style="height:30%;opacity:.55"></span><em>111 年</em></div>
+        <div><b class="num">4,026 萬</b><span style="height:68%;opacity:.7"></span><em>112 年</em></div>
+        <div><b class="num">4,410 萬</b><span style="height:74%;opacity:.85"></span><em>113 年</em></div>
+        <div><b class="num" style="color:var(--money)">5,933 萬</b><span style="height:100%"></span><em>114 年</em></div>
+      </div>
+    </div>
+
+    <div class="grid3">
+      <div class="small t-proj">
+        <span class="chip c-proj"><i>◎</i>捐款專案</span>
+        <div class="say">5 個勸募案全部超過目標</div>
+        <div style="margin-top:12px">
+          <div class="row"><span class="yr num">2025</span><div class="bar"><i style="width:100%"></i></div><span class="pct num">165%</span></div>
+          <div class="row" style="margin-top:7px"><span class="yr num">2024</span><div class="bar"><i style="width:100%"></i></div><span class="pct num">122%</span></div>
+          <div class="row" style="margin-top:7px"><span class="yr num">2023</span><div class="bar"><i style="width:100%"></i></div><span class="pct num">161%</span></div>
+        </div>
+        <div class="sub" style="margin-top:8px">進行中：2026 計畫，目標 4,000 萬元</div>
+        <div class="go" style="color:var(--proj)">看全部 6 個專案 ›</div>
+      </div>
+      <div class="small t-fin">
+        <span class="chip c-fin"><i>▤</i>錢怎麼用</span>
+        <div class="say">捐款佔收入 99%</div>
+        <div class="row" style="gap:18px;margin-top:8px">
+          <div><div class="mid num">9,692 萬</div><div class="sub">113 年總收入</div></div>
+          <div><div class="mid num">8,327 萬</div><div class="sub">113 年總支出</div></div>
+        </div>
+        <div class="docs"><span>2025</span><span>2024</span><span>2023</span><span>2022</span></div>
+        <div class="sub" style="margin-top:4px">每年都有年報＋會計師查核財報</div>
+        <div class="go" style="color:var(--fin)">看 8 份年報與財報 ›</div>
+      </div>
+      <div class="small t-rec">
+        <span class="chip c-rec"><i>✓</i>紀錄</span>
+        <div class="say">近 5 年沒有重大或一般裁罰</div>
+        <ul class="rec">
+          <li><span class="ck">✓</span>5 次勸募成果都已向衛福部備查</li>
+          <li><span class="ck">✓</span>沒有法院解散公告</li>
+          <li style="color:var(--i500)"><span>・</span>輕微 1 筆（勞退申報，罰鍰 5,000 元）</li>
+        </ul>
+        <div class="go" style="color:var(--rec)">看裁罰與備查紀錄 ›</div>
+      </div>
+    </div>
+
+    <div class="meta"><div>揭露檢核表（LK-91）▾</div><div>資料最後更新：民國 115/11/28 · 資料有誤？回報</div></div>
+  </div>
+
+  <div class="pin" style="left:20px;top:122px">1</div>
+  <div class="pin" style="left:1130px;top:72px">2</div>
+  <div class="pin" style="left:18px;top:352px">3</div>
+  <div class="pin" style="left:18px;top:512px">4</div>
+  <div class="pin" style="left:18px;top:752px">5</div>
+</div>
+</div>
+
+<div>
+<p class="label">手機 375px</p>
+<div class="frame mob">
+  <div class="nav" style="padding:0 16px"><span class="logo">NP<span>O</span>File</span><span class="sp"></span><span class="a">☰</span></div>
+  <div class="hero">
+    <div>
+      <div class="idrow" style="margin-top:0"><div class="av">均</div><h1>財團法人均一平台教育基金會</h1></div>
+      <div class="badges"><span class="badge"><i>✓</i>5 次勸募成果都已備查</span><span class="badge"><i>✓</i>近 5 年無重大／一般裁罰</span></div>
+      <p class="lead">以免費學習影片與練習題，幫助國小到高中學生自主學習、落實教育平權。</p>
+      <p class="intro">相信教育的本質是培養孩子自主學習的能力… <b>看更多</b></p>
+      <div class="tags" style="font-size:12px"><span class="tag f">教育</span><span class="tag">宜蘭縣</span><span class="tag">財團法人</span><span class="toggle">基本資料 ▾</span></div>
+    </div>
+    <div class="level"><div class="gem">💎</div><div><div style="font-weight:800;font-size:17px">鑽石・長期可查</div><div class="s">揭露層級 4 層已達 4 層 ›</div></div></div>
+  </div>
+  <div class="stats">
+    <div class="stat wide"><div class="k">近 5 年公開募款</div><div class="v num">1.61<small>億元</small></div><div class="s">民國 111–114 年</div>
+      <svg width="96" height="36" viewBox="0 0 150 46" style="right:16px;bottom:16px"><polyline points="4,38 52,18 100,15 146,5" fill="none" stroke="#7fcfbf" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="146" cy="5" r="5" fill="#fff"/></svg></div>
+    <div class="stat"><div class="k">勸募達標</div><div class="v num">5<small>/ 5</small></div></div>
+    <div class="stat r"><div class="k">年報與財報</div><div class="v num">8<small>份</small></div></div>
+  </div>
+  <div class="body">
+    <div class="tabs"><span class="on">總覽</span><span>募款與捐款人</span><span>財務與年報<span class="c">8</span></span><span>捐…</span></div>
+    <div class="feature">
+      <div><span class="chip c-money"><i>$</i>錢從哪來</span>
+        <div class="say" style="font-size:17px">近 4 年募款成長 3.4 倍</div>
+        <div class="big num" style="color:var(--money)">5,933<small>萬元</small></div>
+        <div class="sub">民國 114 年公益勸募實募</div></div>
+      <div class="bars">
+        <div><span style="height:30%;opacity:.55"></span><em>111</em></div>
+        <div><span style="height:68%;opacity:.7"></span><em>112</em></div>
+        <div><span style="height:74%;opacity:.85"></span><em>113</em></div>
+        <div><span style="height:100%"></span><em>114</em></div>
+      </div>
+      <div class="go" style="color:var(--money);margin-top:0">看募款趨勢與捐款人 ›</div>
+    </div>
+    <div class="small t-proj" style="margin-top:12px">
+      <span class="chip c-proj"><i>◎</i>捐款專案</span>
+      <div class="say">5 個勸募案全部超過目標</div>
+      <div style="margin-top:10px"><div class="row"><span class="yr num">2025</span><div class="bar"><i style="width:100%"></i></div><span class="pct num">165%</span></div></div>
+      <div class="go" style="color:var(--proj)">看全部 6 個專案 ›</div>
+    </div>
+  </div>
+</div>
+<p class="sub" style="margin-top:10px;width:375px">手機一樣由上往下：身分 → 層級 → 深色數字帶 → 分頁 → 主卡 → 其他卡。</p>
+</div>
+</div>
+
+<div class="legend">
+  <h3>視覺動線：眼睛由上往下依序停 5 站，每一站的「重量」比下一站重</h3>
+  <div class="flow">
+    <div><span>1</span><b>這是誰、可不可信</b>淡青底身分帶：名字最大，✓ 徽章緊貼名字</div><div class="ar">→</div>
+    <div><span>2</span><b>公開程度</b>層級獎牌移進身分帶右側，和名字同一眼看到</div><div class="ar">→</div>
+    <div><span>3</span><b>三個最大的數字</b>深色數字帶：全頁唯一深底，最搶眼；取代原本四張白色摘要卡</div><div class="ar">→</div>
+    <div><span>4</span><b>主卡：錢從哪來</b>整列寬、有大長條圖，比其他卡大一級</div><div class="ar">→</div>
+    <div><span>5</span><b>其他三張</b>同尺寸小卡，用顏色分類：藍＝專案、紫＝財務、綠＝紀錄</div>
+  </div>
+  <ul>
+    <li>和上一版的差別：上一版所有區塊都是同樣的白卡＋同樣字級，眼睛不知道先看哪。這版只有三種「重量」：淡底帶（身分）、深底帶（數字）、白卡（細節），白卡裡再分一張大的、三張小的。</li>
+    <li>右欄拿掉：層級卡移到身分帶，電話地址收進「基本資料 ▾」，內容區變全寬，卡片不用擠。</li>
+    <li>「受裁罰」摘要卡拿掉：沒有裁罰時由頂部徽章＋綠色紀錄卡表示；有裁罰的組織，深色數字帶多一格紅色「近 5 年 N 筆裁罰」。</li>
+  </ul>
+</div>
+</body>
+</html>
