@@ -12,6 +12,7 @@ from npofile_crawler import orgposts
 from rest_framework.test import APIClient
 
 from orgs.models import Organization
+from updates.management.commands import crawl_updates as cmd
 from updates.models import OrgPost, OrgSocial
 
 CHANNEL = "UCkEzOhpBpum5UxKfVFLTJZA"
@@ -165,6 +166,21 @@ class CrawlUpdatesTest(TestCase):
         self.assertFalse(OrgSocial.objects.exists())
         self.run_cmd({})
         self.assertFalse(OrgPost.objects.filter(url="https://npo.example.org/x").exists())
+
+    def test_one_org_failing_to_save_does_not_stop_the_run(self):
+        other = org("22222222", "乙", website="https://b.example.org/")
+        good = result([("年終成果發表", "https://b.example.org/n/1", days_ago(1), "")])
+        real_save = cmd.save
+
+        def flaky(o, website, res):
+            if o.ubn == self.org.ubn:
+                raise ValueError("PostgreSQL text fields cannot contain NUL (0x00) bytes")
+            return real_save(o, website, res)
+
+        with mock.patch.object(cmd, "save", side_effect=flaky):
+            out = self.run_cmd({self.org.website: good, other.website: good})
+        self.assertIn("存不進去 1 個", out)
+        self.assertEqual(list(OrgPost.objects.values_list("organization__ubn", flat=True)), [other.ubn])
 
     def test_single_ubn(self):
         other = org("22222222", "乙", website="https://b.example.org/", has_data=False)
