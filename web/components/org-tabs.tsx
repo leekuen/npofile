@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { TabInk } from "./motion";
 
-type Tab = { key: string; label: string; href: string; count: number | null };
+/** count：有資料的標筆數（LK-104）；alert＝裁罰的紅色筆數；dim＝沒資料，字變淡（仍可點） */
+type Tab = { key: string; label: string; href: string; count: string | null; alert?: boolean; dim?: boolean };
 
 /**
  * 組織頁的資料分頁列（LK-82 從 org-detail 拆出來）：點下去底線馬上滑到新分頁，
@@ -83,13 +84,20 @@ export function OrgTabs({ tabs, active }: { tabs: Tab[]; active: string }) {
                   aria-current={t.key === active ? "page" : undefined}
                   data-ink
                   className={`relative -mb-px inline-flex items-center gap-1 border-b-2 border-transparent px-2.5 py-3 text-sm font-medium lg:px-2 xl:px-3 ${
-                    on ? "font-bold text-brand-900" : "text-ink-600 hover:text-ink-900"
+                    on ? "font-bold text-brand-900" : t.dim ? "text-ink-400 hover:text-ink-700" : "text-ink-600 hover:text-ink-900"
                   }`}
                 >
                   {t.label}
                   {t.count !== null && (
-                    <span className="rounded-full bg-red-100 px-1.5 text-xs tabular-nums text-red-800">{t.count}</span>
+                    <span
+                      className={`rounded-full px-1.5 text-xs font-semibold tabular-nums ${
+                        t.alert ? "bg-red-100 text-red-800" : "bg-ink-100 text-ink-700"
+                      }`}
+                    >
+                      {t.count}
+                    </span>
                   )}
+                  {t.dim && <span className="sr-only">（沒有資料）</span>}
                   {on && <TabInk group="org" />}
                 </Link>
               </li>
