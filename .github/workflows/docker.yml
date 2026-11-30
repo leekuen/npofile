@@ -91,9 +91,10 @@ jobs:
       - name: 掃描檔辨識（OCR）在映像檔裡裝得到、跑得動（LK-88）
         run: |
           docker compose exec -T -u app backend python -c "import rapidocr_onnxruntime, sys; print('OCR ok, Python', sys.version.split()[0])"
+          # 只跑真的做影像辨識的那個測試；被跳過（＝映像檔裡沒有 OCR）也算失敗。onnxruntime 的警告會插在輸出中間，所以看結尾那行
           set -o pipefail
-          docker compose exec -T -u app -w /app/crawler backend python -m unittest discover -v -s tests -p test_twnpos.py 2>&1 | tee /tmp/ocr-test.txt
-          grep -q "test_ocr_reads_words_from_rendered_page .* ok" /tmp/ocr-test.txt
+          docker compose exec -T -u app -w /app/crawler backend python -m unittest discover -s tests -p test_twnpos.py -k OcrInstalledTests 2>&1 | tee /tmp/ocr-test.txt
+          tail -n 1 /tmp/ocr-test.txt | grep -qx "OK"
 
       - name: 排程 container 跑一次備份
         run: |
