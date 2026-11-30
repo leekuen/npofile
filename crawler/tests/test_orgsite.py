@@ -476,5 +476,21 @@ class ClaudeCodeExtractorTests(unittest.TestCase):
         self.assertEqual(len(run.calls), 2)
 
 
+
+class AlsoReportTests(unittest.TestCase):
+    """財報與工作報告合訂本（LK-122）：標題看得出也是年報／工作報告。"""
+
+    def test_combined_titles(self):
+        for title in ("114年工作報告及財務報表", "113年決算及工作報告", "114年財報/工作報告", "財務報表暨工作報告",
+                      "114年度決算書（含工作報告及財務報表)", "2025 Annual Report & Financial Statements"):
+            with self.subTest(title=title):
+                self.assertTrue(orgsite.also_report(title))
+
+    def test_plain_financial_titles(self):
+        for title in ("114年度財務報告", "113年度收支決算表", "113-114年財務成果報告", "資產負債表"):
+            with self.subTest(title=title):
+                self.assertFalse(orgsite.also_report(title))
+
+
 if __name__ == "__main__":
     unittest.main()
