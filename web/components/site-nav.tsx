@@ -20,7 +20,7 @@ function NavLinks({ pathname }: { pathname: string | null }) {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-full px-2 py-2 sm:px-3 ${active ? "bg-brand-50 font-semibold text-brand-900" : "text-ink-700 hover:bg-ink-100"}`}
+                className={`flex min-h-[44px] items-center rounded-full px-2 py-2 sm:min-h-0 sm:px-3 ${active ? "bg-brand-50 font-semibold text-brand-900" : "text-ink-700 hover:bg-ink-100"}`}
               >
                 {item.label}
               </Link>

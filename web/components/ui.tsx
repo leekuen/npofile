@@ -180,7 +180,7 @@ export function PageHeader({
                 </span>
               )}
               {c.href ? (
-                <Link href={c.href} className="rounded text-ink-600 underline-offset-2 hover:text-brand-800 hover:underline">
+                <Link href={c.href} className="inline-flex min-h-[44px] items-center rounded text-ink-600 underline-offset-2 hover:text-brand-800 hover:underline md:min-h-0">
                   {c.label}
                 </Link>
               ) : (

@@ -12,14 +12,20 @@ export function CategoryChip({ tag, link = true }: { tag: CategoryTag; link?: bo
   const body = (
     <>
       {tag.label}
-      {inferred && <span className="text-[10px] text-ink-500">推測</span>}
+      {/* LK-101：手機上「推測」不低於 12px（本專案 text-xs=13px），md 以上還原 10px */}
+      {inferred && <span className="text-xs md:text-[10px] text-ink-500">推測</span>}
     </>
   );
   if (!link) {
     return <span className={cls}>{body}</span>;
   }
   return (
-    <Link href={`/categories/${tag.code}`} className={`${cls} hover:underline`} title={inferred ? "依名稱推測，可能有誤" : "官方勸募用途"}>
+    <Link
+      href={`/categories/${tag.code}`}
+      // LK-101：手機上每顆標籤至少 44px 高的點擊區（md 以上還原原本高度，外觀不變）
+      className={`${cls} min-h-[44px] md:min-h-0 hover:underline`}
+      title={inferred ? "依名稱推測，可能有誤" : "官方勸募用途"}
+    >
       {body}
     </Link>
   );
@@ -70,7 +76,7 @@ export function CategoryBrowser({
               <Link
                 href={hrefFor(active ? { field: "", sub: "" } : { field: f.code, sub: "" })}
                 aria-current={active ? "true" : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm md:min-h-0 ${
                   active
                     ? "border-brand-700 bg-brand-700 text-white"
                     : muted

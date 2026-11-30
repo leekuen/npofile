@@ -64,10 +64,10 @@ export function PenaltyLevelHelp({ level }: { level: PenaltyLevel }) {
           pinned.current = true;
           setOpen(true);
         }}
-        // 點擊範圍比看到的圓圈大（手機好按）
-        className="-m-2 inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-500 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-brand-600"
+        // 點擊範圍比看到的圓圈大（手機好按）；LK-101：手機再撐到 44×44，md 以上還原原本 32
+        className="-m-2 inline-flex h-8 w-8 min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink-500 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-brand-600 md:min-h-0 md:min-w-0"
       >
-        <span aria-hidden className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-[0.65rem] font-bold leading-none">
+        <span aria-hidden className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-xs leading-none font-bold md:text-[0.65rem]">
           ?
         </span>
       </button>
