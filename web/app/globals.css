@@ -1,12 +1,13 @@
 @import "tailwindcss";
 
 /*
- * 設計語言（LK-11 方向 C「溫暖親切」）
- * - brand：靛藍，連結、主色、圓環
- * - ink：帶一點靛藍的冷灰，文字、框線、底色
- * - sun：暖黃，只給主要按鈕（搜尋）與揭露層級面板底色
- * - 語意色沿用 Tailwind：red＝裁罰、emerald＝營運中
- * - 字型：內文思源黑體、標題昭源圓體、數字 Inter
+ * 設計語言（LK-85 品牌「NPOFile」：半透明資料夾 × 玻璃青；取代 LK-11 的靛藍＋暖黃）
+ * - brand：青色階。400＝玻璃青 #56C2B0（主要按鈕底、重點），500＝#2AA891（只當色塊，白底上當字不夠深），
+ *   700 以上才當淺底上的連結與文字（700 對白 6.3:1），900＝深青墨 #0F3A42，50＝霧白 #EDF6F4
+ * - ink：偏青的冷灰，文字、框線、底色（500 起才當內文字色，對白至少 4.5:1）
+ * - 主要按鈕：玻璃青底（brand-400）＋深青墨字（brand-900）——白字在玻璃青上只有 2.2:1
+ * - 語意色沿用 Tailwind：red＝裁罰、emerald＝營運中；揭露層級的銅銀金鑽石不動
+ * - 字型：內文思源黑體、標題昭源圓體、數字 Inter；字標是轉外框的 SVG（web/public/brand/），不載入 Bricolage
  */
 @theme {
   --font-sans: var(--font-noto-sans-tc), "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
@@ -17,38 +18,33 @@
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.25rem;
 
-  --color-brand-50: #f1f3fc;
-  --color-brand-100: #e3e7f8;
-  --color-brand-200: #c8cff1;
-  --color-brand-300: #a2ade6;
-  --color-brand-400: #7783d6;
-  --color-brand-500: #5562c6;
-  --color-brand-600: #4150b6;
-  --color-brand-700: #3443a6;
-  --color-brand-800: #2b3787;
-  --color-brand-900: #26306b;
-  --color-brand-950: #181d42;
+  --color-brand-50: #edf6f4;
+  --color-brand-100: #d3eee8;
+  --color-brand-200: #a9ddd2;
+  --color-brand-300: #7fcfbf;
+  --color-brand-400: #56c2b0;
+  --color-brand-500: #2aa891;
+  --color-brand-600: #1b7e70;
+  --color-brand-700: #1a6b61;
+  --color-brand-800: #16564f;
+  --color-brand-900: #0f3a42;
+  --color-brand-950: #0a272d;
 
-  --color-ink-50: #f7f8fc;
-  --color-ink-100: #eef0f7;
-  --color-ink-200: #e1e4f0;
-  --color-ink-300: #c9cde0;
-  --color-ink-400: #9ca2bf;
-  --color-ink-500: #737a9c;
-  --color-ink-600: #5a6083;
-  --color-ink-700: #454b6b;
-  --color-ink-800: #2f3453;
-  --color-ink-900: #1c2140;
-  --color-ink-950: #11142a;
-
-  --color-sun-50: #fff7e3;
-  --color-sun-100: #ffefc4;
-  --color-sun-400: #f2b632;
-  --color-sun-500: #e5a51c;
+  --color-ink-50: #f5f9f8;
+  --color-ink-100: #ebf2f0;
+  --color-ink-200: #dce6e4;
+  --color-ink-300: #c2d1ce;
+  --color-ink-400: #90a5a7;
+  --color-ink-500: #5d7376;
+  --color-ink-600: #4b5f62;
+  --color-ink-700: #3f5256;
+  --color-ink-800: #2a3c40;
+  --color-ink-900: #0f2328;
+  --color-ink-950: #081517;
 
   /* LK-34：卡片只用一層很淡的影子拉出層次，不做浮起來的效果 */
-  --shadow-card: 0 1px 2px rgb(28 33 64 / 0.04), 0 6px 20px -12px rgb(28 33 64 / 0.12);
-  --shadow-card-hover: 0 1px 2px rgb(28 33 64 / 0.05), 0 12px 28px -14px rgb(52 67 166 / 0.28);
+  --shadow-card: 0 1px 2px rgb(15 35 40 / 0.04), 0 6px 20px -12px rgb(15 35 40 / 0.12);
+  --shadow-card-hover: 0 1px 2px rgb(15 35 40 / 0.05), 0 12px 28px -14px rgb(26 107 97 / 0.28);
 }
 
 /* 全站唯一的白色區塊長相（Card、列表外框、探索區都用它） */

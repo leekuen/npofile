@@ -9,7 +9,7 @@ import { formatCompact, formatMoney } from "@/lib/format";
  *  尾端直接標名稱、圖上方也有圖例，不只靠顏色。 */
 
 const STYLES = [
-  { color: "#4150b6", dash: undefined },
+  { color: "#0f3a42", dash: undefined },
   { color: "#c2610f", dash: "6 4" },
   { color: "#0f8a6c", dash: "2 4" },
 ] as const;
@@ -147,7 +147,7 @@ export function TrendChart<K extends string>({
         </defs>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#e1e4f0" strokeWidth="1" />
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#dce6e4" strokeWidth="1" />
             <text x={PAD.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-ink-500 text-[11px] tabular-nums">
               {formatCompact(t)}
             </text>
@@ -158,7 +158,7 @@ export function TrendChart<K extends string>({
             {r.year === partialYear ? `${r.year} 至今` : `${r.year} 年`}
           </text>
         ))}
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + plotH} stroke="#9ca2bf" strokeWidth="1" />}
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + plotH} stroke="#90a5a7" strokeWidth="1" />}
         {SERIES.map((s, si) => {
           // 某一年沒有數字就斷線，不拿前後年硬連
           const segments: string[] = [];

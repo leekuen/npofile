@@ -64,7 +64,7 @@ function YouTubeLatest({ channelId, channelUrl }: { channelId: string; channelUr
           <button
             type="button"
             onClick={() => setLoaded(true)}
-            className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
+            className="rounded-xl bg-brand-400 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-300"
           >
             載入 YouTube 最新影片
           </button>

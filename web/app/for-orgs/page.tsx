@@ -54,7 +54,7 @@ export default function ForOrgsPage() {
             placeholder="組織名稱或統一編號"
             className="min-h-11 min-w-0 flex-1 rounded-lg bg-white px-3 ring-1 ring-ink-300 focus:ring-2 focus:ring-brand-600 focus:outline-none"
           />
-          <button type="submit" className="min-h-11 shrink-0 rounded-lg bg-sun-400 px-5 font-medium text-ink-900 hover:bg-sun-500">
+          <button type="submit" className="min-h-11 shrink-0 rounded-lg bg-brand-400 px-5 font-medium text-brand-900 hover:bg-brand-300">
             搜尋
           </button>
         </form>

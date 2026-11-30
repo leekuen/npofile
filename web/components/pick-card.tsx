@@ -173,7 +173,7 @@ function Spending({ line, color }: { line: string; color: string }) {
     return <span className="tabular-nums text-ink-900">{line}</span>;
   }
   const items = parts as { label: string; value: number }[];
-  const shades = [color, "#8a90b0", "#c3c7da", "#dfe1ec"];
+  const shades = [color, "#7f9699", "#c2d1ce", "#dce6e4"];
   return (
     <>
       <span className="block text-xs text-ink-600">{m[1]}</span>

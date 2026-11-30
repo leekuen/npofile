@@ -109,7 +109,7 @@ function NextSteps({ org }: { org: OrgDetail }) {
               .map((c, i) => {
                 const g = CHECK_GUIDE[c.key];
                 return (
-                  <li key={c.key} className="rounded-xl bg-sun-50 p-3.5 ring-1 ring-sun-100">
+                  <li key={c.key} className="rounded-xl bg-brand-50 p-3.5 ring-1 ring-brand-100">
                     <p className="font-medium text-ink-900">
                       {i + 1}. {c.label}
                       {c.hint && <span className="ml-1 font-normal text-ink-600">（{c.hint}）</span>}
