@@ -22,6 +22,25 @@ def _load_dotenv(path: Path) -> None:
 _load_dotenv(BASE_DIR / ".env")
 
 
+def dev_db_slug(repo_dir: Path) -> str:
+    """本機開發：這棵工作樹的資料庫代號。.claude/worktrees/LK-75 → lk_75；主目錄 → main（LK-75）。
+
+    scripts/dev-db.sh 用同一個規則建資料庫，兩邊要一致。"""
+    parts = repo_dir.resolve().parts
+    name = "main"
+    for i in range(len(parts) - 2):
+        if parts[i] == ".claude" and parts[i + 1] == "worktrees":
+            name = parts[i + 2]
+            break
+    return "".join(c if c.isascii() and c.isalnum() else "_" for c in name.lower())
+
+
+# 本機的 DATABASE_URL 可以寫 {worktree}（例：postgres://…/npofile_{worktree}），
+# 每棵工作樹就各連自己的資料庫，不同票的 migration 不會互相弄壞。正式機不寫，不受影響。
+if "{worktree}" in os.environ.get("DATABASE_URL", ""):
+    os.environ["DATABASE_URL"] = os.environ["DATABASE_URL"].replace("{worktree}", dev_db_slug(BASE_DIR.parent))
+
+
 def env_bool(name: str, default: bool) -> bool:
     return os.environ.get(name, str(default)).lower() in {"1", "true", "yes", "on"}
 

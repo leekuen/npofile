@@ -104,6 +104,7 @@ make hooks          # 啟用 .githooks/（每個 clone 一次；之後開發分�
 
 ```
 make setup-dev                       # 第一次：後端 venv＋套件＋資料庫、前台套件（之後複製 server/.env.example 成 server/.env）
+make dev-db                          # 本機 PostgreSQL：這棵工作樹的資料庫（npofile_<工作樹>）從範本複製；重來 scripts/dev-db.sh reset、收工 drop
 server/.venv/Scripts/python server/manage.py runserver 127.0.0.1:8000   # 後端＋管理後台 http://127.0.0.1:8000/admin/
 npm --prefix web run dev             # 前台 http://localhost:3000（/api/* 轉給後端）
 server/.venv/Scripts/python server/manage.py crawl fia               # 匯入財政部非營利名冊（約十萬筆）
