@@ -5,7 +5,10 @@ import { avatarColor } from "@/lib/org-avatar";
 import { ApiUnavailableError, getGuide, getGuidePool } from "@/lib/server-api";
 import type { Guide, GuidePool } from "@/lib/types";
 
+import { Suspense } from "react";
+
 import { FieldIcon } from "./field-icon";
+import { LandingEntries, LandingForOrgs, LandingHero, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
 import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
 import { PickCard, pickItem, pickRow } from "./pick-card";
@@ -89,23 +92,6 @@ function CarePicker({ cares, picked, pick }: { cares: Guide["cares"]; picked: st
   );
 }
 
-function GuideIntro() {
-  return (
-    <section aria-labelledby="guide-title" className="surface animate-rise relative isolate overflow-hidden p-5 sm:p-8">
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="hero-glow absolute -top-1/2 -left-1/4 h-[36rem] w-[56rem] max-w-none rounded-full bg-[radial-gradient(closest-side,var(--color-brand-100),transparent)] opacity-80" />
-      </div>
-      <h1 id="guide-title" className="font-display text-3xl leading-tight font-extrabold text-balance text-ink-900 sm:text-[2.5rem]">
-        不知道捐給誰？
-      </h1>
-      <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">
-        先挑一個你關心的領域，看看裡面資料公開得最齊、沒有重大裁罰的組織。
-      </p>
-      <p className="mt-3 text-sm text-ink-500">推薦只看資料公開了多少，不代表本站背書。</p>
-    </section>
-  );
-}
-
 type GuideField = Guide["fields"][number];
 
 /** 第一層（LK-78）：領域方塊，整塊可點進第二層 */
@@ -171,6 +157,7 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
   const orgs = pool?.orgs.length ? pool.orgs : f.orgs;
   return (
     <div className="space-y-6">
+      <ModeTabs mode="guide" />
       <Link href={guideHref("", guide.picked)} className={`inline-flex min-h-11 items-center gap-1 text-sm font-medium ${link}`}>
         <span aria-hidden>←</span> 所有領域
       </Link>
@@ -253,8 +240,9 @@ export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: st
   } catch (e) {
     if (e instanceof ApiUnavailableError) {
       return (
-        <div className="space-y-6">
-          <GuideIntro />
+        <div className="space-y-8">
+          <LandingHero />
+          <LandingEntries />
           <ErrorBox title="目前讀不到推薦">
             資料服務暫時沒有回應，請稍後重新整理，或先到
             <Link href="/?mode=db" className="underline">
@@ -271,26 +259,44 @@ export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: st
   const picked = guide.fields.find((f) => f.code === pick);
   if (picked) return <FieldPicks guide={guide} f={picked} pool={pool} />;
   return (
-    <div className="space-y-8">
-      <GuideIntro />
-      {guide.fields.length === 0 ? (
-        <p className="surface p-5 text-sm text-ink-700">
-          目前沒有符合條件的組織，可以到
-          <Link href="/?mode=db" className={link}>
-            查資料庫
-          </Link>
-          直接搜尋。
+    <div>
+      <LandingHero />
+      <LandingEntries />
+      <section id="fields" aria-labelledby="fields-title" className="scroll-mt-20 pt-14 md:pt-20">
+        <h2 id="fields-title" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
+          從你關心的領域開始
+        </h2>
+        <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-ink-600">
+          每個領域先推薦資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。
         </p>
-      ) : (
-        <ul aria-label="公益領域" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          {guide.fields.map((f, i) => (
-            <FieldTile key={f.code} f={f} i={i} />
-          ))}
-        </ul>
-      )}
-      {guide.empty.length > 0 && (
-        <p className="text-sm text-ink-600">這些領域目前沒有符合條件的組織：{guide.empty.map((e) => e.label).join("、")}</p>
-      )}
+        {guide.fields.length === 0 ? (
+          <p className="surface mt-6 p-5 text-sm text-ink-700">
+            目前沒有符合條件的組織，可以到
+            <Link href="/?mode=db" className={link}>
+              查資料庫
+            </Link>
+            直接搜尋。
+          </p>
+        ) : (
+          <ul aria-label="公益領域" className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {guide.fields.map((f, i) => (
+              <FieldTile key={f.code} f={f} i={i} />
+            ))}
+          </ul>
+        )}
+        {guide.empty.length > 0 && (
+          <p className="mt-4 text-sm text-ink-600">這些領域目前沒有符合條件的組織：{guide.empty.map((e) => e.label).join("、")}</p>
+        )}
+        <p className="mt-4 text-sm text-ink-500">推薦不代表本站背書。</p>
+      </section>
+      <div className="mt-14 md:mt-20">
+        <LandingWhat />
+      </div>
+      <Suspense fallback={<LandingStatsSkeleton />}>
+        <LandingStats />
+      </Suspense>
+      <LandingSources />
+      <LandingForOrgs />
     </div>
   );
 }
