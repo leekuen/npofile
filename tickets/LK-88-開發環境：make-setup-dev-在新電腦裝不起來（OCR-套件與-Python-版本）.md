@@ -48,11 +48,11 @@ updated: 2026-11-30
 
 ## 驗收標準
 
-- [ ] 在這台 Windows 電腦新開一個工作區，`make setup-dev` 一次跑完、結束碼 0，之後 `make test-server`、`make test-crawler` 通過
-- [ ] 沒裝 OCR 的電腦上，setup 結束時看得到「沒裝 OCR」的白話提示
-- [ ] W1 用正式機同款 Docker 映像檔（Python 3.12）建置，`import rapidocr_onnxruntime` 成功，爬蟲讀掃描檔的測試通過
-- [ ] W2 主目錄與一個既有工作區的 venv 不重建，`make test-server` 照常通過
-- [ ] W3 `make check` 的後端、爬蟲測試通過
+- [x] 在這台 Windows 電腦新開一個工作區，`make setup-dev` 一次跑完、結束碼 0，之後 `make test-server`、`make test-crawler` 通過
+- [x] 沒裝 OCR 的電腦上，setup 結束時看得到「沒裝 OCR」的白話提示
+- [x] W1 用正式機同款 Docker 映像檔（Python 3.12）建置，`import rapidocr_onnxruntime` 成功，爬蟲讀掃描檔的測試通過
+- [x] W2 主目錄與一個既有工作區的 venv 不重建，`make test-server` 照常通過
+- [x] W3 `make check` 的後端、爬蟲測試通過
 
 ## 邊界（明確不做什麼）
 
@@ -62,4 +62,12 @@ updated: 2026-11-30
 
 ## 開發備註（/dev 填寫）
 
-- 實作決策、風險、對應 commit / PR。
+- 做法（commit 3fafc66、後續 CI 修正 1 個）：
+  - `crawler/pyproject.toml`：`rapidocr-onnxruntime>=1.3; python_version < '3.13'`。正式機 Docker（3.12）照裝；3.13 以上跳過，其他套件照裝。沒裝時 `twnpos._ocr_pages` 一載入就失敗、被 `parse_report` 原本的 `except Exception` 接住，掃描檔回空的數字（＝原本的行為，爬蟲不中斷）。
+  - 新增 `scripts/setup-dev.sh`（邏輯放 bash，避開這台 make 多行 recipe 的 unexpected EOF）：`venv` 依序找 3.12 → 3.13 → 3.14（Windows 用 `py -3.X`，其他平台 `python3.X`），已有 `server/.venv` 就不重建，三個都沒有就停下並說「請安裝 Python 3.12」；`ocr-hint` 在最後印「這台電腦沒裝 OCR，掃描檔財報不會被讀…」。
+  - `Makefile` 的 `setup-dev` 改呼叫上面兩步。
+  - 爬蟲測試加 `OcrInstalledTests`（沒裝 OCR 就跳過；有裝就真的把測試用 PDF 第一頁畫成圖辨識，要讀得出「捐」字）；Docker CI 加一步：映像檔裡 `import rapidocr_onnxruntime`，並單跑這個測試，被跳過也算失敗。
+- 驗證（2026-11-30，這台 Windows，python=3.14、另有 3.13）：新工作區 `make setup-dev` 結束碼 0（自動挑 `py -3.13` 建 venv → 套件 → `dev-db` 從範本複製 → migrate → `npm ci` → 印出沒裝 OCR 的提示）；之後 `make test-crawler` 362 個 OK（跳過 1＝OCR 測試）、`make test-server` 482 個 OK。再跑一次 `setup-dev.sh venv` 印「已經有 server/.venv，不重建」；把可找的版本改成 3.9 模擬找不到，會停下並印要裝 3.12。
+- 走查（HTTP 腳本）W1 正式機爬蟲讀掃描檔（OCR）：GitHub Actions docker 工作流程用正式機同一份 `server/Dockerfile`（python:3.12-slim）建映像檔，x86 與 ARM 兩台都 `OCR ok, Python 3.12.16`，`OcrInstalledTests` 真的跑了辨識並通過（run 46377502731）。同一次的「自動更新」步驟在 x86 失敗，是功能分支原本就有的狀況（LK-85／86／87 的分支同樣失敗、stage／prod 都通過），與本票無關。
+- 走查（HTTP 腳本）W2 既有的 venv：主目錄（3.13）與 LK-85 工作區（手動建的 3.13）的 venv 都沒重建，讓它們讀這條分支的爬蟲程式跑 `manage.py test`，各 482 個 OK；主目錄 venv 跑 `make test-crawler` 362 個 OK。註：舊 venv 的爬蟲套件是指向各自那棵樹的 `crawler/`，直接拿主目錄 venv 跑這條分支會因主目錄落後而對不上 migration，那是舊 venv 本來的特性，不是這次改的。
+- 走查（HTTP 腳本）W3 `make check` 的後端、爬蟲測試：`make test-crawler`、`make test-server` 在新 venv 通過（同上數字），Docker CI 裡的後端測試兩台都通過。`make check` 整串沒跑完：前面的 `git-sync-gate-test` 在這台本來就有十多項失敗（票的邊界不處理）；`scripts/ticket-lint.sh` 通過。
