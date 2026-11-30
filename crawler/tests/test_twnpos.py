@@ -6,6 +6,7 @@ fixtures（2026-11-27 下載的真實資料）：
 影像辨識的部分用台灣世界展望會 114 年度收支餘絀表實際辨識出的詞與座標測（不在測試裡跑 OCR，太慢）。
 """
 
+import importlib.util
 import unittest
 from pathlib import Path
 
@@ -130,6 +131,17 @@ class ParseReportTests(unittest.TestCase):
     def test_unreadable_gives_no_numbers(self):
         self.assertEqual(twnpos.parse_report(b"not a pdf", ocr=False),
                          {"donation": None, "income_total": None, "expense_total": None, "method": ""})
+
+
+@unittest.skipUnless(importlib.util.find_spec("rapidocr_onnxruntime"), "沒裝 OCR 套件（Python 3.13 以上的開發機）")
+class OcrInstalledTests(unittest.TestCase):
+    """正式機映像檔（Python 3.12）裝得到 OCR、真的辨識得出字（LK-88）。只有一頁，約幾秒。"""
+
+    def test_ocr_reads_words_from_rendered_page(self):
+        words = next(twnpos._ocr_pages((FX / "twnpos_report_A0364_114.pdf").read_bytes()))
+        text = "".join(w[3] for w in words)
+        self.assertIn("捐", text)
+        self.assertTrue(all(len(w) == 4 for w in words))
 
 
 class FakeResponse:
