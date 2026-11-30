@@ -12,6 +12,8 @@ import { avatarColor, avatarLetter } from "@/lib/org-avatar";
  * - variant="header"（組織頁標題左邊）：高 56；官網標誌多半是橫的（圖案＋名稱），Logo 寬度隨圖、最寬 168。
  * - variant="row"（列表名稱那一行）：手機 48×24、sm 以上 64×32 的格子，Logo 與字母章都靠左放，
  *   每一列名稱起點一樣；sm 以上 -my-1 不把那一行撐高。
+ * - variant="card"（搜尋結果列表左邊那一欄，LK-76 參照 Candid）：手機 48×48、sm 以上 96×56 的格子，Logo 置中，
+ *   字母章固定方塊，每一列名稱起點一樣。
  */
 export function OrgAvatar({
   name,
@@ -27,7 +29,7 @@ export function OrgAvatar({
   /** Logo 縮圖的原始寬高（後端給的），先佔好位置、不跳版 */
   logoWidth?: number;
   logoHeight?: number;
-  variant: "header" | "row";
+  variant: "header" | "row" | "card";
 }) {
   const [broken, setBroken] = useState(false);
   const img = useRef<HTMLImageElement>(null);
@@ -37,6 +39,7 @@ export function OrgAvatar({
     if (el && el.complete && el.naturalWidth === 0) setBroken(true);
   }, [logoUrl]);
   const row = variant === "row";
+  const card = variant === "card";
 
   const body =
     logoUrl && !broken ? (
@@ -52,7 +55,11 @@ export function OrgAvatar({
         decoding="async"
         onError={() => setBroken(true)}
         className={`shrink-0 border border-ink-200 bg-white object-contain ${
-          row ? "h-6 w-12 rounded-md p-0.5 object-left sm:h-8 sm:w-16" : "h-14 w-auto max-w-[10.5rem] rounded-xl p-1"
+          row
+            ? "h-6 w-12 rounded-md p-0.5 object-left sm:h-8 sm:w-16"
+            : card
+              ? "size-12 rounded-xl p-1 sm:h-14 sm:w-24"
+              : "h-14 w-auto max-w-[10.5rem] rounded-xl p-1"
         }`}
       />
     ) : (
@@ -60,13 +67,24 @@ export function OrgAvatar({
         aria-hidden
         style={{ backgroundColor: avatarColor(field) }}
         className={`inline-flex shrink-0 items-center justify-center leading-none font-bold text-white select-none ${
-          row ? "size-6 rounded-md text-xs sm:size-8 sm:text-base" : "size-14 rounded-xl text-[28px]"
+          row
+            ? "size-6 rounded-md text-xs sm:size-8 sm:text-base"
+            : card
+              ? "size-12 rounded-xl text-2xl sm:size-14 sm:text-[28px]"
+              : "size-14 rounded-xl text-[28px]"
         }`}
       >
         {avatarLetter(name)}
       </span>
     );
 
+  if (card) {
+    return (
+      <span aria-hidden className="flex w-12 shrink-0 justify-center sm:w-24">
+        {body}
+      </span>
+    );
+  }
   if (!row) return body;
   return (
     <span aria-hidden className="flex w-12 shrink-0 sm:-my-1 sm:w-16">

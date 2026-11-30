@@ -5,7 +5,7 @@
 .PHONY: help check ticket-lint dup-lint migration-lint new-ticket next-framework-version \
         worktree worktree-list worktree-clean ticket-handoff \
         walkthrough-lint confirm-lint confirm-lint-prod hooks \
-        setup-dev test-server test-crawler test-deploy test-web lint-web build-web
+        setup-dev dev-db test-server test-crawler test-deploy test-web lint-web build-web
 
 # 後端 Python：Windows 的 venv 在 Scripts/，其他平台在 bin/
 PY := $(abspath $(firstword $(wildcard server/.venv/Scripts/python.exe server/.venv/bin/python)))
@@ -24,8 +24,13 @@ setup-dev: ## 第一次開發：建後端 venv、裝套件、建資料庫；裝�
 	$(MAKE) setup-dev-deps
 
 setup-dev-deps:
-	cd server && $(PY) -m pip install -r requirements.txt && $(PY) manage.py migrate
+	cd server && $(PY) -m pip install -r requirements.txt
+	$(MAKE) dev-db
+	cd server && $(PY) manage.py migrate
 	cd web && npm ci
+
+dev-db: ## 本機 PostgreSQL：這棵工作樹的資料庫還沒有就從範本複製（server/.env 用 SQLite 時略過；LK-75）
+	@if grep -qE '^DATABASE_URL=postgres' server/.env 2>/dev/null; then bash scripts/dev-db.sh create; else echo "[dev-db] server/.env 沒設 PostgreSQL，用 SQLite"; fi
 
 test-crawler: ## 爬蟲解析測試（用存下來的真實網頁，不連網）
 	cd crawler && $(PY) -m unittest discover -s tests

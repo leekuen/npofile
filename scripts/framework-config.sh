@@ -34,7 +34,7 @@ UI_PATH_GLOBS=("web/*.tsx")
 # 開新工作區（make worktree）時，要從主目錄原樣複製過去的「不進版控」檔案
 # （相對 repo 根目錄的 shell 樣式；例：WORKTREE_COPY_GLOBS=(".env" "config/local.*.json")）。
 # 腳本只複製、不打開內容。空陣列 = 不複製。
-WORKTREE_COPY_GLOBS=(".env" ".env.local")
+WORKTREE_COPY_GLOBS=(".env" ".env.local" "server/.env")  # server/.env：本機 PostgreSQL 的 DATABASE_URL（LK-75）
 
 # 「檢查指令不准接管線」閘門的守備範圍：這些指令後面接 `| tail` 之類會吞掉失敗的結束碼
 # （源專案 v4.90.0）。寫指令開頭即可，比對時以詞為單位。
