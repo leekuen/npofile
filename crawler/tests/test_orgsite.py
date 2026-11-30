@@ -59,6 +59,33 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(orgsite.find_year("民國111年報 uploaded 2025"), 111)
         self.assertIsNone(orgsite.find_year("財務報告"))
 
+    def test_year_roc_without_nian_beats_upload_date(self):
+        """LK-98：標題的民國年沒寫「年」、網址是 WordPress 上傳日期資料夾（真實案例）"""
+        cases = {
+            "financial-report-114 /wp-content/uploads/2026/03/financial-report-114.pdf": 114,  # 兒童燒燙傷
+            "financial-report-110 /wp-content/uploads/2025/09/financial-report-110.pdf": 110,
+            "| Size: 1 MB 2025-05-26 113興岩財務報表 /wp-content/uploads/2025/05/113.pdf": 113,  # 喜樂家族
+            "114安安慢飛協會年度報告 /wp-content/uploads/2026/01/report.pdf": 114,
+            "113annual-report /wp-content/uploads/2025/06/113annual-report.pdf": 113,  # 慧治
+            "111申報組織餘絀及稅額計算表-行無礙 /wp-content/uploads/2025/04/a.pdf": 111,
+            "PDF /files/114.pdf": 114,
+            "純潔月刊 115-4月 (2025年度服務成果報告)": 114,  # 寫了「年」的西元年優先於期數
+            "勵馨2024年度報告_電子檔 /wp-content/uploads/2025/07/x.pdf": 113,
+            "收支結算表暨資產負債表 /wp-content/uploads/2026/02/101收支結算表.pdf": 101,
+        }
+        for text, year in cases.items():
+            self.assertEqual(orgsite.find_year(text), year, text)
+        # 只有上傳日期、沒有其他年度：看不出來
+        self.assertIsNone(orgsite.find_year("財務報表 /wp-content/uploads/2026/03/fin.pdf"))
+        # 西元年寫在標題上照舊
+        self.assertEqual(orgsite.find_year("2025 年度影響力報告 /2025-annual-report/"), 114)
+        self.assertEqual(orgsite.find_year("2023 Annual Report /wp-content/uploads/2024/05/ar.pdf"), 112)
+
+    def test_year_ignores_other_three_digit_numbers(self):
+        self.assertIsNone(orgsite.find_year("服務 105 位長輩"))
+        self.assertIsNone(orgsite.find_year("第112期會訊"))
+        self.assertIsNone(orgsite.find_year("report-199.pdf"))  # 超出範圍
+
     def test_kind(self):
         self.assertEqual(orgsite.classify("113年創世財務報表暨會計師查核報告"), "financial")
         self.assertEqual(orgsite.classify("2023年芒草心年報"), "annual")
