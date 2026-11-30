@@ -191,6 +191,20 @@ class LevelTests(TestCase):
         f.save()
         self.assertEqual(self.level(org), 3)
 
+    def test_layer3_report_file_counts_without_numbers(self):
+        # LK-71：自律聯盟財報有檔案、讀不到支出（或都讀不到）也算公開了財報；沒檔案就還是要有數字
+        org = self.layer2_org()
+        y = roc_now() - 1
+        self.fin(org, y, total_expenses=None)
+        self.assertEqual(self.level(org), 2)  # 沒檔案、缺總支出
+        url = "https://drive.google.com/file/d/x/view"
+        FinancialYear = type(self.fin(org, y - 1, total_revenue=None, total_expenses=None, document_url=url))
+        self.assertEqual(self.level(org), 3)
+        FinancialYear.objects.filter(organization=org, year=y).update(document_url=url)
+        self.fin(org, y - 2, total_revenue=None, total_expenses=None, document_url=url)
+        self.doc(org, y, kind="work")
+        self.assertEqual(self.level(org), 4)  # 有檔案的年度也算進連續 3 年
+
     def test_layer4_consecutive_and_report(self):
         org = self.layer2_org()
         y = roc_now() - 1
