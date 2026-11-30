@@ -1,4 +1,5 @@
 from news import services as news_services
+from updates import services as updates_services
 from rest_framework import serializers
 
 from . import category_api, company_esg, donor_rules, period, scoring, spending
@@ -221,6 +222,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     impact = serializers.SerializerMethodField()
     # 近期新聞（LK-55）：依名稱自動比對的媒體報導，只有標題、媒體、日期、連結
     news = serializers.SerializerMethodField()
+    # 近期動態（LK-69）：官網上的社群帳號與近 12 個月的官網文章標題；都沒有是 null
+    updates = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
@@ -230,7 +233,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "news", "updated_at",
+            "spending", "mission", "impact", "news", "updates", "updated_at",
         )
 
     def get_grants(self, obj):
@@ -287,6 +290,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_news(self, obj):
         return news_services.for_org(obj)
+
+    def get_updates(self, obj):
+        return updates_services.for_org(obj)
 
     def get_since_roc_year(self, obj):
         return period.since_roc_year()

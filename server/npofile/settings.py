@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "crawling",
     "community",
     "news",
+    "updates",
 ]
 
 MIDDLEWARE = [

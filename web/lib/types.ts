@@ -303,6 +303,30 @@ export interface NewsItem {
   url: string;
 }
 
+/** 組織官網上的社群帳號（LK-69）：沒有的平台是空字串 */
+export interface OrgSocial {
+  facebook: string;
+  instagram: string;
+  youtube: string;
+  /** 有才嵌入 YouTube 最新影片（訪客按了才載入） */
+  youtube_channel_id: string;
+}
+
+/** 官網「最新消息」的文章：只有標題、日期、一句摘要、原文連結，圖片一律不存 */
+export interface OrgPost {
+  title: string;
+  url: string;
+  published_on: string;
+  summary: string;
+}
+
+/** 近期動態（LK-69）：近 12 個月、新到舊、最多 5 則 */
+export interface OrgUpdates {
+  social: OrgSocial | null;
+  posts: OrgPost[];
+  checked_on: string | null;
+}
+
 export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   public_raised: PublicRaised;
   representative: string;
@@ -342,6 +366,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   impact: OrgImpact | null;
   /** 近期新聞（LK-55）：近 90 天、新到舊、最多 10 則 */
   news: NewsItem[];
+  /** 近期動態（LK-69）：官網上的社群帳號與文章標題；都沒有是 null */
+  updates: OrgUpdates | null;
   updated_at: string;
 }
 

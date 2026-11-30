@@ -25,6 +25,7 @@ import { SpendingBar } from "./spending-bar";
 import { HashHighlight } from "./hash-highlight";
 import { ImpactTab } from "./impact-tab";
 import { OrgNews } from "./org-news";
+import { SocialLinks } from "./org-updates";
 import { PenaltyLevelTag } from "./penalty-level";
 import {
   Card,
@@ -530,6 +531,11 @@ function ContactFields({ org }: { org: OrgDetail }) {
           NA
         )}
       </Field>
+      {org.updates?.social && (
+        <Field label="社群">
+          <SocialLinks social={org.updates.social} />
+        </Field>
+      )}
       {org.donation_codes.length > 0 && (
         <Field label="發票捐贈碼">
           <span className="font-mono text-base font-bold tracking-wider">
