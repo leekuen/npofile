@@ -60,7 +60,8 @@ class LevelTests(TestCase):
 
     def doc(self, org, year, kind="annual"):
         from orgs.models import OrgDocument
-        return OrgDocument.objects.create(organization=org, year=year, kind=kind, title="年報", url="https://a.tw/r.pdf")
+        return OrgDocument.objects.create(organization=org, year=year, kind=kind, title="年報",
+                                          url=f"https://a.tw/{kind}-{year}.pdf")
 
     def level(self, org):
         org.refresh_from_db()
@@ -204,6 +205,18 @@ class LevelTests(TestCase):
         self.fin(org, y - 2, total_revenue=None, total_expenses=None, document_url=url)
         self.doc(org, y, kind="work")
         self.assertEqual(self.level(org), 4)  # 有檔案的年度也算進連續 3 年
+
+    def test_financial_document_counts_as_report(self):
+        # LK-86：官網的財報檔存成報告文件（沒有財務年度那一列）也算公開了財報，連續年度一樣算
+        org = self.layer2_org()
+        y = roc_now() - 1
+        self.doc(org, y, kind="annual")
+        self.assertEqual(self.level(org), 2)  # 年報不算財報
+        self.doc(org, y, kind="financial")
+        self.assertEqual(self.level(org), 3)
+        self.doc(org, y - 1, kind="financial")
+        self.fin(org, y - 2)  # 混著來：一年是報告文件、一年是財務年度
+        self.assertEqual(self.level(org), 4)
 
     def test_layer4_consecutive_and_report(self):
         org = self.layer2_org()
