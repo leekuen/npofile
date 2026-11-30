@@ -494,3 +494,59 @@ class CareTests(PickBase):
         animal = next(f for f in r["fields"] if f["code"] == "animal")
         self.assertEqual(animal["orgs"][0]["ubn"], d.ubn)
 
+
+
+class PoolTests(PickBase):
+    """引導模式「再推薦三個」（LK-80）：同一套候選與順序往下翻三個，翻到底繞回第 1 輪。"""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def seven(self):
+        orgs = [self.org(f"1000000{i}", f"第{i}流浪動物協會", level=7 - i) for i in range(7)]
+        for o in orgs:
+            self.raised(o)
+        categorize()
+        return [o.ubn for o in orgs]
+
+    def ubns(self, **params):
+        return [o["ubn"] for o in home.pool({"pick": "animal", **params})["orgs"]]
+
+    def test_rounds_follow_guide_order_and_wrap(self):
+        u = self.seven()
+        guide = next(f for f in home.guide()["fields"] if f["code"] == "animal")
+        self.assertEqual(self.ubns(), [o["ubn"] for o in guide["orgs"]])  # 第 1 輪＝引導模式那三張
+        self.assertEqual(self.ubns(round=1), u[3:6])
+        self.assertEqual(self.ubns(round=2), u[6:7])
+        r = home.pool({"pick": "animal", "round": "3"})
+        self.assertEqual((r["round"], r["rounds"], r["total"], [o["ubn"] for o in r["orgs"]]), (0, 3, 7, u[:3]))
+
+    def test_bad_round_and_pick(self):
+        u = self.seven()
+        for bad in ("-2", "abc", ""):
+            self.assertEqual(self.ubns(round=bad), u[:3])
+        self.assertIsNone(home.pool({"pick": "nope"}))
+        self.assertIsNone(home.pool({"pick": "other"}))
+        self.assertIsNone(home.pool({}))
+
+    def test_care_changes_order(self):
+        u = self.seven()
+        last = Organization.objects.get(ubn=u[6])
+        OrgMission.objects.create(organization=last, text="幫浪浪找家。", summary="幫浪浪找家")
+        self.assertEqual(self.ubns(care="mission")[0], u[6])
+        self.assertEqual(self.ubns(care="mission", round=1), u[2:5])
+
+    def test_penalty_excluded(self):
+        u = self.seven()
+        Penalty.objects.create(organization=Organization.objects.get(ubn=u[4]), decided_on=self.today - timedelta(days=30))
+        self.assertEqual(self.ubns(round=1), [u[3], u[5], u[6]])
+        self.assertEqual(home.pool({"pick": "animal"})["total"], 6)
+
+    def test_api(self):
+        u = self.seven()
+        r = APIClient().get("/api/home/guide/pool", {"pick": "animal", "round": 1}).json()["pool"]
+        self.assertEqual((r["code"], r["round"], r["rounds"], [o["ubn"] for o in r["orgs"]]), ("animal", 1, 3, u[3:6]))
+        self.assertIsNone(APIClient().get("/api/home/guide/pool", {"pick": "x"}).json()["pool"])

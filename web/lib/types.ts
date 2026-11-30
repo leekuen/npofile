@@ -732,6 +732,13 @@ export type YearSpending = {
   line: string;
 };
 
+/** 引導模式「再推薦三個」（LK-80）：一個領域第 round 輪（0 起算）的推薦，共 rounds 輪、total 個符合 */
+export interface GuidePool extends FieldPicks {
+  round: number;
+  rounds: number;
+  total: number;
+}
+
 /** 首頁引導模式（LK-51）：每個公益大類最多三張推薦卡；0 張的大類另列 */
 export interface Guide {
   penalty_sources: string[];
