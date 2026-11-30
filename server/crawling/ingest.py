@@ -144,7 +144,10 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                     if "orgs" in src.options:  # 名稱對統編的名冊（約十萬筆，逐筆讀，不一次載入物件）
                         values["orgs"] = Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000)
                     if "have" in src.options:  # 已經收過的財報（決算、會員財報備查後不會再變），不再下載
-                        values["have"] = set(CrawlRecord.objects.filter(source=source).values_list("external_id", flat=True))
+                        have = CrawlRecord.objects.filter(source=source)
+                        if src.parser_version:  # 舊版規則解析的報告不算收過，重新下載再解析一次（LK-74）
+                            have = have.filter(payload__parser__gte=src.parser_version)
+                        values["have"] = set(have.values_list("external_id", flat=True))
                     if "orgs_city" in src.options:
                         values["orgs_city"] = Organization.objects.values_list("ubn", "name", "city").iterator(chunk_size=5000)
                     if "moenv_api_key" in src.options:

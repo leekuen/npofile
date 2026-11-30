@@ -4,8 +4,9 @@
 檔名固定為「{民國年度}_financial-report_{會員編號}[_NN].pdf」。報告是各會員自己的財務報表（多半是會計師查核報告），
 格式不一、多數是掃描檔：先讀 PDF 文字，讀不到再用影像辨識（OCR）。
 
-找「捐款收入／捐贈收入」（有「…合計」優先）與「收入合計／收入總計」兩行，取最左邊的金額（本年度欄）；
-捐款大於收入合計、或讀不到其中一個，就不給數字（只留報告連結），不猜。
+找「捐款收入／捐贈收入」（有「…合計」優先）、「收入合計／收入總計」與「支出合計／費用總計」三行，取最左邊的金額（本年度欄）；
+捐款大於收入合計就整頁不採用；讀不到的欄位留空，不猜，也不自己加總（公司格式的損益表沒有合計行，就只有捐款）。
+支出合計常印在下一頁，捐款那頁沒有就看下一頁（LK-74）。
 
 網站前台資料來源：
 - 會員清單：`https://api.oen.tw/api/donee/twnpos/articles?tags=…&limit=500`（網站自己一次要 500 筆）
@@ -44,13 +45,20 @@ DRIVE_ID_RE = re.compile(r"(?:/folders/|/file/d/|[?&]id=)([\w-]{10,})")
 FILE_RE = re.compile(r"^(\d{3})_financial-report_([A-Z]\d{3,5})(?:_(\d+))?\.pdf$", re.I)
 MAX_PDF_BYTES = 80_000_000   # 太大的檔（多半是整本年報掃描）不下載
 OCR_PAGES = 15               # 影像辨識最多看前幾頁找收支表
+# 解析規則的版本：改了讀數字的規則就加一，舊版讀過的報告下次會重新下載、重新解析（LK-74）
+# 1＝捐款收入、收入合計（LK-25）；2＝加讀支出合計
+PARSER_VERSION = 2
 
 # 影像辨識常把繁體認成簡體，比對科目名稱前先換回來
 S2T = str.maketrans({"计": "計", "赠": "贈", "总": "總", "额": "額", "费": "費", "业": "業", "务": "務",
-                     "补": "補", "资": "資", "际": "際", "项": "項"})
+                     "补": "補", "资": "資", "际": "際", "项": "項", "经": "經", "净": "淨", "会": "會"})
 # 教會等宗教團體的捐款科目叫「奉獻收入」（辨識常多認一個字，例「奉獻献收入」）
 DONATION_RE = re.compile(r"^(?:捐(?:款|贈|助)|奉獻.?)收入(?:合計|總計)?$")
-TOTAL_RE = re.compile(r"^(?:(?:本期)?收入(?:合計|總計|總額)|總收入)$")
+# 辨識常把「合計」多認一個字（「支出合計计」）；預算對照表叫「本會經費收入／支出」；「本期收入／支出」是現金出納表的，不收
+TOTAL_RE = re.compile(r"^(?:(?:本期)?收入(?:合計|總計|總額|淨額)計?|總收入|經費總收入(?:合計)?計?|本會(?:經費)?收入)$")
+EXPENSE_RE = re.compile(r"^(?:(?:支出|費用|成本及費用)(?:合計|總計|總額)計?|總支出|經費總支出(?:合計)?計?|本會(?:經費)?支出)$")
+# 科目後面的附註（「捐贈收入（附註三及十五）」）比對前拿掉
+NOTE_RE = re.compile(r"[（(][^（()）]*[）)]$")
 # 金額要有正確的千分位（辨識雜訊常把數字拆錯）；小於 1,000 的不算
 AMOUNT_RE = re.compile(r"^\(?-?\d{1,3}(?:,\d{3})+\)?$")
 
@@ -148,29 +156,57 @@ def list_reports(client: PoliteClient, link: str) -> list[ReportFile]:
 # ── 解析 ───────────────────────────────────────────────────────────────────
 
 
-def pick_values(tokens: Iterable[tuple[float, float, float, str]], row_tol: float) -> dict[str, int] | None:
-    """一頁的詞（行座標, 左, 右, 文字）→ 捐款收入與收入合計（本年度＝同一行最左邊的金額）。
+def _clean(tokens: Iterable[tuple[float, float, float, str]]) -> list[tuple[float, float, float, str]]:
+    out = []
+    for r, a, b, t in tokens:
+        t = re.sub(r"\s", "", t.translate(S2T))
+        out.append((r, a, b, NOTE_RE.sub("", t) if not AMOUNT_RE.match(t) else t))
+    return out
 
-    找不到捐款收入回 None；收入合計讀不到可以留空（有些表沒有這行，或辨識漏掉），但捐款大於收入合計就整頁不採用。"""
-    toks = [(r, a, b, re.sub(r"\s", "", t.translate(S2T))) for r, a, b, t in tokens]
 
-    def value(pattern: re.Pattern, prefer_subtotal: bool) -> int | None:
-        labels = [t for t in toks if pattern.match(t[3])]
-        if prefer_subtotal:
-            labels = [t for t in labels if t[3].endswith(("合計", "總計"))] or labels
-        for lab in labels:
-            nums = sorted((t for t in toks if AMOUNT_RE.match(t[3]) and abs(t[0] - lab[0]) <= row_tol and t[1] > lab[2]),
-                          key=lambda t: t[1])
-            if nums:
-                return int(nums[0][3].strip("()").replace(",", ""))
+# 同一行右邊又出現別的科目（左右兩欄的表：「收入合計 … 支出合計 …」），金額只算到那裡為止
+OTHER_LABEL_RE = re.compile(r"收入|支出|費用|成本|餘絀")
+
+
+def _value(toks: list, pattern: re.Pattern, row_tol: float, prefer_subtotal: bool = False) -> int | None:
+    """科目那一行、科目右邊最左邊的金額（本年度欄）；括號（負數寫法）拿掉。"""
+    labels = [t for t in toks if pattern.match(t[3])]
+    if prefer_subtotal:
+        labels = [t for t in labels if t[3].endswith(("合計", "總計"))] or labels
+    for lab in labels:
+        row = [t for t in toks if abs(t[0] - lab[0]) <= row_tol and t[1] > lab[2]]
+        stop = min((t[1] for t in row if OTHER_LABEL_RE.search(t[3])), default=float("inf"))
+        nums = sorted((t for t in row if AMOUNT_RE.match(t[3]) and t[1] < stop), key=lambda t: t[1])
+        if nums:
+            return int(nums[0][3].strip("()").replace(",", ""))
+    return None
+
+
+def pick_expense(tokens: Iterable[tuple[float, float, float, str]], row_tol: float, donation: int,
+                 income_total: int | None) -> int | None:
+    """一頁的支出合計；跟收入差太多（五倍以上）多半是對錯行或讀到別張表，不收。"""
+    expense = _value(_clean(tokens), EXPENSE_RE, row_tol)
+    if expense is None or expense <= 0:
         return None
+    if income_total is not None and not income_total / 5 <= expense <= income_total * 5:
+        return None
+    if expense < donation / 5:
+        return None
+    return expense
 
-    donation, total = value(DONATION_RE, True), value(TOTAL_RE, False)
+
+def pick_values(tokens: Iterable[tuple[float, float, float, str]], row_tol: float) -> dict[str, int] | None:
+    """一頁的詞（行座標, 左, 右, 文字）→ 捐款收入、收入合計、支出合計（本年度＝同一行最左邊的金額）。
+
+    找不到捐款收入回 None；收入合計、支出合計讀不到可以留空（有些表沒有這行、在下一頁，或辨識漏掉），
+    但捐款大於收入合計就整頁不採用。"""
+    toks = _clean(tokens)
+    donation, total = _value(toks, DONATION_RE, row_tol, True), _value(toks, TOTAL_RE, row_tol)
     if donation is None:
         return None
     if total is not None and donation > total:  # 對錯行了，整頁不採用
         return None
-    return {"donation": donation, "income_total": total}
+    return {"donation": donation, "income_total": total, "expense_total": pick_expense(toks, row_tol, donation, total)}
 
 
 def _text_pages(pdf: bytes) -> Iterator[list]:
@@ -190,22 +226,37 @@ def _ocr_pages(pdf: bytes) -> Iterator[list]:
         yield [((b[0][1] + b[2][1]) / 2, b[0][0], b[1][0], t) for b, t, _conf in result or []]
 
 
+EMPTY = {"donation": None, "income_total": None, "expense_total": None, "method": ""}
+
+
+def _scan(pages: Iterator[list], row_tol: float) -> dict | None:
+    """第一個讀得到捐款的頁；那頁沒有支出合計就看下一頁（收支表常跨頁）。"""
+    found = None
+    for words in pages:
+        if found is not None:
+            found["expense_total"] = pick_expense(words, row_tol, found["donation"], found["income_total"])
+            return found
+        if values := pick_values(words, row_tol):
+            if values["expense_total"] is not None:
+                return values
+            found = values
+    return found
+
+
 def parse_report(pdf: bytes, ocr: bool = True) -> dict:
-    """→ {"donation", "income_total", "method"}；讀不到數字時 donation/income_total 為 None。"""
+    """→ {"donation", "income_total", "expense_total", "method"}；讀不到的數字是 None。"""
     try:
-        for words in _text_pages(pdf):
-            if values := pick_values(words, row_tol=3):
-                return {**values, "method": "文字"}
+        if values := _scan(_text_pages(pdf), row_tol=3):
+            return {**values, "method": "文字"}
     except (PDFSyntaxError, PSException, ValueError, KeyError):
         pass
     if ocr:
         try:
-            for words in _ocr_pages(pdf):
-                if values := pick_values(words, row_tol=18):
-                    return {**values, "method": "影像辨識"}
+            if values := _scan(_ocr_pages(pdf), row_tol=18):
+                return {**values, "method": "影像辨識"}
         except Exception:  # noqa: BLE001 — 單一檔案辨識失敗不中斷整批
             pass
-    return {"donation": None, "income_total": None, "method": ""}
+    return dict(EMPTY)
 
 
 # ── 抓取 ───────────────────────────────────────────────────────────────────
@@ -246,7 +297,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             resp = client.get("https://drive.google.com/uc", params={"export": "download", "id": rf.file_id})
             pdf = resp.content
             values = parse_report(pdf) if len(pdf) <= MAX_PDF_BYTES and pdf[:4] == b"%PDF" else \
-                {"donation": None, "income_total": None, "method": ""}
+                dict(EMPTY)
             yield Item(
                 kind="financial",
                 ubn=hit[0],
@@ -256,6 +307,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
                     "year": rf.year,
                     "contributions": values["donation"],
                     "total_revenue": values["income_total"],
+                    "total_expenses": values["expense_total"],
                     "document_url": rf.view_url,
                     "document_title": f"{m.name} {rf.year} 年度財務報告（自律聯盟）",
                     # 年度財務的「怎麼來的」：讀 PDF 文字＝text、影像辨識＝ocr、都讀不到就只留報告連結
@@ -263,5 +315,6 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
                     "notes": "掃描檔用影像辨識讀出，可能有誤" if values["method"] == "影像辨識" else "",
                     "filer_name": m.name,
                     "filer_no": m.no,
+                    "parser": PARSER_VERSION,
                 },
             )
