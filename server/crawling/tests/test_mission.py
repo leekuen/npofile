@@ -6,6 +6,7 @@ from unittest import mock
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.utils import timezone
 from django.test import RequestFactory, TestCase, override_settings
 from npofile_crawler.items import Item
 
@@ -206,6 +207,14 @@ class MissionSourcesTests(TestCase):
         with mock.patch("crawling.mission_targets.shutil.which", return_value="/usr/bin/claude"):
             s = mission_targets.summarizer()
         self.assertIsInstance(s, mission.ClaudeCodeSummarizer)
+
+    def test_first_sentence_orgs_first_when_claude_available(self):
+        a = Organization.objects.create(ubn="11111111", name="甲會", website="https://a.example.org/")
+        b = Organization.objects.create(ubn="22222222", name="乙會", website="https://b.example.org/")
+        OrgMission.objects.create(organization=b, text="x", summary="x", origin="website", summary_method="first_sentence")
+        OrgMissionCheck.objects.create(ubn=b.ubn, website=b.website, checked_at=timezone.now())  # 剛找過，平常排最後
+        self.assertEqual([t[0] for t in mission_targets.targets()][:2], [a.ubn, b.ubn])
+        self.assertEqual([t[0] for t in mission_targets.targets(redo_first=True)][0], b.ubn)
 
     def test_first_sentence_records_redone_when_claude_available(self):
         run_source(self.source, items=[item(method="first_sentence")])
