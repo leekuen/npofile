@@ -19,8 +19,8 @@ check: ticket-lint dup-lint migration-lint test-crawler test-server test-deploy 
 
 # ── 專案（NPOFile）────────────────────────────────────────────────────
 
-setup-dev: ## 第一次開發：建後端 venv、裝套件、建資料庫；裝前台套件
-	cd server && python -m venv .venv
+setup-dev: ## 第一次開發：建後端 venv（自動挑 Python 3.12～3.14）、裝套件、建資料庫；裝前台套件
+	bash scripts/setup-dev.sh venv
 	$(MAKE) setup-dev-deps
 
 setup-dev-deps:
@@ -28,6 +28,7 @@ setup-dev-deps:
 	$(MAKE) dev-db
 	cd server && $(PY) manage.py migrate
 	cd web && npm ci
+	bash scripts/setup-dev.sh ocr-hint
 
 dev-db: ## 本機 PostgreSQL：這棵工作樹的資料庫還沒有就從範本複製（server/.env 用 SQLite 時略過；LK-75）
 	@if grep -qE '^DATABASE_URL=postgres' server/.env 2>/dev/null; then bash scripts/dev-db.sh create; else echo "[dev-db] server/.env 沒設 PostgreSQL，用 SQLite"; fi
