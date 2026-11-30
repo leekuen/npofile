@@ -2,7 +2,7 @@
 
 - 網址是 PDF／Google 雲端檔：就是那份報告（年度、種類照組織填的）。
 - 網址是網頁：從那頁出發照官網爬蟲（orgsite）的規則找報告（同站、最多 MAX_PAGES 頁）；
-  沒找到組織說的那一份（同年度同種類），就把網頁本身當成網頁形式的報告。
+  沒找到組織說的那一份（同年度同種類），而且網頁標題或網址看得出是報告，就把網頁本身當成網頁形式的報告。
 - 財務報告 PDF、主機設了讀報告的金鑰：順便讀出財務數字，一樣待審核。
 - 只讀公開網路：網址（含轉址後）的主機解析到 localhost、私有網段等內部位址就不讀，免得被拿來探內網。
 
@@ -14,7 +14,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import socket
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from bs4 import BeautifulSoup
 from django.conf import settings
@@ -106,7 +106,9 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]
         page_url, title = _page_title(client, sub.url)  # 先確定這頁打得開
         found = [d for d in orgsite.discover(client, sub.url, period.since_roc_year(), max_pages=MAX_PAGES)
                  if not d.is_donor_list]
-        if not any(d.year == sub.year and d.doc_kind == sub.kind for d in found):
+        # 沒找到組織說的那一份，而且網頁標題或網址看得出是報告（年報做成網頁）：收網頁本身；首頁、列表頁不收
+        looks_like_report = bool(orgsite.WEB_REPORT_RE.search(f"{title} {unquote(urlparse(page_url).path)}"))
+        if looks_like_report and not any(d.year == sub.year and d.doc_kind == sub.kind for d in found):
             docs.append(orgsite.DocLink(sub.year, sub.kind, (title or default_title)[:200], page_url, sub.url))
         docs.extend(d for d in found if d.url != page_url)
     items = [d.item(ubn) for d in docs]
@@ -142,21 +144,29 @@ def process(sub: OrgSubmission, client: PoliteClient, extractor=None) -> OrgSubm
         log.info("org_submit #%s %s failed: %s", sub.pk, sub.url, exc)
         sub.status, sub.result = OrgSubmission.Status.FAILED, f"讀不到：{type(exc).__name__} {exc}"[:500]
     else:
-        run = run_source(source(), items=items)
+        # 本站已經有、種類也一樣的報告不再送審（核准也只是把來源改寫成「組織提供」）；
+        # 種類不同的照送，讓管理員決定（例：合訂的「工作報告及財務報告」本站歸成財務報告，組織說也是工作報告）
+        existing = dict(OrgDocument.objects.filter(organization=sub.organization)
+                        .values_list("url", "kind"))
+        docs = [i for i in items if i.kind == "document"]
+        have = [i for i in docs if existing.get(i.payload()["url"]) == i.payload()["doc_kind"]]
+        new_items = [i for i in items if i not in have]
+        run = run_source(source(), items=new_items)
         records = list(CrawlRecord.objects.filter(run=run))
         note = _review_note(sub)
         for r in records:
-            r.review_note = note
+            other = existing.get(r.payload.get("url")) if r.kind == "document" else None
+            r.review_note = (note + (f"；本站目前把這份歸成「{dict(OrgDocument.Kind.choices)[other]}」，"
+                                     "核准會改成這裡的種類" if other else ""))[:300]
         CrawlRecord.objects.bulk_update(records, ["review_note"])
         sub.found = len(records)
-        have = OrgDocument.objects.filter(organization=sub.organization,
-                                          url__in=[i.payload().get("url") for i in items]).count()
+        have_text = f"，{len(have)} 份本站已經有" if have else ""
         if records:
             sub.status = OrgSubmission.Status.READ
-            sub.result = f"讀到 {len(items)} 筆，{len(records)} 筆進待審核" + (f"（其中 {have} 份本站已經有）" if have else "")
+            sub.result = f"讀到 {len(items)} 筆{have_text}，{len(records)} 筆進待審核"
         elif items:
             sub.status = OrgSubmission.Status.READ
-            sub.result = f"讀到 {len(items)} 筆，之前都送過了，沒有新的要審"
+            sub.result = f"讀到 {len(items)} 筆{have_text}，沒有新的要審"
         else:
             sub.status, sub.result = OrgSubmission.Status.NOTHING, "沒找到報告"
     sub.read_at = timezone.now()
