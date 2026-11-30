@@ -13,6 +13,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from npofile_crawler.website import clean as clean_website
 from npofile_crawler import donors as donor_names
 from npofile_crawler import judicial, labor
 from npofile_crawler.grants import OrgMatcher
@@ -602,7 +603,7 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
     前面來源的不被後面的蓋掉。順便帶來的官方網站只補組織目前空白的官網。"""
     d = rec.payload
     notes = []
-    website = (d.get("website") or "").strip()[:500]
+    website = clean_website(d.get("website"))
     if website and not org.website:
         org.website = website
         org.save(update_fields=["website"])
