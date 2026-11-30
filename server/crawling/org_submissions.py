@@ -146,10 +146,16 @@ def process(sub: OrgSubmission, client: PoliteClient, extractor=None) -> OrgSubm
     else:
         # 本站已經有、種類也一樣的報告不再送審（核准也只是把來源改寫成「組織提供」）；
         # 種類不同的照送，讓管理員決定（例：合訂的「工作報告及財務報告」本站歸成財務報告，組織說也是工作報告）
-        existing = dict(OrgDocument.objects.filter(organization=sub.organization)
-                        .values_list("url", "kind"))
+        rows = OrgDocument.objects.filter(organization=sub.organization).values_list("url", "kind", "also_report")
+        existing = {url: kind for url, kind, _ in rows}
+        both = {url for url, _, also in rows if also}  # 合訂本（LK-122）：財報、年報／工作報告都算了
+
+        def already(i):
+            p = i.payload()
+            return existing.get(p["url"]) == p["doc_kind"] or (p["url"] in both and p["doc_kind"] in ("annual", "work"))
+
         docs = [i for i in items if i.kind == "document"]
-        have = [i for i in docs if existing.get(i.payload()["url"]) == i.payload()["doc_kind"]]
+        have = [i for i in docs if already(i)]
         new_items = [i for i in items if i not in have]
         run = run_source(source(), items=new_items)
         records = list(CrawlRecord.objects.filter(run=run))
@@ -157,7 +163,8 @@ def process(sub: OrgSubmission, client: PoliteClient, extractor=None) -> OrgSubm
         for r in records:
             other = existing.get(r.payload.get("url")) if r.kind == "document" else None
             r.review_note = (note + (f"；本站目前把這份歸成「{dict(OrgDocument.Kind.choices)[other]}」，"
-                                     "核准會改成這裡的種類" if other else ""))[:300]
+                                     + ("核准後財報與工作報告兩種都算（合訂本）"
+                                        if "financial" in (other, r.payload.get("doc_kind")) else "核准會改成這裡的種類") if other else ""))[:300]
         CrawlRecord.objects.bulk_update(records, ["review_note"])
         sub.found = len(records)
         have_text = f"，{len(have)} 份本站已經有" if have else ""
