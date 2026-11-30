@@ -17,7 +17,7 @@ from django.utils import timezone
 from news import services as news_services
 from news.models import NewsArticle
 
-from . import category_api, mission, period, scoring, spending, taxonomy
+from . import category_api, logo, mission, period, scoring, spending, taxonomy
 from .models import (
     AnnualFundraising,
     Donation,
@@ -169,6 +169,8 @@ def _pick_card(org: Organization, code: str, today: date, missions: dict[int, di
     campaign = _campaign(org, code, today) or _any_live(org, today)
     return {
         "ubn": org.ubn, "name": org.name, "city": org.city, "level": org.disclosure_level,
+        # Logo（LK-68）：有顯示中的才有網址；沒有前台用字母章（LK-72）
+        "logo_url": logo.list_url(org),
         "raised_5y": org.raised_5y or 0,
         # 經費（LK-53）：最近一年「每 100 元花在哪」一行；沒有就 None，前台退回近 5 年實募
         "spending": lines.get(org.id),
@@ -212,7 +214,8 @@ def _picks_for(code: str, params, cares: tuple[str, ...] = ()) -> dict:
               .values("organization").annotate(s=Sum("raised")).values("s"))
     penalized = Penalty.objects.filter(organization=OuterRef("pk")).filter(scoring.penalty_shown_q())
     live = Project.objects.filter(_live(today=today), organization=OuterRef("pk"))
-    ranked = (qs.annotate(pen=Exists(penalized), has_live=Exists(live), raised_5y=Subquery(raised))
+    # logo_url（LK-78）：推薦卡頂端的頭像，一次帶出、不逐筆查
+    ranked = (logo.with_logo(qs).annotate(pen=Exists(penalized), has_live=Exists(live), raised_5y=Subquery(raised))
               .filter(pen=False).filter(Q(has_live=True) | Q(raised_5y__gt=0))
               .order_by("-disclosure_level", "-has_live", F("raised_5y").desc(nulls_last=True), "name"))
     if cares:
@@ -318,7 +321,9 @@ def _build_guide(cares: tuple[str, ...] = ()) -> dict:
             continue
         picks = _picks_for(f.code, {"field": f.code}, cares)
         if picks["orgs"]:
-            fields.append({"code": f.code, "label": f.label, "count": counts.get(f.code, 0), "orgs": picks["orgs"]})
+            # subs（LK-78）：領域方塊上那一行「這個領域在做什麼」，取 taxonomy 前 4 個小類
+            fields.append({"code": f.code, "label": f.label, "count": counts.get(f.code, 0),
+                           "subs": [s.label for s in f.subs[:4]], "orgs": picks["orgs"]})
         else:
             empty.append({"code": f.code, "label": f.label})
     return {"penalty_sources": list(PENALTY_SOURCES.values()), "fields": fields, "empty": empty,

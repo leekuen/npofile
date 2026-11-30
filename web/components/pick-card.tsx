@@ -2,95 +2,142 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { formatMoney, formatRocDate } from "@/lib/format";
+import { avatarColor } from "@/lib/org-avatar";
 import type { FieldPickOrg } from "@/lib/types";
 
 import { newsDate } from "./org-news";
-import { LevelBadge, LevelProgress, levelName } from "./ui";
+import { OrgAvatar } from "./org-avatar";
+import { LevelBadge } from "./ui";
 
 /**
- * 推薦卡（LK-52）：引導模式與領域區共用。每一行回答一件捐款人在意的事，點了到組織頁對應分頁。
- * 沒有資料的行照樣列、寫「尚無資料」，讓人知道我們有查。
- * 理念（LK-54）：後端送了那一欄才出現那一行。經費（LK-53）沒有「每 100 元」時退回近 5 年實募。
- * 新聞（LK-55）連到新聞原文（另開新分頁），其他行連組織頁。
+ * 推薦卡（LK-52，LK-78 改版）：引導模式與領域區共用。
+ * 上方領域色頂帶＋頭像（Logo 或字母章），理念當主角；下面一排標籤（募款中、近 5 年無重大／一般裁罰）、
+ * 捐款用途與經費兩行、近期新聞一行，底部「看完整檔案」。整張卡點了到組織頁；裁罰標籤到裁罰分頁、新聞另開原文。
+ * 沒有資料的行照樣列、寫「尚無資料」，讓人知道我們有查（LK-52）。
  */
-export function PickCard({ o, penaltySources }: { o: FieldPickOrg; penaltySources: string[] }) {
+export function PickCard({ o, field, penaltySources }: { o: FieldPickOrg; field?: string; penaltySources: string[] }) {
   const base = `/orgs/${o.ubn}`;
+  const color = avatarColor(field);
   return (
-    <article className="flex h-full flex-col rounded-xl border border-ink-200 bg-white p-4 transition duration-200 hover:border-brand-300 hover:shadow-[var(--shadow-card-hover)]">
-      <h3 className="min-w-0">
-        <Link href={base} className="font-semibold text-brand-900 underline-offset-2 hover:underline">
-          {o.name}
-        </Link>
-      </h3>
-      {o.city && <p className="mt-0.5 text-xs text-ink-600">{o.city}</p>}
-      <ul className="mt-3 divide-y divide-ink-100 border-t border-ink-100 text-sm">
+    <article className="group/card relative flex h-full flex-col overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-[var(--shadow-card)] transition duration-200 hover:-translate-y-1 hover:border-brand-300 hover:shadow-[var(--shadow-card-hover)] motion-reduce:hover:translate-y-0">
+      <div
+        aria-hidden
+        className="h-20 shrink-0"
+        style={{
+          background: `radial-gradient(120% 140% at 100% 0%, ${color}38, transparent 60%), linear-gradient(135deg, ${color}26, ${color}08)`,
+        }}
+      />
+      <div className="-mt-10 flex items-end justify-between gap-3 px-5">
+        <OrgAvatar name={o.name} field={field} logoUrl={o.logo_url} variant="pick" />
+        <span className="mb-1">
+          <LevelBadge level={o.level} />
+        </span>
+      </div>
+
+      <div className="flex flex-1 flex-col px-5 pt-3 pb-5">
+        <h3 className="font-display text-lg leading-snug font-bold text-ink-900">
+          {/* 整張卡的連結：after 撐滿整張卡 */}
+          <Link href={base} className="line-clamp-2 after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
+            {o.name}
+          </Link>
+        </h3>
+        {o.city && <p className="mt-0.5 text-xs text-ink-600">{o.city}</p>}
+
         {o.mission !== undefined && (
-          <Row label="理念" href={base}>
+          <div className="mt-4">
             {o.mission ? (
-              <>
-                <span className="line-clamp-3 text-ink-900">{o.mission.summary}</span>
-                {o.mission.summarized_by_site && <span className="mt-0.5 block text-xs text-ink-500">由本站摘要</span>}
-              </>
+              <blockquote className="border-l-4 pl-3 text-[15px] leading-relaxed text-ink-800" style={{ borderColor: `${color}55` }}>
+                <span className="line-clamp-4">{o.mission.summary}</span>
+                {o.mission.summarized_by_site && <span className="mt-1 block text-xs text-ink-500">由本站摘要</span>}
+              </blockquote>
+            ) : (
+              <p className="text-sm text-ink-500">理念：尚無資料</p>
+            )}
+          </div>
+        )}
+
+        <ul className="mt-4 flex flex-wrap gap-1.5 text-xs font-medium">
+          {o.campaign && (
+            <li className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-brand-800 ring-1 ring-brand-200">
+              <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-brand-600 motion-reduce:animate-none" />
+              募款中
+            </li>
+          )}
+          <li className="relative z-10">
+            <Link
+              href={`${base}?tab=penalties`}
+              title={penaltySources.length ? `查過的來源：${penaltySources.join("、")}` : undefined}
+              className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 ring-1 ring-emerald-200 transition-colors hover:bg-emerald-100"
+            >
+              <span aria-hidden>✓</span>近 5 年無重大／一般裁罰
+            </Link>
+          </li>
+        </ul>
+
+        <dl className="mt-4 space-y-3 border-t border-ink-100 pt-4 text-sm">
+          <Fact label="捐款用途">
+            <Purpose o={o} />
+          </Fact>
+          <Fact label="經費">
+            {o.spending ? (
+              <Spending line={o.spending} color={color} />
+            ) : o.raised_5y > 0 ? (
+              <span className="tabular-nums text-ink-900">近 5 年實募 {formatMoney(o.raised_5y)}</span>
             ) : (
               <NoData />
             )}
-          </Row>
-        )}
-        <Row label="捐款用途" href={purposeHref(o, base)}>
-          <Purpose o={o} />
-        </Row>
-        <Row label="裁罰紀錄" href={`${base}?tab=penalties`}>
-          <span className="text-ink-900">近 5 年沒有重大或一般的裁罰紀錄</span>
-          {penaltySources.length > 0 && (
-            <span className="mt-0.5 block text-xs text-ink-500">查過的來源：{penaltySources.join("、")}</span>
-          )}
-        </Row>
-        <Row label="經費" href={`${base}?tab=${o.spending || o.raised_5y <= 0 ? "finance" : "donations"}`}>
-          {o.spending ? (
-            <Spending line={o.spending} />
-          ) : o.raised_5y > 0 ? (
-            <span className="tabular-nums text-ink-900">近 5 年實募 {formatMoney(o.raised_5y)}</span>
-          ) : (
-            <NoData />
-          )}
-        </Row>
-        <Row label="揭露層級" href={base}>
-          <span className="flex items-center gap-2">
-            <LevelBadge level={o.level} />
-            <span className="text-ink-700">{levelName(o.level)}</span>
+          </Fact>
+          <Fact label="近期新聞">
+            {o.news ? (
+              <a
+                href={o.news.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="relative z-10 block rounded-sm text-ink-900 underline decoration-ink-300 underline-offset-2 hover:text-brand-900 hover:decoration-brand-400"
+              >
+                <span className="line-clamp-2">{o.news.title}</span>
+                <span className="mt-0.5 block text-xs text-ink-600 no-underline">
+                  <span className="font-num tabular-nums">{newsDate(o.news.published_at)}</span>
+                  <span aria-hidden className="mx-1.5 text-ink-300">·</span>
+                  {o.news.media}
+                  <span aria-hidden> ↗</span>
+                  <span className="sr-only">（另開新視窗）</span>
+                </span>
+              </a>
+            ) : (
+              <NoData />
+            )}
+          </Fact>
+        </dl>
+
+        <div className="mt-auto pt-5">
+          <span
+            aria-hidden
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-800 transition-colors group-hover/card:bg-brand-700 group-hover/card:text-white"
+          >
+            看完整檔案
+            <span className="transition-transform group-hover/card:translate-x-1">→</span>
           </span>
-          <LevelProgress level={o.level} className="mt-2 max-w-40" />
-        </Row>
-        {o.news ? (
-          <Row label="近期新聞" href={o.news.url} external>
-            <span className="line-clamp-2 text-ink-900">{o.news.title}</span>
-            <span className="mt-0.5 block text-xs text-ink-600">
-              <span className="font-num tabular-nums">{newsDate(o.news.published_at)}</span>
-              <span aria-hidden className="mx-1.5 text-ink-300">·</span>
-              <span className="whitespace-nowrap">{o.news.media}</span>
-            </span>
-          </Row>
-        ) : (
-          <Row label="近期新聞" href={base}>
-            <NoData />
-          </Row>
-        )}
-      </ul>
+        </div>
+      </div>
     </article>
   );
 }
 
-function purposeHref(o: FieldPickOrg, base: string) {
-  const id = o.campaign?.project_id || o.latest_project?.project_id;
-  return `${base}?tab=projects${id ? `#p-${id}` : ""}`;
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2">
+      <dt className="pt-px text-xs font-medium text-ink-500">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  );
 }
 
 function Purpose({ o }: { o: FieldPickOrg }) {
   if (o.campaign) {
     return (
       <>
-        <span className="mr-1.5 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-800">募款中</span>
-        <span className="text-ink-900">{o.campaign.name}</span>
+        <span className="line-clamp-2 text-ink-900">{o.campaign.name}</span>
         <span className="mt-0.5 block text-xs tabular-nums text-ink-600">
           預募 {formatMoney(o.campaign.target)}・至 {formatRocDate(o.campaign.end_date)}
         </span>
@@ -100,7 +147,7 @@ function Purpose({ o }: { o: FieldPickOrg }) {
   if (o.latest_project) {
     return (
       <>
-        <span className="text-ink-900">{o.latest_project.name}</span>
+        <span className="line-clamp-2 text-ink-900">{o.latest_project.name}</span>
         <span className="mt-0.5 block text-xs text-ink-600">
           最近一次公益勸募{o.latest_project.year ? `（${o.latest_project.year} 年）` : ""}
         </span>
@@ -110,21 +157,40 @@ function Purpose({ o }: { o: FieldPickOrg }) {
   return <NoData />;
 }
 
-/** 「每 100 元：服務 78／行政 15（114 年財報）」→ 括號裡的年度與來源放到下一行小字，跟其他行一樣 */
-function Spending({ line }: { line: string }) {
-  const m = line.match(/^(.*)（([^（）]*)）$/);
-  // 「服務 78」這種一項不拆成兩行：以「：」「／」切開，每一段不換行
-  const pieces = (m ? m[1] : line).match(/[^：／]+[：／]?/g) ?? [line];
+/**
+ * 「每 100 元：服務 78／行政 15／募款 7（114 年財報）」→ 一條分段長條＋下面各段數字；
+ * 讀不懂格式就照原文顯示。第一段（服務）用領域色，其他段用灰階。
+ */
+function Spending({ line, color }: { line: string; color: string }) {
+  const m = line.match(/^(.*?)：(.*?)(?:（([^（）]*)）)?$/);
+  const parts = m
+    ? m[2].split("／").map((p) => {
+        const x = p.trim().match(/^(.*?)\s*(\d+)$/);
+        return x ? { label: x[1], value: Number(x[2]) } : null;
+      })
+    : [];
+  if (!m || parts.length === 0 || parts.some((p) => p === null)) {
+    return <span className="tabular-nums text-ink-900">{line}</span>;
+  }
+  const items = parts as { label: string; value: number }[];
+  const shades = [color, "#8a90b0", "#c3c7da", "#dfe1ec"];
   return (
     <>
-      <span className="tabular-nums text-ink-900">
-        {pieces.map((p, i) => (
-          <span key={i} className="whitespace-nowrap">
-            {p}
+      <span className="block text-xs text-ink-600">{m[1]}</span>
+      <span aria-hidden className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-ink-100">
+        {items.map((p, i) => (
+          <span key={p.label} style={{ width: `${p.value}%`, backgroundColor: shades[i] ?? shades[3] }} className="h-full" />
+        ))}
+      </span>
+      <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-ink-800">
+        {items.map((p, i) => (
+          <span key={p.label} className="inline-flex items-center gap-1 whitespace-nowrap">
+            <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: shades[i] ?? shades[3] }} />
+            {p.label} {p.value}
           </span>
         ))}
       </span>
-      {m && <span className="mt-0.5 block text-xs tabular-nums text-ink-600">{m[2]}</span>}
+      {m[3] && <span className="mt-0.5 block text-xs text-ink-500">{m[3]}</span>}
     </>
   );
 }
@@ -133,38 +199,7 @@ function NoData() {
   return <span className="text-ink-500">尚無資料</span>;
 }
 
-const rowClass =
-  "group grid grid-cols-[4.5rem_minmax(0,1fr)_0.75rem] items-start gap-2 py-2.5 transition-colors hover:bg-brand-50/50";
-const arrowClass = "pt-px text-ink-400 transition-transform group-hover:text-brand-700";
-
-/** 一行：左邊小標、右邊內容，整行是一個連結；external 是站外原文（另開新分頁，箭頭換成 ↗） */
-function Row({ label, href, external, children }: { label: string; href: string; external?: boolean; children: ReactNode }) {
-  const inner = (
-    <>
-      <span className="pt-px text-xs font-medium text-ink-600">{label}</span>
-      <span className="min-w-0">{children}</span>
-      <span aria-hidden className={`${arrowClass} ${external ? "group-hover:-translate-y-0.5 group-hover:translate-x-0.5" : "group-hover:translate-x-0.5"}`}>
-        {external ? "↗" : "›"}
-      </span>
-    </>
-  );
-  return (
-    <li>
-      {external ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" className={rowClass}>
-          {inner}
-          <span className="sr-only">（另開新視窗）</span>
-        </a>
-      ) : (
-        <Link href={href} className={rowClass}>
-          {inner}
-        </Link>
-      )}
-    </li>
-  );
-}
-
 /** 推薦卡一排：窄螢幕橫滑（露出下一張的邊，看得出可以滑），寬螢幕三欄。卡片行數多，平板寬度三欄太擠，到 lg 才排三欄 */
 export const pickRow =
-  "-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0 lg:pb-0";
-export const pickItem = "w-[82%] max-w-80 shrink-0 snap-start lg:w-auto lg:max-w-none";
+  "-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pt-1 pb-3 lg:mx-0 lg:scroll-px-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0 lg:pb-0";
+export const pickItem = "w-[85%] max-w-80 shrink-0 snap-start lg:w-auto lg:max-w-none";

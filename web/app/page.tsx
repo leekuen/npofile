@@ -26,6 +26,8 @@ async function HomeBody({ searchParams }: { searchParams: Promise<Search> }) {
   const db = isDbMode(sp);
   // 引導模式「我在意的事」（LK-56）：網址 care=spending,mission
   const care = typeof sp.care === "string" ? sp.care : "";
+  // 點進的領域（LK-78）：網址 pick=welfare；不用 field（那是查資料庫的篩選）
+  const pick = typeof sp.pick === "string" ? sp.pick : "";
   return (
     <div className="space-y-6">
       <ModeTabs mode={db ? "db" : "guide"} />
@@ -41,7 +43,7 @@ async function HomeBody({ searchParams }: { searchParams: Promise<Search> }) {
           />
         </Suspense>
       ) : (
-        <HomeGuide care={care} />
+        <HomeGuide care={care} pick={pick} />
       )}
     </div>
   );

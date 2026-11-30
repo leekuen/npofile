@@ -1,9 +1,12 @@
 import Link from "next/link";
 
 import { formatNumber } from "@/lib/format";
+import { avatarColor } from "@/lib/org-avatar";
 import { ApiUnavailableError, getGuide } from "@/lib/server-api";
 import type { Guide } from "@/lib/types";
 
+import { FieldIcon } from "./field-icon";
+import { OrgAvatar } from "./org-avatar";
 import { PickCard, pickItem, pickRow } from "./pick-card";
 import { ErrorBox, order, Skeleton } from "./ui";
 
@@ -39,14 +42,23 @@ export function ModeTabs({ mode }: { mode: "guide" | "db" }) {
   );
 }
 
-/** 「我在意的事」（LK-56）：一顆一顆可複選的膠囊，點了立刻重排、再點一次取消；勾的記在網址（可分享） */
-function CarePicker({ cares, picked }: { cares: Guide["cares"]; picked: string[] }) {
+/** 引導模式的網址（LK-78）：pick＝點進的領域、care＝我在意的事（LK-56） */
+function guideHref(pick: string, care: string[] = []) {
+  const parts = [];
+  if (pick) parts.push(`pick=${encodeURIComponent(pick)}`);
+  if (care.length) parts.push(`care=${care.map(encodeURIComponent).join(",")}`);
+  return parts.length ? `/?${parts.join("&")}` : "/";
+}
+
+/** 「我在意的事」（LK-56）：一顆一顆可複選的膠囊，點了立刻重排、再點一次取消；勾的記在網址（可分享）。
+ *  LK-78：放在點進領域之後（它只影響領域內的順序），網址一起帶著 pick。 */
+function CarePicker({ cares, picked, pick }: { cares: Guide["cares"]; picked: string[]; pick: string }) {
   const toggle = (key: string) => {
     const next = cares.map((c) => c.key).filter((k) => (k === key ? !picked.includes(k) : picked.includes(k)));
-    return next.length ? `/?care=${next.join(",")}` : "/";
+    return guideHref(pick, next);
   };
   return (
-    <div role="group" aria-labelledby="care-title" className="mt-5 flex flex-wrap items-center gap-2">
+    <div role="group" aria-labelledby="care-title" className="flex flex-wrap items-center gap-2">
       <span id="care-title" className="mr-1 text-sm font-medium text-ink-700">
         我在意的事
       </span>
@@ -75,7 +87,7 @@ function CarePicker({ cares, picked }: { cares: Guide["cares"]; picked: string[]
   );
 }
 
-function GuideIntro({ guide }: { guide?: Guide }) {
+function GuideIntro() {
   return (
     <section aria-labelledby="guide-title" className="surface animate-rise relative isolate overflow-hidden p-5 sm:p-8">
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
@@ -84,19 +96,126 @@ function GuideIntro({ guide }: { guide?: Guide }) {
       <h1 id="guide-title" className="font-display text-3xl leading-tight font-extrabold text-balance text-ink-900 sm:text-[2.5rem]">
         不知道捐給誰？
       </h1>
-      <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">先看看各領域裡資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。</p>
-      {guide && guide.cares.length > 0 && <CarePicker cares={guide.cares} picked={guide.picked} />}
-      <p className="mt-3 text-sm text-ink-500">
-        {guide?.picked.length
-          ? "先排你勾的項目，再看資料公開了多少；不代表本站背書。"
-          : "推薦只看資料公開了多少，不代表本站背書。"}
+      <p className="mt-3 max-w-2xl text-base text-ink-800 sm:text-lg">
+        先挑一個你關心的領域，看看裡面資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。
       </p>
+      <p className="mt-3 text-sm text-ink-500">推薦只看資料公開了多少，不代表本站背書。</p>
     </section>
   );
 }
 
-/** 引導模式（LK-51）：每個公益大類一段，各推薦最多三個；0 個的大類只在最後列名稱 */
-export async function HomeGuide({ care = "" }: { care?: string }) {
+type GuideField = Guide["fields"][number];
+
+/** 第一層（LK-78）：領域方塊，整塊可點進第二層 */
+function FieldTile({ f, i }: { f: GuideField; i: number }) {
+  const color = avatarColor(f.code);
+  return (
+    <li style={order(i)} className="stagger animate-rise">
+      <Link
+        href={guideHref(f.code)}
+        className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-ink-200 bg-white p-4 shadow-[var(--shadow-card)] transition duration-200 hover:-translate-y-1 hover:border-brand-300 hover:shadow-[var(--shadow-card-hover)] motion-reduce:hover:translate-y-0 sm:p-5"
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-10 -right-10 size-32 rounded-full opacity-70 transition-transform duration-300 group-hover:scale-125"
+          style={{ background: `radial-gradient(closest-side, ${color}2e, transparent)` }}
+        />
+        <FieldIcon code={f.code} />
+        <span className="mt-3 font-display text-lg font-bold text-ink-900 sm:text-xl">{f.label}</span>
+        <span className="text-xs tabular-nums text-ink-600 sm:text-sm">{formatNumber(f.count)} 個組織</span>
+        {f.subs?.length > 0 && <span className="mt-2 hidden text-sm leading-relaxed text-ink-600 sm:block">{f.subs.join("・")}</span>}
+        <span className="mt-auto flex items-center justify-between gap-2 pt-4">
+          <span className="flex -space-x-2">
+            {f.orgs.map((o) => (
+              <OrgAvatar key={o.ubn} name={o.name} field={f.code} logoUrl={o.logo_url} variant="chip" />
+            ))}
+          </span>
+          <span className="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap" style={{ color }}>
+            看推薦
+            <span aria-hidden className="transition-transform group-hover:translate-x-1">
+              →
+            </span>
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+/** 第二層（LK-78）：點進一個領域，看推薦卡 */
+function FieldPicks({ guide, f }: { guide: Guide; f: GuideField }) {
+  const others = guide.fields.filter((x) => x.code !== f.code);
+  return (
+    <div className="space-y-6">
+      <Link href={guideHref("", guide.picked)} className={`inline-flex min-h-11 items-center gap-1 text-sm font-medium ${link}`}>
+        <span aria-hidden>←</span> 所有領域
+      </Link>
+      <section aria-labelledby="pick-title" className="surface animate-rise relative isolate overflow-hidden p-5 sm:p-8">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10"
+          style={{ background: `radial-gradient(80% 120% at 100% 0%, ${avatarColor(f.code)}1f, transparent 70%)` }}
+        />
+        <div className="flex items-center gap-4">
+          <FieldIcon code={f.code} />
+          <div className="min-w-0">
+            <h1 id="pick-title" className="font-display text-2xl leading-tight font-extrabold text-ink-900 sm:text-3xl">
+              {f.label}
+            </h1>
+            <p className="mt-0.5 text-sm tabular-nums text-ink-600">{formatNumber(f.count)} 個組織</p>
+          </div>
+        </div>
+        <p className="mt-4 max-w-2xl text-base text-ink-800">資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。</p>
+        {guide.cares.length > 0 && (
+          <div className="mt-4">
+            <CarePicker cares={guide.cares} picked={guide.picked} pick={f.code} />
+          </div>
+        )}
+        <p className="mt-3 text-sm text-ink-500">
+          {guide.picked.length ? "先排你勾的項目，再看資料公開了多少；不代表本站背書。" : "推薦只看資料公開了多少，不代表本站背書。"}
+        </p>
+      </section>
+
+      <ul className={pickRow}>
+        {f.orgs.map((o, i) => (
+          <li key={o.ubn} style={order(i)} className={`stagger animate-rise ${pickItem}`}>
+            <PickCard o={o} field={f.code} penaltySources={guide.penalty_sources} />
+          </li>
+        ))}
+      </ul>
+
+      <p>
+        <Link href={`/categories/${f.code}`} className={`text-sm font-medium ${link}`}>
+          看{f.label}全部組織 →
+        </Link>
+      </p>
+
+      {others.length > 0 && (
+        <nav aria-labelledby="other-fields" className="border-t border-ink-200 pt-6">
+          <h2 id="other-fields" className="text-sm font-medium text-ink-700">
+            看看其他領域
+          </h2>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {others.map((x) => (
+              <li key={x.code}>
+                <Link
+                  href={guideHref(x.code, guide.picked)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-ink-200 bg-white py-1 pr-4 pl-1 text-sm font-medium text-ink-800 transition-colors hover:border-brand-300 hover:text-ink-900"
+                >
+                  <FieldIcon code={x.code} size="sm" />
+                  {x.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+/** 引導模式（LK-51；LK-78 改成兩層）：先列公益大類方塊，點進一個（網址 pick=）才看那一類最多三張推薦卡；0 個的大類只在最後列名稱 */
+export async function HomeGuide({ care = "", pick = "" }: { care?: string; pick?: string }) {
   let guide;
   try {
     guide = await getGuide(care);
@@ -117,10 +236,13 @@ export async function HomeGuide({ care = "" }: { care?: string }) {
     }
     throw e;
   }
+  // 不認得的 pick（打錯、該領域今天沒有推薦）退回第一層
+  const picked = guide.fields.find((f) => f.code === pick);
+  if (picked) return <FieldPicks guide={guide} f={picked} />;
   return (
-    <div className="space-y-10">
-      <GuideIntro guide={guide} />
-      {guide.fields.length === 0 && (
+    <div className="space-y-8">
+      <GuideIntro />
+      {guide.fields.length === 0 ? (
         <p className="surface p-5 text-sm text-ink-700">
           目前沒有符合條件的組織，可以到
           <Link href="/?mode=db" className={link}>
@@ -128,27 +250,13 @@ export async function HomeGuide({ care = "" }: { care?: string }) {
           </Link>
           直接搜尋。
         </p>
+      ) : (
+        <ul aria-label="公益領域" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {guide.fields.map((f, i) => (
+            <FieldTile key={f.code} f={f} i={i} />
+          ))}
+        </ul>
       )}
-      {guide.fields.map((f, i) => (
-        <section key={f.code} aria-labelledby={`guide-${f.code}`} style={order(i)} className="stagger animate-rise space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id={`guide-${f.code}`} className="font-display text-xl font-bold text-ink-900">
-              {f.label}
-              <span className="ml-2 text-sm font-normal tabular-nums text-ink-600">{formatNumber(f.count)} 個組織</span>
-            </h2>
-            <Link href={`/categories/${f.code}`} className={`text-sm font-medium ${link}`}>
-              看這個領域全部 →
-            </Link>
-          </div>
-          <ul className={pickRow}>
-            {f.orgs.map((o) => (
-              <li key={o.ubn} className={pickItem}>
-                <PickCard o={o} penaltySources={guide.penalty_sources} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
       {guide.empty.length > 0 && (
         <p className="text-sm text-ink-600">這些領域目前沒有符合條件的組織：{guide.empty.map((e) => e.label).join("、")}</p>
       )}
@@ -158,21 +266,16 @@ export async function HomeGuide({ care = "" }: { care?: string }) {
 
 export function HomeGuideSkeleton() {
   return (
-    <div className="space-y-10" aria-hidden>
+    <div className="space-y-8" aria-hidden>
       <div className="surface space-y-3 p-5 sm:p-8">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-5 w-full max-w-xl" />
       </div>
-      {[0, 1].map((i) => (
-        <div key={i} className="space-y-3">
-          <Skeleton className="h-6 w-40" />
-          <div className="grid gap-3 lg:grid-cols-3">
-            <Skeleton className="h-72" />
-            <Skeleton className="hidden h-72 lg:block" />
-            <Skeleton className="hidden h-72 lg:block" />
-          </div>
-        </div>
-      ))}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {Array.from({ length: 8 }, (_, i) => (
+          <Skeleton key={i} className="h-44 sm:h-52" />
+        ))}
+      </div>
     </div>
   );
 }

@@ -251,6 +251,10 @@ def _strip(text: str, *remove: str) -> str:
     return _clean(" ".join(words)).strip(" ｜|-–—:：")
 
 
+def _no_nul(text: str) -> str:
+    return text.replace("\x00", "")
+
+
 def _heading(container) -> str:
     for tag in container.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "strong"]):
         t = _clean(tag.get_text(" "))
@@ -347,7 +351,8 @@ def parse_posts(html: str, page_url: str, skip: Iterable[str] = ()) -> list[Post
         if len(summary) < 10 or len(container.find_all(["a", "button"])) > MAX_BLOCK_LINKS:
             summary = ""
         summary = summary[:SUMMARY_LEN]
-        post = Post(title, url, next(iter(found)), summary, page_url)
+        # 網頁裡偶爾夾著 NUL 字元，PostgreSQL 文字欄位收不下（2026-11-30 正式站第一輪整批中斷）
+        post = Post(_no_nul(title), _no_nul(url), next(iter(found)), _no_nul(summary), _no_nul(page_url))
         if url not in ranks or rank > ranks[url]:
             posts[url], ranks[url] = post, rank
     return list(posts.values())

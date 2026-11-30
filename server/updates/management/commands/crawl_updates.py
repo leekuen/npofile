@@ -84,7 +84,7 @@ class Command(BaseCommand):
     def handle(self, *args, limit, minutes, ubn, dry_run, **opts):
         deadline = time.monotonic() + minutes * 60
         today = timezone.localdate()
-        done = unreachable = with_social = with_posts = created = 0
+        done = unreachable = with_social = with_posts = created = failed = 0
         with PoliteClient(min_interval=max(1.0, settings.CRAWLER_MIN_INTERVAL)) as client:
             for org in targets(ubn).iterator():
                 if limit is not None and done >= limit:
@@ -110,9 +110,14 @@ class Command(BaseCommand):
                     for p in result.posts if result else []:
                         self.stdout.write(f"  {p.published_on} {p.title}｜{p.url}")
                     continue
-                created += save(org, org.website, result)
+                try:
+                    created += save(org, org.website, result)
+                except Exception as exc:  # 一個組織存不進去（資料庫拒收的字之類）不影響其他組織；save 整筆退回
+                    failed += 1
+                    self.stderr.write(f"{org.ubn} 存不進去：{type(exc).__name__} {exc}")
         removed = 0 if dry_run else prune()
         self.stdout.write(
             f"找了 {done} 個組織（讀不到 {unreachable} 個）：有社群帳號 {with_social} 個、有近 12 個月文章 {with_posts} 個；"
-            f"新增文章 {created} 則、清掉舊文章 {removed} 則" + ("（試跑，沒寫入）" if dry_run else "")
+            f"新增文章 {created} 則、清掉舊文章 {removed} 則" + (f"；存不進去 {failed} 個" if failed else "")
+            + ("（試跑，沒寫入）" if dry_run else "")
         )

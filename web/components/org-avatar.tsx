@@ -12,6 +12,8 @@ import { avatarColor, avatarLetter } from "@/lib/org-avatar";
  * - variant="header"（組織頁標題左邊）：高 56；官網標誌多半是橫的（圖案＋名稱），Logo 寬度隨圖、最寬 168。
  * - variant="row"（列表名稱那一行）：手機 48×24、sm 以上 64×32 的格子，Logo 與字母章都靠左放，
  *   每一列名稱起點一樣；sm 以上 -my-1 不把那一行撐高。
+ * - variant="pick"（推薦卡頂帶上，LK-78）：64×64 方塊，白底白框壓在頂帶邊上；Logo 置中。
+ * - variant="chip"（領域方塊上疊在一起的小頭像，LK-78）：32×32，白框。
  */
 export function OrgAvatar({
   name,
@@ -27,7 +29,7 @@ export function OrgAvatar({
   /** Logo 縮圖的原始寬高（後端給的），先佔好位置、不跳版 */
   logoWidth?: number;
   logoHeight?: number;
-  variant: "header" | "row";
+  variant: "header" | "row" | "pick" | "chip";
 }) {
   const [broken, setBroken] = useState(false);
   const img = useRef<HTMLImageElement>(null);
@@ -37,6 +39,8 @@ export function OrgAvatar({
     if (el && el.complete && el.naturalWidth === 0) setBroken(true);
   }, [logoUrl]);
   const row = variant === "row";
+  const pick = variant === "pick";
+  const chip = variant === "chip";
 
   const body =
     logoUrl && !broken ? (
@@ -52,7 +56,11 @@ export function OrgAvatar({
         decoding="async"
         onError={() => setBroken(true)}
         className={`shrink-0 border border-ink-200 bg-white object-contain ${
-          row
+          pick
+            ? "size-16 rounded-2xl p-1.5 shadow-sm ring-4 ring-white"
+            : chip
+              ? "size-8 rounded-lg p-0.5 ring-2 ring-white"
+              : row
             ? "h-6 w-12 rounded-md p-0.5 object-left sm:h-8 sm:w-16"
             : "h-14 w-auto max-w-[10.5rem] rounded-xl p-1"
         }`}
@@ -62,7 +70,11 @@ export function OrgAvatar({
         aria-hidden
         style={{ backgroundColor: avatarColor(field) }}
         className={`inline-flex shrink-0 items-center justify-center leading-none font-bold text-white select-none ${
-          row
+          pick
+            ? "size-16 rounded-2xl text-[30px] shadow-sm ring-4 ring-white"
+            : chip
+              ? "size-8 rounded-lg text-sm ring-2 ring-white"
+              : row
             ? "size-6 rounded-md text-xs sm:size-8 sm:text-base"
             : "size-14 rounded-xl text-[28px]"
         }`}
