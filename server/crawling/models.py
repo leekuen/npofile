@@ -75,6 +75,7 @@ class CrawlRecord(models.Model):
         LOGO = "logo", "組織標誌"
         WEBSITE = "website", "組織官網"
         RELIEF = "relief", "賑災專戶捐款"
+        PARTNER = "partner", "企業與基金會夥伴"
 
     class Status(models.TextChoices):
         PENDING = "pending", "待審核"
@@ -274,3 +275,18 @@ class BankDisclosurePage(models.Model):
 
     def __str__(self):
         return self.bank
+
+
+class OrgPartnerCheck(models.Model):
+    """組織企業夥伴最近一次被找的時間（LK-115）：每次從最久沒找（或從沒找過）的組織開始。"""
+
+    ubn = models.CharField("統一編號", max_length=8, unique=True)
+    checked_at = models.DateTimeField("最近找過", db_index=True)
+
+    class Meta:
+        verbose_name = "組織企業夥伴爬取進度"
+        verbose_name_plural = "組織企業夥伴爬取進度"
+        ordering = ["-checked_at"]
+
+    def __str__(self):
+        return f"{self.ubn} {self.checked_at:%Y-%m-%d}"

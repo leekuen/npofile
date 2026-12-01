@@ -196,3 +196,8 @@ IMPACT_EXTRACT_MODEL = os.environ.get("IMPACT_EXTRACT_MODEL", "claude-opus-5-5")
 IMPACT_EXTRACT_MAX_PER_RUN = int(os.environ.get("IMPACT_EXTRACT_MAX_PER_RUN", "40"))
 # 每次跑時試下載一份衛福部「執行（服務）成果報告」（2026-11-29 只回 null；要等約 4 分鐘）；設 0 關掉
 IMPACT_PROBE_MOHW = os.environ.get("IMPACT_PROBE_MOHW", "1") == "1"
+# 年報與官網的企業夥伴（LK-115）：只走訂閱（CLAUDE_CODE_OAUTH_TOKEN＋Claude Code），不用 API 金鑰。
+# 每次最多整理幾家（0＝不限）；對不到名冊的公司全名要不要再查一次經濟部商工登記（1＝查）
+PARTNER_EXTRACT_MODEL = os.environ.get("PARTNER_EXTRACT_MODEL", "claude-opus-5-5")
+PARTNER_EXTRACT_MAX_PER_RUN = int(os.environ.get("PARTNER_EXTRACT_MAX_PER_RUN", "40"))
+PARTNER_GCIS = os.environ.get("PARTNER_GCIS", "1") == "1"

@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from . import (bank_gifts, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission,
-               moe_foundations, mohw, orgsite, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites)
+               moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites)
 from .http import PoliteClient
 from .items import Item
 
@@ -32,6 +32,7 @@ class Source:
     # logo_targets＝要找標誌的（統編, 名稱, 官網）（LK-68）、workers＝同時找幾個網站（LK-121）
     # website_needed＝還沒有能爬的官網的統編（LK-121）
     # impact_targets／impact_extractor／impact_seen／impact_counts／mohw_probe＝官網服務與成果（LK-59），意思同上，見 impact.fetch
+    # partner_targets／partner_extractor／partner_seen／partner_resolver／partner_counts／partner_gcis＝年報與官網的企業夥伴（LK-115），見 partners.fetch
     # moenv_api_key＝環境部開放資料 API 金鑰、since_date＝上次成功抓取往前推的日期（只抓新的）
     # bank_pages＝後台啟用的銀行揭露頁（LK-112）、bank_reader＝讀不成表格時用的 bank_gifts.ClaudeCodeReader（沒設是 None）、bank_stats＝每家讀到／丟掉幾筆
     options: tuple[str, ...] = ()
@@ -217,6 +218,17 @@ SOURCES = {
                "網頁文字跟上次一樣的不再整理、不再送審。每週日另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
                data_name=impact.SOURCE_NAME,
                options=("impact_targets", "impact_extractor", "impact_seen", "impact_counts", "mohw_probe"), own_schedule=True),
+        # LK-115：組織自己公開的夥伴／贊助／感謝名單；只收對得到名冊的法人，個人不收不存
+        Source("orgsite_partners", partners.SOURCE_NAME, "", False, partners.fetch,
+               "組織自己官網上「合作夥伴、贊助單位、感謝名單、企業夥伴、支持我們」這類網頁（含圖片替代文字），以及站上已收的年報、"
+               "工作／成果報告 PDF 裡的感謝頁，用 Claude 整理出支持它的企業與基金會。名稱要能在原文逐字找到才收；"
+               "只收對得到站上組織、上市櫃公司、站上既有企業／團體捐款人或商工登記（公司全名完全相同）的法人，"
+               "對不到但像公司或團體的只記名稱在後台，個人姓名一律不收不存。金額原文有寫、那一句對得上才留；"
+               "沒有金額的不算捐款金額與筆數。要設 CLAUDE_CODE_OAUTH_TOKEN 而且裝了 Claude Code（走訂閱，不用 API 金鑰）才會整理，"
+               "沒有就只記跳過幾家；整理出來直接上架、前台標示 AI 整理。網頁文字跟上次一樣、報告讀過的不再讀。"
+               "每週日另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
+               options=("partner_targets", "partner_extractor", "partner_seen", "partner_resolver", "partner_counts", "partner_gcis"),
+               own_schedule=True),
         # LK-68：標誌是組織自己的、用來指出「這是誰」；只縮成小圖保存，活動照片一律不抓
         Source("orgsite_logo", logo.SOURCE_NAME, "", False, logo.fetch,
                "組織自己官網首頁上的標誌（Logo）：依序找標成 logo 的圖、apple-touch-icon、方形而且不像照片的 og:image、"
