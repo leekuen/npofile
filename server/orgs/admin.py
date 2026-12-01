@@ -12,6 +12,7 @@ from .models import (
     DonorListUrl,
     AnnualFundraising,
     CompanyESG,
+    OrgAlias,
     CourtRegistration,
     DisasterDonation,
     Donation,
@@ -144,6 +145,14 @@ class DonorListUrlInline(admin.TabularInline):
     fields = ("url", "note", "active")
 
 
+class OrgAliasInline(admin.TabularInline):
+    """別名（LK-142）：前台搜尋會比對，搜尋結果卡顯示「又稱：…」。管理員在這裡加、刪。"""
+    model = OrgAlias
+    extra = 1
+    fields = ("name", "source", "source_url")
+    readonly_fields = ("source",)
+
+
 class OrgCategoryInline(admin.TabularInline):
     model = OrgCategory
     form = OrgCategoryForm
@@ -159,7 +168,7 @@ class OrganizationAdmin(admin.ModelAdmin):
     list_filter = ("status", "disclosure_level", "city", "org_type")
     search_fields = ("ubn", "name")
     readonly_fields = ("disclosure_level", "created_at", "updated_at")
-    inlines = [OrgCategoryInline, AnnualInline, FinancialYearInline, OrgDocumentInline, DonationInline, ProjectInline,
+    inlines = [OrgAliasInline, OrgCategoryInline, AnnualInline, FinancialYearInline, OrgDocumentInline, DonationInline, ProjectInline,
                PenaltyInline, DonorListUrlInline]
     actions = ["unlock_fields"]
     fieldsets = (

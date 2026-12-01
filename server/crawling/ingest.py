@@ -24,6 +24,7 @@ from npofile_crawler.website import clean as clean_website
 
 from orgs import annual_lists, period, scoring
 from orgs import logo as org_logo
+from orgs import aliases as org_aliases
 from orgs.categorize import categorize
 from orgs.models import (
     CRAWLABLE_FIELDS,
@@ -746,6 +747,8 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
                   "source_url": (d.get("page_url") or rec.source_url)[:1000],
                   "fetched_on": rec.created_at.date() if rec.created_at else timezone.now().date()},
     )
+    # 理念原文裡「（以下簡稱 X）」的 X 補成搜尋用的別名（LK-142）
+    org_aliases.sync_from_mission(org, d.get("text") or "")
 
 
 def website_needed(only: list[str] | None = None) -> set[str]:

@@ -6,7 +6,7 @@
 也不用顧爬蟲 bulk_create 跳過 save() 的路徑。
 """
 
-from django.db.models import F, Q, QuerySet, Value
+from django.db.models import Exists, F, OuterRef, Q, QuerySet, Value
 from django.db.models.functions import Replace
 
 
@@ -22,3 +22,30 @@ def alias_folded(qs: QuerySet, *fields: str) -> QuerySet:
 def contains(field: str, q: str) -> Q:
     """`<欄位>` 含 q（不分台臺、不分大小寫）；queryset 要先用 alias_folded 加過這個欄位。"""
     return Q(**{f"{field}_tai__icontains": fold(q)})
+
+
+def _alias_rows(q: str):
+    from .models import OrgAlias
+
+    return (
+        OrgAlias.objects.filter(organization=OuterRef("pk"))
+        .alias(name_tai=Replace(F("name"), Value("台"), Value("臺")))
+    )
+
+
+def alias_contains(q: str) -> Exists:
+    """組織有別名含 q（不分台臺、大小寫；LK-142）。搜「家扶」比對到別名「家扶基金會」也算。"""
+    return Exists(_alias_rows(q).filter(name_tai__icontains=fold(q)))
+
+
+def alias_exact(q: str) -> Exists:
+    """組織有別名跟 q 完全相同（不分台臺、大小寫）：這種排在搜尋結果最前面（LK-142）。"""
+    return Exists(_alias_rows(q).filter(name_tai__iexact=fold(q)))
+
+
+def matched_aliases(names, q: str, org_name: str) -> list[str]:
+    """結果卡「又稱：…」要顯示的別名：名稱本身沒含 q、是靠別名找到的才顯示（最多 2 個）。"""
+    key = fold(q).lower()
+    if not key or key in fold(org_name).lower():
+        return []
+    return [n for n in names if key in fold(n).lower()][:2]
