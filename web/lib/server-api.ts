@@ -97,19 +97,20 @@ export async function listDonors(query: DonorQuery) {
   return page ?? { count: 0, next: null, previous: null, results: [] };
 }
 
-export async function getDonor(id: string) {
+// generateMetadata 與頁面都要讀（LK-138）：同 getOrg 用 React cache，同一次請求只打一次後端
+export const getDonor = cache(async (id: string) => {
   if (!/^\d+$/.test(id)) return null;
   return get<DonorDetail>(`/api/donors/${id}`);
-}
+});
 
 export async function getTaxonomy() {
   return (await get<Taxonomy>("/api/taxonomy"))!;
 }
 
-export async function getCategory(code: string) {
+export const getCategory = cache(async (code: string) => {
   if (!/^[a-z.]+$/.test(code)) return null;
   return get<CategoryOverview>(`/api/categories/${code}`);
-}
+});
 
 export async function getDiscover() {
   return (await get<Discover>("/api/home/discover"))!;
