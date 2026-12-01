@@ -766,7 +766,15 @@ export interface GuidePool extends FieldPicks {
 export interface Guide {
   penalty_sources: string[];
   /** subs：領域方塊上那一行，taxonomy 前 4 個小類（LK-78） */
-  fields: { code: string; label: string; count: number; subs: string[]; orgs: FieldPickOrg[] }[];
+  fields: {
+    code: string;
+    label: string;
+    count: number;
+    subs: string[];
+    orgs: FieldPickOrg[];
+    /** 領域方塊上的小頭像（LK-131）：有 Logo 的先放、不夠再用推薦卡補；舊快取沒有這欄就用 orgs */
+    thumbs?: Pick<FieldPickOrg, "ubn" | "name" | "logo_url">[];
+  }[];
   empty: { code: string; label: string }[];
   /** 「我在意的事」可以勾的項目（LK-56），網址參數 care 用 key，逗號分隔 */
   cares: { key: string; label: string }[];
