@@ -201,3 +201,6 @@ IMPACT_PROBE_MOHW = os.environ.get("IMPACT_PROBE_MOHW", "1") == "1"
 PARTNER_EXTRACT_MODEL = os.environ.get("PARTNER_EXTRACT_MODEL", "claude-opus-5-5")
 PARTNER_EXTRACT_MAX_PER_RUN = int(os.environ.get("PARTNER_EXTRACT_MAX_PER_RUN", "40"))
 PARTNER_GCIS = os.environ.get("PARTNER_GCIS", "1") == "1"
+# 新聞提到的捐贈（LK-116）：用 `claude -p`（上面的 CLAUDE_CODE_OAUTH_TOKEN）讀新聞標題與前言；每次最多讀幾則（0＝不限）
+NEWS_GIFTS_MODEL = os.environ.get("NEWS_GIFTS_MODEL", "claude-haiku-5-5")
+NEWS_GIFTS_MAX_PER_RUN = int(os.environ.get("NEWS_GIFTS_MAX_PER_RUN", "200"))

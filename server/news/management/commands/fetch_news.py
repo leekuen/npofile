@@ -15,7 +15,7 @@ from django.utils import timezone
 from npofile_crawler import news as feeds
 from npofile_crawler.http import PoliteClient
 
-from news import services
+from news import gifts, services
 from news.models import NewsArticle
 from orgs.models import Organization
 
@@ -63,7 +63,7 @@ class Command(BaseCommand):
         now = timezone.now()
         cutoff = services.since()
         org_ids = dict(Organization.objects.filter(ubn__in=set(index.keys.values())).values_list("ubn", "pk"))
-        found = created = 0
+        found = created = queued = 0
         with transaction.atomic():
             for ubn, key, entry in feeds.matches(entries, index):
                 published = entry.published or now
@@ -79,8 +79,10 @@ class Command(BaseCommand):
                               "matched_name": key[:200]},
                 )
                 created += new
+                # 有捐贈關鍵字的放進待整理，由 extract_news_gifts 另外排程讀（LK-116）；這裡只多一次字串比對
+                queued += gifts.enqueue(entry, published)
             removed = 0 if dry_run else prune()
         self.stdout.write(
             f"讀了 {len(entries)} 則新聞（{len(feeds.FEEDS) - len(failed)}／{len(feeds.FEEDS)} 份 RSS），"
-            f"比到 {found} 則、新增 {created} 則、清掉 {removed} 則" + ("（試跑，沒寫入）" if dry_run else "")
+            f"比到 {found} 則、新增 {created} 則、清掉 {removed} 則、待整理捐贈 {queued} 則" + ("（試跑，沒寫入）" if dry_run else "")
         )
