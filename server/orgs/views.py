@@ -9,7 +9,7 @@ from rest_framework.generics import ListAPIView
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, donor_rules, home, peer_funders, period, scoring
+from . import badge, category_api, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
 from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Project
 from .serializers import (
@@ -38,7 +38,9 @@ class OrganizationList(ListAPIView):
         qs = Organization.objects.all()
         q = params.get("q", "").strip()
         if q:
-            cond = Q(name__icontains=q)
+            # 台／臺 當同一個字：打「臺灣兒童」找得到「台灣兒童暨家庭扶助基金會」（LK-136）
+            qs = name_search.alias_folded(qs, "name")
+            cond = name_search.contains("name", q)
             if re.fullmatch(r"\d{8}", q):
                 cond |= Q(ubn=q)
             qs = qs.filter(cond)
@@ -215,7 +217,13 @@ class DonorList(ListAPIView):
         q = params.get("q", "").strip()
         if q:
             # 比對用名稱也查：打「台灣」找得到「臺灣」、打「(股)」找得到「股份有限公司」、不看空白與大小寫（LK-16）
-            cond = Q(name__icontains=q) | Q(registered_name__icontains=q) | Q(name_key__contains=identity_key(q))
+            # 登記名稱也不分台臺（LK-136）：打「臺灣積體」找得到登記名稱是「台灣積體電路…」的「台積電」
+            qs = name_search.alias_folded(qs, "registered_name")
+            cond = (
+                Q(name__icontains=q)
+                | name_search.contains("registered_name", q)
+                | Q(name_key__contains=identity_key(q))
+            )
             if re.fullmatch(r"\d{8}", q):
                 cond |= Q(ubn=q)
             qs = qs.filter(cond)

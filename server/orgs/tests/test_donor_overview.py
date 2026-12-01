@@ -102,3 +102,25 @@ class DonorOverviewTests(TestCase):
         # 總額跟改之前一樣（多一個 annotate 不能讓 join 重複算）
         self.assertEqual(rows["大公司"]["total"], 1000)
         self.assertEqual(rows["大公司"]["donation_count"], 3)
+
+
+class DonorTaiVariantSearchTests(TestCase):
+    """捐款企業搜尋也把「台」「臺」當同一個字（LK-136）：名稱與登記名稱都算。"""
+
+    def setUp(self):
+        self.api = APIClient()
+        org = Organization.objects.create(ubn="10000001", name="測試基金會")
+        recent = period.today() - timedelta(days=30)
+        for name, registered in [("台積電", "台灣積體電路製造股份有限公司"), ("臺灣電力股份有限公司", "")]:
+            donor = Donor.objects.create(name=name, registered_name=registered, kind=Donor.Kind.COMPANY)
+            Donation.objects.create(organization=org, donor=donor, donor_name=name, amount=1_000_000, donated_on=recent)
+
+    def names(self, q):
+        return sorted(d["name"] for d in self.api.get("/api/donors", {"q": q}).json()["results"])
+
+    def test_name_either_form(self):
+        self.assertEqual(self.names("台灣電力"), ["臺灣電力股份有限公司"])
+
+    def test_registered_name_either_form(self):
+        self.assertEqual(self.names("臺灣積體"), ["台積電"])
+        self.assertEqual(self.names("台灣積體電路"), ["台積電"])
