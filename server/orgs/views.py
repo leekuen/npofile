@@ -40,10 +40,11 @@ class OrganizationList(ListAPIView):
         if q:
             # 台／臺 當同一個字：打「臺灣兒童」找得到「台灣兒童暨家庭扶助基金會」（LK-136）
             qs = name_search.alias_folded(qs, "name")
-            cond = name_search.contains("name", q)
+            # 也比對別名（家扶、世展、TFT；LK-142）
+            cond = name_search.contains("name", q) | name_search.alias_contains(q)
             if re.fullmatch(r"\d{8}", q):
                 cond |= Q(ubn=q)
-            qs = qs.filter(cond)
+            qs = qs.filter(cond).annotate(alias_exact=name_search.alias_exact(q))
         if city := params.get("city", "").strip():
             qs = qs.filter(city=city)
         if status := params.get("status", "").strip():
@@ -63,6 +64,11 @@ class OrganizationList(ListAPIView):
             fin_year=Subquery(latest.values("year")[:1]), fin_revenue=Subquery(latest.values("total_revenue")[:1])
         )
         ordering = ORDERINGS.get(params.get("ordering", DEFAULT_ORDERING), ORDERINGS[DEFAULT_ORDERING])
+        if q:
+            # 別名跟關鍵字完全相同的排最前面：搜「家扶」第一筆是家扶基金會，不是名稱含「家扶」的扶輪社（LK-142）
+            ordering = ("-alias_exact", *ordering)
+            # 結果卡的「又稱」要用；沒搜尋就不必多查一次
+            qs = qs.prefetch_related("aliases")
         return org_logo.with_logo(scoring.with_penalty_count(qs)).prefetch_related("categories").order_by(*ordering)
 
 

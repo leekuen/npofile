@@ -3,7 +3,7 @@ from news import services as news_services
 from updates import services as updates_services
 from rest_framework import serializers
 
-from . import category_api, company_esg, donor_rules, period, scoring, spending
+from . import category_api, company_esg, donor_rules, name_search, period, scoring, spending
 from . import impact as org_impact
 from . import logo as org_logo
 from . import mission as org_mission
@@ -35,13 +35,22 @@ class OrganizationListSerializer(serializers.ModelSerializer):
     latest_revenue = serializers.SerializerMethodField()
     # 標誌縮圖網址（LK-68）；沒有是 null。查詢要先過 orgs.logo.with_logo
     logo_url = serializers.SerializerMethodField()
+    # 靠別名找到的才有：結果卡名稱下方的「又稱：家扶」（LK-142）；沒搜尋或名稱本身就含關鍵字是 []
+    matched_aliases = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
         fields = (
             "ubn", "name", "org_type", "city", "status", "status_label", "disclosure_level", "penalty_count_5y",
-            "penalty_major_count", "public_raised_5y", "tags", "latest_revenue", "logo_url",
+            "penalty_major_count", "public_raised_5y", "tags", "latest_revenue", "logo_url", "matched_aliases",
         )
+
+    def get_matched_aliases(self, obj):
+        request = self.context.get("request")
+        q = request.query_params.get("q", "").strip() if request else ""
+        if not q:
+            return []
+        return name_search.matched_aliases([a.name for a in obj.aliases.all()], q, obj.name)
 
     def get_logo_url(self, obj):
         return org_logo.list_url(obj)
