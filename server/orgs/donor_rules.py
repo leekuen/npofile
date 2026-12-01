@@ -6,9 +6,13 @@
 - 收據編號：不出現在任何公開輸出。
 - 企業與基金會夥伴（LK-115）：只有企業、團體，沒下架、捐款人沒被隱藏、年度在近 5 年（年度不明的算在內）才公開；
   AI 整理、直接公開並標示（照 LK-61）。有公開捐款人頁（public_donors）的才給連結。
+- 捐款用途（LK-139）：來源寫「無」「NA」「-」這類沒意義的值，輸出一律當空值（前台顯示「—」）；資料庫照存原文。
 """
 
 from __future__ import annotations
+
+import re
+import unicodedata
 
 from django.db.models import Count, F, IntegerField, Max, Min, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce, ExtractYear
@@ -18,6 +22,17 @@ from . import period, scoring
 from .models import DisasterDonation, Donation, Donor, DonorListSummary, Organization, OrgPartner, Penalty
 
 RANKING_SIZE = 20
+
+# 整格只有這些字（全形半形、大小寫不拘）才算沒填；「無指定用途」「無障礙設施」這種有內容的不動
+_BLANK_PURPOSE = re.compile(r"無|n/?a|n\.a\.?|none|null|[-－—–─/／.]*", re.IGNORECASE)
+
+
+def clean_purpose(value: str | None) -> str:
+    """捐款明細的「用途」：沒意義的佔位值回空字串，其餘去頭尾空白照原文。"""
+    text = (value or "").strip()
+    if _BLANK_PURPOSE.fullmatch(unicodedata.normalize("NFKC", text).replace(" ", "")):
+        return ""
+    return text
 
 
 def visible_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:

@@ -40,7 +40,8 @@ INTL_CONTEXT = r"國際|世界|全球|海外|跨國|亞洲|非洲"
 FIELDS: tuple[Category, ...] = (
     Category("welfare", "社會福利", Rule(r"社會福利|社福|慈善|福利基金會|關懷協會|救助協會"), (
         Category("welfare.economic", "經濟扶助", Rule(r"扶貧|濟貧|脫貧|食物銀行|實物銀行|物資|助貧")),
-        Category("welfare.family", "家庭支持", Rule(r"家庭|家扶|親職|單親")),
+        # 「家扶輪社」是扶輪社（綠家／客家／皇家／大航海家＋扶輪社），不是家扶（LK-139）
+        Category("welfare.family", "家庭支持", Rule(r"家庭|家扶(?!輪)|親職|單親")),
         Category("welfare.longterm", "長期照顧", Rule(r"長照|長期照顧|安養|養護|護理之家|日間照顧|日照中心|照顧服務")),
         Category("welfare.emergency", "急難救助", Rule(r"急難|救難|救援隊|搜救|賑災|災民|災後", unless=ANIMAL_CONTEXT)),
         Category("welfare.employment", "就業與培力", Rule(r"就業|庇護工場|職訓|職業重建|培力")),
