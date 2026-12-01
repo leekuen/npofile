@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { DonorCoverageNote } from "@/components/donor-coverage-note";
 import { DonorSearch, DonorSearchForm, DonorSearchFormSkeleton, DonorSearchSkeleton } from "@/components/donor-search";
 import { PageHero } from "@/components/page-hero";
 
@@ -20,6 +21,8 @@ export default function DonorsPage({ searchParams }: PageProps<"/donors">) {
           <DonorSearchForm searchParams={searchParams} />
         </Suspense>
       </PageHero>
+      {/* LK-149：資料範圍與限制＋請當事方提供資料 */}
+      <DonorCoverageNote />
       <Suspense fallback={<DonorSearchSkeleton />}>
         <DonorSearch searchParams={searchParams} />
       </Suspense>
