@@ -59,18 +59,24 @@ function Records({ ubn, funder }: { ubn: string; funder: string }) {
     <ul className="space-y-3">
       {data.orgs.map((o) => (
         <li key={o.ubn}>
-          <TextLink href={`/orgs/${o.ubn}?tab=donations`} className="break-words">
+          {/* 手機（md 以下）連結點擊區撐到 44px；電腦版不變 */}
+          <TextLink
+            href={`/orgs/${o.ubn}?tab=donations`}
+            className="break-words max-md:inline-flex max-md:min-h-11 max-md:items-center"
+          >
             {o.name}
           </TextLink>
-          <ul className="mt-1 space-y-0.5 text-xs text-ink-700">
+          <ul className="mt-1 space-y-0.5 text-xs text-ink-700 max-md:mt-0 max-md:space-y-0">
             {o.records.map((r, i) => (
-              <li key={i} className="flex flex-wrap gap-x-2">
+              <li key={i} className="flex flex-wrap gap-x-2 max-md:items-center">
                 <span className="font-num tabular-nums">{r.year ? `${r.year} 年度` : "—"}</span>
                 <span className="font-num font-medium tabular-nums text-ink-900">
                   {r.amount_note || formatMoney(r.amount)}
                 </span>
                 {r.source_url ? (
-                  <TextLink href={r.source_url}>{shortSourceName(r.source_name) || "原始資料"}</TextLink>
+                  <TextLink href={r.source_url} className="max-md:inline-flex max-md:min-h-11 max-md:items-center">
+                    {shortSourceName(r.source_name) || "原始資料"}
+                  </TextLink>
                 ) : (
                   <span>{shortSourceName(r.source_name)}</span>
                 )}
