@@ -23,6 +23,7 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
+from .city import normalize_city
 from .grants import normalize
 from .http import PoliteClient
 from .items import Item
@@ -214,7 +215,7 @@ class CourtMatcher:
             ubn, name = row[0], row[1]
             city = row[2] if len(row) > 2 else ""
             if ubn and name:
-                by_name[normalize(name)].append((ubn, (city or "").replace("台", "臺")))
+                by_name[normalize(name)].append((ubn, normalize_city(city)))
         self._by_name = by_name
 
     def match(self, name: str, court: str = "") -> str | None:

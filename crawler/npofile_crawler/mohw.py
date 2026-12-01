@@ -18,6 +18,7 @@ import httpx
 from bs4 import BeautifulSoup, Tag
 
 from . import donors
+from .city import city_of_address
 from .http import PoliteClient
 from .items import Item, money, roc_date
 from .website import clean as clean_website
@@ -30,7 +31,6 @@ SOURCE_NAME = "衛生福利部公益勸募管理系統"
 GROUP_ID_RE = re.compile(r"/fundgroupDetails/(\d+)")
 ACTIVITY_ID_RE = re.compile(r"/fundactivityDetails/(\d+)")
 VIOLATION_ID_RE = re.compile(r"/violationDetails/(\d+)")
-CITY_RE = re.compile(r"^(.{2}[縣市])")
 
 
 def _text(node: Tag | None) -> str:
@@ -60,8 +60,7 @@ def _next_block(start: Tag | None, css_class: str) -> Tag | None:
 
 
 def normalize_city(address: str) -> str:
-    m = CITY_RE.match((address or "").replace("台", "臺"))
-    return m.group(1) if m else ""
+    return city_of_address(address)
 
 
 def parse_index(html: str) -> list[str]:

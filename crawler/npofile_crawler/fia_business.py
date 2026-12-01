@@ -13,6 +13,7 @@ import re
 import zipfile
 from collections.abc import Iterable, Iterator
 
+from .city import city_of_address
 from .http import PoliteClient
 from .items import Item
 
@@ -25,7 +26,6 @@ LEGAL_RE = re.compile(r"(?:財團|社團)法人")
 ATTACHED_RE = re.compile(r"附設|附屬")
 # 法人底下的營業單位：上層組織不在站上時，靠字尾認
 UNIT_SUFFIX_RE = re.compile(r"(?:營業部|販賣部|學用品部|租賃部|營運部|職工福利社|發票專用|分事務所|\(福利社\))$")
-CITY_RE = re.compile(r"^(..[縣市])")
 MIN_PARENT_LEN = 6  # 上層組織名稱至少這麼長才拿來比字首（太短會誤判，例：「財團法人」本身）
 
 # 欄位：營業地址,統一編號,總機構統一編號,營業人名稱,資本額,設立日期,組織別名稱,…
@@ -37,8 +37,7 @@ def key(name: str) -> str:
 
 
 def city_of(address: str) -> str:
-    m = CITY_RE.match(re.sub(r"\s+", "", address or ""))
-    return m.group(1).replace("臺北縣", "新北市") if m else ""
+    return city_of_address(address)
 
 
 def legal_rows(rows: Iterable[list[str]]) -> Iterator[list[str]]:
