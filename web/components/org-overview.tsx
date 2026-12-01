@@ -11,6 +11,7 @@ import {
   financeFigures,
   growthSentence,
   latestRaised,
+  penaltySummary,
   projectGoals,
   projectsSentence,
   raisedByYear,
@@ -21,7 +22,7 @@ import {
 import type { OrgDetail } from "@/lib/types";
 
 import { CountUp } from "./count-up";
-import { LevelBadge, LevelProgress, order, penaltyCountText } from "./ui";
+import { LevelBadge, LevelProgress, order } from "./ui";
 
 // 組織頁首屏（LK-104，參考圖 docs/reference/lk-104/org-page-v2.png）：
 // 三種視覺重量由上往下一層比一層輕——淡底身分帶 → 深色數字帶（全頁唯一深底）→ 白卡（主卡＋小卡）。
@@ -112,15 +113,23 @@ function Sparkline({ values }: { values: number[] }) {
 }
 
 /** 手機兩欄：第一格整列寬；格數是偶數時最後一格也整列寬，不留半格空白。桌機一列排完 */
+const STAT_TONES = {
+  alert: { bg: "bg-red-900/70", soft: "text-red-100" },
+  warn: { bg: "bg-amber-700/90", soft: "text-amber-50" },
+} as const;
+
 function StatBox({ cell, ubn, index, total }: { cell: StatCell; ubn: string; index: number; total: number }) {
   const first = index === 0;
   const wide = first || (total % 2 === 0 && index === total - 1);
   const border = first ? "" : `max-md:border-t md:border-l ${index === 2 && !wide ? "max-md:border-l" : ""}`;
+  // 裁罰格（LK-143）：有重大深紅、只有一般用警示色（琥珀，同首頁「一般」的標籤色）；其他格沿用深綠底
+  const tone = cell.tone ? STAT_TONES[cell.tone] : null;
+  const soft = tone?.soft ?? "text-brand-200";
   return (
     <li
       style={order(index)}
       className={`stagger animate-rise border-white/12 ${wide ? "col-span-2 md:col-span-1" : ""} ${border} ${
-        cell.alert ? "bg-red-900/70" : ""
+        tone?.bg ?? ""
       }`}
     >
       <Link
@@ -129,15 +138,16 @@ function StatBox({ cell, ubn, index, total }: { cell: StatCell; ubn: string; ind
         className="group flex h-full items-end justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-white/5 sm:px-5 sm:py-4"
       >
         <span className="min-w-0">
-          <span className={`block text-xs font-semibold tracking-wide ${cell.alert ? "text-red-100" : "text-brand-200"}`}>
-            {cell.alert && <span aria-hidden>⚠ </span>}
+          <span className={`block text-xs font-semibold tracking-wide ${soft}`}>
+            {tone && <span aria-hidden>⚠ </span>}
             {cell.label}
           </span>
           <span className={`mt-1 block font-num font-extrabold leading-tight tabular-nums ${first ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"}`}>
             {cell.value}
-            <small className={`ml-1 text-sm font-bold ${cell.alert ? "text-red-100" : "text-brand-100"}`}>{cell.unit}</small>
+            <small className={`ml-1 text-sm font-bold ${tone?.soft ?? "text-brand-100"}`}>{cell.unit}</small>
           </span>
-          {cell.sub && <span className={`mt-0.5 block text-xs ${cell.alert ? "text-red-100" : "text-brand-200"}`}>{cell.sub}</span>}
+          {cell.sub && <span className={`mt-0.5 block text-xs ${soft}`}>{cell.sub}</span>}
+          {cell.note && <span className={`mt-0.5 block text-xs ${soft}`}>{cell.note}</span>}
         </span>
         {/* 迷你折線只放在最寬的第一格；其他格放不下，改放箭頭 */}
         {cell.spark && first ? (
@@ -182,6 +192,7 @@ const TONES = {
   fin: { bar: "border-t-violet-700", chip: "bg-violet-50 text-violet-800", icon: "bg-violet-700", link: "text-violet-800" },
   rec: { bar: "border-t-emerald-700", chip: "bg-emerald-50 text-emerald-800", icon: "bg-emerald-700", link: "text-emerald-800" },
   alert: { bar: "border-t-red-700", chip: "bg-red-50 text-red-800", icon: "bg-red-700", link: "text-red-800" },
+  warn: { bar: "border-t-amber-600", chip: "bg-amber-50 text-amber-800", icon: "bg-amber-600", link: "text-amber-800" },
   plain: { bar: "border-t-ink-300", chip: "bg-ink-100 text-ink-700", icon: "bg-ink-500", link: "text-brand-800" },
 } as const;
 type Tone = keyof typeof TONES;
@@ -396,7 +407,7 @@ export function FinanceCard({ org, wide, index }: { org: OrgDetail; wide?: boole
 
 /** 紀錄：裁罰、備查、法院解散公告，各一行（輕微裁罰不在總覽提，只在裁罰分頁「其他紀錄」，LK-132） */
 export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolean; index?: number }) {
-  const penalized = org.penalty_count_5y > 0;
+  const penalty = penaltySummary(org);
   const filing = filingLine(org);
   const lines: { ok: boolean | null; text: ReactNode }[] = [];
   if (filing) lines.push({ ok: filing.ok, text: filing.text });
@@ -407,12 +418,12 @@ export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolea
   );
   return (
     <HighlightCard
-      tone={penalized ? "alert" : "rec"}
-      icon={penalized ? "!" : "✓"}
+      tone={penalty ? (penalty.tone === "major" ? "alert" : "warn") : "rec"}
+      icon={penalty ? "!" : "✓"}
       tag="紀錄"
       wide={wide}
       index={index}
-      title={penalized ? `近 5 年裁罰：${penaltyCountText(org.penalty_count_5y, org.penalty_major_count)}` : "近 5 年沒有重大或一般裁罰"}
+      title={penalty ? `近 5 年裁罰：${penalty.text}` : "近 5 年沒有重大或一般裁罰"}
       more={{ href: tabHref(org.ubn, "penalties"), label: "看裁罰紀錄" }}
     >
       <ul className="space-y-1.5 text-sm">

@@ -1,4 +1,4 @@
-import type { PenaltyLevel } from "./penalty-levels";
+import type { PenaltyCategory, PenaltyLevel } from "./penalty-levels";
 
 export type OrgStatus = "active" | "cancelled" | "revoked" | "closed";
 
@@ -102,7 +102,7 @@ export interface Penalty {
   source_name: string;
   source_url: string;
   /** 類別（LK-36 起存在資料表）：labor 勞動法令、fundraising 公益勸募、environment 環境保護、procurement 政府採購停權、subsidy_stop 社福補助停止（LK-67） */
-  category: "labor" | "fundraising" | "environment" | "procurement" | "subsidy_stop";
+  category: PenaltyCategory;
   /** 違反法條（例：廢棄物清理法第27條第11款）；沒有就是空字串 */
   law: string;
   /** 等級（LK-57）：major 重大、general 一般、minor 輕微 */
@@ -790,6 +790,10 @@ export interface OrgShareCard {
   disclosure_level: number;
   public_raised_5y: number;
   penalty_count_5y: number;
+  /** 其中重大的筆數（LK-143） */
+  penalty_major_count: number;
+  /** 直接顯示的裁罰有哪幾類，筆數多的在前（LK-143） */
+  penalty_categories: PenaltyCategory[];
 }
 
 /** 同議題組織的資助者（LK-120）：/api/orgs/<統編>/peer-funders；資料不足時 peer_funders 是 null */

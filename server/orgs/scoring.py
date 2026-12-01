@@ -69,6 +69,19 @@ def with_penalty_count(qs: QuerySet[Organization]) -> QuerySet[Organization]:
     )
 
 
+# 裁罰類型的排序（LK-143）：筆數多的在前，同筆數照這個順序；跟前台 web/lib/penalty-levels.ts 的 PENALTY_CATEGORIES 同一份順序
+PENALTY_CATEGORY_ORDER = ["labor", "fundraising", "environment", "procurement", "subsidy_stop"]
+
+
+def shown_penalty_categories(org: Organization) -> list[str]:
+    """直接顯示的裁罰（同 penalty_count_5y 口徑）有哪幾類：筆數多的在前。分享預覽圖寫「勞動法令」「勞動法令等 2 類」用（LK-143）。"""
+    counts: dict[str, int] = {}
+    for c in org.penalties.filter(penalty_shown_q()).values_list("category", flat=True):
+        counts[c] = counts.get(c, 0) + 1
+    rank = {c: i for i, c in enumerate(PENALTY_CATEGORY_ORDER)}
+    return sorted(counts, key=lambda c: (-counts[c], rank.get(c, len(rank))))
+
+
 # 揭露檢核表（LK-91）每一項「為什麼重要」：固定文案，只講這項資料能讓讀者查到什麼，不評好壞
 CHECK_WHY = {
     "active": "註銷、撤銷或歇業的組織不能再合法募款，捐款前先確認還在營運。",
