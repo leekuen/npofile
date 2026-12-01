@@ -1,0 +1,179 @@
+// 各頁給搜尋引擎與 AI 讀的 schema.org 結構化資料（LK-148）。
+// 純函式，不碰 React，方便測試；文字與數字都來自頁面上本來就公開的內容（不藏只給爬蟲看的字）。
+import { orgJsonLd, orgSummarySentence } from "./org-seo.ts";
+import { categoryMetaDescription, categoryTitle, donorMetaDescription, donorTitle } from "./page-seo.ts";
+import { SITE_NAME, SITE_URL } from "./site.ts";
+import type { CategoryOverview, DonorDetail, OrgDetail } from "./types.ts";
+
+const WEBSITE_ID = `${SITE_URL}/#website`;
+const PUBLISHER_ID = `${SITE_URL}/#publisher`;
+
+type Crumb = { name: string; path: string };
+
+function abs(path: string): string {
+  return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/** 麵包屑：首頁 › … › 這一頁。path 是站內路徑 */
+export function breadcrumbLd(pageUrl: string, crumbs: Crumb[]): Record<string, unknown> {
+  return {
+    "@type": "BreadcrumbList",
+    "@id": `${pageUrl}#breadcrumb`,
+    itemListElement: [{ name: "首頁", path: "/" }, ...crumbs].map((c, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: c.name,
+      item: abs(c.path),
+    })),
+  };
+}
+
+/** 這一頁本身：屬於哪個網站、講的是誰、最後更新、誰出版 */
+function webPageLd(
+  pageUrl: string,
+  opts: { type?: string; name: string; description: string; aboutId?: string; dateModified?: string },
+): Record<string, unknown> {
+  return {
+    "@type": opts.type ?? "WebPage",
+    "@id": `${pageUrl}#webpage`,
+    url: pageUrl,
+    name: opts.name,
+    description: opts.description,
+    inLanguage: "zh-Hant-TW",
+    isPartOf: { "@id": WEBSITE_ID },
+    publisher: { "@id": PUBLISHER_ID },
+    breadcrumb: { "@id": `${pageUrl}#breadcrumb` },
+    ...(opts.aboutId ? { about: { "@id": opts.aboutId }, mainEntity: { "@id": opts.aboutId } } : {}),
+    ...(opts.dateModified ? { dateModified: opts.dateModified } : {}),
+  };
+}
+
+type PageOrg = Parameters<typeof orgJsonLd>[0] & Pick<OrgDetail, "categories" | "logo">;
+
+/** 組織頁：WebPage＋麵包屑（首頁 › 主要領域 › 組織）＋NGO */
+export function orgPageJsonLd(org: PageOrg, pageUrl: string, title: string): Record<string, unknown> {
+  const field = org.categories?.fields?.[0];
+  const ngo = orgJsonLd(org, pageUrl);
+  if (org.logo?.url) ngo.logo = abs(org.logo.url);
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      webPageLd(pageUrl, {
+        type: "ProfilePage",
+        name: title,
+        description: orgSummarySentence(org),
+        aboutId: `${pageUrl}#org`,
+        dateModified: org.updated_at,
+      }),
+      breadcrumbLd(pageUrl, [
+        ...(field ? [{ name: field.label, path: `/categories/${field.code}` }] : []),
+        { name: org.name, path: `/orgs/${org.ubn}` },
+      ]),
+      ngo,
+    ],
+  };
+}
+
+type PageDonor = Pick<DonorDetail, "id" | "name" | "ubn" | "kind" | "kind_label" | "total" | "org_count" | "donation_count"> &
+  Partial<Pick<DonorDetail, "registered_name" | "address">>;
+
+/** 捐款企業頁：WebPage＋麵包屑（首頁 › 捐款企業 › 這家）＋企業（有統編放 taxID） */
+export function donorPageJsonLd(donor: PageDonor, pageUrl: string): Record<string, unknown> {
+  const entity: Record<string, unknown> = {
+    "@type": donor.kind === "company" ? "Corporation" : "Organization",
+    "@id": `${pageUrl}#donor`,
+    name: donor.name,
+    url: pageUrl,
+  };
+  if (donor.registered_name && donor.registered_name !== donor.name) entity.legalName = donor.registered_name;
+  if (donor.ubn) {
+    entity.taxID = donor.ubn;
+    entity.identifier = { "@type": "PropertyValue", propertyID: "統一編號", value: donor.ubn };
+  }
+  if (donor.address) entity.address = { "@type": "PostalAddress", addressCountry: "TW", streetAddress: donor.address };
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      webPageLd(pageUrl, {
+        type: "ProfilePage",
+        name: donorTitle(donor),
+        description: donorMetaDescription(donor),
+        aboutId: `${pageUrl}#donor`,
+      }),
+      breadcrumbLd(pageUrl, [
+        { name: "捐款企業", path: "/donors" },
+        { name: donor.name, path: `/donors/${donor.id}` },
+      ]),
+      entity,
+    ],
+  };
+}
+
+type PageCategory = Pick<
+  CategoryOverview,
+  "code" | "label" | "dimension" | "parent" | "org_count" | "raised_5y" | "penalized_5y" | "since_roc_year" | "top_raised"
+>;
+
+/** 領域頁：CollectionPage＋麵包屑＋近 5 年募款前幾名的組織清單 */
+export function categoryPageJsonLd(c: PageCategory, pageUrl: string): Record<string, unknown> {
+  const crumbs: Crumb[] = [];
+  if (c.parent) crumbs.push({ name: c.parent.label, path: `/categories/${c.parent.code}` });
+  crumbs.push({ name: categoryTitle(c), path: `/categories/${c.code}` });
+  const page = webPageLd(pageUrl, { type: "CollectionPage", name: categoryTitle(c), description: categoryMetaDescription(c) });
+  if (c.top_raised.length > 0) {
+    page.mainEntity = {
+      "@type": "ItemList",
+      name: `${categoryTitle(c)}：近 5 年公開募款較多的組織`,
+      numberOfItems: c.top_raised.length,
+      itemListElement: c.top_raised.map((o, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: o.name,
+        url: abs(`/orgs/${o.ubn}`),
+      })),
+    };
+  }
+  return { "@context": "https://schema.org", "@graph": [page, breadcrumbLd(pageUrl, crumbs)] };
+}
+
+/** 常見問答（畫面上看得到的同一份問答） */
+export function faqPageJsonLd(pageUrl: string, faq: { q: string; a: string }[]): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "@id": `${pageUrl}#faq`,
+    url: pageUrl,
+    inLanguage: "zh-Hant-TW",
+    mainEntity: faq.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  };
+}
+
+/** 整個資料庫當成一份資料集（資料說明頁）：讓 Google 資料集搜尋與 AI 知道資料從哪來、涵蓋什麼 */
+export function siteDatasetJsonLd(
+  pageUrl: string,
+  sources: { name: string; url: string }[],
+  sinceYear?: number,
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    "@id": `${SITE_URL}/#dataset`,
+    name: `${SITE_NAME}：台灣非營利組織公開資訊彙整`,
+    alternateName: "台灣非營利組織募款、捐款、政府補助、財務與裁罰紀錄",
+    description:
+      "彙整台灣約十萬個財政部登記的非營利事業機關團體，以及其中有公開紀錄的組織之公益勸募活動與實募金額、捐贈人清冊、群眾集資、政府補助、財務報告與年報、受裁罰紀錄（重大、一般、輕微分級）、法院登記公告與資訊揭露層級。資料來自衛福部、財政部、勞動部、環境部等政府公開資料與組織官網，每天凌晨更新。",
+    url: pageUrl,
+    inLanguage: "zh-Hant-TW",
+    keywords: ["非營利組織", "NPO", "公益勸募", "捐款", "政府補助", "裁罰", "財務報告", "資訊揭露", "台灣"],
+    creator: { "@id": PUBLISHER_ID },
+    publisher: { "@id": PUBLISHER_ID },
+    isAccessibleForFree: true,
+    spatialCoverage: { "@type": "Place", name: "臺灣", address: { "@type": "PostalAddress", addressCountry: "TW" } },
+    ...(sinceYear ? { temporalCoverage: `${sinceYear}/..` } : {}),
+    isBasedOn: sources.map((s) => ({ "@type": "CreativeWork", name: s.name, url: s.url })),
+  };
+}

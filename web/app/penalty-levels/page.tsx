@@ -5,7 +5,12 @@ import { PenaltyLevelTag } from "@/components/penalty-level";
 import { PageHeader, SectionHeading, TextLink } from "@/components/ui";
 import { PENALTY_LEVELS, type PenaltyLevel } from "@/lib/penalty-levels";
 
-export const metadata: Metadata = { title: "裁罰怎麼分級" };
+// LK-148：每頁自己的描述與 canonical（帶 ?page=、?q= 的都指回這一頁）
+export const metadata: Metadata = {
+  title: "裁罰怎麼分級",
+  description: "本站把非營利組織的受裁罰紀錄分成重大、一般、輕微三級：哪些情況算重大（例如勸募許可被廢止）、勞動與環保裁罰怎麼分、為什麼滯納金算輕微。",
+  alternates: { canonical: "/penalty-levels" },
+};
 
 const ORDER: PenaltyLevel[] = ["major", "general", "minor"];
 

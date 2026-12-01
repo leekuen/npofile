@@ -42,3 +42,17 @@ class PurposeApiTests(TestCase):
 
     def test_source_text_kept_in_database(self):
         self.assertEqual(sorted(Donation.objects.values_list("purpose", flat=True)), ["NA", "無", "社會公益"])
+
+
+class SitemapDonorsTests(TestCase):
+    """LK-148：sitemap 列公開的捐款企業頁（近 5 年有捐款），附最近一筆捐款日；沒捐款、隱藏的不列。"""
+
+    def test_lists_public_donors_only(self):
+        org = Organization.objects.create(ubn="14545566", name="某基金會")
+        shown = Donor.objects.create(name="甲公司", kind=Donor.Kind.COMPANY)
+        Donor.objects.create(name="乙公司", kind=Donor.Kind.COMPANY)  # 沒有捐款
+        hidden = Donor.objects.create(name="丙公司", kind=Donor.Kind.COMPANY, hidden=True)
+        for d in (shown, hidden):
+            Donation.objects.create(organization=org, donor=d, donor_name=d.name, amount=100, donated_on=date(2025, 3, 1))
+        rows = APIClient().get("/api/sitemap/donors").json()["results"]
+        self.assertEqual(rows, [{"id": shown.pk, "last_donated_on": "2025-03-01"}])

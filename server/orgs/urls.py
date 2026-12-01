@@ -5,6 +5,7 @@ from . import category_api, views
 urlpatterns = [
     path("stats", views.stats, name="stats"),
     path("sitemap/orgs", views.sitemap_orgs, name="sitemap-orgs"),
+    path("sitemap/donors", views.sitemap_donors, name="sitemap-donors"),
     path("home/discover", views.home_discover, name="home-discover"),
     path("home/picks", views.home_picks, name="home-picks"),
     path("home/guide", views.home_guide, name="home-guide"),

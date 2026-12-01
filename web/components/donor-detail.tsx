@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { formatCompact, formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
+import { jsonLdString } from "@/lib/org-seo";
 import { ApiUnavailableError, getDonor } from "@/lib/server-api";
+import { absoluteUrl } from "@/lib/site";
+import { donorPageJsonLd } from "@/lib/structured-data";
 import type { CompanyEsg, DonorDetail, DonorDisasters } from "@/lib/types";
 
 import { DonorTrendChart } from "./financial-chart";
@@ -27,6 +30,11 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
 
   return (
     <div className="space-y-8">
+      {/* LK-148：捐款企業的結構化資料（企業、統編、麵包屑） */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdString(donorPageJsonLd(donor, absoluteUrl(`/donors/${donor.id}`))) }}
+      />
       <PageHeader
         crumbs={[{ href: "/donors", label: "捐款企業" }]}
         title={donor.name}

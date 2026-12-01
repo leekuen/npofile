@@ -181,6 +181,14 @@ def sitemap_orgs(request):
 
 
 @api_view(["GET"])
+def sitemap_donors(request):
+    """前台 sitemap.xml 用（LK-148）：公開的捐款企業與團體頁（同 /donors 排行的範圍：近 5 年有捐款、沒隱藏），
+    編號＋最近一筆有日期的捐款日（當作頁面最後變動）。"""
+    rows = donor_rules.public_donors().order_by("pk").values_list("pk", "last_donated_on")[:SITEMAP_MAX_ORGS]
+    return Response({"results": [{"id": pk, "last_donated_on": last.isoformat() if last else None} for pk, last in rows]})
+
+
+@api_view(["GET"])
 def stats(request):
     orgs = Organization.objects.all()
     return Response(

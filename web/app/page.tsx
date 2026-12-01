@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { HomeGuide, HomeGuideSkeleton } from "@/components/home-guide";
 import { OrgSearch, OrgSearchSkeleton } from "@/components/org-search";
 import { StatsCards, StatsSkeleton } from "@/components/stats-cards";
+
+// LK-148：首頁 canonical 固定是 /（搜尋、篩選的 ?q=、?field= 都指回首頁）
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 type Search = Record<string, string | string[] | undefined>;
 

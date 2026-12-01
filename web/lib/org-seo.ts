@@ -50,7 +50,9 @@ export function orgSummarySentence(org: SeoOrg): string {
 
 /** <meta name="description">：搜尋結果與 AI 摘要會直接拿去用，控制在 160 字左右 */
 export function orgMetaDescription(org: SeoOrg): string {
-  const mission = org.mission?.summary ? `${org.mission.summary}。` : "";
+  // 理念句本身常以句號結尾，不要再補一個變成「。。」（LK-148）
+  const summary = org.mission?.summary?.trim().replace(/[。．.！!？?；;，,\s]+$/u, "") ?? "";
+  const mission = summary ? `${summary}。` : "";
   const text = `${mission}${orgSummarySentence(org)}`;
   return text.length > 160 ? `${text.slice(0, 159)}…` : text;
 }
