@@ -2,7 +2,8 @@ from django.contrib import admin, messages
 from django.utils import timezone
 from django.utils.html import format_html
 
-from .models import Comment, DataReport, DonorProfile, OrgSubmission
+from .donation_submissions import NotReady, approve
+from .models import Comment, DataReport, DonationSubmission, DonorProfile, OrgSubmission
 
 
 class CommentStatusFilter(admin.SimpleListFilter):
@@ -153,3 +154,87 @@ class OrgSubmissionAdmin(admin.ModelAdmin):
     def read_again(self, request, queryset):
         n = queryset.update(status=OrgSubmission.Status.QUEUED, result="")
         self.message_user(request, f"{n} 筆排回佇列")
+
+
+class DonationSubmissionStatusFilter(admin.SimpleListFilter):
+    """預設只看待審核；選「全部」才看全部。"""
+
+    title = "狀態"
+    parameter_name = "review"
+
+    def lookups(self, request, model_admin):
+        return [*DonationSubmission.Status.choices, ("all", "全部")]
+
+    def choices(self, changelist):
+        for value, label in self.lookup_choices:
+            yield {
+                "selected": (self.value() or DonationSubmission.Status.PENDING) == value,
+                "query_string": changelist.get_query_string({self.parameter_name: value}),
+                "display": label,
+            }
+
+    def queryset(self, request, queryset):
+        value = self.value() or DonationSubmission.Status.PENDING
+        return queryset if value == "all" else queryset.filter(status=value)
+
+
+@admin.register(DonationSubmission)
+class DonationSubmissionAdmin(admin.ModelAdmin):
+    """捐款方或受贈方提供的捐贈（LK-149）：對照佐證網址核對雙方、年度、金額，指定站上的受贈組織後「核准並上架」。"""
+
+    list_display = ("donor_name", "recipient_name", "year", "amount_display", "role", "organization", "status",
+                    "created_at")
+    list_filter = (DonationSubmissionStatusFilter, "role")
+    search_fields = ("donor_name", "donor_ubn", "recipient_name", "recipient_ubn", "contact", "evidence_url")
+    autocomplete_fields = ("organization", "donor")
+    readonly_fields = ("role", "evidence_link", "contact", "created_at", "status", "reviewed_at", "donation")
+    fieldsets = (
+        ("送件內容（可修正錯字再核准）", {"fields": ("role", "donor_name", "donor_ubn", "recipient_name", "recipient_ubn",
+                                              "year", "amount", "form", "evidence_link", "evidence_url", "note",
+                                              "contact", "created_at")}),
+        ("對到站上", {"fields": ("organization", "donor")}),
+        ("審核", {"fields": ("status", "reject_reason", "reviewed_at", "donation")}),
+    )
+    actions = ["approve_selected", "reject_selected"]
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="金額")
+    def amount_display(self, obj):
+        return f"{obj.amount:,}" if obj.amount else "未公開"
+
+    @admin.display(description="打開佐證")
+    def evidence_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>', obj.evidence_url,
+                           obj.evidence_url[:100])
+
+    def save_model(self, request, obj, form, change):
+        if "status" in form.changed_data and obj.status != DonationSubmission.Status.APPROVED:
+            obj.reviewed_at = timezone.now()
+        super().save_model(request, obj, form, change)
+        if "status" in form.changed_data and obj.status == DonationSubmission.Status.APPROVED and not obj.donation_id:
+            try:
+                approve(obj)
+            except NotReady as e:
+                obj.status = DonationSubmission.Status.PENDING
+                obj.save(update_fields=["status"])
+                self.message_user(request, str(e), messages.ERROR)
+
+    @admin.action(description="核准並上架（建立一筆捐款紀錄，出處「當事方提供」）")
+    def approve_selected(self, request, queryset):
+        done = 0
+        for sub in queryset.select_related("organization", "donor"):
+            try:
+                approve(sub)
+                done += 1
+            except NotReady as e:
+                self.message_user(request, str(e), messages.ERROR)
+        if done:
+            self.message_user(request, f"已上架 {done} 筆", messages.SUCCESS)
+
+    @admin.action(description="退回（不上架；要附原因請進單筆頁填寫）")
+    def reject_selected(self, request, queryset):
+        n = queryset.filter(donation__isnull=True).update(
+            status=DonationSubmission.Status.REJECTED, reviewed_at=timezone.now())
+        self.message_user(request, f"已退回 {n} 筆", messages.SUCCESS)

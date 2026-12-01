@@ -95,3 +95,40 @@ def notify_new_report(report) -> bool:
         logger.exception("資料回報 #%s 的通知信寄不出去", report.pk)
         return False
     return True
+
+
+def donation_submission_email(sub) -> EmailMessage:
+    """當事方提供的捐贈（LK-149）：附送件內容與後台審核連結；聯絡 Email 放 Reply-To。"""
+    site = settings.SITE_URL.rstrip("/")
+    amount = f"{sub.amount:,} 元" if sub.amount else "未公開"
+    org = sub.organization
+    lines = [
+        f"送件身分：{sub.get_role_display()}",
+        f"捐款方：{sub.donor_name}（統編 {sub.donor_ubn or '沒填'}）",
+        f"受贈組織：{sub.recipient_name}（統編 {sub.recipient_ubn or '沒填'}）",
+        f"站上對到的組織：{f'{org.name}（{org.ubn}）' if org else '沒有，審核時請指定'}",
+        f"年度：{sub.year} 年度｜金額：{amount}｜形式：{sub.get_form_display()}",
+        f"佐證：{sub.evidence_url}",
+        f"說明：{sub.note or '（沒寫）'}",
+        f"聯絡 Email：{sub.contact}",
+        "",
+        f"後台審核：{site}/admin/community/donationsubmission/{sub.pk}/change/",
+    ]
+    return EmailMessage(
+        subject=f"[NPOFile] 當事方提供捐贈：{sub.donor_name} → {sub.recipient_name}",
+        body="\n".join(lines),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=settings.REPORT_NOTIFY_EMAIL,
+        reply_to=[sub.contact] if _is_email(sub.contact) else None,
+    )
+
+
+def notify_donation_submission(sub) -> bool:
+    if not (settings.REPORT_NOTIFY_EMAIL and settings.EMAIL_HOST):
+        return False
+    try:
+        donation_submission_email(sub).send()
+    except Exception:  # 寄信失敗不能讓送件失敗
+        logger.exception("當事方提供 #%s 的通知信寄不出去", sub.pk)
+        return False
+    return True
