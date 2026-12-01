@@ -147,6 +147,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     </Link>
                   </li>
                   <li>
+                    <Link href="/rankings" className="text-ink-700 hover:text-brand-800 hover:underline">
+                      年度募款排行
+                    </Link>
+                  </li>
+                  <li>
                     <Link href="/about" className="text-ink-700 hover:text-brand-800 hover:underline">
                       資料說明
                     </Link>
