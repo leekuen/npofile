@@ -7,6 +7,7 @@ import io
 import re
 from collections.abc import Iterator
 
+from .city import normalize_city
 from .http import PoliteClient
 from .items import Item
 
@@ -34,7 +35,7 @@ def parse_csv(text: str, limit: int | None = None) -> Iterator[Item]:
             ubn=ubn,
             data={
                 "name": name,
-                "city": city.replace("臺北縣", "新北市"),
+                "city": normalize_city(city),
                 "status": STATUS_BY_REASON.get(reason, "active"),
             },
             source_url=SOURCE_URL,
