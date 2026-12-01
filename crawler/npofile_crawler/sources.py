@@ -171,8 +171,8 @@ SOURCES = {
         Source("moe_donor_lists", moe_foundations.SOURCE_NAME, moe_foundations.PAGE, True, moe_foundations.fetch,
                "政府公開資料：教育部「教育基金會資訊網」上教育財團法人依財團法人法第 25 條上傳的年度「接受補助、捐贈名單清冊」"
                "與「支付獎助、捐贈名單清冊」；只收平台標「公開」「部份公開」的，「不公開」與沒填的不下載。基金會名稱跟組織名稱"
-               "完全相同且唯一才收；讀檔、分類、個人門檻與去重同官網的年度清冊。近 5 年，已收過的不再下載，每晚只抓新年度或還沒抓過的；"
-               "「每次最多抓幾筆」算的是清冊份數",
+               "完全相同且唯一才收；讀檔、分類、個人門檻與去重同官網的年度清冊。近 5 年，已收過的不再下載；還沒收到檔的（只寫官網沒上傳檔、或新出現的）"
+               "分成 7 組、每晚查一組，同一份每週查一次；「每次最多抓幾筆」算的是清冊份數",
                data_name=moe_foundations.SOURCE_NAME, options=("since_roc", "orgs", "have", "listed")),
         # LK-111：管理員在後台維護的「清冊網址」（資助型基金會的支付清冊所在頁），每週回去看有沒有新年度的檔
         Source("donor_list_urls", donor_list_urls.SOURCE_NAME, "", False, donor_list_urls.fetch,

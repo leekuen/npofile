@@ -85,7 +85,7 @@ class FakePlatform:
 class FetchTests(unittest.TestCase):
     def test_public_lists_are_read_and_matched_by_name(self):
         client = FakePlatform()
-        items = list(moe.fetch(client, orgs=ORGS, sleep=NO_SLEEP))
+        items = list(moe.fetch(client, orgs=ORGS, sleep=NO_SLEEP, recheck_days=1))
         self.assertEqual(client.calls[0], ("/PublicData/DonationData", None))  # 先開清單頁拿工作階段
         got = {(i.ubn, i.data["direction"]): i for i in items}
         self.assertEqual(set(got), {("11111111", "receive"), ("22222222", "pay")})
@@ -100,14 +100,14 @@ class FetchTests(unittest.TestCase):
 
     def test_not_public_and_unfilled_are_never_downloaded(self):
         client = FakePlatform()
-        list(moe.fetch(client, orgs=ORGS, sleep=NO_SLEEP))
+        list(moe.fetch(client, orgs=ORGS, sleep=NO_SLEEP, recheck_days=1))
         touched = client.hashes()
         self.assertFalse(touched & {"sec-acc", "sec-pay", "empty-acc"})  # 不公開、沒填：連明細都不查
         self.assertNotIn("str-acc", touched)  # 對不到站上組織：不查
         self.assertEqual(touched, {"scsb-acc", "scsb-pay", "f-scsb-acc", "lt-acc", "lt-pay", "f-lt-pay"})
 
     def test_pay_list_drops_individual_scholarships(self):
-        items = list(moe.fetch(FakePlatform(), orgs=ORGS, sleep=NO_SLEEP))
+        items = list(moe.fetch(FakePlatform(), orgs=ORGS, sleep=NO_SLEEP, recheck_days=1))
         pay = next(i for i in items if i.data["direction"] == "pay").data
         names = [r["name"] for r in pay["rows"]]
         self.assertTrue(names and all(r["kind"] in ("group", "company") for r in pay["rows"]), names)
@@ -117,14 +117,14 @@ class FetchTests(unittest.TestCase):
     def test_have_and_since_roc_skip_requests(self):
         client = FakePlatform(years=(114, 110))
         have = {f"114-receive-{SCSB}", f"114-pay-{LINGTUNG}"}
-        items = list(moe.fetch(client, orgs=ORGS, have=have, since_roc=112, sleep=NO_SLEEP))
+        items = list(moe.fetch(client, orgs=ORGS, have=have, since_roc=112, sleep=NO_SLEEP, recheck_days=1))
         self.assertEqual(items, [])
         self.assertNotIn("f-scsb-acc", client.hashes())
         self.assertNotIn(("/PublicData/DonationData/110", None), client.calls)  # 110 平台年度＝109 年清冊，太舊
 
     def test_limit_counts_lists(self):
         client = FakePlatform()
-        list(moe.fetch(client, orgs=ORGS, limit=1, sleep=NO_SLEEP))
+        list(moe.fetch(client, orgs=ORGS, limit=1, sleep=NO_SLEEP, recheck_days=1))
         self.assertEqual(client.hashes(), {"scsb-acc", "f-scsb-acc"})
 
     def test_too_many_requests_waits_then_stops(self):
@@ -140,10 +140,22 @@ class FetchTests(unittest.TestCase):
             return original(url, params=params, headers=headers)
 
         client.get = get
-        items = list(moe.fetch(client, orgs=ORGS, sleep=waits.append))
+        items = list(moe.fetch(client, orgs=ORGS, sleep=waits.append, recheck_days=1))
         self.assertEqual(items, [])
         self.assertEqual([w for w in waits if w >= 30], [30.0] * moe.RETRIES_429)
         self.assertIn(moe.INTERVAL, waits)  # 每個請求至少隔 3 秒
+
+    def test_not_yet_collected_lists_are_checked_once_a_week(self):
+        """還沒收到檔的清冊依編號分 7 組、每晚只查一組：一週 7 晚下來每份剛好查一次（使用者 2026-12-01）。"""
+        ids = [moe.external_id(114, d, n) for n, d in ((SCSB, "receive"), (SCSB, "pay"), (LINGTUNG, "receive"), (LINGTUNG, "pay"))]
+        per_night = []
+        for day in range(7):
+            client = FakePlatform()
+            list(moe.fetch(client, orgs=ORGS, sleep=NO_SLEEP, weekday=day))
+            per_night.append(client.hashes() & {"scsb-acc", "scsb-pay", "lt-acc", "lt-pay"})
+            self.assertEqual(len(per_night[-1]), sum(moe.due(i, day) for i in ids))
+        flat = [h for night in per_night for h in night]
+        self.assertEqual(sorted(flat), ["lt-acc", "lt-pay", "scsb-acc", "scsb-pay"])  # 每份一週查一次，不重複
 
     def test_data_year(self):
         self.assertEqual(moe.data_year("X_113年接受補助、捐贈名單清冊.pdf", 114), 113)

@@ -12,6 +12,9 @@
 
 只收公開狀態是「公開」「部份公開」的；「不公開」與沒填的不查明細、不下載。基金會名稱對不到站上組織的不收
 （平台沒有統編，名稱比對同政府補助）。讀檔、分類、個人門檻沿用 annual_donors（LK-48）。
+
+還沒收到檔的清冊（「只寫官網、沒上傳檔」的，和新出現的）每週查一次就好（使用者 2026-12-01）：平台沒有不查明細
+就知道有沒有檔的辦法，每晚全部重查要約 1.5 小時。做法是依編號分成 7 組、每晚只查當天那一組；已收過的本來就不再下載。
 """
 
 from __future__ import annotations
@@ -19,7 +22,9 @@ from __future__ import annotations
 import logging
 import re
 import time
+import zlib
 from collections.abc import Callable, Iterable, Iterator
+from datetime import date
 
 import httpx
 
@@ -46,6 +51,8 @@ FILE_YEAR_RE = re.compile(r"(\d{2,3})\s*年")
 INTERVAL = 3.0
 WAIT_429 = 60.0
 RETRIES_429 = 2
+# 還沒收到檔的清冊幾天查一次（分成這麼多組，每晚查一組）
+RECHECK_DAYS = 7
 
 
 class RateLimited(Exception):
@@ -81,6 +88,11 @@ def data_year(file_name: str, platform_year: int) -> int:
     if m and 90 <= int(m.group(1)) <= platform_year:
         return int(m.group(1))
     return platform_year - 1
+
+
+def due(ext_id: str, weekday: int, recheck_days: int = RECHECK_DAYS) -> bool:
+    """還沒收到檔的這份清冊今晚要不要查：依編號固定分到一週的某一天（同一份每週查一次）。"""
+    return zlib.crc32(ext_id.encode("utf-8")) % recheck_days == weekday % recheck_days
 
 
 def wanted(entry: dict | None) -> bool:
@@ -123,12 +135,15 @@ def to_items(ubn: str, platform_year: int, direction: str, foundation: str, cont
 
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
           orgs: Iterable[tuple[str, str]] = (), have: Iterable[str] = (), listed: list[int] | None = None,
-          sleep: Callable[[float], None] = time.sleep) -> Iterator[Item]:
+          sleep: Callable[[float], None] = time.sleep, weekday: int | None = None,
+          recheck_days: int = RECHECK_DAYS) -> Iterator[Item]:
     """since_roc：只收這個年度起的清冊（平台年度＝清冊年度＋1）。have：已收過的（平台年度-方向-基金會名稱），不再下載。
+    還沒收到的只查今天那一組（weekday 預設今天星期幾；recheck_days=1 就全部都查）。
     limit 算的是清冊份數（查過明細的）。listed[0]：平台上列了幾家（給 crawl 判斷網站改版）。
     平台一直回 429 就停（已抓到的照存），沒抓的下次接著抓。"""
     matcher = OrgMatcher(orgs)
     done = set(have)
+    weekday = date.today().weekday() if weekday is None else weekday
     client.get(PAGE)  # 一般瀏覽的工作階段
     years = sorted((int(y) for y in _polite_get(client, YEARS_API, sleep, headers=XHR).json()), reverse=True)
     checked = 0
@@ -142,7 +157,8 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
         for row in rows:
             name = (row.get("foundationName") or "").strip()
             todo = [(k, d) for k, d in KINDS.items()
-                    if wanted(row.get(k)) and external_id(platform_year, d, name) not in done]
+                    if wanted(row.get(k)) and external_id(platform_year, d, name) not in done
+                    and due(external_id(platform_year, d, name), weekday, recheck_days)]
             if not todo:
                 continue
             hit = matcher.match(name)
