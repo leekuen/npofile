@@ -180,6 +180,13 @@ class OrgSiteCheck(models.Model):
     ubn = models.CharField("統一編號", max_length=8, unique=True)
     website = models.URLField("官網", max_length=500, blank=True)
     checked_at = models.DateTimeField("最近爬取", db_index=True)
+    # 官網無法自動讀取（LK-146）：最近一次爬的時候，存的網址與同網域首頁都讀不到。下次讀得到就清掉。
+    # 前台只拿來在檢核表多一行提示句，原因與日期只在後台。
+    unreadable = models.CharField(
+        "官網無法自動讀取", max_length=20, blank=True,
+        choices=[("blocked", "擋自動讀取（機器人驗證、拒絕、robots.txt）"), ("unreachable", "連不上")],
+    )
+    unreadable_at = models.DateTimeField("無法讀取的日期", null=True, blank=True)
 
     class Meta:
         verbose_name = "組織官網爬取進度"
