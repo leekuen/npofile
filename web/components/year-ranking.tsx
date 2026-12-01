@@ -4,13 +4,13 @@ import { notFound } from "next/navigation";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { jsonLdString } from "@/lib/org-seo";
 import { ApiUnavailableError, getTopics, getYearRanking } from "@/lib/server-api";
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, PUBLIC_RAISED_HREF } from "@/lib/site";
 import { collectionPageJsonLd } from "@/lib/structured-data";
 import { rankingMetaDescription, rankingTitle } from "@/lib/topics";
 import type { YearRanking } from "@/lib/types";
 
 import { OrgList } from "./topic-overview";
-import { ErrorBox, LevelBadge, PageHeader, PageLoader, SectionHeading, Stat } from "./ui";
+import { ErrorBox, LevelBadge, PageHeader, PageLoader, SectionHeading, Stat, TextLink } from "./ui";
 
 export function rankingDescription(r: YearRanking): string {
   return rankingMetaDescription({ year: r.year, org_count: r.org_count, total: r.total, top: r.top.map((o) => o.name) });
@@ -72,7 +72,10 @@ export async function YearRankingView({ params }: { params: Promise<{ year: stri
         </dl>
         <p className="text-xs text-ink-600">
           {ongoing ? `民國 ${r.year} 年還在申報中，數字會再增加。` : ""}
-          金額是組織向衛福部公益勸募管理系統申報的實募金額，同一組織當年的勸募活動合計；不含群眾集資與一般捐款。
+          金額是組織向衛福部公益勸募管理系統申報的實募金額，同一組織當年的勸募活動合計；不含群眾集資，也不含定期定額、會員、企業等不必申請勸募許可的捐款，不是組織全部的捐款。
+          <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+            說明
+          </TextLink>
         </p>
       </PageHeader>
 

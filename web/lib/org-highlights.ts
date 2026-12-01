@@ -101,6 +101,12 @@ export function projectsSentence(g: ReturnType<typeof projectGoals>): string | n
 // ── 錢從哪來（主卡）─────────────────────────────────────────────────────
 type RaisedRow = { year: number; amount: number; permit: number; partial: boolean };
 
+/** 財報上最近一年的捐款收入（LK-168）：年度最新、捐款收入 > 0 的那一筆；沒有回 null。
+ * 只拿來跟公開募款並列，不相加（財報是全部捐款、含勸募所得，年度口徑也不同） */
+export function latestContributions(financials: FinancialYear[]): FinancialYear | null {
+  return [...financials].sort((a, b) => b.year - a.year).find((f) => (f.contributions ?? 0) > 0) ?? null;
+}
+
 /** 每年公開募款（勸募＋群眾集資），從第一個有錢的年度起。
  * partial＝今年（近 5 年的最後一年，跟趨勢圖同一個 partialYear）：還沒過完，數字會再長 */
 export function raisedByYear(org: Pick<Org, "donation_trend" | "since_roc_year">): RaisedRow[] {

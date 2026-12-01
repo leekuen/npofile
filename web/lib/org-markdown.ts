@@ -142,7 +142,7 @@ export function orgMarkdown(org: MdOrg, pageUrl: string): string {
   out.push(
     `## 資料說明與引用\n\n` +
       `- 資料來自衛福部公益勸募管理系統、財政部、勞動部、環境部等政府公開資料與組織官網，每天凌晨更新；本站不評論組織好壞。\n` +
-      `- 「近 5 年」從民國 ${org.since_roc_year} 年起算；募款金額是公開紀錄的實募金額，不是組織的全部收入。\n` +
+      `- 「近 5 年」從民國 ${org.since_roc_year} 年起算；募款金額是公開募款（公益勸募申報與群眾集資）的實募金額；定期定額、會員、企業等不必申請勸募許可的捐款不在內，實際捐款可能更多，可參考財報的捐款收入。\n` +
       `- 引用建議：「${orgCitation(org, pageUrl)}」`,
   );
 

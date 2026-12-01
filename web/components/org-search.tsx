@@ -4,6 +4,7 @@ import { type ReactNode, Suspense } from "react";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { hasPenaltyType, PENALTY_OPTIONS, PENALTY_TYPES } from "@/lib/penalty-filter";
 import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
+import { PUBLIC_RAISED_HREF } from "@/lib/site";
 import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
@@ -12,7 +13,7 @@ import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
 import { Swap } from "./motion";
-import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge, LoadingHint } from "./ui";
+import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge, LoadingHint, TextLink } from "./ui";
 
 const PAGE_SIZE = 20;
 
@@ -237,6 +238,13 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
           </Link>
         ))}
       </div>
+      {/* LK-167：右欄與排序用的「公開募款」不是全部捐款 */}
+      <p className="text-xs text-ink-600">
+        「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
+        <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+          說明
+        </TextLink>
+      </p>
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82），不逐筆動 */}
       <Swap k={`${query.q}|${query.city}|${query.status}|${query.level}|${query.penalty}|${query.ptype}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>

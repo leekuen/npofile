@@ -9,6 +9,7 @@ import {
   filingLine,
   financeFigures,
   growthSentence,
+  latestContributions,
   latestRaised,
   penaltyCategoryText,
   penaltyLevelText,
@@ -246,6 +247,13 @@ test("財務卡：最近一年都空就往前找有總收入的年度；都沒�
   const c = financeFigures([fin({ year: 113, total_revenue: 90 })]);
   assert.deepEqual(c?.items, [{ label: "總收入", value: 90 }]);
   assert.equal(financeFigures([fin({})]), null);
+});
+
+test("財報捐款收入（LK-168）：取年度最新、捐款收入 > 0 的一筆；null 與 0 跳過；都沒有回 null", () => {
+  const list = [fin({ year: 112, contributions: 30 }), fin({ year: 114, contributions: null }), fin({ year: 113, contributions: 0 }), fin({ year: 111, contributions: 50 })];
+  assert.equal(latestContributions(list)?.year, 112);
+  assert.equal(latestContributions([fin({ year: 114 })]), null);
+  assert.equal(latestContributions([]), null);
 });
 
 test("捐款佔收入：同一年度兩個都有才算", () => {

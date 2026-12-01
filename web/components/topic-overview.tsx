@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { jsonLdString } from "@/lib/org-seo";
 import { ApiUnavailableError, getTopics, listOrgs } from "@/lib/server-api";
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, PUBLIC_RAISED_HREF } from "@/lib/site";
 import { collectionPageJsonLd } from "@/lib/structured-data";
 import { cityFromSlug, topicMetaDescription, topicPath, topicTitle } from "@/lib/topics";
 import type { OrgSummary, TopicItem } from "@/lib/types";
@@ -114,7 +114,12 @@ export async function TopicOverviewView({ params }: { params: Promise<{ code: st
             看全部 {formatNumber(d.total)} 個組織
           </Link>
         </div>
-        <p className="text-xs text-ink-600">分類依官方勸募用途與組織名稱推測，可能有誤。</p>
+        <p className="text-xs text-ink-600">
+          分類依官方勸募用途與組織名稱推測，可能有誤。「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
+          <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+            說明
+          </TextLink>
+        </p>
       </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-2">
