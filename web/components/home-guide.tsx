@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { FIELD_ABOUT } from "@/lib/field-about";
 import { formatNumber } from "@/lib/format";
 import { avatarColor } from "@/lib/org-avatar";
 import { ApiUnavailableError, getGuide, getGuidePool } from "@/lib/server-api";
@@ -8,6 +9,7 @@ import type { Guide, GuidePool } from "@/lib/types";
 import { Suspense } from "react";
 
 import { FieldIcon } from "./field-icon";
+import { FieldScene } from "./field-scene";
 import { LandingEntries, LandingForOrgs, LandingHero, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
 import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
@@ -155,6 +157,65 @@ function RerollButton({ pool, f, picked }: { pool: GuidePool; f: GuideField; pic
   );
 }
 
+/** 領域頁的即時資料行（LK-141）：分類判得出小類的只有一部分組織，所以寫「看得出主題的組織裡」，不寫「大多數」 */
+function FieldMix({ f }: { f: GuideField }) {
+  const topics = f.topics ?? [];
+  const targets = f.targets ?? [];
+  if (!topics.length && !targets.length) return null;
+  return (
+    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-600">
+      {topics.length > 0 && (
+        <>
+          看得出主題的組織裡，最多是
+          {topics.map((t, i) => (
+            <span key={t.label}>
+              {i > 0 && "、"}
+              <span className="font-semibold text-ink-800">{t.label}</span>
+              <span className="tabular-nums">（{formatNumber(t.count)}）</span>
+            </span>
+          ))}
+          {targets.length > 0 ? "；" : "。"}
+        </>
+      )}
+      {targets.length > 0 && (
+        <>
+          常服務{targets.map((t) => t.label).join("、")}。
+        </>
+      )}
+    </p>
+  );
+}
+
+/** 「這頁你會看到」（LK-141）：推薦怎麼挑（照 home._ranked）、卡上有什麼、怎麼換一批 */
+function PageGuide({ total }: { total: number | null }) {
+  const items = [
+    { title: "推薦三個組織", body: "資料公開得最齊、正在募款、近 5 年募到最多的先排；有重大裁罰的不推薦。" },
+    { title: "每張卡看得到", body: "理念、捐款用途、經費、裁罰紀錄和近期新聞；點卡片看完整檔案。" },
+    {
+      title: "換一批或重排",
+      body: `按「再推薦三個」往下看${total ? `（共 ${formatNumber(total)} 個符合）` : ""}；勾「我在意的事」，符合的先排。`,
+    },
+  ];
+  return (
+    <div className="mt-6 border-t border-ink-100 pt-5">
+      <h2 className="text-sm font-bold text-ink-800">這頁你會看到</h2>
+      <ol className="mt-3 grid gap-3 sm:grid-cols-3 sm:gap-5">
+        {items.map((it, i) => (
+          <li key={it.title} className="flex gap-3">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center bg-brand-100 text-xs font-bold text-brand-900 tabular-nums">
+              {i + 1}
+            </span>
+            <span className="text-sm leading-relaxed text-ink-600">
+              <span className="block font-semibold text-ink-800">{it.title}</span>
+              {it.body}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /** 第二層（LK-78）：點進一個領域，看推薦卡；pool 有就照它的那一輪（LK-80），讀不到退回引導模式那三張 */
 function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: GuidePool | null }) {
   const others = guide.fields.filter((x) => x.code !== f.code);
@@ -165,24 +226,27 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
       <Link href={guideHref("", guide.picked)} className={`inline-flex min-h-11 items-center gap-1 text-sm font-medium ${link}`}>
         <span aria-hidden>←</span> 所有領域
       </Link>
-      <section aria-labelledby="pick-title" className="surface animate-rise relative isolate overflow-hidden p-5 sm:p-8">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -z-10"
-          style={{ background: `radial-gradient(80% 120% at 100% 0%, ${avatarColor(f.code)}1f, transparent 70%)` }}
-        />
-        <div className="flex items-center gap-4">
-          <FieldIcon code={f.code} />
-          <div className="min-w-0">
-            <h1 id="pick-title" className="font-display text-2xl leading-tight font-extrabold text-ink-900 sm:text-3xl">
-              {f.label}
-            </h1>
-            <p className="mt-0.5 text-sm tabular-nums text-ink-600">{formatNumber(f.count)} 個組織</p>
+      <section aria-labelledby="pick-title" className="surface animate-rise p-4 sm:p-8">
+        {/* LK-141：電腦版左文右圖；手機版主視覺在最上面（flex-col-reverse） */}
+        <div className="flex flex-col-reverse gap-5 md:flex-row md:items-start md:gap-8">
+          <div className="min-w-0 flex-1 px-1 md:px-0">
+            <div className="flex items-center gap-4">
+              <FieldIcon code={f.code} />
+              <div className="min-w-0">
+                <h1 id="pick-title" className="font-display text-2xl leading-tight font-extrabold text-ink-900 sm:text-3xl">
+                  {f.label}
+                </h1>
+                <p className="mt-0.5 text-sm tabular-nums text-ink-600">{formatNumber(f.count)} 個組織</p>
+              </div>
+            </div>
+            {FIELD_ABOUT[f.code] && <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-800">{FIELD_ABOUT[f.code]}</p>}
+            <FieldMix f={f} />
           </div>
+          <FieldScene code={f.code} className="max-h-48 w-full shrink-0 md:max-h-none md:w-[42%]" />
         </div>
-        <p className="mt-4 max-w-2xl text-base text-ink-800">資料公開得最齊、沒有重大裁罰的組織。</p>
+        <PageGuide total={pool?.total ?? null} />
         {guide.cares.length > 0 && (
-          <div className="mt-4">
+          <div className="mt-5">
             <CarePicker cares={guide.cares} picked={guide.picked} pick={f.code} />
           </div>
         )}

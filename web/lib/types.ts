@@ -774,6 +774,9 @@ export interface Guide {
     orgs: FieldPickOrg[];
     /** 領域方塊上的小頭像（LK-131）：有 Logo 的先放、不夠再用推薦卡補；舊快取沒有這欄就用 orgs */
     thumbs?: Pick<FieldPickOrg, "ubn" | "name" | "logo_url">[];
+    /** 領域頁「看得出主題的組織裡最多是…；常服務…」（LK-141）：小類、服務對象依組織數多到少前 3；舊快取沒有這兩欄 */
+    topics?: { label: string; count: number }[];
+    targets?: { label: string; count: number }[];
   }[];
   empty: { code: string; label: string }[];
   /** 「我在意的事」可以勾的項目（LK-56），網址參數 care 用 key，逗號分隔 */

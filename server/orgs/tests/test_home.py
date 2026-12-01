@@ -343,6 +343,30 @@ class GuideTests(PickBase):
         self.assertIn({"code": "international", "label": "國際援助"}, r["empty"])
         self.assertEqual(len(r["fields"]) + len(r["empty"]), 8)  # 非公益類不列
 
+    def test_topics_and_targets(self):
+        """領域頁「看得出主題的組織裡…；常服務…」（LK-141）：小類、服務對象依組織數多到少，0 個與管理員拿掉的不算。"""
+        from orgs.models import OrgCategory
+
+        orgs = [self.org(f"3000000{i}", f"第{i}動物協會") for i in range(4)]
+        for o in orgs:
+            self.raised(o)
+            OrgCategory.objects.get_or_create(organization=o, code="animal", defaults={"source": "admin"})
+        for o in orgs[:3]:
+            OrgCategory.objects.get_or_create(organization=o, code="animal.stray", defaults={"source": "admin"})
+        OrgCategory.objects.get_or_create(organization=orgs[0], code="animal.wildlife", defaults={"source": "admin"})
+        for o in orgs[:2]:
+            OrgCategory.objects.get_or_create(organization=o, code="target.children", defaults={"source": "admin"})
+        OrgCategory.objects.create(organization=orgs[3], code="target.elderly", source="admin", excluded=True)
+        other = self.org("30000009", "某某文教基金會")  # 別的領域的服務對象不算進動物
+        OrgCategory.objects.create(organization=other, code="target.elderly", source="admin")
+        row = next(f for f in home.guide()["fields"] if f["code"] == "animal")
+        self.assertEqual(row["topics"], [{"label": "流浪動物救援", "count": 3}, {"label": "野生動物保育", "count": 1}])
+        self.assertEqual(row["targets"], [{"label": "兒童少年", "count": 2}])
+        from unittest import mock
+
+        with mock.patch.object(home, "TARGET_MIN_SHARE", 0.6):  # 2/4＝50% 不到 60% 就不列
+            self.assertEqual(home._field_targets("animal", 4), [])
+
     def test_cached_until_data_changes(self):
         org = self.org("10000001", "台南市流浪動物協會", level=2)
         self.raised(org)

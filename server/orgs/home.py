@@ -23,6 +23,7 @@ from .models import (
     Donation,
     Donor,
     FinancialYear,
+    OrgCategory,
     Organization,
     OrgLogo,
     OrgMission,
@@ -40,7 +41,10 @@ PICK_LIMIT = 3
 PICK_SCAN = 3000  # 依揭露層級排好的候選，最多看這麼多個找「名稱看得出相關」的
 GUIDE_CACHE_SECONDS = 6 * 3600
 # 回傳的欄位改了（例 LK-78 加 subs、logo_url）就加一：快取 key 跟著換，換版後不會拿到少欄位的舊結果
-GUIDE_SHAPE = 3  # 3：領域方塊加 thumbs（LK-131）
+GUIDE_SHAPE = 4  # 3：領域方塊加 thumbs（LK-131）；4：領域加 topics、targets（LK-141）
+TOPIC_LIMIT = 3  # 領域頁「看得出主題的組織裡」列幾個小類、幾個服務對象（LK-141）
+# 服務對象至少占這個領域多少組織才寫「常服務…」（LK-141）：prod 12/1 動物保護掛「長者」的只有 2.1%，多是分類誤判
+TARGET_MIN_SHARE = 0.03
 # 引導模式頂端「我在意的事」（LK-56）：勾了的項目符合越多越前面，只改排序、不篩掉。網址參數 care=spending,mission
 CARES = {
     "spending": "有經費去向資料",  # 推薦卡「經費」那一行有每 100 元花在哪（LK-53 spending.card_lines）
@@ -379,6 +383,21 @@ def _thumbs(code: str, cards: list[dict]) -> list[dict]:
     return thumbs[:PICK_LIMIT]
 
 
+def _field_targets(code: str, total: int) -> list[dict]:
+    """領域頁那一行「常服務…」（LK-141）：這個領域的組織掛了哪些服務對象，依組織數多到少（管理員拿掉的不算）；
+    占領域組織不到 TARGET_MIN_SHARE 的不列。"""
+    in_field = OrgCategory.objects.filter(organization=OuterRef("organization"), code=code, excluded=False)
+    rows = (OrgCategory.objects.filter(excluded=False, code__startswith="target.").filter(Exists(in_field))
+            .values("code").annotate(n=Count("organization", distinct=True)).order_by("-n", "code")[:TOPIC_LIMIT])
+    return [{"label": taxonomy.LABELS.get(r["code"], r["code"]), "count": r["n"]} for r in rows if r["n"] >= total * TARGET_MIN_SHARE]
+
+
+def _field_topics(f: taxonomy.Category, counts: dict[str, int]) -> list[dict]:
+    """領域頁那一行「看得出主題的組織裡，最多是…」（LK-141）：小類依組織數多到少，0 個的不列。"""
+    subs = sorted((s for s in f.subs if counts.get(s.code)), key=lambda s: -counts[s.code])
+    return [{"label": s.label, "count": counts[s.code]} for s in subs[:TOPIC_LIMIT]]
+
+
 def _build_guide(cares: tuple[str, ...] = ()) -> dict:
     counts = category_api.code_counts()
     fields, empty = [], []
@@ -390,7 +409,8 @@ def _build_guide(cares: tuple[str, ...] = ()) -> dict:
             # subs（LK-78）：領域方塊上那一行「這個領域在做什麼」，取 taxonomy 前 4 個小類
             fields.append({"code": f.code, "label": f.label, "count": counts.get(f.code, 0),
                            "subs": [s.label for s in f.subs[:4]], "orgs": picks["orgs"],
-                           "thumbs": _thumbs(f.code, picks["orgs"])})
+                           "thumbs": _thumbs(f.code, picks["orgs"]),
+                           "topics": _field_topics(f, counts), "targets": _field_targets(f.code, counts.get(f.code, 0))})
         else:
             empty.append({"code": f.code, "label": f.label})
     return {"penalty_sources": list(PENALTY_SOURCES.values()), "fields": fields, "empty": empty,
