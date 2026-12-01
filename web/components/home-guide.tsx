@@ -109,22 +109,26 @@ function FieldTile({ f, i }: { f: GuideField; i: number }) {
           className="pointer-events-none absolute -top-10 -right-10 size-32 rounded-full opacity-70 transition-transform duration-300 group-hover:scale-125"
           style={{ background: `radial-gradient(closest-side, ${color}2e, transparent)` }}
         />
-        <FieldIcon code={f.code} />
-        <span className="mt-3 font-display text-lg font-bold text-ink-900 sm:text-xl">{f.label}</span>
-        <span className="text-xs tabular-nums text-ink-600 sm:text-sm">{formatNumber(f.count)} 個組織</span>
-        {f.subs?.length > 0 && <span className="mt-2 hidden text-sm leading-relaxed text-ink-600 sm:block">{f.subs.join("・")}</span>}
-        <span className="mt-auto flex items-center justify-between gap-2 pt-4">
-          <span className="flex -space-x-2">
-            {(f.thumbs ?? f.orgs).map((o) => (
-              <OrgAvatar key={o.ubn} name={o.name} field={f.code} logoUrl={o.logo_url} variant="chip" />
-            ))}
-          </span>
-          <span className="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap" style={{ color }}>
+        {/* 「看推薦」放右上角、實心領域色（LK-131）：一眼看得出整塊可以點進去看推薦 */}
+        <span className="relative flex items-start justify-between gap-2">
+          <FieldIcon code={f.code} />
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold whitespace-nowrap text-white shadow-sm transition-shadow group-hover:shadow-md"
+            style={{ backgroundColor: color }}
+          >
             看推薦
-            <span aria-hidden className="transition-transform group-hover:translate-x-1">
+            <span aria-hidden className="transition-transform group-hover:translate-x-0.5">
               →
             </span>
           </span>
+        </span>
+        <span className="mt-3 font-display text-lg font-bold text-ink-900 sm:text-xl">{f.label}</span>
+        <span className="text-xs tabular-nums text-ink-600 sm:text-sm">{formatNumber(f.count)} 個組織</span>
+        {f.subs?.length > 0 && <span className="mt-2 hidden text-sm leading-relaxed text-ink-600 sm:block">{f.subs.join("・")}</span>}
+        <span className="mt-auto flex -space-x-2 pt-4">
+          {(f.thumbs ?? f.orgs).map((o) => (
+            <OrgAvatar key={o.ubn} name={o.name} field={f.code} logoUrl={o.logo_url} variant="chip" />
+          ))}
         </span>
       </Link>
     </li>
