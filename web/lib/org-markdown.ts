@@ -1,7 +1,7 @@
 // 組織頁的 Markdown 版（LK-148）：給 AI 助理、研究者直接讀的純文字，網址 /orgs/<統編>/summary.md。
 // 內容只用組織頁上本來就公開的欄位，數字口徑同頁面（近 5 年、實募金額、直接顯示的裁罰）。純函式，方便測試。
 import { formatMoney, formatRocDate } from "./format.ts";
-import { orgSummarySentence } from "./org-seo.ts";
+import { orgCitation, orgSummarySentence } from "./org-seo.ts";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS } from "./penalty-levels.ts";
 import type { OrgDetail } from "./types.ts";
 
@@ -143,7 +143,7 @@ export function orgMarkdown(org: MdOrg, pageUrl: string): string {
     `## 資料說明與引用\n\n` +
       `- 資料來自衛福部公益勸募管理系統、財政部、勞動部、環境部等政府公開資料與組織官網，每天凌晨更新；本站不評論組織好壞。\n` +
       `- 「近 5 年」從民國 ${org.since_roc_year} 年起算；募款金額是公開紀錄的實募金額，不是組織的全部收入。\n` +
-      `- 引用建議：「${org.name}，非營利檔案 NPOFile，資料截至民國 ${formatRocDate(org.updated_at)}，${pageUrl}」`,
+      `- 引用建議：「${orgCitation(org, pageUrl)}」`,
   );
 
   return `${out.join("\n\n")}\n`;
