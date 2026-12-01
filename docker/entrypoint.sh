@@ -12,6 +12,9 @@ as_app() { setpriv --reuid=app --regid=app --init-groups "$@"; }
 if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
   as_app python manage.py migrate --noinput
   as_app python manage.py collectstatic --noinput -v 0
+  # 上線設定檢查（LK-153）：警告照樣列在 log（不擋啟動：CI 用 http 測，DJANGO_SECURE_COOKIES=false 一定有 W012／W016）；
+  # 只有錯誤才擋。不適用的警告寫在 settings.py 的 SILENCED_SYSTEM_CHECKS（附理由），所以正式環境應該印「no issues」。
+  echo "[entrypoint] Django 上線設定檢查（check --deploy）：" >&2
   as_app python manage.py check --deploy --fail-level ERROR
 fi
 
