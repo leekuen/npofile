@@ -169,6 +169,20 @@ const LADDER = [
   { medal: "鑽石", name: "長期可查", cls: "h-44 bg-brand-400" },
 ] as const;
 
+/** 揭露層級四階：一階比一階高（首頁與資料說明共用，LK-126） */
+export function LevelLadder() {
+  return (
+    <ol aria-label="揭露層級由低到高" className="grid grid-cols-4 items-end gap-2">
+      {LADDER.map((l) => (
+        <li key={l.medal} className={`flex flex-col justify-end rounded-t-[0.9rem] rounded-b-lg px-1.5 py-3 text-brand-900 md:px-2.5 ${l.cls}`}>
+          <b className="text-[1.05rem]">{l.medal}</b>
+          <span className="text-xs break-keep opacity-85">{l.name}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Viz({ children }: { children: ReactNode }) {
   return (
     <div aria-hidden className="relative mt-4 flex min-h-[6.5rem] flex-col justify-center rounded-[0.9rem] bg-ink-50 p-4">
@@ -210,14 +224,7 @@ export function LandingWhat() {
               資料公開到哪一級：從查得到身分，到連續幾年都有財報與成果可查，分成銅、銀、金、鑽石四級。
             </p>
           </div>
-          <ol className="grid grid-cols-4 items-end gap-2">
-            {LADDER.map((l) => (
-              <li key={l.medal} className={`flex flex-col justify-end rounded-t-[0.9rem] rounded-b-lg px-1.5 py-3 text-brand-900 md:px-2.5 ${l.cls}`}>
-                <b className="text-[1.05rem]">{l.medal}</b>
-                <span className="text-xs break-keep opacity-85">{l.name}</span>
-              </li>
-            ))}
-          </ol>
+          <LevelLadder />
         </div>
         <div className={cell}>
           <h3 className={cellTitle}>收到多少捐款</h3>

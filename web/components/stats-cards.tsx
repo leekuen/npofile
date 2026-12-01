@@ -24,19 +24,19 @@ export async function StatsCards() {
     throw e;
   }
   return (
-    <dl className="grid grid-cols-3 gap-3 border-t border-ink-200/70 pt-5 lg:grid-cols-1 lg:content-center lg:gap-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+    <dl className="grid grid-cols-3 gap-3 border-t border-white/15 pt-5 lg:grid-cols-1 lg:content-center lg:gap-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
       {ITEMS.map(({ key, label, href }, i) => (
-        <div key={key} style={order(i + 2)} className="stagger animate-rise flex flex-col-reverse justify-end gap-0.5 lg:border-b lg:border-ink-200/70 lg:py-4 lg:first:pt-0 lg:last:border-b-0 lg:last:pb-0">
-          <dt className="text-xs text-balance text-ink-600 lg:text-sm">
+        <div key={key} style={order(i + 2)} className="stagger animate-rise flex flex-col-reverse justify-end gap-0.5 lg:border-b lg:border-white/15 lg:py-4 lg:first:pt-0 lg:last:border-b-0 lg:last:pb-0">
+          <dt className="text-xs text-balance text-white/75 lg:text-sm">
             {href ? (
-              <Link href={href} className="text-brand-800 underline underline-offset-2 hover:text-brand-900">
+              <Link href={href} className="inline-flex min-h-11 items-start text-brand-300 underline underline-offset-2 hover:text-white lg:min-h-0">
                 {label} ›
               </Link>
             ) : (
               label
             )}
           </dt>
-          <dd className={`font-num text-xl font-bold tabular-nums sm:text-2xl lg:text-[1.75rem] lg:leading-tight ${key === "penalized_5y" ? "text-red-700" : "text-ink-900"}`}>
+          <dd className={`font-num text-xl font-bold tabular-nums sm:text-2xl lg:text-[1.75rem] lg:leading-tight ${key === "penalized_5y" ? "text-red-300" : "text-white"}`}>
             <CountUp value={stats[key]} />
           </dd>
         </div>
@@ -46,5 +46,5 @@ export async function StatsCards() {
 }
 
 export function StatsSkeleton() {
-  return <Skeleton className="h-24 w-full" />;
+  return <Skeleton className="h-24 w-full bg-white/10" />;
 }

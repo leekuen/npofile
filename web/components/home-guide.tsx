@@ -17,14 +17,15 @@ import { ErrorBox, order, Skeleton } from "./ui";
 const link = "text-brand-800 underline underline-offset-2 hover:text-brand-950";
 
 /** 首頁上方兩個模式（LK-51）：「幫我挑」（預設）｜「查資料庫」。用網址記住，可分享、上一頁回得來 */
-export function ModeTabs({ mode }: { mode: "guide" | "db" }) {
+export function ModeTabs({ mode, tone = "light" }: { mode: "guide" | "db"; tone?: "light" | "dark" }) {
   const tabs = [
     { key: "guide", label: "幫我挑", href: "/" },
     { key: "db", label: "查資料庫", href: "/?mode=db" },
   ] as const;
+  const dark = tone === "dark";
   return (
-    <nav aria-label="首頁模式" className="flex justify-center">
-      <ul className="inline-flex rounded-full bg-ink-100 p-1 text-sm font-medium">
+    <nav aria-label="首頁模式" className={`flex ${dark ? "" : "justify-center"}`}>
+      <ul className={`inline-flex rounded-full p-1 text-sm font-medium ${dark ? "bg-white/10" : "bg-ink-100"}`}>
         {tabs.map((t) => {
           const active = t.key === mode;
           return (
@@ -32,8 +33,8 @@ export function ModeTabs({ mode }: { mode: "guide" | "db" }) {
               <Link
                 href={t.href}
                 aria-current={active ? "page" : undefined}
-                className={`block rounded-full px-5 py-2 transition-colors ${
-                  active ? "bg-white font-bold text-brand-900 shadow-sm" : "text-ink-700 hover:text-ink-900"
+                className={`flex min-h-11 items-center rounded-full px-5 py-2 transition-colors md:min-h-0 ${
+                  active ? "bg-white font-bold text-brand-900 shadow-sm" : dark ? "text-white/80 hover:text-white" : "text-ink-700 hover:text-ink-900"
                 }`}
               >
                 {t.label}
