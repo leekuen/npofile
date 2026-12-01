@@ -144,6 +144,11 @@ docker compose up -d --build
 把權杖貼到 `.env` 的 `CLAUDE_CODE_OAUTH_TOKEN`，改完 `docker compose up -d`。之後每次爬取最多讀 `FINANCIAL_EXTRACT_MAX_PER_RUN` 份（預設 10），
 用的是訂閱額度、不另外付費；讀出的數字一律進待審核。確認讀得到：
 `docker compose exec -u app scheduler claude -p "回答 OK" --tools ""`（印出 OK 就通了）。
+AI 金鑰（`ANTHROPIC_API_KEY`、`CLAUDE_CODE_OAUTH_TOKEN`）只給 scheduler、不給對外的 backend（LK-155），
+所以要在 scheduler 裡試；後台「立即試跑」在 backend 跑，不會讀 AI。
+
+記憶體上限（LK-155）：backend、web 各 1g，scheduler 2g（`compose.yaml` 的 `mem_limit`）。
+容器被砍會自動重啟；查有沒有被砍：`docker inspect -f '{{.Name}} {{.State.OOMKilled}}' $(docker compose ps -q)`。
 
 ## 看紀錄
 

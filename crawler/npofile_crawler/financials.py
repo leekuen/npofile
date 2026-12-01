@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -159,6 +160,24 @@ class ClaudeExtractor:
         return result
 
 
+# 交給 `claude -p` 子行程的環境變數（LK-155）：只帶它跑得起來、登得進去需要的；
+# Django 金鑰、資料庫與寄信密碼這類一律不帶（PDF 是外部提供的，萬一裡面的指令讓它讀到環境也拿不到）。
+CLI_ENV_NAMES = frozenset({
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TEMP", "TMP", "TZ", "LANG", "LANGUAGE",
+    "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CONFIG_DIR",
+    "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    # Windows 本機開發：node／claude 少了這些跑不起來
+    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+    "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "HOMEDRIVE", "HOMEPATH", "CLAUDE_CODE_GIT_BASH_PATH",
+})
+
+
+def cli_env(environ=None) -> dict[str, str]:
+    """從目前環境挑出 CLI_ENV_NAMES 與 LC_* 語系變數，其他都不帶。"""
+    environ = os.environ if environ is None else environ
+    return {k: v for k, v in environ.items() if k.upper() in CLI_ENV_NAMES or k.upper().startswith("LC_")}
+
+
 CLI_NOTE = """
 
 報告檔案是目前資料夾裡的 report.pdf，請用 Read 工具讀它（頁數多時用 pages 參數分段讀，一次最多 20 頁）。
@@ -168,8 +187,9 @@ CLI_NOTE = """
 class ClaudeCodeExtractor:
     """用這台機器上登入的 Claude Code 讀 PDF（`claude -p`，走訂閱帳號，不需要 API 金鑰）。
 
-    介面跟 ClaudeExtractor 一樣。為了防範 PDF 裡藏指令，只開 Read 一個工具、不載入任何設定檔與 MCP，
-    而且在只放了這份 PDF 的暫存資料夾裡跑。讀不到、逾時、額度用完都回 None，不中斷爬蟲。
+    介面跟 ClaudeExtractor 一樣。為了防範 PDF 裡藏指令，只開 Read 一個工具、而且只准讀 ./report.pdf（LK-155），
+    不載入任何設定檔與 MCP，在只放了這份 PDF 的暫存資料夾裡跑，子行程也只帶必要的環境變數（cli_env）。
+    讀不到、逾時、額度用完都回 None，不中斷爬蟲。
     """
 
     def __init__(self, command: str = "claude", model: str = DEFAULT_MODEL, timeout: int = 900,
@@ -187,7 +207,8 @@ class ClaudeCodeExtractor:
             "--output-format", "json",
             "--json-schema", json.dumps(SCHEMA),
             "--model", self.model,
-            "--tools", "Read", "--allowedTools", "Read",
+            # 只開 Read，且只准讀暫存資料夾裡的 report.pdf；讀其他路徑在 -p 模式下會被拒（LK-155）
+            "--tools", "Read", "--allowedTools", "Read(./report.pdf)",
             "--strict-mcp-config", "--setting-sources", "",
             "--no-session-persistence",
         ]
@@ -201,7 +222,7 @@ class ClaudeCodeExtractor:
             try:
                 proc = self.run(
                     self.args(), cwd=folder, input=PROMPT.format(title=title, year=year) + CLI_NOTE,
-                    capture_output=True, text=True, encoding="utf-8", timeout=self.timeout,
+                    capture_output=True, text=True, encoding="utf-8", timeout=self.timeout, env=cli_env(),
                 )
             except (OSError, subprocess.TimeoutExpired) as exc:
                 log.warning("financials: claude CLI failed for %s: %s", title, exc)
