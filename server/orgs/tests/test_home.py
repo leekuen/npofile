@@ -348,7 +348,7 @@ class GuideTests(PickBase):
         self.raised(org)
         categorize()
         home.guide()
-        with self.assertNumQueries(8):  # 只剩算資料摘要那七支＋讀資料庫快取一支（LK-56）
+        with self.assertNumQueries(9):  # 只剩算資料摘要那八支（LK-131 加 Logo）＋讀資料庫快取一支（LK-56）
             home.guide()
         Penalty.objects.create(organization=org, decided_on=self.today - timedelta(days=3), reason="侵占善款")  # 新的重大 → 不再推薦
         self.assertNotIn("animal", [f["code"] for f in home.guide()["fields"]])
@@ -423,6 +423,32 @@ class GuideTests(PickBase):
         Organization.objects.filter(pk=a.pk).update(disclosure_level=4)
         again = [o["ubn"] for o in next(f for f in home.guide()["fields"] if f["code"] == "animal")["orgs"]]
         self.assertEqual(again[0], a.ubn)
+
+    def test_thumbs_prefer_logo(self):
+        """領域方塊小頭像（LK-131）：有 Logo 的先放、不夠再用推薦卡補；推薦卡本身的順序不變"""
+        orgs = [self.org(f"1000000{i}", f"第{i}流浪動物協會", level=4 - i) for i in range(4)]
+        for o in orgs:
+            self.raised(o)
+        OrgLogo.objects.create(organization=orgs[3], sha256="a" * 64, width=64, height=64)  # 推薦順序最後一個才有 Logo
+        OrgLogo.objects.create(organization=orgs[2], sha256="b" * 64, width=64, height=64, status=OrgLogo.Status.HIDDEN)
+        categorize()
+        row = next(f for f in home.guide()["fields"] if f["code"] == "animal")
+        self.assertEqual([o["ubn"] for o in row["orgs"]], [o.ubn for o in orgs[:3]])  # 推薦卡照舊
+        self.assertEqual([t["ubn"] for t in row["thumbs"]], [orgs[3].ubn, orgs[0].ubn, orgs[1].ubn])
+        self.assertIn(orgs[3].ubn, row["thumbs"][0]["logo_url"])
+        self.assertIsNone(row["thumbs"][1]["logo_url"])
+
+    def test_logo_change_invalidates(self):
+        """新抓到 Logo、管理員下架 Logo（LK-131）：首頁方塊與推薦卡的頭像跟著換，不等快取過期"""
+        org = self.org("10000001", "台南市流浪動物協會")
+        self.raised(org)
+        categorize()
+        thumb = lambda: next(f for f in home.guide()["fields"] if f["code"] == "animal")["thumbs"][0]["logo_url"]  # noqa: E731
+        self.assertIsNone(thumb())
+        lg = OrgLogo.objects.create(organization=org, sha256="a" * 64, width=64, height=64)
+        self.assertIn(org.ubn, thumb())
+        OrgLogo.objects.filter(pk=lg.pk).update(status=OrgLogo.Status.HIDDEN)  # 批次下架不動 updated_at
+        self.assertIsNone(thumb())
 
     def test_api(self):
         r = APIClient().get("/api/home/guide").json()
@@ -504,7 +530,7 @@ class CareTests(PickBase):
         a, b, c, d = self.four()
         categorize()
         home.guide({"care": "mission,spending"})
-        with self.assertNumQueries(8):  # 寫法不同、組合一樣 → 同一份快取，只剩算資料摘要那七支＋讀快取一支
+        with self.assertNumQueries(9):  # 寫法不同、組合一樣 → 同一份快取，只剩算資料摘要那八支＋讀快取一支
             r = home.guide({"care": "spending,mission,spending"})
         self.assertEqual(r["picked"], ["spending", "mission"])
         self.assertEqual(r["cares"], [{"key": "spending", "label": "有經費去向資料"}, {"key": "mission", "label": "有理念介紹"}])

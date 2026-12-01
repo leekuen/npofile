@@ -115,7 +115,7 @@ function FieldTile({ f, i }: { f: GuideField; i: number }) {
         {f.subs?.length > 0 && <span className="mt-2 hidden text-sm leading-relaxed text-ink-600 sm:block">{f.subs.join("・")}</span>}
         <span className="mt-auto flex items-center justify-between gap-2 pt-4">
           <span className="flex -space-x-2">
-            {f.orgs.map((o) => (
+            {(f.thumbs ?? f.orgs).map((o) => (
               <OrgAvatar key={o.ubn} name={o.name} field={f.code} logoUrl={o.logo_url} variant="chip" />
             ))}
           </span>
