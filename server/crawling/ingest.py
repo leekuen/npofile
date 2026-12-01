@@ -58,7 +58,7 @@ BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
-              "mission": 13, "impact": 14, "logo": 15}
+              "mission": 13, "impact": 14, "logo": 15, "monthly_donations": 16}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -539,6 +539,8 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_annual_donor_list(rec, org, source_name)
     elif rec.kind == "gift":
         _apply_gift(rec, org, source_name)
+    elif rec.kind == "monthly_donations":
+        _apply_monthly_donations(rec, org, source_name)
     elif rec.kind == "mission":
         _apply_mission(rec, org, source_name)
     elif rec.kind == "impact":
@@ -967,6 +969,33 @@ def _apply_annual_donor_list(rec: CrawlRecord, org: Organization, source_name: s
     others = Organization.objects.filter(id__in=affected - {org.id}).values_list("ubn", flat=True)
     if others:
         recompute_ubns(set(others))  # 支付清冊的受捐組織：「有資料」可能變了
+
+
+def _apply_monthly_donations(rec: CrawlRecord, org: Organization, source_name: str) -> None:
+    """組織每月公開徵信（LK-118）：一個月整份取代——先刪這個組織這個來源這個月的舊捐款再寫新的，最後重算去重。
+    爬蟲只送來對得到站上組織或企業名冊的法人列（個人在爬蟲端就丟了）；日期是該月最後一天、標成只有月份。"""
+    d = rec.payload
+    on = _date(d.get("donated_on"))
+    rows = [r for r in d.get("rows", []) if r.get("name") and r.get("kind") in (Donor.Kind.COMPANY, Donor.Kind.GROUP)]
+    donors = _donors_for(rows)
+    for r in rows:  # 名冊對到唯一統編的企業：捐款人還沒有統編就補上（LK-39 的 ESG 靠統編連）
+        donor = donors.get(donor_names.identity_key(r["name"])[:200])
+        if donor and not donor.ubn and r.get("ubn") and r.get("matched") == "registry":
+            donor.ubn = r["ubn"]
+            donor.save(update_fields=["ubn"])
+    Donation.objects.filter(organization=org, source_name=source_name, month_only=True, donated_on=on).delete()
+    Donation.objects.bulk_create(
+        [
+            Donation(
+                organization=org, donor=donors.get(donor_names.identity_key(r["name"])[:200]),
+                donor_name=donor_names.normalize(r["name"])[:200], amount=r.get("amount") or 0, donated_on=on,
+                month_only=True, source_name=source_name, source_url=rec.source_url,
+            )
+            for r in rows
+        ],
+        batch_size=500,
+    )
+    annual_lists.mark_duplicates({org.id})
 
 
 REG_FIELDS = ("reg_no", "category", "name", "case_type", "posted_on")

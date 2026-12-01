@@ -2,7 +2,7 @@
 
 同一筆錢可能出現在好幾份清冊：A 的支付清冊寫「捐給 B 50 萬」，B 的接受清冊也寫「A 捐 50 萬」，
 衛福部勸募清冊上也可能有同一筆。同一年、同一對（捐款者、受捐組織）、同金額只算一次，留哪一筆的順序：
-衛福部清冊（有日期、有收據）＞接受清冊（受捐組織自己列的）＞支付清冊。沒留下的標 duplicate，period.donation_q 一律不算。
+衛福部清冊（有日期、有收據）＞組織每月公開徵信（LK-118，有月份）＞接受清冊（受捐組織自己列的）＞支付清冊。沒留下的標 duplicate，period.donation_q 一律不算。
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from django.db.models.functions import ExtractYear
 
 from .models import AnnualDonorList, Donation
 
-RANK_MOHW, RANK_RECEIVE, RANK_PAY = 0, 1, 2
+RANK_MOHW, RANK_MONTHLY, RANK_RECEIVE, RANK_PAY = 0, 1, 2, 3
 
 
 def _rank(direction: str | None) -> int:
@@ -30,12 +30,22 @@ def mark_duplicates(org_ids: Iterable[int]) -> int:
         Donation.objects.filter(organization_id__in=org_ids, annual_list__isnull=False, donor__isnull=False)
         .values("id", "organization_id", "donor_id", "year", "amount", "annual_list__direction", "duplicate")
     )
-    if not annual:
+    # 每月公開徵信（LK-118）：只有月份，民國年度用日期換；同一份徵信上同金額的兩筆（不同月份）同順位、不互相去重
+    monthly = list(
+        Donation.objects.filter(organization_id__in=org_ids, month_only=True, annual_list__isnull=True,
+                                project__isnull=True, donor__isnull=False, donated_on__isnull=False)
+        .annotate(y=ExtractYear("donated_on"))
+        .values("id", "organization_id", "donor_id", "y", "amount", "duplicate")
+    )
+    if not annual and not monthly:
         return 0
     groups: dict[tuple, list[tuple[int, int, bool]]] = defaultdict(list)  # key → [(順位, id, 目前 duplicate)]
     for d in annual:
         key = (d["organization_id"], d["donor_id"], d["year"], d["amount"])
         groups[key].append((_rank(d["annual_list__direction"]), d["id"], d["duplicate"]))
+    for d in monthly:
+        key = (d["organization_id"], d["donor_id"], d["y"] - 1911, d["amount"])
+        groups[key].append((RANK_MONTHLY, d["id"], d["duplicate"]))
     # 衛福部清冊：同一年（捐款日期的西元年換民國）同一對同金額
     mohw = (
         Donation.objects.filter(organization_id__in=org_ids, annual_list__isnull=True, project__isnull=False,

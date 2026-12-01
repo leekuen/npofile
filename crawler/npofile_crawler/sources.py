@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, mohw, orgsite, procurement, registries,
-               subsidy_stop, swft, twnpos, violations, wabay)
+               subsidy_stop, swft, twnpos, violations, wabay, worldvision)
 from .http import PoliteClient
 from .items import Item
 
@@ -143,6 +143,14 @@ SOURCES = {
                "近 5 年逐筆（受贈團體、日期、金額）；公司清單每次從該站下拉選單讀。受贈團體對不到組織的、捐給政黨的進審核清單，前台不出現；"
                "「每次最多抓幾筆」算的是公司數",
                options=("since_roc", "orgs")),
+        # LK-118：台灣世界展望會每月公開徵信（一個月約 11.8 萬列，幾乎都是個人）：個人在爬蟲端就丟
+        Source("worldvision", worldvision.SOURCE_NAME, worldvision.PAGE_URL, False, worldvision.fetch,
+               "台灣世界展望會官網「年度徵信」每月公開的捐款人名稱與金額；只留名稱有法人字樣（公司、企業、銀行、基金會、協會、"
+               "學校、寺、宮、教會、公會…或結尾是行、社、廠、店）而且對得到站上組織或財政部營業人名冊的列，記成世界展望會的捐款；"
+               "個人、對不到名冊的（含獨資商號）在爬蟲端就丟，不存、不進審核清單、不寫進紀錄。每次只抓最新一個已公布、還沒收過的月份，"
+               "日期用該月最後一天並標示只有月份；每秒最多 1 次請求，對方回錯誤或變慢就停、下次重抓。"
+               "每月另外排程在離峰時段跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是頁數（抽樣用，沒讀完的月份下次照樣重抓）",
+               options=("orgs", "have", "listed"), known_orgs_only=True, own_schedule=True),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",
