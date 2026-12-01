@@ -26,3 +26,7 @@ ai = ["anthropic>=2.14,<3"]
 
 [tool.setuptools]
 packages = ["npofile_crawler"]
+
+[tool.setuptools.package-data]
+# 下載不到時用的公開名冊快照（LK-121）
+npofile_crawler = ["data/*.csv"]

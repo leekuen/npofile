@@ -125,9 +125,34 @@ class LogoTargetTests(TestCase):
         Organization.objects.create(ubn="11111111", name="甲", website="https://a.example.org/")
         Organization.objects.create(ubn="22222222", name="乙", website="https://b.example.org/")
         list(logo_targets.targets())  # 兩家都找過了；甲先
+        self.backdate()
         gen = logo_targets.targets()
         self.assertEqual(next(gen)[0], "11111111")
+        self.backdate()
         self.assertEqual([t[0] for t in logo_targets.targets()], ["22222222", "11111111"])
+
+    def backdate(self, days=8):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        for check in OrgLogoCheck.objects.all():  # 一筆一筆往前推，保留彼此先後
+            OrgLogoCheck.objects.filter(pk=check.pk).update(checked_at=check.checked_at - timedelta(days=days))
+
+    def test_checked_this_week_skipped_unless_website_changed(self):
+        """LK-121：每天跑，但一週內找過、官網沒換的不再找；官網換了隔天就找；--ubn 不管一週內找過沒。"""
+        a = Organization.objects.create(ubn="11111111", name="甲", website="https://a.example.org/")
+        Organization.objects.create(ubn="22222222", name="乙", website="https://b.example.org/")
+        list(logo_targets.targets())
+        self.assertEqual(list(logo_targets.targets()), [])
+        a.website = "https://new-a.example.org/"
+        a.save()
+        self.assertEqual([t[0] for t in logo_targets.targets()], ["11111111"])
+        self.assertEqual([t[0] for t in logo_targets.targets(only=["22222222"])], ["22222222"])
+        self.backdate(days=6)
+        self.assertEqual(list(logo_targets.targets()), [])
+        self.backdate(days=2)
+        self.assertEqual(len(list(logo_targets.targets())), 2)
 
 
 class LogoScheduleTests(TestCase):

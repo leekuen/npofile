@@ -1,8 +1,13 @@
-"""官網標誌來源（orgsite_logo，LK-68）的參數：要找哪些組織。"""
+"""官網標誌來源（orgsite_logo，LK-68）的參數：要找哪些組織。
+
+LK-121：改成每天跑，但同一家一週只找一次（官網換了網址的隔天就找）；同時找好幾個網站（LOGO_WORKERS）。"""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import timedelta
+
+from django.conf import settings
 
 from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
@@ -13,22 +18,31 @@ from orgs.models import Organization, OrgLogo
 from .models import CrawlerSource, OrgLogoCheck
 
 
+RECHECK_DAYS = 7
+
+
 def targets(only: list[str] | None = None) -> Iterator[tuple[str, str, str]]:
     """有官網的組織；管理員換過圖、標成「不再抓取」（申請移除）的跳過。
     從沒找過的先、再來是最久沒找的。爬蟲拿走一個就記一次時間（拿走才記，沒跑到的下次優先）。
-    only：只看這幾個統編（crawl --ubn，LK-83），排序照舊。"""
-    last = OrgLogoCheck.objects.filter(ubn=OuterRef("ubn")).values("checked_at")[:1]
+    一週內找過、而且官網網址沒換的不再找（每天跑也不會一直重抓同一家，LK-121）。
+    only：只看這幾個統編（crawl --ubn，LK-83），排序照舊、也不管一週內找過沒。"""
+    check = OrgLogoCheck.objects.filter(ubn=OuterRef("ubn"))
+    last = check.values("checked_at")[:1]
+    last_site = check.values("website")[:1]
     skip = OrgLogo.objects.filter(Q(manual=True) | Q(status=OrgLogo.Status.BLOCKED)).values("organization_id")
     qs = (
         Organization.objects.exclude(website="")
         .exclude(id__in=skip)
-        .annotate(last_checked=Subquery(last))
+        .annotate(last_checked=Subquery(last), last_site=Subquery(last_site))
         # 沒找過的（NULL）排最前面：PostgreSQL 預設把 NULL 排最後、SQLite 排最前，要明講
         .order_by(F("last_checked").asc(nulls_first=True), "-disclosure_level", "ubn")
         .values_list("ubn", "name", "website")
     )
     if only:
         qs = qs.filter(ubn__in=only)
+    else:
+        due = timezone.now() - timedelta(days=RECHECK_DAYS)
+        qs = qs.filter(Q(last_checked__isnull=True) | Q(last_checked__lt=due) | ~Q(last_site=F("website")))
     for ubn, name, website in qs.iterator():
         if not orgsite.is_crawlable_site(website):
             continue
@@ -37,4 +51,4 @@ def targets(only: list[str] | None = None) -> Iterator[tuple[str, str, str]]:
 
 
 def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
-    return {"logo_targets": targets(only)}
+    return {"logo_targets": targets(only), "workers": settings.LOGO_WORKERS}

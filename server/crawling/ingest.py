@@ -18,7 +18,9 @@ from npofile_crawler import judicial, labor, orgsite
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
+from npofile_crawler.orgsite import is_crawlable_site as orgsite_is_crawlable
 from npofile_crawler.sources import SOURCES
+from npofile_crawler.website import clean as clean_website
 
 from orgs import annual_lists, period, scoring
 from orgs import logo as org_logo
@@ -58,7 +60,7 @@ BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
-              "mission": 13, "impact": 14, "logo": 15}
+              "mission": 13, "impact": 14, "logo": 15, "website": 16}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -78,9 +80,11 @@ def record_source_name(source: CrawlerSource) -> str:
 # 新建來源時的「每次最多跑幾分鐘」：勸募活動與捐贈人清冊每晚接著抓，不讓一次跑整晚（已存在的來源照後台設定）
 # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）；orgsite：整份官網名單一晚爬不完（約 6 小時），最久沒爬的先、隔天接著爬（LK-60）
 # orgsite_impact：每週日一次，每次 90 分鐘，接著上次最久沒找的組織（LK-59）
+# org_websites：每週一次，下載幾份公開名冊、逐一連上候選官網驗證（LK-121）
 # orgsite_logo：每週六一次，每次 180 分鐘（約兩千家、每家三到五個請求、每秒一個），沒跑完的下週接著（LK-68）
 DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
-                   "orgsite_impact": 90, "orgsite_logo": 180}
+                   "orgsite_impact": 90, "orgsite_logo": 180,
+                   "org_websites": 60}
 
 
 def ensure_sources() -> None:
@@ -172,6 +176,9 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values.update(impact_targets.options(source, only_ubns))
                     if source.key == "orgsite_logo":
                         values.update(logo_targets.options(source, only_ubns))
+                    if "website_needed" in src.options:  # 補官網（LK-121）：只替還沒有能爬的官網的組織找
+                        values["website_needed"] = website_needed(only_ubns)
+                        values["workers"] = settings.LOGO_WORKERS
                     items = src.fetch(client, limit, **{k: values[k] for k in src.options})
                 org_ubns = None
                 if source.key in SOURCES and SOURCES[source.key].known_orgs_only:
@@ -541,6 +548,8 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_impact(rec, org, source_name)
     elif rec.kind == "logo":
         _apply_logo(rec, org)
+    elif rec.kind == "website":
+        _apply_website(rec, org)
 
 
 REPORT_KINDS = (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK)
@@ -620,7 +629,7 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
     前面來源的不被後面的蓋掉。順便帶來的官方網站只補組織目前空白的官網。"""
     d = rec.payload
     notes = []
-    website = (d.get("website") or "").strip()[:500]
+    website = clean_website(d.get("website"))
     if website and not org.website:
         org.website = website
         org.save(update_fields=["website"])
@@ -648,6 +657,35 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
                   "source_url": (d.get("page_url") or rec.source_url)[:1000],
                   "fetched_on": rec.created_at.date() if rec.created_at else timezone.now().date()},
     )
+
+
+def website_needed(only: list[str] | None = None) -> set[str]:
+    """還沒有能爬的官網的組織（空白、或只有臉書這類社群頁）；管理員改過官網的不算。"""
+    qs = Organization.objects.all()
+    if only:
+        qs = qs.filter(ubn__in=only)
+    out = set()
+    for ubn, website, locked in qs.values_list("ubn", "website", "locked_fields").iterator(chunk_size=5000):
+        if "website" in (locked or []):
+            continue
+        if not website or not orgsite_is_crawlable(website):
+            out.add(ubn)
+    return out
+
+
+def _apply_website(rec: CrawlRecord, org: Organization) -> None:
+    """公開名冊上的官網（LK-121）：爬蟲已經連上去確認首頁寫著組織名稱。只補「還沒有能爬的官網」的組織
+    （空白、或只有臉書這類社群頁）；管理員改過官網的（locked_fields）不動，已有官網的不換。"""
+    website = clean_website(rec.payload.get("website"))
+    if not website:
+        rec.review_note = "網址不完整"
+    elif "website" in (org.locked_fields or []):
+        rec.review_note = "管理員改過官網，沒有覆蓋"
+    elif org.website and orgsite_is_crawlable(org.website):
+        rec.review_note = "已經有官網，沒有換"
+    else:
+        org.website = website
+        org.save(update_fields=["website"])
 
 
 def _apply_logo(rec: CrawlRecord, org: Organization) -> None:

@@ -33,6 +33,7 @@ from .grants import OrgMatcher
 from .http import PoliteClient
 from .items import Item
 from .swft import _words
+from .website import clean as clean_website
 
 SITE = "https://twnpos.org.tw"
 SITE_URL = SITE + "/team"
@@ -111,7 +112,7 @@ def member_profile(client: PoliteClient, member: Member) -> tuple[str, str]:
             continue
         html = c.get("text") or ""
         if not website and (m := WEBSITE_RE.search(html)):
-            website = m.group(1).strip()
+            website = clean_website(m.group(1))
         if (c.get("title") or "").strip() in PROFILE_TITLES:
             text = _plain(html)
             if text:

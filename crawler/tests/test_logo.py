@@ -231,3 +231,54 @@ class PickTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParallelFetchTests(unittest.TestCase):
+    """LK-121：同時找好幾個網站；每個網站自己一個連線（各自每秒一個請求），結果跟一個一個找一樣。"""
+
+    def targets(self, n=12):
+        return [(f"{i:08d}", f"組織{i}", f"https://site{i}.example.org/") for i in range(n)]
+
+    def run_fetch(self, workers, n=12, limit=None):
+        import threading
+        from unittest import mock
+
+        seen_clients, threads = set(), set()
+
+        def fake_pick(client, website, name, robots=None):
+            seen_clients.add(id(client))
+            threads.add(threading.current_thread().name)
+            i = int(website.split("site")[1].split(".")[0])
+            if i % 3 == 0:  # 每三家有一家沒標誌
+                return None
+            if i == 4:
+                raise RuntimeError("網站掛了")
+            return logo.Logo(b"x", 10, 10, "logo_img", website + "logo.png", website)
+
+        with mock.patch.object(logo, "pick", side_effect=fake_pick):
+            client = logo.PoliteClient(min_interval=0)
+            try:
+                items = list(logo.fetch(client, limit, logo_targets=self.targets(n), workers=workers))
+            finally:
+                client.close()
+        return sorted(i.ubn for i in items), seen_clients, threads
+
+    def test_same_result_as_sequential(self):
+        seq, seq_clients, _ = self.run_fetch(1)
+        par, par_clients, threads = self.run_fetch(4)
+        self.assertEqual(par, seq)
+        self.assertEqual(len(seq), 7)  # 12 家：4 家沒標誌、1 家掛掉
+        self.assertEqual(len(seq_clients), 1)
+        self.assertEqual(len(par_clients), 12)  # 每個網站一個自己的連線
+        self.assertGreater(len(threads), 1)
+
+    def test_limit_counts_orgs(self):
+        par, _, _ = self.run_fetch(4, limit=5)
+        self.assertEqual(par, ["00000001", "00000002"])  # 前 5 家：0、3 沒標誌、4 掛掉
+
+    def test_fake_client_stays_sequential(self):
+        from unittest import mock
+
+        with mock.patch.object(logo, "pick", return_value=None) as pick:
+            list(logo.fetch(mock.Mock(), logo_targets=self.targets(3), workers=8))
+        self.assertEqual(pick.call_count, 3)
