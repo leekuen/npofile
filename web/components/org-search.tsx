@@ -2,11 +2,12 @@ import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 
 import { formatMoney, formatNumber } from "@/lib/format";
+import { hasPenaltyType, PENALTY_OPTIONS, PENALTY_TYPES } from "@/lib/penalty-filter";
 import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
 import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
-import { hasPenaltyType, PENALTY_OPTIONS, PENALTY_TYPES, PenaltyFilter } from "./penalty-filter";
+import { PenaltyFilter } from "./penalty-filter";
 import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
@@ -20,7 +21,7 @@ const ORDERINGS = [
   { value: "raised", label: "依近 5 年公開募款排序" },
   { value: "level", label: "依揭露層級排序" },
   { value: "name", label: "依名稱排序" },
-  { value: "penalties", label: "依裁罰筆數排序（重大多的先）" },
+  { value: "penalties", label: "依裁罰筆數排序" },
 ];
 
 // 層級篩選（LK-93）：網址只用一個 level 參數，送後端時「○以上」換成 level_min
