@@ -109,49 +109,48 @@ function FieldTile({ f, i }: { f: GuideField; i: number }) {
           className="pointer-events-none absolute -top-10 -right-10 size-32 rounded-full opacity-70 transition-transform duration-300 group-hover:scale-125"
           style={{ background: `radial-gradient(closest-side, ${color}2e, transparent)` }}
         />
-        {/* 「看推薦」放右上角、實心領域色（LK-131）：一眼看得出整塊可以點進去看推薦 */}
-        <span className="relative flex items-start justify-between gap-2">
-          <FieldIcon code={f.code} />
-          <span
-            className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold whitespace-nowrap text-white shadow-sm transition-shadow group-hover:shadow-md"
-            style={{ backgroundColor: color }}
-          >
-            看推薦
-            <span aria-hidden className="transition-transform group-hover:translate-x-0.5">
-              →
-            </span>
-          </span>
-        </span>
+        <FieldIcon code={f.code} />
         <span className="mt-3 font-display text-lg font-bold text-ink-900 sm:text-xl">{f.label}</span>
         <span className="text-xs tabular-nums text-ink-600 sm:text-sm">{formatNumber(f.count)} 個組織</span>
         {f.subs?.length > 0 && <span className="mt-2 hidden text-sm leading-relaxed text-ink-600 sm:block">{f.subs.join("・")}</span>}
-        <span className="mt-auto flex -space-x-2 pt-4">
-          {(f.thumbs ?? f.orgs).map((o) => (
-            <OrgAvatar key={o.ubn} name={o.name} field={f.code} logoUrl={o.logo_url} variant="chip" />
-          ))}
+        <span className="mt-auto flex items-center justify-between gap-2 pt-4">
+          <span className="flex -space-x-2">
+            {(f.thumbs ?? f.orgs).map((o) => (
+              <OrgAvatar key={o.ubn} name={o.name} field={f.code} logoUrl={o.logo_url} variant="chip" />
+            ))}
+          </span>
+          <span className="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap" style={{ color }}>
+            看推薦
+            <span aria-hidden className="transition-transform group-hover:translate-x-1">
+              →
+            </span>
+          </span>
         </span>
       </Link>
     </li>
   );
 }
 
-/** 「再推薦三個」（LK-80）：照推薦順序換下一批三個，最後一輪再按回到第 1 輪；符合的不到 4 個就不出現 */
+/** 「再推薦三個」（LK-80）：照推薦順序換下一批三個，最後一輪再按回到第 1 輪；符合的不到 4 個就不出現。
+ *  放在推薦卡上方右側、實心主按鈕（LK-131）：原本在卡片下方、白底外框，不夠顯眼 */
 function RerollButton({ pool, f, picked }: { pool: GuidePool; f: GuideField; picked: string[] }) {
   if (pool.rounds < 2) return null;
   const next = (pool.round + 1) % pool.rounds;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="flex items-center justify-between gap-3 sm:gap-4">
+      <span className="min-w-0 text-[13px] tabular-nums text-ink-600 sm:text-sm">
+        第 {pool.round + 1}／{pool.rounds} 輪・共 {formatNumber(pool.total)} 個符合
+      </span>
       <Link
         href={guideHref(f.code, picked, next)}
         scroll={false}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-300 bg-white px-5 text-sm font-semibold text-brand-900 shadow-sm transition-colors hover:border-brand-400 hover:bg-brand-50"
+        className="group inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-brand-400 px-5 font-bold sm:px-6 whitespace-nowrap text-brand-900 shadow-sm transition-colors hover:bg-brand-300"
       >
         {next === 0 ? "從頭再看一次" : "再推薦三個"}
-        <span aria-hidden>{next === 0 ? "↺" : "→"}</span>
+        <span aria-hidden className="transition-transform group-hover:translate-x-0.5">
+          {next === 0 ? "↺" : "→"}
+        </span>
       </Link>
-      <span className="text-sm tabular-nums text-ink-600">
-        第 {pool.round + 1}／{pool.rounds} 輪・共 {formatNumber(pool.total)} 個符合
-      </span>
     </div>
   );
 }
@@ -192,6 +191,8 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
         </p>
       </section>
 
+      {pool && <RerollButton pool={pool} f={f} picked={guide.picked} />}
+
       {/* 換領域、按「再推薦三個」時：舊卡淡出、新卡依序浮上來（LK-82） */}
       <SwapList
         ariaLabel={`${f.label}推薦組織`}
@@ -202,8 +203,6 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
           node: <PickCard o={o} field={f.code} penaltySources={guide.penalty_sources} />,
         }))}
       />
-
-      {pool && <RerollButton pool={pool} f={f} picked={guide.picked} />}
 
       <p>
         <Link href={`/categories/${f.code}`} className={`text-sm font-medium ${link}`}>
