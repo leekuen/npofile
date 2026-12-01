@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 
 import { formatMoney, formatNumber, formatRocDate } from "@/lib/format";
 import { jsonLdString } from "@/lib/org-seo";
-import { ApiUnavailableError, getCategory } from "@/lib/server-api";
+import { ApiUnavailableError, getCategory, getTopics } from "@/lib/server-api";
 import { absoluteUrl } from "@/lib/site";
 import { categoryPageJsonLd } from "@/lib/structured-data";
+import { topicPath } from "@/lib/topics";
 import type { CategoryOverview } from "@/lib/types";
 
 import { PenaltyLevelTag } from "./penalty-level";
@@ -29,6 +30,11 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
     throw e;
   }
   if (!c) notFound();
+  // 各縣市的主題頁（LK-165）：只列內容夠厚、有頁的縣市；讀不到就不顯示這一行
+  const cityTopics =
+    c.dimension === "field" && !c.parent
+      ? ((await getTopics().catch(() => null))?.topics ?? []).filter((t) => t.field === c.code)
+      : [];
 
   return (
     <div className="space-y-8">
@@ -71,6 +77,16 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
             </span>
           )}
         </div>
+        {cityTopics.length > 0 && (
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+            <span className="text-ink-600">各縣市：</span>
+            {cityTopics.map((t) => (
+              <TextLink key={t.city} href={topicPath(t.field, t.city)!}>
+                {t.city}
+              </TextLink>
+            ))}
+          </p>
+        )}
         <p className="text-xs text-ink-600">分類依官方勸募用途與組織名稱推測，可能有誤。</p>
       </PageHeader>
 
