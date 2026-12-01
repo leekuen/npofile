@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 
+from django.db.models import Q
 from django.db.models.functions import ExtractYear
 
 from .models import AnnualDonorList, Donation
@@ -22,6 +23,16 @@ RANK_MOHW, RANK_MONTHLY, RANK_RECEIVE, RANK_PAY = 0, 1, 2, 3
 
 def _rank(direction: str | None) -> int:
     return RANK_MOHW if direction is None else (RANK_RECEIVE if direction == AnnualDonorList.Direction.RECEIVE else RANK_PAY)
+
+
+def mark_all_duplicates() -> int:
+    """所有有年度清冊或每月徵信的組織都重算一次去重（每天 recompute_scores、合併捐款人後跑）。
+    LK-133：正式站曾經整站 0 筆標成重複（重算會標 1 萬多筆），原因沒查到——每天重算一次，錯了隔天就好。"""
+    org_ids = set(
+        Donation.objects.filter(Q(annual_list__isnull=False) | Q(month_only=True))
+        .values_list("organization_id", flat=True).distinct()
+    )
+    return mark_duplicates(org_ids)
 
 
 def mark_duplicates(org_ids: Iterable[int]) -> int:
