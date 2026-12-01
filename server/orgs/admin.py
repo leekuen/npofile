@@ -3,7 +3,7 @@ from django.contrib import admin, messages
 from django.db.models import Count, Sum
 from django.utils.html import format_html
 
-from . import company_esg, taxonomy
+from . import company_esg, donor_merge, taxonomy
 from . import logo as org_logo
 
 from .models import (
@@ -19,6 +19,7 @@ from .models import (
     DonationCode,
     Donor,
     DonorListSummary,
+    DonorMergeCandidate,
     FinancialYear,
     Grant,
     OrgCategory,
@@ -165,14 +166,14 @@ class OrgCategoryInline(admin.TabularInline):
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
     list_display = ("name", "ubn", "city", "status", "disclosure_level", "updated_at")
-    list_filter = ("status", "disclosure_level", "city", "org_type")
+    list_filter = ("status", "disclosure_level", "policy_funding", "city", "org_type")
     search_fields = ("ubn", "name")
     readonly_fields = ("disclosure_level", "created_at", "updated_at")
     inlines = [OrgAliasInline, OrgCategoryInline, AnnualInline, FinancialYearInline, OrgDocumentInline, DonationInline, ProjectInline,
                PenaltyInline, DonorListUrlInline]
     actions = ["unlock_fields"]
     fieldsets = (
-        (None, {"fields": ("ubn", "name", "status", "disclosure_level")}),
+        (None, {"fields": ("ubn", "name", "status", "disclosure_level", "policy_funding")}),
         ("基本資料", {"fields": ("org_type", "representative", "registered_address", "contact_address", "phone", "website", "city", "purposes")}),
         ("來源與爬蟲", {"fields": ("source_links", "locked_fields", "created_at", "updated_at"), "classes": ("collapse",)}),
     )
@@ -220,6 +221,59 @@ class GrantAdmin(admin.ModelAdmin):
     list_filter = ("year", "source_name", "agency")
     search_fields = ("organization__name", "organization__ubn", "recipient", "purpose")
     autocomplete_fields = ("organization",)
+
+
+@admin.register(DonorMergeCandidate)
+class DonorMergeCandidateAdmin(admin.ModelAdmin):
+    """同一家公司被拆成兩筆（LK-144）：`find_donor_merges` 列出，管理員勾選後按「確認合併」才合；不自動合。"""
+
+    list_display = ("source_name", "source_link", "target_link", "target_ubn", "rule", "status", "decided_at")
+    list_filter = ("status", "rule")
+    search_fields = ("source_name", "target__name", "target__ubn")
+    list_select_related = ("source", "target")
+    actions = ["merge", "reject"]
+    readonly_fields = ("source", "source_old_id", "source_name", "target", "rule", "status", "decided_at", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="要併掉的（捐款筆數）")
+    def source_link(self, obj):
+        if obj.source is None:
+            return "（已併掉）"
+        return format_html('<a href="/donors/{}" target="_blank">{}（{} 筆）</a>', obj.source_id, obj.source.name,
+                           obj.source.donations.count())
+
+    @admin.display(description="保留的（捐款筆數）")
+    def target_link(self, obj):
+        return format_html('<a href="/donors/{}" target="_blank">{}（{} 筆）</a>', obj.target_id, obj.target.name,
+                           obj.target.donations.count())
+
+    @admin.display(description="保留的統編")
+    def target_ubn(self, obj):
+        return obj.target.ubn or "—"
+
+    @admin.action(description="確認合併（捐款改掛到保留的那筆，舊網址會轉過去）")
+    def merge(self, request, queryset):
+        done = skipped = 0
+        for c in queryset.select_related("source", "target"):
+            if c.status == DonorMergeCandidate.Status.PENDING and donor_merge.merge_candidate(c):
+                done += 1
+            else:
+                skipped += 1
+        msg = f"已合併 {done} 組"
+        if skipped:
+            msg += f"；略過 {skipped} 組（不是待確認，或要併掉的已經被別組合掉）"
+        self.message_user(request, msg, messages.SUCCESS if done else messages.WARNING)
+
+    @admin.action(description="不合併（之後重新列候選也不會再出現）")
+    def reject(self, request, queryset):
+        from django.utils import timezone
+
+        n = queryset.filter(status=DonorMergeCandidate.Status.PENDING).update(
+            status=DonorMergeCandidate.Status.REJECTED, decided_at=timezone.now()
+        )
+        self.message_user(request, f"已標 {n} 組不合併", messages.SUCCESS)
 
 
 class MatchedFilter(admin.SimpleListFilter):

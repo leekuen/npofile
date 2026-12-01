@@ -1,10 +1,12 @@
 import "server-only";
 
+import { permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
 import type {
   CategoryOverview,
   DonorDetail,
+  DonorMoved,
   Discover,
   DonorSummaryRow,
   FieldPicks,
@@ -87,6 +89,8 @@ export async function getSitemapOrgs() {
 export interface DonorQuery {
   q?: string;
   kind?: string;
+  /** "1"：排行算進政策性捐助（信用保證基金等，LK-144）；預設不算 */
+  policy?: string;
   page?: string;
 }
 
@@ -100,7 +104,10 @@ export async function listDonors(query: DonorQuery) {
 // generateMetadata 與頁面都要讀（LK-138）：同 getOrg 用 React cache，同一次請求只打一次後端
 export const getDonor = cache(async (id: string) => {
   if (!/^\d+$/.test(id)) return null;
-  return get<DonorDetail>(`/api/donors/${id}`);
+  const data = await get<DonorDetail | DonorMoved>(`/api/donors/${id}`);
+  // 管理員合併掉的捐款人（LK-144）：舊網址永久轉到保留的那筆
+  if (data && "moved_to" in data) permanentRedirect(`/donors/${data.moved_to}`);
+  return data;
 });
 
 export async function getTaxonomy() {
