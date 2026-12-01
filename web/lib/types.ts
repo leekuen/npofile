@@ -20,6 +20,8 @@ export interface OrgSummary {
   latest_revenue?: { year: number; total_revenue: number } | null;
   /** 標誌縮圖網址（LK-68）；列表 API 才有，沒有標誌是 null */
   logo_url?: string | null;
+  /** 靠別名找到的才有（LK-142）：結果卡名稱下方的「又稱：家扶」；列表 API 才有 */
+  matched_aliases?: string[];
 }
 
 export interface Page<T> {
