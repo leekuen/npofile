@@ -1,7 +1,7 @@
 """只收 http/https 的網址欄位（LK-154）。
 
 組織官網、資料來源這類網址會在組織頁變成可點的連結，所以寫進資料庫時就只收 http:// 或 https://；
-其他協定（javascript:、data:、ftp: …）改存空字串，不擋整筆寫入（爬蟲批次寫入不會因一個怪網址失敗）。
+沒寫協定的網域補 https://；其他協定（javascript:、data:、ftp: …）改存空字串，不擋整筆寫入（爬蟲批次寫入不會因一個怪網址失敗）。
 - 後台表單：驗證器只認 http/https，填錯會直接顯示錯誤。
 - save()／bulk_create()：pre_save 把不合格的值清成空字串。
 （bulk_update()／QuerySet.update() 不經過 pre_save；前台 TextLink 另有一道把關。）
@@ -28,7 +28,16 @@ def is_http_url(value: str | None) -> bool:
 
 
 def http_url_or_blank(value: str | None) -> str:
-    return (value or "").strip() if is_http_url(value) else ""
+    """合格就原樣；沒寫協定的網域（例：www.example.org/x）補 https://，不讓舊資料在存檔時被清掉；其他協定清成空字串。"""
+    text = (value or "").strip()
+    if is_http_url(text):
+        return text
+    host = text.split("/", 1)[0]
+    if text and "://" not in text and ":" not in host and "." in host and not text.startswith(("/", "\\")):
+        fixed = "https://" + text
+        if is_http_url(fixed):
+            return fixed
+    return ""
 
 
 class HttpURLField(models.URLField):
@@ -37,6 +46,6 @@ class HttpURLField(models.URLField):
     def pre_save(self, model_instance, add):
         value = super().pre_save(model_instance, add)
         if value and not is_http_url(value):
-            setattr(model_instance, self.attname, "")
-            return ""
+            value = http_url_or_blank(value)
+            setattr(model_instance, self.attname, value)
         return value

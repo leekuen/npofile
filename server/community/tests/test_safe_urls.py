@@ -76,6 +76,18 @@ class HttpOnlyUrlTests(TestCase):
         org.refresh_from_db()
         self.assertEqual(org.website, "https://example.org")
 
+    def test_bare_domain_gets_https_not_blank(self):
+        """舊資料寫成 www.example.org（沒寫協定）存檔時補 https://，不被清掉。"""
+        org = Organization.objects.create(ubn="12345678", name="測試基金會", website="www.example.org/about")
+        org.refresh_from_db()
+        self.assertEqual(org.website, "https://www.example.org/about")
+        for bad in ["javascript:alert(1)", "/orgs/1", "localhost", "mailto:a@example.org"]:
+            with self.subTest(bad=bad):
+                org.website = bad
+                org.save()
+                org.refresh_from_db()
+                self.assertEqual(org.website, "")
+
     def test_source_url_cleared_on_save_and_bulk_create(self):
         org = Organization.objects.create(ubn="12345678", name="測試基金會")
         AnnualFundraising.objects.bulk_create([
