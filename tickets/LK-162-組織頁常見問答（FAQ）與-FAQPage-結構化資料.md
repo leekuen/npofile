@@ -70,4 +70,5 @@ SEO／GEO 第二階段（接 LK-79、LK-148）：一般人與 AI 助理最常問
 - 問題用 `<span>` 不用標題標籤：summary 是按鈕角色，裡面放標題讀屏會攤平。
 - Google 自 2023 起只對政府／醫療網站顯示 FAQ 複合式結果，這區的價值主要在 AI 助理引用與頁面內容，不是搜尋結果的展開樣式。
 - 畫面走 ui-design：照 07 克制（不加說明字）、沿用站上 `surface`＋details＋`›` 旋轉的既有樣式；ui-design skill 在這條 session 以讀檔方式套用（Skill 工具找不到這個 skill 名稱，閘門標記沒有寫入）。
-- 走查（縮小，本機 `API_BASE=https://npofile.leekuen.com` 正式建置）：W1 00969129 grants 分頁，問答在分頁內容下、「資料有誤？」上，點第一題展開正常，375px 無橫向溢出、問題列高 43～55px；93090097（無資料）四題答案正確。W2 單元測試 structured-data.test.mts 確認 ProfilePage／麵包屑／NGO 仍在、多一個 FAQPage。
+- 走查（真人眼看）W1 組織頁 00969129（grants 與總覽分頁）：問答在分頁內容下、「資料有誤？」上，點第一題展開正常，375px 無橫向溢出、問題列高 43～55px；93090097（無資料）四題答案正確。本機 `API_BASE=https://npofile.leekuen.com` 正式建置。
+- 走查（HTML 檢查）W2 組織頁 JSON-LD：預覽頁上 FAQPage 四題與畫面逐字相同；單元測試 structured-data.test.mts 確認 ProfilePage／麵包屑／NGO 仍在。
