@@ -76,13 +76,19 @@ LIST_FILE_RE = re.compile(r"\.(?:pdf|xlsx|ods)$", re.I)
 LIST_PREFIX = "donor_"  # DocLink.doc_kind：donor_receive / donor_pay / donor_unknown（看不出方向，LK-166）
 # 清冊頁（LK-166）：連結字像清冊總表或財團法人法公開專區、但不是檔案的同站網頁。另外給 LIST_PAGES 頁、可以多走一層，
 # 不占原本找報告的 MAX_PAGES（原本收的報告不會因此少收）
-LIST_NAV_RE = re.compile(r"清冊|名單名冊|(?:捐贈|受贈|獎助|補助|捐助)名[單冊]|財團法人法|第\s*25\s*條")
+# 「政府指定應公開事項」「依法公開資訊」這類法定公開專區（海洋保育與漁業永續基金會）也走
+LIST_NAV_RE = re.compile(r"清冊|名單名冊|(?:捐贈|受贈|獎助|補助|捐助)名[單冊]|財團法人法|第\s*25\s*條|應公開|(?:法定|依法)公開")
 LIST_PAGES = 10
 ANY_FILE_RE = re.compile(r"\.(?:pdf|xlsx?|ods|docx?|odt|jpe?g|png|gif|zip|rar|7z|pptx?)$", re.I)  # 清冊頁不往檔案走
 # 看起來是清冊、連結字卻看不出接受還是支付的檔案（「捐贈名冊清單」「受捐贈及獎助名冊」，LK-166）：
 # 下載後看檔案標題或表頭，還是看不出就不收（沿用 LK-111）
 LIST_LINK_RE = re.compile(r"清冊|(?:捐|贈|獎助|補助|捐助).{0,6}名[單冊]")
 NOT_LIST_LINK_RE = re.compile(r"芳名|得獎|獲獎|錄取|物資|物品|申請|勸募|徵信|表單|簡章|辦法|說明|財產|不動產|機構清冊|員工|收據")
+# 看不出方向的那種另外再嚴一點：寫了月份（「1-5月」「10-12月」）卻不是整年、或用引號標出活動名稱（「萬點繁星」捐款人名冊）的，
+# 是單一期間或單一活動的名單，不是年度清冊（尤努斯，LK-166）
+PART_YEAR_RE = re.compile(r"\d{1,2}\s*月")
+FULL_YEAR_RE = re.compile(r"(?<!\d)0?1\s*月?\s*[-~～至到]\s*12\s*月")
+CAMPAIGN_RE = re.compile(r"[「『].+?[」』]")
 DRIVE_FILE_RE = re.compile(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?)", re.I)
 # 電子書（LK-83）：報告放在 heyzine 翻頁電子書，官網只連到電子書頁（常常寫在頁面的資料區、不是 <a>）。
 # 電子書頁的 <title> 是報告名稱，頁裡有原始 PDF 的網址。
@@ -327,7 +333,8 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
             continue
         if (list_nav is not None and url not in docs and LIST_LINK_RE.search(own_all)
                 and (is_list_file(url) or (same_host and not ANY_FILE_RE.search(urlparse(url).path)))
-                and not NOT_LIST_LINK_RE.search(own_all)
+                and not NOT_LIST_LINK_RE.search(own_all) and not CAMPAIGN_RE.search(own_all)
+                and not (PART_YEAR_RE.search(own_all) and not FULL_YEAR_RE.search(own_all))
                 and not annual_donors.NOT_ANNUAL_RE.search(re.sub(r"\s", "", own_all))):
             # 像清冊、看不出接受或支付的檔案或同站網頁（下載程式 UploadURL.aspx?… 也算，LK-166）：只在走官網時收
             # （list_nav 有給），下載後看檔案標題或表頭；網頁沒有表格、或還是看不出方向就不收

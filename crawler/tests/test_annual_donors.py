@@ -403,9 +403,11 @@ class OrgSiteListPageTests(unittest.TestCase):
         nav: list[str] = []
         docs, _ = orgsite.parse_links(
             '<a href="/donor-lists">捐贈清冊</a><a href="/files/113年度捐贈名冊清單.pdf">113年度捐贈名冊清單</a>'
-            '<a href="/news/1">最新消息</a><a href="/files/113年度捐贈名冊清單.doc">113年度捐贈名冊清單</a>',
+            '<a href="/news/1">最新消息</a><a href="/files/113年度捐贈名冊清單.doc">113年度捐贈名冊清單</a>'
+            '<a href="/page?id=89">政府指定應公開事項</a>'
+            '<a href="/files/a.pdf">2025年「萬點繁星」捐款人名冊1-9月</a><a href="/files/b.pdf">2025年捐款人名冊10-12月</a>',
             SITE, nav)
-        self.assertEqual(nav, [SITE + "donor-lists"])
+        self.assertEqual(nav, [SITE + "donor-lists", SITE + "page?id=89"])
         self.assertEqual({(d.year, d.doc_kind) for d in docs}, {(113, "donor_unknown")})
         # 沒給 list_nav（清冊網址來源 LK-111 自己找）：照舊不收看不出方向的
         docs, _ = orgsite.parse_links('<a href="/files/113年度捐贈名冊清單.pdf">113年度捐贈名冊清單</a>', SITE)
