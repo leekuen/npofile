@@ -31,7 +31,7 @@ class SourceSeedTests(TestCase):
              "oac_grants": True, "tpe_labor": True, "mol_labor": True, "orgsite": True, "orgsite_mission": True, "orgsite_impact": True, "orgsite_logo": True, "judicial": True, "moe_registry": True,
              "einvoice_codes": True, "swft": True, "twnpos": True, "moenv_penalties": True,
              "pcc_debarment": True, "mops_donations": True, "insurer_donations": True, "fia_business": True, "mohw_subsidy_stop": True,
-             "moe_donor_lists": True},
+             "moe_donor_lists": True, "donor_list_urls": True},
         )
 
 

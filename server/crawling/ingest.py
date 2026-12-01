@@ -32,6 +32,7 @@ from orgs.models import (
     DonationCode,
     Donor,
     DonorListSummary,
+    DonorListUrl,
     FinancialYear,
     Grant,
     OrgDocument,
@@ -164,6 +165,11 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values.update(court_registration_options())
                     if "labor_docs" in src.options:
                         values["labor_docs"] = labor_docs(source.key)
+                    if "list_urls" in src.options:  # 管理員登記的清冊網址（LK-111）
+                        urls = DonorListUrl.objects.filter(active=True)
+                        if only_ubns:
+                            urls = urls.filter(organization__ubn__in=only_ubns)
+                        values["list_urls"] = list(urls.order_by("id").values_list("organization__ubn", "url"))
                     if source.key == "orgsite":
                         values.update(orgsite_targets.options(source, only_ubns))
                     if source.key == "orgsite_mission":

@@ -9,6 +9,7 @@ from . import logo as org_logo
 from .models import (
     CRAWLABLE_FIELDS,
     AnnualDonorList,
+    DonorListUrl,
     AnnualFundraising,
     CompanyESG,
     CourtRegistration,
@@ -133,6 +134,14 @@ class OrgCategoryForm(forms.ModelForm):
         fields = ("code", "excluded")
 
 
+class DonorListUrlInline(admin.TabularInline):
+    """清冊網址（LK-111）：只有管理員在後台看得到、改得到。"""
+
+    model = DonorListUrl
+    extra = 0
+    fields = ("url", "note", "active")
+
+
 class OrgCategoryInline(admin.TabularInline):
     model = OrgCategory
     form = OrgCategoryForm
@@ -149,7 +158,7 @@ class OrganizationAdmin(admin.ModelAdmin):
     search_fields = ("ubn", "name")
     readonly_fields = ("disclosure_level", "created_at", "updated_at")
     inlines = [OrgCategoryInline, AnnualInline, FinancialYearInline, OrgDocumentInline, DonationInline, ProjectInline,
-               PenaltyInline]
+               PenaltyInline, DonorListUrlInline]
     actions = ["unlock_fields"]
     fieldsets = (
         (None, {"fields": ("ubn", "name", "status", "disclosure_level")}),
@@ -503,6 +512,16 @@ class AnnualDonorListAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+@admin.register(DonorListUrl)
+class DonorListUrlAdmin(admin.ModelAdmin):
+    """清冊網址（LK-111）：資助型基金會公開年度清冊的那一頁；爬蟲「清冊網址（管理員登記）」每 7 天回去看新年度的檔。"""
+
+    list_display = ("organization", "url", "note", "active", "updated_at")
+    list_filter = ("active",)
+    search_fields = ("organization__name", "organization__ubn", "url", "note")
+    autocomplete_fields = ("organization",)
 
 
 @admin.register(Donation)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, moe_foundations,
+from . import (corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, moe_foundations,
                mohw, orgsite, procurement, registries, subsidy_stop, swft, twnpos, violations, wabay)
 from .http import PoliteClient
 from .items import Item
@@ -174,6 +174,12 @@ SOURCES = {
                "完全相同且唯一才收；讀檔、分類、個人門檻與去重同官網的年度清冊。近 5 年，已收過的不再下載，每晚只抓新年度或還沒抓過的；"
                "「每次最多抓幾筆」算的是清冊份數",
                data_name=moe_foundations.SOURCE_NAME, options=("since_roc", "orgs", "have", "listed")),
+        # LK-111：管理員在後台維護的「清冊網址」（資助型基金會的支付清冊所在頁），每週回去看有沒有新年度的檔
+        Source("donor_list_urls", donor_list_urls.SOURCE_NAME, "", False, donor_list_urls.fetch,
+               "管理員在後台「清冊網址」登記的年度捐贈名單清冊所在頁（或檔案）：每 7 天回去看一次，頁上新出現的清冊檔才下載；"
+               "讀檔、分類、個人門檻與去重同官網的年度清冊（同一份檔官網爬蟲已收過的，覆蓋同一份、不重複）；"
+               "停用的網址不看。「每次最多抓幾筆」算的是網址數",
+               data_name=orgsite.SOURCE_NAME, options=("since_roc", "list_urls", "have"), every_days=7),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",
