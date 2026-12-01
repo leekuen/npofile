@@ -1,5 +1,4 @@
 from django.contrib.auth import authenticate, login, logout
-from django.core.cache import cache
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -9,7 +8,9 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied, Throttled
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+
+from npofile import ratelimit
+from npofile.ratelimit import AuthThrottle, CommentCreateThrottle, PublicApiThrottle, ReportCreateThrottle
 
 from orgs.models import Organization
 
@@ -34,12 +35,15 @@ def _enforce_csrf(request):
     SessionAuthentication().enforce_csrf(request)
 
 
-def _client_ip(request) -> str:
-    return request.META.get("REMOTE_ADDR", "")
+def _throttle(throttle_class, request, detail):
+    if (hit := ratelimit.check(throttle_class, request)) is not None:
+        raise Throttled(wait=hit.wait(), detail=detail)
 
 
-class CommentCreateThrottle(UserRateThrottle):
-    scope = "comment_create"
+def _login_fail_key(email: str) -> str:
+    # 鎖帳號、不看來源（LK-151）：經過代理後來源都一樣，看來源會讓一人錯 5 次就鎖住所有人；
+    # 同一來源對很多帳號亂試由 AuthThrottle（每 IP 每分鐘 10 次）擋
+    return f"login-fail:{email}"
 
 
 @api_view(["GET"])
@@ -54,6 +58,7 @@ def me(request):
 
 
 @api_view(["POST"])
+@throttle_classes([AuthThrottle])
 def register(request):
     _enforce_csrf(request)
     ser = RegisterSerializer(data=request.data)
@@ -64,17 +69,23 @@ def register(request):
 
 
 @api_view(["POST"])
+@throttle_classes([AuthThrottle])
 def login_view(request):
     _enforce_csrf(request)
     ser = LoginSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
     email = ser.validated_data["email"].strip().lower()
-    key = f"login-fail:{email}:{_client_ip(request)}"
+    cache = ratelimit.ratelimit_cache()
+    key = _login_fail_key(email)
     if cache.get(key, 0) >= LOGIN_MAX_FAILURES:
         raise Throttled(wait=LOGIN_LOCK_SECONDS, detail="登入失敗太多次，請 15 分鐘後再試")
     user = authenticate(request, username=email, password=ser.validated_data["password"])
     if user is None:
-        cache.set(key, cache.get(key, 0) + 1, LOGIN_LOCK_SECONDS)
+        if cache.add(key, 1, LOGIN_LOCK_SECONDS) is False:
+            try:
+                cache.incr(key)
+            except ValueError:  # 剛好過期
+                cache.set(key, 1, LOGIN_LOCK_SECONDS)
         return Response(
             {"error": {"code": "invalid_credentials", "message": "Email 或密碼不正確", "fields": {}}},
             status=status.HTTP_400_BAD_REQUEST,
@@ -98,7 +109,7 @@ def _visible_comments(request, org):
 
 
 @api_view(["GET", "POST"])
-@throttle_classes([])
+@throttle_classes([PublicApiThrottle])
 def org_comments(request, ubn):
     org = get_object_or_404(Organization, ubn=ubn)
     if request.method == "GET":
@@ -107,9 +118,7 @@ def org_comments(request, ubn):
 
     if not request.user.is_authenticated:
         raise NotAuthenticated("登入後才能留言")
-    throttle = CommentCreateThrottle()
-    if not throttle.allow_request(request, None):
-        raise Throttled(wait=throttle.wait(), detail="留言太頻繁，請稍後再試（每分鐘最多 3 則）")
+    _throttle(CommentCreateThrottle, request, "留言太頻繁，請稍後再試（每分鐘最多 3 則）")
     ser = CommentSerializer(data=request.data, context={"request": request})
     ser.is_valid(raise_exception=True)
     comment = ser.save(organization=org, author=request.user)
@@ -126,23 +135,12 @@ def comment_delete(request, pk):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class ReportCreateThrottle(AnonRateThrottle):
-    """不用登入也能回報，所以照來源 IP 限次數（登入的人一樣算）。"""
-
-    scope = "report_create"
-
-    def get_cache_key(self, request, view):
-        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
-
-
 @api_view(["POST"])
-@throttle_classes([])
+@throttle_classes([PublicApiThrottle])
 def data_report(request):
     """資料有誤回報（LK-61）：不用登入；website 欄是給機器人填的陷阱，有值就當作收到但不存。"""
     _enforce_csrf(request)
-    throttle = ReportCreateThrottle()
-    if not throttle.allow_request(request, None):
-        raise Throttled(wait=throttle.wait(), detail="回報太頻繁，請稍後再試")
+    _throttle(ReportCreateThrottle, request, "回報太頻繁，請稍後再試")
     ser = DataReportSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
     if not ser.validated_data.pop("website", ""):
@@ -151,16 +149,14 @@ def data_report(request):
 
 
 @api_view(["POST"])
-@throttle_classes([])
+@throttle_classes([PublicApiThrottle])
 def org_submission(request, ubn):
     """組織在工具包貼報告網址（LK-106）：不用登入，跟資料回報共用送出次數上限；先排隊，排程每分鐘讀一次。"""
     _enforce_csrf(request)
     org = Organization.objects.filter(ubn=ubn).first()
     if org is None:
         raise NotFound("找不到這個組織")
-    throttle = ReportCreateThrottle()
-    if not throttle.allow_request(request, None):
-        raise Throttled(wait=throttle.wait(), detail="送出太頻繁，請稍後再試")
+    _throttle(ReportCreateThrottle, request, "送出太頻繁，請稍後再試")
     ser = OrgSubmissionSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
     if not ser.validated_data.pop("website", ""):
@@ -169,13 +165,11 @@ def org_submission(request, ubn):
 
 
 @api_view(["POST"])
-@throttle_classes([])
+@throttle_classes([PublicApiThrottle])
 def donation_submission(request):
     """捐款方或受贈方提供捐贈資料（LK-149）：不用登入，跟資料回報共用送出次數上限；存成待審核並寄信給管理員。"""
     _enforce_csrf(request)
-    throttle = ReportCreateThrottle()
-    if not throttle.allow_request(request, None):
-        raise Throttled(wait=throttle.wait(), detail="送出太頻繁，請稍後再試")
+    _throttle(ReportCreateThrottle, request, "送出太頻繁，請稍後再試")
     ser = DonationSubmissionSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
     if not ser.validated_data.pop("website", ""):

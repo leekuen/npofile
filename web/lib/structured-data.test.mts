@@ -26,6 +26,8 @@ const org = {
   updated_at: "2026-11-30T03:00:00+08:00",
   categories: { fields: [{ code: "welfare", label: "社會福利", subs: [] }], targets: [] } as never,
   logo: { url: "/api/orgs/00969129/logo" } as never,
+  since_roc_year: 111,
+  levels: { level: 1, medal: "銅", name: "身分可查", max_level: 4, active: true, layers: [{ met: true }, { met: false }] } as never,
 };
 
 test("組織頁：ProfilePage＋麵包屑（首頁 › 領域 › 組織）＋NGO，更新日與標誌", () => {
@@ -36,6 +38,19 @@ test("組織頁：ProfilePage＋麵包屑（首頁 › 領域 › 組織）＋NG
   const crumbs = (byType(ld, "BreadcrumbList").itemListElement as Node[]).map((c) => c.name);
   assert.deepEqual(crumbs, ["首頁", "社會福利", "財團法人測試基金會"]);
   assert.match(String(byType(ld, "NGO").logo), /\/api\/orgs\/00969129\/logo$/);
+});
+
+test("組織頁 graph 帶常見問答（LK-162）：跟畫面同一份 orgFaq", () => {
+  const faq = byType(orgPageJsonLd(org, "https://x/orgs/00969129", "標題"), "FAQPage");
+  assert.equal(faq["@id"], "https://x/orgs/00969129#faq");
+  assert.equal(faq["@context"], undefined);
+  const qs = (faq.mainEntity as Node[]).map((q) => q.name);
+  assert.deepEqual(qs, [
+    "財團法人測試基金會有被裁罰過嗎？",
+    "財團法人測試基金會近 5 年募了多少錢？",
+    "財團法人測試基金會的揭露層級是幾級？",
+    "財團法人測試基金會的統一編號是多少？",
+  ]);
 });
 
 test("捐款企業頁：公司是 Corporation，有統編才放 taxID", () => {
@@ -68,4 +83,5 @@ test("領域頁：CollectionPage 帶募款較多的組織清單", () => {
 test("FAQPage 的問答數跟輸入一樣", () => {
   const ld = faqPageJsonLd("https://x/for-orgs", [{ q: "問", a: "答" }]);
   assert.equal((ld.mainEntity as Node[]).length, 1);
+  assert.equal(ld["@context"], "https://schema.org");
 });

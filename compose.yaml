@@ -40,6 +40,8 @@ x-app-env: &app-env
   BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
   LOG_DIR: /logs
   APP_ENV: /nonexistent
+  # LK-151：web 伺服器端打 API 帶的站內密鑰（跟 web 同一個值）；帶對的不算進公開 API 限次
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
   TZ: Asia/Taipei
 
 services:
@@ -92,6 +94,8 @@ services:
         SITE_URL: https://${DOMAIN:?請在 .env 設 DOMAIN}
     image: npofile-web
     restart: unless-stopped
+    environment:
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
     depends_on:
       backend:
         condition: service_healthy

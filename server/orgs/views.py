@@ -53,7 +53,7 @@ class OrganizationList(ListAPIView):
     def get_queryset(self):
         params = self.request.query_params
         qs = Organization.objects.all()
-        q = params.get("q", "").strip()
+        q = name_search.query_of(params)
         if q:
             # 台／臺 當同一個字：打「臺灣兒童」找得到「台灣兒童暨家庭扶助基金會」（LK-136）
             qs = name_search.alias_folded(qs, "name")
@@ -250,7 +250,7 @@ class DonorList(ListAPIView):
         params = self.request.query_params
         # 政策性捐助（信用保證基金等）預設不算；policy=1 才算進去（LK-144）
         qs = donor_rules.public_donors(include_policy=params.get("policy") == "1")
-        q = params.get("q", "").strip()
+        q = name_search.query_of(params)
         if q:
             # 比對用名稱也查：打「台灣」找得到「臺灣」、打「(股)」找得到「股份有限公司」、不看空白與大小寫（LK-16）
             # 登記名稱也不分台臺（LK-136）：打「臺灣積體」找得到登記名稱是「台灣積體電路…」的「台積電」

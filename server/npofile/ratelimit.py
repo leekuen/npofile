@@ -1,0 +1,92 @@
+"""認得真實訪客與限次（LK-151）。
+
+對外只有一條路：Cloudflare tunnel → nginx → Next → Django。Cloudflare 會用真正的訪客 IP 覆寫
+CF-Connecting-IP，所以只信這個標頭；X-Forwarded-For 一律不看。沒有這個標頭的請求是站內自己打的
+（Next 伺服器端產生頁面、排程、健康檢查），身分就是 REMOTE_ADDR。
+
+限次、登入鎖定、瀏覽去重都放專用快取（settings.CACHES 的 ratelimit／pageviews），
+不跟首頁預熱快取搶位置，也不會被大量瀏覽擠掉。
+"""
+
+import hmac
+
+from django.conf import settings
+from django.core.cache import caches
+from rest_framework.throttling import SimpleRateThrottle, UserRateThrottle
+
+INTERNAL_TOKEN_HEADER = "HTTP_X_INTERNAL_TOKEN"
+
+
+def client_ip(request) -> str:
+    """真實訪客 IP：CF-Connecting-IP；沒有就是站內請求，用 REMOTE_ADDR。"""
+    meta = request.META
+    return (meta.get("HTTP_CF_CONNECTING_IP", "") or meta.get("REMOTE_ADDR", "")).strip()[:64]
+
+
+def is_internal(request) -> bool:
+    """Next 伺服器端打 API（產生頁面用）：不能被限次，否則全站流量算成同一人、整站被自己擋掉。
+
+    設了 INTERNAL_API_TOKEN：要帶對的 X-Internal-Token 才算。
+    沒設（本機開發、還沒設的機器）：沒有 CF-Connecting-IP 的就算站內（外面進來的一定有）。
+    """
+    token = settings.INTERNAL_API_TOKEN
+    if token:
+        return hmac.compare_digest(request.META.get(INTERNAL_TOKEN_HEADER, ""), token)
+    return not request.META.get("HTTP_CF_CONNECTING_IP")
+
+
+def ratelimit_cache():
+    return caches["ratelimit"]
+
+
+class RealIPMixin:
+    """DRF 的 get_ident 預設會信 X-Forwarded-For（可偽造）；改成只認真實 IP，計數放專用快取。"""
+
+    def __init__(self):
+        self.cache = ratelimit_cache()
+        super().__init__()
+
+    def get_ident(self, request):
+        return client_ip(request)
+
+
+class IPRateThrottle(RealIPMixin, SimpleRateThrottle):
+    """依真實 IP 計次（登入的人也一樣算）；scope 由子類別指定。"""
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+class PublicApiThrottle(IPRateThrottle):
+    """公開 API 整體上限（DEFAULT_THROTTLE_CLASSES）；站內 SSR 請求不算。"""
+
+    scope = "api"
+
+    def allow_request(self, request, view):
+        if is_internal(request):
+            return True
+        return super().allow_request(request, view)
+
+
+class AuthThrottle(IPRateThrottle):
+    scope = "auth"
+
+
+class ReportCreateThrottle(IPRateThrottle):
+    """回報與官網網址提交：不用登入，照真實 IP 限次。"""
+
+    scope = "report_create"
+
+
+class PageViewThrottle(IPRateThrottle):
+    scope = "pv"
+
+
+class CommentCreateThrottle(RealIPMixin, UserRateThrottle):
+    scope = "comment_create"
+
+
+def check(throttle_class, request) -> SimpleRateThrottle | None:
+    """手動檢查一次限次：超過回傳那個 throttle（拿 wait()），沒超過回 None。"""
+    throttle = throttle_class()
+    return None if throttle.allow_request(request, None) else throttle
