@@ -12,6 +12,20 @@ from .models import PageView
 
 PERIODS = (7, 30, 90)
 
+COUNTRY_NAMES = {
+    "TW": "台灣", "HK": "香港", "MO": "澳門", "CN": "中國", "JP": "日本", "KR": "韓國",
+    "SG": "新加坡", "MY": "馬來西亞", "TH": "泰國", "VN": "越南", "PH": "菲律賓", "ID": "印尼",
+    "IN": "印度", "AU": "澳洲", "NZ": "紐西蘭", "US": "美國", "CA": "加拿大", "GB": "英國",
+    "DE": "德國", "FR": "法國", "NL": "荷蘭", "IE": "愛爾蘭", "SE": "瑞典", "FI": "芬蘭",
+}
+
+
+def country_name(code: str) -> str:
+    """後台顯示用：常見國家給中文名，其餘顯示代碼；空白＝未知（含 LK-134 之前的舊紀錄）。"""
+    if not code:
+        return "未知"
+    return COUNTRY_NAMES.get(code, code)
+
 
 def summary(days: int) -> dict:
     today = timezone.localdate()
@@ -53,6 +67,19 @@ def summary(days: int) -> dict:
     )
     direct = qs.filter(referrer_host="").count()
 
+    # LK-134 訪客地區：國家按瀏覽數；城市連同國家一起列（同名城市不混）
+    countries = list(
+        qs.values("country").annotate(n=Count("id"), v=Count("visitor", distinct=True)).order_by("-n", "country")
+    )
+    for r in countries:
+        r["name"] = country_name(r["country"])
+        r["pct"] = round(r["n"] * 100 / views) if views else 0
+    cities = list(
+        qs.exclude(city="").values("country", "city").annotate(n=Count("id")).order_by("-n", "city")[:15]
+    )
+    for r in cities:
+        r["country_name"] = country_name(r["country"])
+
     def share(rows, key):
         for r in rows:
             r["pct"] = round(r["n"] * 100 / views) if views else 0
@@ -85,6 +112,8 @@ def summary(days: int) -> dict:
         "top_orgs": top_orgs,
         "referrers": referrers,
         "direct": direct,
+        "countries": countries,
+        "cities": cities,
         "devices": device_rows,
         "kinds": kind_rows,
         "total_all_time": PageView.objects.count(),
