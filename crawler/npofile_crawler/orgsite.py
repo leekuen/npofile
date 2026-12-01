@@ -191,6 +191,17 @@ def classify(text: str) -> str | None:
     return None
 
 
+# 財報與工作報告的合訂本（LK-122）：「114年工作報告及財務報告」「年報暨經費決算」——分類照舊歸財務報告，
+# 但也算年報／工作報告。只看標題（網址常帶 annual 之類的資料夾名，不準）；「財務成果報告」是財報，不算。
+ALSO_REPORT_RE = re.compile(r"年報|年度報告|工作報告|成果報告|服務報告|影響力報告|annual[\s_-]*report|impact[\s_-]*report", re.I)
+NOT_REPORT_RE = re.compile(r"財務成果報告|收支成果報告")
+
+
+def also_report(title: str) -> bool:
+    """財務報告的標題也說它是年報或工作／成果報告（合訂本，LK-122）。"""
+    return bool(ALSO_REPORT_RE.search(title)) and not NOT_REPORT_RE.search(title)
+
+
 def is_list_file(url: str) -> bool:
     return bool(LIST_FILE_RE.search(urlparse(url).path)) or bool(DRIVE_FILE_RE.search(url))
 
@@ -282,7 +293,9 @@ def parse_links(html: str, page_url: str) -> tuple[list[DocLink], list[str]]:
         url = urljoin(page_url, href).split("#", 1)[0]
         own = _clean(" ".join([a.get_text(" "), a.get("title", ""), a.get("aria-label", "")]))
         url_text = unquote(urlparse(url).path)
-        own_all = f"{own} {url_text}"
+        # 檔名放在整段路徑前面：連結字沒寫年度時，先看檔名的年度，資料夾（/report/2025/、/June2024/）
+        # 常是上架那年、不是報告年度（LK-107：「聖道兒童之家2024服務成果報告」放在 /report/2025/）
+        own_all = f"{own} {url_text.rsplit('/', 1)[-1]} {url_text}"
         list_dir = annual_donors.direction(own_all)
         if list_dir and url not in docs and (is_list_file(url) or _host(url) == _host(page_url)):
             # 年度捐贈名單清冊（LK-48）：檔案或同站的網頁表格；標題要看得出年度，看不出來的不收

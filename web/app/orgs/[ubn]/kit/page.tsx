@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { BadgeEmbed } from "@/components/badge-embed";
+import { OrgSubmitForm, type SubmitKind } from "@/components/org-submit-form";
 import { ErrorBox, LevelBadge, PageHeader, SectionHeading, Skeleton, TextLink } from "@/components/ui";
 import { CHECK_GUIDE, CORRECTION_SOURCES, LEVEL_SUMMARY } from "@/lib/level-guide";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
@@ -40,7 +41,7 @@ async function KitView({ params }: { params: Promise<{ ubn: string }> }) {
           { label: "組織工具包" },
         ]}
         title="組織工具包"
-        description={`給${org.name}的承辦人：把揭露徽章貼到官網，看看下一級還差哪些事。不用註冊，也不用填資料。`}
+        description={`給${org.name}的承辦人：把揭露徽章貼到官網，看看下一級還差哪些事；報告放上官網後，把網址貼給我們。不用註冊。`}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -81,11 +82,18 @@ async function KitView({ params }: { params: Promise<{ ubn: string }> }) {
   );
 }
 
-/** 下一級還差哪幾條、每條怎麼做；更後面的層級只列名稱與一句話 */
+/** 缺的條件對應的報告種類：表單預設選這個（LK-106） */
+function submitKind(missing: string[]): SubmitKind {
+  if (missing.some((k) => k.startsWith("financial"))) return "financial";
+  return "work";
+}
+
+/** 下一級還差哪幾條、每條怎麼做；更後面的層級只列名稱與一句話；最後是貼報告網址的表單（LK-106） */
 function NextSteps({ org }: { org: OrgDetail }) {
   const lv = org.levels;
   const next = lv.layers.find((l) => l.level === lv.level + 1);
   const later = lv.layers.filter((l) => l.level > lv.level + 1);
+  const missing = next ? next.checks.filter((c) => !c.met).map((c) => c.key) : [];
 
   return (
     <section aria-labelledby="next" className="surface min-w-0 space-y-4 p-4 sm:p-5">
@@ -149,6 +157,14 @@ function NextSteps({ org }: { org: OrgDetail }) {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {lv.active && (
+        <div className="space-y-3 border-t border-ink-100 pt-4">
+          <h3 className="font-semibold text-ink-900">已經放上官網了？</h3>
+          <p className="text-sm text-ink-700">貼上報告的網址，系統會先讀一遍，管理員確認後就更新，不用等下次抓取。</p>
+          <OrgSubmitForm ubn={org.ubn} defaultKind={submitKind(missing)} />
         </div>
       )}
     </section>

@@ -1,7 +1,8 @@
 from django.contrib import admin, messages
 from django.utils import timezone
+from django.utils.html import format_html
 
-from .models import Comment, DataReport, DonorProfile
+from .models import Comment, DataReport, DonorProfile, OrgSubmission
 
 
 class CommentStatusFilter(admin.SimpleListFilter):
@@ -121,3 +122,34 @@ class DataReportAdmin(admin.ModelAdmin):
     @admin.display(description="內容")
     def short_message(self, obj):
         return obj.message[:60]
+
+
+@admin.register(OrgSubmission)
+class OrgSubmissionAdmin(admin.ModelAdmin):
+    """組織在工具包貼的報告網址（LK-106）。讀到的報告在「爬蟲資料（審核佇列）」來源「組織提供」核准；這裡只看送件與讀取結果。"""
+
+    list_display = ("organization", "kind", "year", "short_url", "status", "found", "created_at")
+    list_filter = ("status", "kind")
+    search_fields = ("url", "note", "contact", "organization__name", "organization__ubn")
+    readonly_fields = ("organization", "url", "kind", "year", "note", "contact", "created_at", "status", "read_at",
+                       "result", "found", "review_link")
+    actions = ["read_again"]
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="網址")
+    def short_url(self, obj):
+        return obj.url[:60]
+
+    @admin.display(description="去審核")
+    def review_link(self, obj):
+        from crawling.org_submissions import review_path
+
+        url = review_path(obj.organization.ubn)
+        return format_html('<a href="{}">這個組織待審核的「組織提供」資料</a>', url)
+
+    @admin.action(description="重新讀一次（排回佇列，一分鐘內讀）")
+    def read_again(self, request, queryset):
+        n = queryset.update(status=OrgSubmission.Status.QUEUED, result="")
+        self.message_user(request, f"{n} 筆排回佇列")

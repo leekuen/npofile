@@ -80,7 +80,10 @@ class FinancialYearSerializer(serializers.ModelSerializer):
 
 
 class OrgDocumentSerializer(serializers.ModelSerializer):
-    kind_label = serializers.CharField(source="get_kind_display")
+    kind_label = serializers.SerializerMethodField()
+
+    def get_kind_label(self, obj):
+        return "財務報告＋工作報告" if obj.also_report else obj.get_kind_display()  # 合訂本（LK-122）
 
     class Meta:
         model = OrgDocument

@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from orgs.models import Organization
 
-from .models import Comment, DataReport, DonorProfile
+from .models import Comment, DataReport, DonorProfile, OrgSubmission
 
 User = get_user_model()
 BODY_MAX = 1000
@@ -101,3 +101,36 @@ class DataReportSerializer(serializers.ModelSerializer):
         ubn = data.pop("ubn", "")
         data["organization"] = Organization.objects.filter(ubn=ubn).first() if ubn else None
         return super().create(data)
+
+
+class OrgSubmissionSerializer(serializers.ModelSerializer):
+    """組織在工具包貼的報告網址（LK-106）。年度只收近 5 年到今年（跟本站收的報告範圍一樣）。"""
+
+    website = serializers.CharField(required=False, allow_blank=True, write_only=True)  # 機器人陷阱
+
+    class Meta:
+        model = OrgSubmission
+        fields = ["url", "kind", "year", "note", "contact", "website"]
+        extra_kwargs = {
+            "url": {"error_messages": {"invalid": "請貼完整的網址（http:// 或 https:// 開頭）",
+                                       "blank": "請貼上網址", "required": "請貼上網址"}},
+        }
+
+    def validate_url(self, value):
+        if not value.lower().startswith(("http://", "https://")):
+            raise serializers.ValidationError("請貼完整的網址（http:// 或 https:// 開頭）")
+        return value.strip()
+
+    def validate_year(self, value):
+        from orgs import period
+
+        latest = period.today().year - 1911
+        if not period.since_roc_year() <= value <= latest:
+            raise serializers.ValidationError(f"年度請選 {period.since_roc_year()}～{latest} 年")
+        return value
+
+    def validate_contact(self, value):
+        value = value.strip()
+        if value:
+            serializers.EmailField().run_validation(value)
+        return value

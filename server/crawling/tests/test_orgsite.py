@@ -231,3 +231,42 @@ class ReviewButtonsTests(TestCase):
         rec.refresh_from_db()
         self.assertEqual(rec.status, "rejected")
         self.assertFalse(OrgDocument.objects.exists())
+
+
+
+class CombinedReportTests(TestCase):
+    """財報與工作報告合訂本（LK-122）：存成財務報告、也算年報／工作報告。"""
+
+    def setUp(self):
+        self.source = CrawlerSource.objects.get(key="orgsite")
+        self.org = Organization.objects.create(ubn=UBN, name="財團法人中華民國自閉症基金會", website="https://npo.example.org/")
+        self.year = period.today().year - 1911 - 1
+
+    def item(self, kind, title, url=PDF):
+        return Item("document", UBN, {"year": self.year, "doc_kind": kind, "title": title, "url": url,
+                                      "found_on": "https://npo.example.org/disclosure"},
+                    source_url="https://npo.example.org/disclosure", external_id=url[-20:])
+
+    def test_title_marks_combined_and_counts_as_report(self):
+        from orgs.scoring import levels
+
+        run_source(self.source, items=[self.item("financial", f"{self.year}年工作報告及財務報表")])
+        d = OrgDocument.objects.get()
+        self.assertEqual((d.kind, d.also_report), ("financial", True))
+        checks = {c["key"]: c["met"] for layer in levels(self.org)["layers"] for c in layer["checks"]}
+        self.assertTrue(checks["report"])
+        self.assertTrue(checks["financial_recent"])
+        r = self.client.get(f"/api/orgs/{UBN}")
+        self.assertIn("財務報告＋工作報告", r.content.decode())
+
+    def test_plain_financial_not_report(self):
+        run_source(self.source, items=[self.item("financial", f"{self.year}年度財務報告")])
+        self.assertFalse(OrgDocument.objects.get().also_report)
+
+    def test_same_file_said_to_be_work_becomes_combined(self):
+        run_source(self.source, items=[self.item("financial", f"{self.year}年度財務報告")])
+        run_source(self.source, items=[self.item("work", f"{self.year}年度工作報告")])  # 組織在工具包說這份也是工作報告
+        d = OrgDocument.objects.get()
+        self.assertEqual((d.kind, d.also_report), ("financial", True))
+        run_source(self.source, items=[self.item("financial", f"{self.year}年度財務報告 v2")])  # 下次爬到同一份財報
+        self.assertTrue(OrgDocument.objects.get().also_report)

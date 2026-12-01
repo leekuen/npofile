@@ -11,4 +11,5 @@ urlpatterns = [
     path("orgs/<str:ubn>/comments", views.org_comments, name="org-comments"),
     path("comments/<int:pk>", views.comment_delete, name="comment-delete"),
     path("reports", views.data_report, name="data-report"),
+    path("orgs/<str:ubn>/submissions", views.org_submission, name="org-submission"),
 ]
