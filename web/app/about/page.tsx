@@ -7,8 +7,16 @@ import { Skeleton, TextLink } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { ApiUnavailableError, getStats } from "@/lib/server-api";
 import { ReportForm } from "@/components/report-form";
+import { jsonLdString } from "@/lib/org-seo";
+import { absoluteUrl } from "@/lib/site";
+import { siteDatasetJsonLd } from "@/lib/structured-data";
 
-export const metadata: Metadata = { title: "資料說明" };
+// LK-148：每頁自己的描述與 canonical（帶 ?page=、?q= 的都指回這一頁）
+export const metadata: Metadata = {
+  title: "資料說明",
+  description: "本站資料從哪裡來、每天何時更新、近 5 年與實募金額等數字怎麼算、揭露層級怎麼分，以及發現資料有錯時怎麼回報。",
+  alternates: { canonical: "/about" },
+};
 
 const SOURCES = [
   {
@@ -157,6 +165,11 @@ function Section({ id, title, children }: { id: string; title: string; children:
 export default function AboutPage() {
   return (
     <div className="space-y-8 md:space-y-12">
+      {/* LK-148：整個資料庫當成一份資料集，附上每個政府來源 */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdString(siteDatasetJsonLd(absoluteUrl("/about"), SOURCES)) }}
+      />
       {/* LK-126：頁首改成和首頁同一套色帶；內容左邊加本頁目錄（手機是一排膠囊） */}
       <PageHero eyebrow="每一筆都有出處" title="資料說明" lead="這裡的資料都來自公開來源，每天凌晨更新一次。以下說明收了什麼、數字怎麼算、怎麼回報錯誤。" />
       <div className="grid gap-8 lg:grid-cols-[12rem_minmax(0,48rem)] lg:gap-14">

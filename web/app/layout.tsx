@@ -64,7 +64,12 @@ const SITE_JSON_LD = {
       "@type": "Organization",
       "@id": `${SITE_URL}/#publisher`,
       name: SITE_NAME,
+      alternateName: ["非營利檔案", "NPOFile"],
       url: `${SITE_URL}/`,
+      // LK-148：品牌標誌與一句話介紹，讓搜尋引擎與 AI 認得出版者
+      logo: { "@type": "ImageObject", url: `${SITE_URL}/apple-icon.png` },
+      description: SITE_DESCRIPTION,
+      publishingPrinciples: `${SITE_URL}/about`,
     },
   ],
 };

@@ -18,6 +18,9 @@ export const SITE_OG_IMAGE = {
   alt: "非營利檔案 NPOFile：看得透，才捐得安心。",
 };
 
+/** IndexNow 金鑰（LK-148）：公開的、不是秘密；後端 settings.INDEXNOW_KEY 同一串，改要兩邊一起改 */
+export const INDEXNOW_KEY = "223e6f2745d8b53cfc55bfd50eca254b";
+
 export function absoluteUrl(path: string): string {
   return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 }

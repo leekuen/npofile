@@ -171,6 +171,8 @@ MOENV_API_KEY = os.environ.get("MOENV_API_KEY", "")
 
 # 新的資料回報寄 Email 給管理員（LK-99）：REPORT_NOTIFY_EMAIL（逗號分隔）與 EMAIL_HOST 都有設才寄
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
+# IndexNow 金鑰（LK-148）：公開的、不是秘密；前台 /indexnow-key.txt 回同一串（web/lib/site.ts 的 INDEXNOW_KEY）
+INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY", "223e6f2745d8b53cfc55bfd50eca254b")
 REPORT_NOTIFY_EMAIL = env_list("REPORT_NOTIFY_EMAIL", "")
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))

@@ -27,7 +27,8 @@ export async function generateMetadata({ params }: PageProps<"/orgs/[ubn]">): Pr
   return {
     title,
     description,
-    alternates: { canonical },
+    // LK-148：同一頁的 Markdown 版，給 AI 助理直接讀
+    alternates: { canonical, types: { "text/markdown": `${canonical}/summary.md` } },
     openGraph: { type: "website", title, description, url: canonical, locale: "zh_TW", images: [image] },
     twitter: { card: "summary_large_image", title, description, images: [image] },
   };
