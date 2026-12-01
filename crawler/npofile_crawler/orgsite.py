@@ -73,7 +73,16 @@ ROC_TOKEN_RE = re.compile(r"(?:^|(?<=[\s_\-(（/]))(1[01]\d)(?=[一-鿿A-Za-z_\-
 ROC_TOKEN_MIN = 100
 # 年度捐贈名單清冊可以是 PDF、Excel、ODS（舊版 .xls 讀不了，照樣不收）
 LIST_FILE_RE = re.compile(r"\.(?:pdf|xlsx|ods)$", re.I)
-LIST_PREFIX = "donor_"  # DocLink.doc_kind：donor_receive / donor_pay
+LIST_PREFIX = "donor_"  # DocLink.doc_kind：donor_receive / donor_pay / donor_unknown（看不出方向，LK-166）
+# 清冊頁（LK-166）：連結字像清冊總表或財團法人法公開專區、但不是檔案的同站網頁。另外給 LIST_PAGES 頁、可以多走一層，
+# 不占原本找報告的 MAX_PAGES（原本收的報告不會因此少收）
+LIST_NAV_RE = re.compile(r"清冊|名單名冊|(?:捐贈|受贈|獎助|補助|捐助)名[單冊]|財團法人法|第\s*25\s*條")
+LIST_PAGES = 10
+ANY_FILE_RE = re.compile(r"\.(?:pdf|xlsx?|ods|docx?|odt|jpe?g|png|gif|zip|rar|7z|pptx?)$", re.I)  # 清冊頁不往檔案走
+# 看起來是清冊、連結字卻看不出接受還是支付的檔案（「捐贈名冊清單」「受捐贈及獎助名冊」，LK-166）：
+# 下載後看檔案標題或表頭，還是看不出就不收（沿用 LK-111）
+LIST_LINK_RE = re.compile(r"清冊|(?:捐|贈|獎助|補助|捐助).{0,6}名[單冊]")
+NOT_LIST_LINK_RE = re.compile(r"芳名|得獎|獲獎|錄取|物資|物品|申請|勸募|徵信|表單|簡章|辦法|說明")
 DRIVE_FILE_RE = re.compile(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?)", re.I)
 # 電子書（LK-83）：報告放在 heyzine 翻頁電子書，官網只連到電子書頁（常常寫在頁面的資料區、不是 <a>）。
 # 電子書頁的 <title> 是報告名稱，頁裡有原始 PDF 的網址。
@@ -288,8 +297,9 @@ def _title(own: str, url_text: str, year: int, label: str) -> str:
     return title[:200]
 
 
-def parse_links(html: str, page_url: str) -> tuple[list[DocLink], list[str]]:
-    """一頁裡的（報告檔、要往下走的同站連結）。年度與種類先看連結自己的字和網址，看不出來才看外面那一層。"""
+def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> tuple[list[DocLink], list[str]]:
+    """一頁裡的（報告檔、要往下走的同站連結）。年度與種類先看連結自己的字和網址，看不出來才看外面那一層。
+    list_nav：給了就把清冊頁的連結（同站、不是檔案；LK-166）加進去，_walk 另外給頁數去看。"""
     soup = BeautifulSoup(html, "html.parser")
     docs: dict[str, DocLink] = {}
     nav: list[str] = []
@@ -304,14 +314,31 @@ def parse_links(html: str, page_url: str) -> tuple[list[DocLink], list[str]]:
         # 常是上架那年、不是報告年度（LK-107：「聖道兒童之家2024服務成果報告」放在 /report/2025/）
         own_all = f"{own} {url_text.rsplit('/', 1)[-1]} {url_text}"
         list_dir = annual_donors.direction(own_all)
-        if list_dir and url not in docs and (is_list_file(url) or _host(url) == _host(page_url)):
+        same_host = _host(url) == _host(page_url)
+        if list_dir and url not in docs and (is_list_file(url) or same_host):
             # 年度捐贈名單清冊（LK-48）：檔案或同站的網頁表格；標題要看得出年度，看不出來的不收
             year = find_year(own_all)
             if year is None:
                 year, _, _ = _context(a, None, "skip")
             if year is not None:
                 docs[url] = DocLink(year, LIST_PREFIX + list_dir, _title(own, url_text, year, "捐贈名單清冊"), url, page_url)
+            if list_nav is not None and same_host and not ANY_FILE_RE.search(urlparse(url).path):
+                list_nav.append(url)  # 清冊總表頁、或清冊網頁裡其實只放檔案連結（LK-166）：往下看
             continue
+        if (list_nav is not None and url not in docs and is_list_file(url) and LIST_LINK_RE.search(own_all)
+                and not NOT_LIST_LINK_RE.search(own_all)
+                and not annual_donors.NOT_ANNUAL_RE.search(re.sub(r"\s", "", own_all))):
+            # 像清冊、看不出接受或支付的檔案（LK-166）：只在走官網時收（list_nav 有給），下載後看檔案標題或表頭
+            year = find_year(own_all)
+            if year is None:
+                year, _, _ = _context(a, None, "skip")
+            if year is not None:
+                docs[url] = DocLink(year, LIST_PREFIX + annual_donors.UNKNOWN,
+                                    _title(own, url_text, year, "捐贈名單清冊"), url, page_url)
+                continue
+        if (list_nav is not None and same_host and not ANY_FILE_RE.search(urlparse(url).path) and LIST_NAV_RE.search(own)
+                and not NOT_LIST_LINK_RE.search(own) and not annual_donors.NOT_ANNUAL_RE.search(re.sub(r"\s", "", own))):
+            list_nav.append(url)
         if is_document_url(url):
             if url in docs:
                 continue
@@ -441,12 +468,19 @@ class _OffSite(Exception):
 
 def _walk(client: PoliteClient, robots: _Robots, start: str, since_roc: int | None, max_pages: int,
           seen: set[str], found: dict[str, DocLink], flipbooks: dict[str, str]) -> str | None:
-    """從一個起點往下走；回傳起點頁讀不到的原因（讀到了是空字串、None 表示原因不算數）。"""
+    """從一個起點往下走；回傳起點頁讀不到的原因（讀到了是空字串、None 表示原因不算數）。
+    清冊頁（LK-166）另外排一列、另外算頁數（LIST_PAGES），可以比一般頁多走一層。"""
     queue: list[tuple[str, int]] = [(start, 0)]
-    pages = 0
+    list_queue: list[tuple[str, int]] = []
+    pages = list_pages = 0
     start_reason: str | None = None
-    while queue and pages < max_pages:
-        url, depth = queue.pop(0)
+    while True:
+        if list_queue and list_pages < LIST_PAGES:
+            (url, depth), from_list = list_queue.pop(0), True
+        elif queue and pages < max_pages:
+            (url, depth), from_list = queue.pop(0), False
+        else:
+            break
         if url in seen:
             continue
         if not robots.allowed(url):
@@ -461,7 +495,10 @@ def _walk(client: PoliteClient, robots: _Robots, start: str, since_roc: int | No
             if depth == 0:
                 start_reason = failure_reason(exc)
             continue
-        pages += 1
+        if from_list:
+            list_pages += 1
+        else:
+            pages += 1
         if is_challenge(resp):  # 200 回驗證頁：不繞過，這頁當作讀不到
             if depth == 0:
                 start_reason = BLOCKED
@@ -473,7 +510,8 @@ def _walk(client: PoliteClient, robots: _Robots, start: str, since_roc: int | No
         page_url = str(resp.url)
         if depth == 0 and _host(page_url) != _host(start) and not is_crawlable_site(page_url):
             raise _OffSite
-        docs, nav = parse_links(resp.text, page_url)
+        list_nav: list[str] = []
+        docs, nav = parse_links(resp.text, page_url, list_nav)
         for d in docs:
             if since_roc is None or d.year >= since_roc:
                 found.setdefault(d.url, d)
@@ -481,6 +519,8 @@ def _walk(client: PoliteClient, robots: _Robots, start: str, since_roc: int | No
             flipbooks.setdefault(fb, page_url)
         if depth < MAX_DEPTH:
             queue.extend((n, depth + 1) for n in nav if n not in seen)
+        if depth < MAX_DEPTH + 1:
+            list_queue.extend((n, depth + 1) for n in dict.fromkeys(list_nav) if n not in seen)
     return start_reason
 
 
@@ -538,9 +578,14 @@ def download_list(client: PoliteClient, d: DocLink) -> list[Item]:
     parsed = annual_donors.parse(d.url, body, resp.headers.get("content-type", ""))
     if parsed is None:
         return []
+    if parsed.format == "html" and not parsed.rows:
+        return []  # 網頁上沒有清冊表格：多半是放清冊檔連結的頁（檔案另外收，LK-166），不記成一份 0 列的清冊
     # 以檔案裡的標題為準（連結文字可能寫錯方向，見 annual_donors.Parsed.heading_direction）
     groups = annual_donors.by_direction(parsed, d.doc_kind[len(LIST_PREFIX):])
     items = []
+    groups = [(direction, rows) for direction, rows in groups if direction != annual_donors.UNKNOWN]
+    if not groups:
+        log.info("orgsite: list direction unknown, skip %s", d.url)  # 檔案標題與表頭也看不出：不收（LK-111、LK-166）
     for n, (direction, rows) in enumerate(groups):
         url = d.url if n == 0 else f"{d.url}#{direction}"
         items.append(Item(
