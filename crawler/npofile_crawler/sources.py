@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, mohw, orgsite, procurement, registries,
-               subsidy_stop, swft, twnpos, violations, wabay)
+from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, moe_foundations,
+               mohw, orgsite, procurement, registries, subsidy_stop, swft, twnpos, violations, wabay)
 from .http import PoliteClient
 from .items import Item
 
@@ -167,6 +167,13 @@ SOURCES = {
                "管理員換過圖或標成「不再抓取」的不動。抓到直接上架，顯示在組織頁與列表。每週六另外排程跑一次，"
                "不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
                options=("logo_targets",), own_schedule=True),
+        # LK-110：教育部主管的財團法人把年度清冊上傳到教育部平台（臺北市教育局平台的檔案主機 robots.txt 全擋，不收）
+        Source("moe_donor_lists", moe_foundations.SOURCE_NAME, moe_foundations.PAGE, True, moe_foundations.fetch,
+               "政府公開資料：教育部「教育基金會資訊網」上教育財團法人依財團法人法第 25 條上傳的年度「接受補助、捐贈名單清冊」"
+               "與「支付獎助、捐贈名單清冊」；只收平台標「公開」「部份公開」的，「不公開」與沒填的不下載。基金會名稱跟組織名稱"
+               "完全相同且唯一才收；讀檔、分類、個人門檻與去重同官網的年度清冊。近 5 年，已收過的不再下載，每晚只抓新年度或還沒抓過的；"
+               "「每次最多抓幾筆」算的是清冊份數",
+               data_name=moe_foundations.SOURCE_NAME, options=("since_roc", "orgs", "have", "listed")),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",
