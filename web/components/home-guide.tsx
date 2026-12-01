@@ -9,10 +9,11 @@ import type { Guide, GuidePool } from "@/lib/types";
 import { Suspense } from "react";
 
 import { FieldIcon } from "./field-icon";
-import { FieldScene } from "./field-scene";
+import { FieldPhoto } from "./field-photo";
 import { LandingEntries, LandingForOrgs, LandingHero, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
 import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
+import { heroBand } from "./page-hero";
 import { PickCard, pickItem, pickRow } from "./pick-card";
 import { ErrorBox, order, Skeleton } from "./ui";
 
@@ -157,37 +158,33 @@ function RerollButton({ pool, f, picked }: { pool: GuidePool; f: GuideField; pic
   );
 }
 
-/** 領域頁的即時資料行（LK-141）：分類判得出小類的只有一部分組織，所以寫「看得出主題的組織裡」，不寫「大多數」 */
+/** 領域頁的即時資料行（LK-141；LK-147 手機不顯示，讓第一張推薦卡露出來）：分類判得出小類的只有一部分組織，所以寫「看得出主題的組織裡」，不寫「大多數」 */
 function FieldMix({ f }: { f: GuideField }) {
   const topics = f.topics ?? [];
   const targets = f.targets ?? [];
   if (!topics.length && !targets.length) return null;
   return (
-    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-600">
+    <p className="mt-2 hidden max-w-xl text-sm leading-relaxed text-white/70 sm:block">
       {topics.length > 0 && (
         <>
           看得出主題的組織裡，最多是
           {topics.map((t, i) => (
             <span key={t.label}>
               {i > 0 && "、"}
-              <span className="font-semibold text-ink-800">{t.label}</span>
+              <span className="font-semibold text-white/90">{t.label}</span>
               <span className="tabular-nums">（{formatNumber(t.count)}）</span>
             </span>
           ))}
           {targets.length > 0 ? "；" : "。"}
         </>
       )}
-      {targets.length > 0 && (
-        <>
-          常服務{targets.map((t) => t.label).join("、")}。
-        </>
-      )}
+      {targets.length > 0 && <>常服務{targets.map((t) => t.label).join("、")}。</>}
     </p>
   );
 }
 
-/** 「這頁你會看到」（LK-141）：推薦怎麼挑（照 home._ranked）、卡上有什麼、怎麼換一批 */
-function PageGuide({ total }: { total: number | null }) {
+/** 「推薦怎麼挑？」（LK-141 的「這頁你會看到」三點；LK-147 收到卡片下方、要看才展開）：推薦怎麼挑（照 home._ranked）、卡上有什麼、怎麼換一批 */
+function PickHow({ total, picked }: { total: number | null; picked: boolean }) {
   const items = [
     { title: "推薦三個組織", body: "資料公開得最齊、正在募款、近 5 年募到最多的先排；有重大裁罰的不推薦。" },
     { title: "每張卡看得到", body: "理念、捐款用途、經費、裁罰紀錄和近期新聞；點卡片看完整檔案。" },
@@ -197,22 +194,27 @@ function PageGuide({ total }: { total: number | null }) {
     },
   ];
   return (
-    <div className="mt-6 border-t border-ink-100 pt-5">
-      <h2 className="text-sm font-bold text-ink-800">這頁你會看到</h2>
-      <ol className="mt-3 grid gap-3 sm:grid-cols-3 sm:gap-5">
+    <details className="group text-sm text-ink-600">
+      <summary className="inline-flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 [&::-webkit-details-marker]:hidden">
+        <span>{picked ? "先排你勾的項目，再看資料公開了多少；不代表本站背書。" : "推薦依資料公開程度排序，不代表本站背書。"}</span>
+        <span className={`font-medium whitespace-nowrap ${link}`}>
+          推薦怎麼挑？<span aria-hidden className="ml-0.5 inline-block transition-transform group-open:rotate-180">▾</span>
+        </span>
+      </summary>
+      <ol className="mt-2 grid gap-3 rounded-2xl border border-ink-200 bg-white p-4 sm:grid-cols-3 sm:gap-5 sm:p-5">
         {items.map((it, i) => (
           <li key={it.title} className="flex gap-3">
-            <span aria-hidden className="grid size-6 shrink-0 place-items-center bg-brand-100 text-xs font-bold text-brand-900 tabular-nums">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-brand-100 text-xs font-bold text-brand-900 tabular-nums">
               {i + 1}
             </span>
-            <span className="text-sm leading-relaxed text-ink-600">
+            <span className="leading-relaxed">
               <span className="block font-semibold text-ink-800">{it.title}</span>
               {it.body}
             </span>
           </li>
         ))}
       </ol>
-    </div>
+    </details>
   );
 }
 
@@ -221,41 +223,33 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
   const others = guide.fields.filter((x) => x.code !== f.code);
   const orgs = pool?.orgs.length ? pool.orgs : f.orgs;
   return (
-    <div className="space-y-6">
-      <ModeTabs mode="guide" />
-      <Link href={guideHref("", guide.picked)} className={`inline-flex min-h-11 items-center gap-1 text-sm font-medium ${link}`}>
-        <span aria-hidden>←</span> 所有領域
-      </Link>
-      <section aria-labelledby="pick-title" className="surface animate-rise p-4 sm:p-8">
-        {/* LK-141：電腦版左文右圖；手機版主視覺在最上面（flex-col-reverse） */}
-        <div className="flex flex-col-reverse gap-5 md:flex-row md:items-start md:gap-8">
-          <div className="min-w-0 flex-1 px-1 md:px-0">
-            <div className="flex items-center gap-4">
-              <FieldIcon code={f.code} />
-              <div className="min-w-0">
-                <h1 id="pick-title" className="font-display text-2xl leading-tight font-extrabold text-ink-900 sm:text-3xl">
-                  {f.label}
-                </h1>
-                <p className="mt-0.5 text-sm tabular-nums text-ink-600">{formatNumber(f.count)} 個組織</p>
-              </div>
-            </div>
-            {FIELD_ABOUT[f.code] && <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-800">{FIELD_ABOUT[f.code]}</p>}
-            <FieldMix f={f} />
-          </div>
-          <FieldScene code={f.code} className="max-h-48 w-full shrink-0 md:max-h-none md:w-[42%]" />
+    <div className="space-y-5 sm:space-y-6">
+      {/* LK-147：頂端是整版照片色帶（和查資料庫等頁首同一套深青墨），只回答「我在哪、這是什麼領域」；
+          高度壓低，讓推薦卡在第一屏露出來。照片已轉黑白、疊深青墨與一點領域色，當背景不當主角。 */}
+      <section aria-labelledby="pick-title" className={`${heroBand} relative isolate pt-6 pb-7 md:pb-8`}>
+        <FieldPhoto code={f.code} />
+        <ModeTabs mode="guide" tone="dark" />
+        <div className="animate-rise mt-4">
+          <Link
+            href={guideHref("", guide.picked)}
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-white/85 underline underline-offset-2 hover:text-white"
+          >
+            <span aria-hidden>←</span> 所有領域
+          </Link>
+          <h1 id="pick-title" className="font-display text-2xl leading-tight font-extrabold text-balance sm:text-[2rem]">
+            {f.label}
+          </h1>
+          <p className="mt-1 text-sm tabular-nums text-white/70">{formatNumber(f.count)} 個組織</p>
+          {FIELD_ABOUT[f.code] && <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/90 sm:text-base">{FIELD_ABOUT[f.code]}</p>}
+          <FieldMix f={f} />
         </div>
-        <PageGuide total={pool?.total ?? null} />
-        {guide.cares.length > 0 && (
-          <div className="mt-5">
-            <CarePicker cares={guide.cares} picked={guide.picked} pick={f.code} />
-          </div>
-        )}
-        <p className="mt-3 text-sm text-ink-500">
-          {guide.picked.length ? "先排你勾的項目，再看資料公開了多少；不代表本站背書。" : "推薦只看資料公開了多少，不代表本站背書。"}
-        </p>
       </section>
 
-      {pool && <RerollButton pool={pool} f={f} picked={guide.picked} />}
+      {/* 操作貼在卡片正上方：左邊我在意的事、右邊再推薦三個 */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
+        {guide.cares.length > 0 && <CarePicker cares={guide.cares} picked={guide.picked} pick={f.code} />}
+        {pool && <RerollButton pool={pool} f={f} picked={guide.picked} />}
+      </div>
 
       {/* 換領域、按「再推薦三個」時：舊卡淡出、新卡依序浮上來（LK-82） */}
       <SwapList
@@ -267,6 +261,8 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
           node: <PickCard o={o} field={f.code} penaltySources={guide.penalty_sources} />,
         }))}
       />
+
+      <PickHow total={pool?.total ?? null} picked={guide.picked.length > 0} />
 
       <p>
         <Link href={`/categories/${f.code}`} className={`text-sm font-medium ${link}`}>
