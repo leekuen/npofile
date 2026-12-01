@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { jsonLdString, orgSummarySentence, orgTitle } from "@/lib/org-seo";
+import { jsonLdString, orgFaq, orgSummarySentence, orgTitle } from "@/lib/org-seo";
 import { orgPageJsonLd } from "@/lib/structured-data";
 import { absoluteUrl } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
@@ -220,9 +220,34 @@ export async function OrgDetailView({
         </div>
       </div>
 
+      <OrgFaq org={org} />
       <DataNotice ubn={org.ubn} report={sp.report === "image" ? "image" : sp.report === "wrong" ? "wrong" : undefined} />
       <Comments ubn={org.ubn} />
     </div>
+  );
+}
+
+/** 常見問答（LK-162）：每個分頁都在、預設收合；文字跟 JSON-LD 的 FAQPage 是同一份（orgFaq），不另寫只給爬蟲看的字 */
+function OrgFaq({ org }: { org: OrgDetail }) {
+  return (
+    <section id="faq" aria-labelledby="faq-title" className="surface scroll-mt-28 px-4 py-3 sm:px-5 sm:py-4">
+      <h2 id="faq-title" className="font-semibold text-ink-900">
+        常見問答
+      </h2>
+      <div className="mt-1 divide-y divide-ink-100">
+        {orgFaq(org).map((f) => (
+          <details key={f.q} className="group/faq">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm font-medium text-ink-900 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 break-words">{f.q}</span>
+              <span aria-hidden className="shrink-0 text-ink-500 transition-transform group-open/faq:rotate-90">
+                ›
+              </span>
+            </summary>
+            <p className="pb-3 text-sm leading-relaxed text-pretty text-ink-700">{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }
 

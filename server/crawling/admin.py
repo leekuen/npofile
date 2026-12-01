@@ -396,9 +396,10 @@ class CrawlRequestAdmin(admin.ModelAdmin):
 
 @admin.register(OrgSiteCheck)
 class OrgSiteCheckAdmin(admin.ModelAdmin):
-    list_display = ("ubn", "website", "checked_at")
+    list_display = ("ubn", "website", "checked_at", "unreadable", "unreadable_at")
+    list_filter = ("unreadable",)
     search_fields = ("ubn", "website")
-    readonly_fields = ("ubn", "website", "checked_at")
+    readonly_fields = ("ubn", "website", "checked_at", "unreadable", "unreadable_at")
 
     def has_add_permission(self, request):
         return False

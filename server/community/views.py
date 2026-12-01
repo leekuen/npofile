@@ -15,10 +15,11 @@ from npofile.ratelimit import AuthThrottle, CommentCreateThrottle, PublicApiThro
 from orgs.models import Organization
 
 from .models import Comment
-from .notify import notify_new_report
+from .notify import notify_donation_submission, notify_new_report
 from .serializers import (
     CommentSerializer,
     DataReportSerializer,
+    DonationSubmissionSerializer,
     LoginSerializer,
     OrgSubmissionSerializer,
     RegisterSerializer,
@@ -160,4 +161,17 @@ def org_submission(request, ubn):
     ser.is_valid(raise_exception=True)
     if not ser.validated_data.pop("website", ""):
         ser.save(organization=org)
+    return Response({"ok": True}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@throttle_classes([PublicApiThrottle])
+def donation_submission(request):
+    """捐款方或受贈方提供捐贈資料（LK-149）：不用登入，跟資料回報共用送出次數上限；存成待審核並寄信給管理員。"""
+    _enforce_csrf(request)
+    _throttle(ReportCreateThrottle, request, "送出太頻繁，請稍後再試")
+    ser = DonationSubmissionSerializer(data=request.data)
+    ser.is_valid(raise_exception=True)
+    if not ser.validated_data.pop("website", ""):
+        notify_donation_submission(ser.save())
     return Response({"ok": True}, status=status.HTTP_201_CREATED)
