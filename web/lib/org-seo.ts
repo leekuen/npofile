@@ -104,6 +104,11 @@ export function orgMetaDescription(org: SeoOrg): string {
   return text.length > 160 ? `${text.slice(0, 159)}…` : text;
 }
 
+/** 引用本頁的建議寫法（LK-164）：組織頁「複製引用」按鈕與 Markdown 版共用同一句 */
+export function orgCitation(org: Pick<OrgDetail, "name" | "updated_at">, pageUrl: string): string {
+  return `${org.name}，非營利檔案 NPOFile，資料截至民國 ${formatRocDate(org.updated_at)}，${pageUrl}`;
+}
+
 export function orgTitle(org: Pick<OrgDetail, "name" | "ubn">): string {
   return `${org.name}（${org.ubn}）募款、捐款與裁罰紀錄`;
 }

@@ -69,6 +69,21 @@ docker compose exec -u app backend python manage.py createsuperuser   # 管理�
 主機不用開任何 port。HTTPS 由 Cloudflare 處理；Django 的登入 cookie 只走 HTTPS（`DJANGO_SECURE_COOKIES=true`），
 所以**登入、留言只能從 `https://網域` 測**，`http://127.0.0.1:8080` 看得到頁面但登不進去。
 
+## 後台加一道門：Cloudflare Access（LK-150）
+
+`/admin/` 前面再擋一層：沒通過 Cloudflare 身分確認（寄到管理員信箱的一次性碼）的人，連 Django 的登入頁都看不到。
+Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」，紀錄在後台「後台登入紀錄」。
+
+1. Cloudflare 後台左邊選 **Zero Trust**（第一次會請你取團隊名稱、選方案：選 Free）。
+2. **Access → Applications → Add an application → Self-hosted**。
+3. 名稱填「NPOFile 後台」；**Session Duration** 選 24 hours；**Public hostname**：subdomain `npofile`、domain `leekuen.com`、path `admin`。
+4. **Policy**：名稱「只有管理員」、Action **Allow**、Include 選 **Emails**，填管理員自己的信箱（可多個）。
+5. 登入方式用預設的 **One-time PIN**，存檔。
+6. 驗證：無痕視窗開 `https://<網域>/admin/`，應該先看到 Cloudflare 要你填信箱的頁面；
+   `curl -sI https://<網域>/admin/login/` 應該轉到 `*.cloudflareaccess.com`，不是 Django 的登入頁。
+
+排程、爬蟲、前台都不經過 `/admin/`，不受影響。之後要加管理員，改第 4 步的信箱清單。
+
 ## 匯入既有資料（從舊主機的備份）
 
 舊主機每天的備份是 `pg_dump --format=custom` 的檔案（`npofile-日期.dump`）。第一次啟動後：

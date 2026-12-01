@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { jsonLdString, orgFaq, orgJsonLd, orgMetaDescription, orgSummarySentence } from "./org-seo.ts";
+import { jsonLdString, orgCitation, orgFaq, orgJsonLd, orgMetaDescription, orgSummarySentence } from "./org-seo.ts";
 
 const base = {
   ubn: "00969129",
@@ -137,4 +137,11 @@ test("常見問答：有裁罰、沒募款、未分級、已解散", () => {
   });
   assert.equal(closed[2], "財團法人測試基金會目前狀態為「已解散」，不分揭露層級。");
   assert.equal(closed[3], "財團法人測試基金會的統一編號是 00969129，目前狀態為「已解散」。");
+});
+
+test("引用本頁（LK-164）：名稱、站名、民國日期、網址", () => {
+  assert.equal(
+    orgCitation(base, "https://npofile.leekuen.com/orgs/00969129"),
+    "財團法人測試基金會，非營利檔案 NPOFile，資料截至民國 115/11/30，https://npofile.leekuen.com/orgs/00969129",
+  );
 });
