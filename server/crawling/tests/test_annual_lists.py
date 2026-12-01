@@ -173,3 +173,24 @@ class AnnualListTests(TestCase):
         scoring.recompute(Organization.objects.filter(pk=self.taker.pk))
         self.taker.refresh_from_db()
         self.assertEqual((self.taker.disclosure_level, self.taker.public_raised_5y), before)
+
+    def test_daily_recompute_repairs_lost_duplicate_flags(self):
+        """LK-133：正式站整站 0 筆標重複（惠光同一份清冊兩個檔，金額算兩次）。每天 recompute_scores 重算去重，
+        合併捐款人之後也重算。"""
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        rows = [("財團法人彩晶文教基金會", 930360)]
+        self.ingest(lst(TAKER, "receive", self.y, rows, url="https://npo.example.org/111-receive.pdf"),
+                    lst(TAKER, "receive", self.y, rows, url="https://npo.example.org/111-receive-and-grant.pdf"))
+        self.assertEqual(self.counted(organization=self.taker).count(), 1)
+        Donation.objects.update(duplicate=False)  # 不知道怎麼被清掉的狀態
+        self.assertEqual(self.counted(organization=self.taker).count(), 2)
+        out = StringIO()
+        call_command("recompute_scores", stdout=out)
+        self.assertIn("1 筆標成重複", out.getvalue())
+        self.assertEqual(self.counted(organization=self.taker).count(), 1)
+        Donation.objects.update(duplicate=False)
+        call_command("merge_donors", stdout=StringIO())
+        self.assertEqual(self.counted(organization=self.taker).count(), 1)

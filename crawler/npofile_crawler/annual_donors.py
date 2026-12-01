@@ -41,13 +41,24 @@ NOT_ANNUAL_RE = re.compile(r"(?<![年\d])\d{1,2}\s*月(?:份)?|月份|月報|季
 NAME_HEADER_RE = re.compile(r"受[獎補捐]?助者|受贈|受捐|補助單位|補\(?捐\)?助單位|捐[贈助款]者|捐[贈款]人|捐助單位|名稱|姓名|單位|對象")
 AMOUNT_HEADER_RE = re.compile(r"金額|金\s*額|補助額度|捐[贈助]額度|amount", re.I)  # 萬海：「補助額度」
 # 表頭之外、看起來不像人名或單位名的字（說明列、合計列、計畫名稱）
-NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法")
+NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法|明細表|清冊|^\S{0,4}收入$")  # 「捐款收入」彙總列、表名（LK-133）
 MAX_NAME = 60
+ITEM_HEADER_RE = re.compile(r"品名|品項|物品|物資|捐物|內容")
+# 這些欄的數字不是金額（衡山：金額格讀不到時，抓到「收據編號」111010102773 當金額，LK-133）
+NOT_AMOUNT_HEADER_RE = re.compile(r"編號|序號|項次|號碼|統編|電話|日期")
 MONEY_CELL_RE = re.compile(r"^(?:NT\$|\$)?\s*\d{1,3}(?:,\d{3})+(?:\.\d+)?\s*元?$|^(?:NT\$|\$)?\s*\d+\s*元?$")
-# 只有序號或日期的格（「12」「2024/01/31」「113.05.02」）
-NO_DATE_ONLY_RE = re.compile(r"^[\d\s/.\-~～]+$")
+# 只有序號或日期的格（「12」「2024/01/31」「113.05.02」，LK-133 加中文寫法「01月02日」「111年3月4日」）
+NO_DATE_ONLY_RE = re.compile(r"^(?:[\d\s/.\-~～]+|(?:\d{2,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日)$")
+# 金額和名稱黏成一格（惠光：「$500謝佳倫」「$1,814善心人士」）：拆成金額與名稱兩格（LK-133）
+# 沒有 $ 的要有千分位逗點才拆（盲人重建院：「100,000財團法人…」）；後面只有「元」「元整」的是金額格，不拆
+MONEY_THEN_NAME_RE = re.compile(
+    r"^((?:NT\$|\$)\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d{1,3}(?:,\d{3})+)\s*(?!元整?$)([^\d\s,.].*)$"
+)
 # PDF 的同一段字常把「序號 日期」黏在名稱前面：「104 2023/01~2023/12 某某協會」
-LEADING_NO_DATE_RE = re.compile(r"^\d{1,5}\s+(?:\d{2,4}[/.\-]\d{1,2}(?:[/.\-]\d{1,2})?(?:\s*[~～\-]\s*\d{2,4}[/.\-]\d{1,2}(?:[/.\-]\d{1,2})?)?\s*)?")
+LEADING_NO_DATE_RE = re.compile(
+    r"^\d{1,5}\s+(?:\d{2,4}[/.\-]\d{1,2}(?:[/.\-]\d{1,2})?(?:\s*[~～\-]\s*\d{2,4}[/.\-]\d{1,2}(?:[/.\-]\d{1,2})?)?\s*)?"
+    r"|^(?:\d{1,5}\s+)?(?:\d{2,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日\s*"
+)
 SCANNED_MIN_TEXT = 40
 
 
@@ -251,36 +262,101 @@ def parse_pdf(data: bytes) -> Parsed:
     return Parsed("pdf", rows_from_pdf_lines(lines), heading_direction=heading_direction(heading[:HEADING_LINES]))
 
 
+def _split_money_name(line: list[tuple[float, float, str]]) -> list[tuple[float, float, str]]:
+    """「$500謝佳倫」這種金額黏著名稱的格拆成兩格；名稱那格的左邊界照字數比例估（LK-133）。"""
+    out = []
+    for x0, x1, t in line:
+        m = MONEY_THEN_NAME_RE.match(t)
+        if m:
+            cut = x0 + (x1 - x0) * len(m.group(1)) / len(t)
+            out += [(x0, cut, m.group(1)), (cut, x1, m.group(2))]
+        else:
+            out.append((x0, x1, t))
+    return out
+
+
+def _column(x0: float, head_right: list[float]) -> int:
+    """這一格屬於第幾欄：左邊界落在哪一個表頭格的右邊界之前（資料常靠左對齊、表頭置中，
+    所以拿表頭的右邊界當這一欄的結尾；比用中心點近不近準，LK-133）。"""
+    for k, right in enumerate(head_right):
+        if x0 < right:
+            return k
+    return len(head_right) - 1
+
+
+def _cut_at(cell: tuple[float, float, str], limit: float | None) -> str:
+    """名稱太長、跟右邊那一欄的字黏成一格（「…基金會毛毯」）：超過右邊那一欄起點的字切掉；字寬照平均估（LK-133）。"""
+    x0, x1, t = cell
+    if limit is None or x1 <= limit + 2 or x0 >= limit or len(t) < 2:
+        return t
+    keep = round((limit - x0) / ((x1 - x0) / len(t)))
+    return t[:keep] if keep > 0 else t
+
+
 def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list[RawRow]:
     """PDF 的每一列（[(x 左, x 右, 字)…]）→ 名稱與金額。"""
     out: list[RawRow] = []
     amount_x: float | None = None  # 金額欄表頭的中心
+    head_right: list[float] = []  # 表頭每一格的右邊界（由左到右）
+    head_texts: list[str] = []
+    head_mid: list[float] = []  # 表頭每一格的中心
+    name_col = amount_col = None  # 名稱欄、金額欄是表頭的第幾格
+    item_next = False  # 名稱欄右邊那一欄是不是品名
+    next_start: float | None = None  # 名稱欄右邊那一欄的資料從哪裡開始（太長的名稱黏到品名時從這裡切開）
     carry = ""  # 名稱太長折到上一行、這一列名稱格空著時接回去
     section: str | None = None  # 目前在接受還是支付那一段（RawRow.section）
     for line in lines:
-        line = [(x0, x1, fold_compat(t)) for x0, x1, t in line]
+        line = _split_money_name([(x0, x1, fold_compat(t)) for x0, x1, t in line])
         texts = [t for _, _, t in line]
         if not any(MONEY_CELL_RE.match(t) for t in texts):
             section = section_of(" ".join(texts)) or section
-        amount_head = [(x0 + x1) / 2 for x0, x1, t in line if AMOUNT_HEADER_RE.search(t) and len(t) <= 20]
-        if amount_head and any(NAME_HEADER_RE.search(t) and len(t) <= 20 for t in texts):
-            amount_x = amount_head[0]
+        amount_head = [i for i, t in enumerate(texts) if AMOUNT_HEADER_RE.search(t) and len(t) <= 20]
+        name_head = [i for i, t in enumerate(texts) if NAME_HEADER_RE.search(t) and len(t) <= 20 and i not in amount_head]
+        if amount_head and name_head:
+            amount_x = (line[amount_head[0]][0] + line[amount_head[0]][1]) / 2
+            new_right = [x1 for _, x1, _ in line]
+            if [round(x) for x in new_right] != [round(x) for x in head_right]:
+                next_start = None  # 換了一種表（例：捐款表換成捐物表），重新看下一欄從哪裡開始
+            head_right = new_right
+            head_texts = texts
+            head_mid = [(x0 + x1) / 2 for x0, x1, _ in line]
+            # 名稱欄右邊是品名（捐物表）才需要切：備註欄常跟長名稱靠很近，不切
+            nxt = name_head[0] + 1
+            item_next = nxt < len(texts) and nxt != amount_head[0] and bool(ITEM_HEADER_RE.search(texts[nxt]))
+            name_col, amount_col = name_head[0], amount_head[0]
             carry = ""
             continue
         if amount_x is None:
             continue
-        # 字擠在一起時「依位置分欄」會把貼著日期的名稱分錯欄：金額＝離金額表頭最近的純數字格，
-        # 名稱＝金額左邊、去掉序號與日期後還有字的格（序號、日期、名稱、金額、備註是常見順序，備註在金額右邊不讀）
+        # 金額＝離金額表頭最近的純數字格（金額欄裡有的話只看金額欄：品名裡的「1包5」不算金額）
         numbers = [(abs((x0 + x1) / 2 - amount_x), i) for i, (x0, x1, t) in enumerate(line) if MONEY_CELL_RE.match(t)]
+        # 數字常靠右對齊、超出表頭右邊界：數字格歸「表頭中心最近」的那一欄
+        cols = [(n, min(range(len(head_mid)), key=lambda k: abs(head_mid[k] - (line[n[1]][0] + line[n[1]][1]) / 2)))
+                for n in numbers]
+        numbers = [n for n, c in cols if not NOT_AMOUNT_HEADER_RE.search(head_texts[c])]
+        in_col = [n for n, c in cols if c == amount_col and n in numbers]
         if not numbers:
             name = " ".join(n for n in (LEADING_NO_DATE_RE.sub("", t) for _, _, t in line) if n and not NO_DATE_ONLY_RE.match(n))
             # 只有名稱、沒有金額：多半是折行的名稱，留給下一列
             carry = name if len(line) == 1 else ""
             continue
-        amount_i = min(numbers)[1]
+        amount_i = min(in_col or numbers)[1]
         amount = money(line[amount_i][2])
-        parts = [LEADING_NO_DATE_RE.sub("", t) for _, _, t in line[:amount_i]]
-        name = _clean(" ".join(p for p in parts if p and not NO_DATE_ONLY_RE.match(p)))
+        # 名稱：先照表頭位置只取名稱欄（金額在名稱左邊、名稱右邊還有品名或備註的表也對，LK-133）；
+        # 名稱欄是空的、或表頭位置對不上，退回「金額左邊、去掉序號與日期後還有字的格」
+        # （字擠在一起時依位置分欄會把貼著日期的名稱分錯欄）
+        name = ""
+        if name_col is not None:
+            for x0, _, _t in (line if item_next else []):  # 名稱欄右邊那一欄（品名、備註）實際從哪裡開始：看過的資料格裡最靠左的
+                if _column(x0, head_right) == name_col + 1 and x0 > head_right[name_col]:
+                    next_start = min(next_start or x0, x0)
+            in_name = [c for i, c in enumerate(line) if i != amount_i and _column(c[0], head_right) == name_col]
+            if not NOT_A_NAME_RE.search(" ".join(t for _, _, t in in_name)):  # 切掉的部分是「…計畫乙案」也不算名稱
+                cells = [_cut_at(c, next_start) for c in in_name]
+                name = _clean(" ".join(n for n in (LEADING_NO_DATE_RE.sub("", t) for t in cells) if n and not NO_DATE_ONLY_RE.match(n)))
+        if not _name_ok(name):
+            parts = [LEADING_NO_DATE_RE.sub("", t) for _, _, t in line[:amount_i]]
+            name = _clean(" ".join(p for p in parts if p and not NO_DATE_ONLY_RE.match(p)))
         if carry and not _name_ok(name):
             name = carry  # 名稱折到上一行，這一列名稱格放的是說明（「補助辦理…計畫乙案」）或空的
         carry = ""
