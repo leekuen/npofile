@@ -16,6 +16,8 @@ LATE_FEE = "加徵滯納金：勞工退休金條例第19條第1項；雇主未�
 OVERTIME = "勞基法第32條第2項、勞基法第36條第1項；延長工作時間超過法令規定；每7日中未排定有2日休息作為例假及休息日"
 WORK_RULES = "勞動基準法第70條；未依規定訂立工作規則報主管機關核備"
 INSURANCE = "勞工職業災害保險及保護法第17條；投保薪資金額以多報少或以少報多。"
+ENROLL = "勞工職業災害保險及保護法第12條；未為所屬勞工辦理投保、退保手續。"
+OLD_PENSION = "勞工退休金條例第13條第1項；未依規定提撥勞工退休準備金。"  # 非員工權益法條、也非手續類：照金額
 REVOKED = "本部依法廢止衛部救字第1131363485號及衛部救字第1131364406號勸募許可函，受處分人應於處分書發文日起停止勸募。"
 CRIMINAL = "受處分人之代表人涉嫌將大量善款轉入私人帳戶，犯詐欺取財、公益侵占及洗錢等罪嫌重大，經法院裁定羈押禁見在案。"
 LATE_FILING = "本部函予以警告…仍未就「勸募團體應於勸募活動期滿之翌日起三十日內…公開徵信，並報主管機關備查」予以回應並改善"
@@ -31,11 +33,25 @@ class RuleTests(SimpleTestCase):
         self.assertEqual(self.level("labor", OVERTIME, fine="罰鍰新臺幣 20,000 元")[0], "general")
         self.assertEqual(self.level("labor", OVERTIME, fine="罰鍰新臺幣 5,000 元")[0], "general")  # 員工權益不看金額
         self.assertEqual(self.level("labor", WORK_RULES, fine="罰鍰新臺幣 5,000 元")[0], "minor")
-        self.assertEqual(self.level("labor", INSURANCE, fine="罰鍰新臺幣 19,999 元")[0], "minor")
-        self.assertEqual(self.level("labor", INSURANCE, fine="罰鍰新臺幣 20,000 元")[0], "general")  # 2 萬元以上
-        self.assertEqual(self.level("labor", INSURANCE, fine="")[0], "general")  # 金額看不出來：預設一般
+        self.assertEqual(self.level("labor", OLD_PENSION, fine="罰鍰新臺幣 19,999 元")[0], "minor")
+        self.assertEqual(self.level("labor", OLD_PENSION, fine="罰鍰新臺幣 20,000 元")[0], "general")  # 2 萬元以上
+        self.assertEqual(self.level("labor", OLD_PENSION, fine="")[0], "general")  # 金額看不出來：預設一般
         self.assertEqual(self.level("labor", "性別平等工作法第13條第2項；未採取立即有效之糾正及補救措施",
                                     fine="罰鍰新臺幣 10,000 元")[0], "general")
+
+    def test_labor_procedural_is_minor(self):
+        """LK-132：只有職保第 12／17 條（加保退保、投保薪資申報）→ 輕微，不看金額；和員工權益一起被罰 → 一般。"""
+        twenty = "罰鍰新臺幣 20,000 元"
+        self.assertEqual(self.level("labor", ENROLL, fine=twenty)[0], "minor")
+        self.assertEqual(self.level("labor", INSURANCE, fine=twenty)[0], "minor")
+        self.assertEqual(self.level("labor", INSURANCE, fine="")[0], "minor")
+        self.assertEqual(self.level("labor", "勞工職業災害保險及保護法第12條、勞工職業災害保險及保護法第17條；未為所屬勞工辦理投保、退保手續；投保薪資金額以多報少",
+                                    fine="罰鍰新臺幣 40,000 元")[0], "minor")
+        self.assertEqual(self.level("labor", "勞工職業災害保險及保護法第12條、勞動基準法第24條；未為所屬勞工辦理投保、退保手續；延長工作時間未依規定加給工資",
+                                    fine="罰鍰新臺幣 40,000 元")[0], "general")
+        # 同一部法的其他條文不算手續類：第 15 條（規避、拒絕查對名冊）照金額
+        self.assertEqual(self.level("labor", "勞工職業災害保險及保護法第15條第4項；規避、妨礙或拒絕保險人查對勞工名冊",
+                                    fine="罰鍰新臺幣 50,000 元")[0], "general")
 
     def test_environment(self):
         self.assertEqual(self.level("environment", fine="罰鍰新臺幣 99,999 元")[0], "minor")
