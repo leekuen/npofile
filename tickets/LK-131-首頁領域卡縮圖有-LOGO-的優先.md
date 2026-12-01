@@ -62,3 +62,5 @@ updated: 2026-12-01
 - 測試：`test_thumbs_prefer_logo`、`test_logo_change_invalidates`；快取命中的查詢數 8→9。
 - 模擬（公開 API pool 逐輪找 LOGO）：醫療健康、環境保護、國際援助、人權與公民各有 1 個推薦卡組織會被有 LOGO 的換掉，其餘 4 個領域人選不變、只是頭像會從字母章變 LOGO（原因是快取沒算 LOGO 變動）。
 - 走查（真人眼看）W3 本機 next start（API_BASE=prod）/?pick=welfare 在 1024px 與 375px 截圖：再推薦三個在卡片上方右側、同一列、無破版；按一次換到第 2 輪。
+- 走查（真人眼看）W1 本機 /?pick=welfare：第 1 輪推薦卡仍是創世、華山、陽光（與改版前使用者截圖相同），按再推薦三個換到第 2 輪。
+- 走查（真人眼看）W2 本機 /?pick=welfare&care=spending：勾了經費去向，頁面照常、三張卡出現、再推薦三個連結帶 care=spending&round=1。
