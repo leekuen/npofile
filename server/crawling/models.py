@@ -73,6 +73,7 @@ class CrawlRecord(models.Model):
         MISSION = "mission", "成立宗旨"
         IMPACT = "impact", "服務與成果"
         LOGO = "logo", "組織標誌"
+        RELIEF = "relief", "賑災專戶捐款"
 
     class Status(models.TextChoices):
         PENDING = "pending", "待審核"

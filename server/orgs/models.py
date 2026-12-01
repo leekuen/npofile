@@ -183,6 +183,29 @@ class Donation(SourceMixin):
         return name.strip() or "匿名"
 
 
+class DisasterDonation(SourceMixin):
+    """政府賑災專戶公開徵信裡的法人捐款（LK-113）：受款方是政府專戶、不是組織。
+    只在企業頁列一段「災害捐款」：不掛到組織、不併進捐款總額、排名與年度趨勢（口徑見 tickets/LK-113）。
+    個人、匿名、名字遮蔽的在爬蟲端就丟掉，這裡只有法人。"""
+
+    donor = models.ForeignKey(Donor, on_delete=models.CASCADE, related_name="disaster_donations", verbose_name="捐款人")
+    donor_name = models.CharField("清冊上的名稱", max_length=200)
+    campaign = models.CharField("災害／捐款用途", max_length=100, help_text="清冊上的捐贈用途或工作表名稱，例「土耳其震災專案」。")
+    recipient = models.CharField("受款專戶", max_length=100, help_text="照原文寫專戶名稱，例「衛生福利部賑災專戶」。")
+    amount = models.BigIntegerField("金額")
+    donated_on = models.DateField("捐款日期", null=True, blank=True)
+    external_id = models.CharField("來源編號", max_length=60)
+
+    class Meta:
+        verbose_name = "災害捐款（政府專戶）"
+        verbose_name_plural = "災害捐款（政府專戶）"
+        ordering = ["-donated_on", "-amount"]
+        constraints = [models.UniqueConstraint(fields=["source_name", "external_id"], name="uniq_disaster_source_id")]
+
+    def __str__(self):
+        return f"{self.donor_name} {self.campaign} {self.amount}"
+
+
 class Project(SourceMixin):
     class Channel(models.TextChoices):
         PERMIT = "permit", "勸募活動"

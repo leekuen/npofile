@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from django.db.models import Count, F, IntegerField, Max, Min, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce, ExtractYear
+from npofile_crawler import relief
 
 from . import period, scoring
-from .models import Donation, Donor, DonorListSummary, Organization, Penalty
+from .models import DisasterDonation, Donation, Donor, DonorListSummary, Organization, Penalty
 
 RANKING_SIZE = 20
 
@@ -213,3 +214,22 @@ def donor_by_org(donor: Donor) -> list[dict]:
         }
         for r in rows
     ]
+
+
+def donor_disasters(donor: Donor) -> dict | None:
+    """災害捐款（LK-113）：捐進政府賑災專戶的錢，受款方不是組織，所以跟上面的捐款總額、排名、年度趨勢分開算、分開列。
+    只算近 5 年（有日期的；爬蟲已丟掉沒日期與 5 年以前的）。沒有就回 None。"""
+    qs = DisasterDonation.objects.filter(donor=donor, donated_on__gte=period.window_start())
+    agg = qs.aggregate(total=Sum("amount"), count=Count("id"))
+    if not agg["count"]:
+        return None
+    campaigns = (
+        qs.values("campaign", "recipient")
+        .annotate(total=Sum("amount"), count=Count("id"), last_donated_on=Max("donated_on"))
+        .order_by("-total", "campaign")
+    )
+    sources = [
+        {"name": name, "url": relief.INDEX if name == relief.SOURCE_NAME else ""}
+        for name in sorted(set(qs.values_list("source_name", flat=True)))
+    ]
+    return {"total": agg["total"] or 0, "count": agg["count"], "campaigns": list(campaigns), "sources": sources}

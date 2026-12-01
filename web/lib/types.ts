@@ -510,6 +510,14 @@ export interface DonorOverview {
   yearly: DonorYear[];
 }
 
+export interface DonorDisasters {
+  total: number;
+  count: number;
+  /** 一個災害（清冊上的捐贈用途）一列，金額大的在前 */
+  campaigns: { campaign: string; recipient: string; total: number; count: number; last_donated_on: string | null }[];
+  sources: { name: string; url: string }[];
+}
+
 export interface DonorDetail extends DonorSummaryRow {
   registered_name: string;
   representative: string;
@@ -528,6 +536,8 @@ export interface DonorDetail extends DonorSummaryRow {
   overview: DonorOverview;
   /** 上市櫃公司自己申報的 ESG（LK-39）；非上市櫃或對不到是 null */
   esg: CompanyEsg | null;
+  /** 災害捐款（LK-113）：捐進政府賑災專戶的錢，不算在 total、overview 裡；沒有是 null */
+  disasters: DonorDisasters | null;
   fields_breakdown: { code: string; label: string; total: number }[];
   donations: {
     id: number;
