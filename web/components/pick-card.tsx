@@ -82,7 +82,7 @@ export function PickCard({ o, field, penaltySources }: { o: FieldPickOrg; field?
             {o.spending ? (
               <Spending line={o.spending} color={color} />
             ) : o.raised_5y > 0 ? (
-              <span className="tabular-nums text-ink-900">近 5 年實募 {formatMoney(o.raised_5y)}</span>
+              <span className="tabular-nums text-ink-900">近 5 年公開募款 {formatMoney(o.raised_5y)}</span>
             ) : (
               <NoData />
             )}
