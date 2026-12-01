@@ -122,7 +122,7 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
         ) : (
           <ol className="surface divide-y divide-dashed divide-ink-300 overflow-hidden">
             {page.results.map((d, i) => (
-              <li key={d.id}>
+              <li key={d.id} className="reveal-row">
                 <Link href={`/donors/${d.id}`} className="group flex items-center gap-3 px-4 py-4 transition-colors hover:bg-brand-50/40 sm:gap-4 sm:px-6">
                   <span
                     className={`grid size-8 shrink-0 place-items-center rounded-full font-num text-sm font-bold tabular-nums ${

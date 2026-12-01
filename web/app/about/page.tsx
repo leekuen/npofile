@@ -202,7 +202,7 @@ async function AboutBody() {
       <Section id="sources" title="資料從哪來">
         <ul className="surface divide-y divide-ink-100">
           {SOURCES.map((s) => (
-            <li key={s.name} className="px-4 py-3.5 sm:px-5">
+            <li key={s.name} className="reveal-row px-4 py-3.5 sm:px-5">
               <p className="font-semibold text-ink-900">
                 <TextLink href={s.url}>{s.name}</TextLink>
               </p>
