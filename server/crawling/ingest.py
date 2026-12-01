@@ -160,6 +160,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values["since_date"] = since_last_success(source)
                     if "listed" in src.options:
                         values["listed"] = [0]
+                    if "skipped" in src.options:  # 讀不到、略過的檔（例：下載到機器人驗證頁），原因寫進執行紀錄（LK-109）
+                        values["skipped"] = []
                     if "seen_regs" in src.options:
                         values.update(court_registration_options())
                     if "labor_docs" in src.options:
@@ -201,6 +203,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
             store()
             if skipped:
                 run.note = "；".join(x for x in (run.note, f"跳過 {skipped} 筆（提案者不是收錄的組織）") if x)[:300]
+            if values.get("skipped"):
+                run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key == "orgsite" and (note := orgsite_targets.skipped_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "orgsite_impact" and (note := impact_targets.run_note(values)):
@@ -583,6 +587,8 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         "donor": donor, "donor_name": donor.name[:200], "amount": amount, "amount_note": note, "donated_on": on,
         "purpose": (d.get("purpose") or "")[:200], "source_name": source_name, "source_url": rec.source_url,
     }
+    if d.get("year"):  # 國營事業的表有年度（LK-109）：「近 5 年」看年度
+        values["year"] = d["year"]
     existing = Donation.objects.filter(organization=org, external_id=key).first()
     if existing is None:
         Donation.objects.create(organization=org, external_id=key, **values)

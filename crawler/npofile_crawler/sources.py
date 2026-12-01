@@ -26,6 +26,7 @@ class Source:
     # orgs_city＝（統編, 名稱, 所在縣市）名冊、seen_regs＝已存過的法院登記公告編號、floor_reached＝法院登記公告回補完了沒、listed＝列表讀到幾筆（[0]，給 crawl 判斷網站改版）、
     # targets＝要爬的（統編, 官網）、extractor＝讀報告數字的 financials.ClaudeExtractor（沒設金鑰是 None）、seen_docs＝已讀過數字的檔案網址
     # have＝已經收過的財報編號（不再下載）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
+    # skipped＝讀不到、略過的檔的原因（list，寫進執行紀錄的備註，LK-109）
     # mission_raw＝主管機關名冊的宗旨（LK-65）、mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝整理介紹的 mission.ClaudeSummarizer／ClaudeCodeSummarizer（都沒設是 None）、
     # mission_seen＝{統編: 上次抓到的宗旨原文雜湊}（沒變就不再送審）
     # logo_targets＝要找標誌的（統編, 名稱, 官網）（LK-68）
@@ -155,6 +156,17 @@ SOURCES = {
                "近 5 年逐筆（受贈團體、日期、金額）；公司清單每次從該站下拉選單讀。受贈團體對不到組織的、捐給政黨的進審核清單，前台不出現；"
                "「每次最多抓幾筆」算的是公司數",
                options=("since_roc", "orgs")),
+        # LK-109：國營與公股事業依政府補(捐)助規定公開的捐助明細，進企業捐贈（捐款者＝那家事業，用統編建企業）
+        *(
+            Source(spec.key, corporate_gifts.SOE_SOURCE_NAME.format(name=spec.donor_name),
+                   grants.DATASET_PAGE.format(id=spec.dataset.id), True, corporate_gifts.soe_fetcher(spec),
+                   f"政府公開資料：{spec.donor_name}依政府補(捐)助規定在政府資料開放平臺公開的捐助明細；近 5 年，"
+                   "同一年取最新一份累計表、同一筆不重複算。受款者是個人（或看不出是團體）的不收；"
+                   "名稱對不到組織的、捐給政黨的進審核清單（學校、政府機關、社區發展協會等自動退回），前台不出現；"
+                   "讀不到的檔（例：下載到機器人驗證頁）略過，原因寫在執行紀錄",
+                   options=("since_roc", "orgs", "skipped"))
+            for spec in corporate_gifts.SOE_SPECS
+        ),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",

@@ -290,6 +290,8 @@ def rows_from_table(table: Iterable[list[str]], columns: Iterable[tuple[str, str
             extra["ubn"] = ubn
         if (year := _roc_year(get("year"))) is not None:
             extra["year"] = year
+        if (month := get("month")).isdigit() and 1 <= int(month) <= 12:  # 只有年月、沒有日期的表（LK-109 中油）
+            extra["month"] = int(month)
         yield {
             "agency": get("agency"),
             "county": get("county"),
