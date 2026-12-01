@@ -6,6 +6,7 @@ import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery }
 import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
+import { hasPenaltyType, PENALTY_OPTIONS, PENALTY_TYPES, PenaltyFilter } from "./penalty-filter";
 import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
@@ -19,6 +20,7 @@ const ORDERINGS = [
   { value: "raised", label: "依近 5 年公開募款排序" },
   { value: "level", label: "依揭露層級排序" },
   { value: "name", label: "依名稱排序" },
+  { value: "penalties", label: "依裁罰筆數排序（重大多的先）" },
 ];
 
 // 層級篩選（LK-93）：網址只用一個 level 參數，送後端時「○以上」換成 level_min
@@ -62,9 +64,17 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
     sub: pick(sp, "sub"),
     target: pick(sp, "target"),
     level: pick(sp, "level"),
+    penalty: pick(sp, "penalty"),
+    ptype: "",
     page: pick(sp, "page") || "1",
   };
   const levelOption = LEVEL_OPTIONS.find((o) => o.value === query.level);
+  // 裁罰篩選（LK-145）：類型只跟「有重大」「有重大或一般」一起用，其他時候不帶進網址與條件
+  const penaltyOption = PENALTY_OPTIONS.find((o) => o.value === query.penalty);
+  if (!penaltyOption) query.penalty = "";
+  if (hasPenaltyType(query.penalty!)) query.ptype = pick(sp, "ptype");
+  const ptypeOption = PENALTY_TYPES.find((o) => o.value === query.ptype);
+  if (!ptypeOption) query.ptype = "";
   const apiQuery: OrgQuery = { ...query, level: "", ...levelOption?.api };
 
   let filters, page, taxonomy;
@@ -94,12 +104,14 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
     query.city && { label: query.city, clear: { city: "" } },
     query.status && { label: statusLabel[query.status] ?? query.status, clear: { status: "" } },
     levelOption && { label: `層級：${levelOption.label}`, clear: { level: "" } },
+    penaltyOption && { label: penaltyOption.chip, clear: { penalty: "", ptype: "" } },
+    ptypeOption && { label: `裁罰類型：${ptypeOption.label}`, clear: { ptype: "" } },
   ].filter(Boolean) as { label: string; clear: Partial<OrgQuery> }[];
 
   const current = Number(query.page) || 1;
   const lastPage = Math.max(1, Math.ceil(page.count / PAGE_SIZE));
   // 探索區：什麼條件都沒有、在第 1 頁（改排序不算條件）；領域區：選了領域或服務對象、沒有關鍵字、在第 1 頁（LK-18）
-  const showDiscover = current === 1 && !query.q && !query.city && !query.status && !query.level && !query.field && !query.sub && !query.target;
+  const showDiscover = current === 1 && !query.q && !query.city && !query.status && !query.level && !query.penalty && !query.field && !query.sub && !query.target;
   const showPicks = current === 1 && !query.q && Boolean(query.field || query.sub || query.target);
 
   return (
@@ -113,7 +125,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
           查一個非營利組織的<Marker>募款</Marker>與<Marker delay={1}>裁罰</Marker>紀錄
         </h1>
         <form
-          key={`${query.q}|${query.city}|${query.status}|${query.level}|${query.ordering}|${query.field}|${query.sub}|${query.target}`}
+          key={`${query.q}|${query.city}|${query.status}|${query.level}|${query.penalty}|${query.ptype}|${query.ordering}|${query.field}|${query.sub}|${query.target}`}
           action="/"
           method="get"
           role="search"
@@ -176,6 +188,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
                 ))}
               </select>
             </label>
+            <PenaltyFilter penalty={query.penalty!} ptype={query.ptype!} selectCls={selectCls} />
           </div>
         </form>
         </div>
@@ -225,13 +238,13 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
       </div>
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82），不逐筆動 */}
-      <Swap k={`${query.q}|${query.city}|${query.status}|${query.level}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
+      <Swap k={`${query.q}|${query.city}|${query.status}|${query.level}|${query.penalty}|${query.ptype}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
         {page.results.length === 0 ? (
           <EmptyState title="找不到符合條件的組織">
             換個關鍵字，或移除上面的條件再試一次。
           </EmptyState>
         ) : (
-          <OrgRows orgs={page.results} />
+          <OrgRows orgs={page.results} penaltyDetail={Boolean(query.penalty || query.ordering === "penalties")} />
         )}
       </Swap>
 
@@ -265,7 +278,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
  * 左欄是名稱、所在地｜統編｜類型、規模＋分類標籤；右欄是大號層級徽章、一個重點數字、有裁罰才出現的紅字，
  * 掃清單時眼睛只要往右看。層級只代表公開了多少，不是評價，所以右欄不放分數或好壞字眼。
  * 清單不放標誌（LK-76）；手機上下排列，徽章移到名稱下面那一行。 */
-export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
+export function OrgRows({ orgs, penaltyDetail = false }: { orgs: OrgSummary[]; penaltyDetail?: boolean }) {
   return (
     <ul className="surface divide-y divide-dashed divide-ink-300 px-4 sm:px-6">
       {orgs.map((org, i) => {
@@ -325,6 +338,12 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
                 <KeyFigure org={org} />
                 {org.penalty_count_5y > 0 && (
                   <PenaltyBadge count={org.penalty_count_5y} major={org.penalty_major_count} />
+                )}
+                {/* 篩或排裁罰時（LK-145）：分開寫重大、一般各幾筆，掃名單不必點進去 */}
+                {penaltyDetail && org.penalty_count_5y > 0 && (
+                  <p className="text-xs text-ink-700 tabular-nums">
+                    重大 {org.penalty_major_count}・一般 {org.penalty_count_5y - org.penalty_major_count}
+                  </p>
                 )}
               </div>
             </Link>
