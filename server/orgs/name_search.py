@@ -10,6 +10,14 @@ from django.db.models import Exists, F, OuterRef, Q, QuerySet, Value
 from django.db.models.functions import Replace
 
 
+MAX_QUERY = 100
+
+
+def query_of(params) -> str:
+    """網址上的搜尋字 q：去頭尾空白、最多 100 字（LK-151：每次搜尋都整表比對，太長的字只是拖慢）。"""
+    return params.get("q", "").strip()[:MAX_QUERY]
+
+
 def fold(text: str) -> str:
     return text.replace("台", "臺")
 

@@ -14,8 +14,10 @@ import re
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.core.cache import cache
+from django.core.cache import caches
 from django.utils import timezone
+
+from npofile.ratelimit import client_ip
 
 from .models import PageView
 
@@ -106,15 +108,6 @@ def referrer_host(raw, own: set[str]) -> str:
     return host[:200]
 
 
-def client_ip(request) -> str:
-    """Cloudflare tunnel → nginx → Next → Django：真正的訪客 IP 在 CF-Connecting-IP 或 X-Forwarded-For 第一段。"""
-    meta = request.META
-    ip = meta.get("HTTP_CF_CONNECTING_IP", "")
-    if not ip:
-        ip = meta.get("HTTP_X_FORWARDED_FOR", "").split(",")[0]
-    return (ip or meta.get("REMOTE_ADDR", "")).strip()
-
-
 def visitor_hash(ip: str, user_agent: str, day=None) -> str:
     day = day or timezone.localdate()
     salt = hashlib.sha256(f"{settings.SECRET_KEY}|pv|{day.isoformat()}".encode()).hexdigest()
@@ -152,6 +145,8 @@ def record(request, data) -> PageView | None:
     if path is None:
         return None
     visitor = visitor_hash(client_ip(request), user_agent)
+    # 去重與每小時上限放自己的快取表（LK-151）：換瀏覽器資訊造很多訪客也擠不掉限次與首頁快取
+    cache = caches["pageviews"]
     key = "pv:" + hashlib.sha1(f"{visitor}|{path}".encode()).hexdigest()
     if not cache.add(key, 1, DEDUPE_SECONDS):
         return None

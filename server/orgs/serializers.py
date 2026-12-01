@@ -47,7 +47,7 @@ class OrganizationListSerializer(serializers.ModelSerializer):
 
     def get_matched_aliases(self, obj):
         request = self.context.get("request")
-        q = request.query_params.get("q", "").strip() if request else ""
+        q = name_search.query_of(request.query_params) if request else ""
         if not q:
             return []
         return name_search.matched_aliases([a.name for a in obj.aliases.all()], q, obj.name)

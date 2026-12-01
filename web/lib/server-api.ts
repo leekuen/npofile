@@ -22,13 +22,18 @@ import type {
 } from "./types";
 
 const API_BASE = process.env.API_BASE ?? "http://127.0.0.1:8000";
+// LK-151：伺服器端產生頁面打的 API 帶站內密鑰，後端不算進公開 API 限次（全站流量都從這裡出去，算進去會被自己擋掉）
+const INTERNAL_API_TOKEN = process.env.INTERNAL_API_TOKEN ?? "";
+const HEADERS: Record<string, string> = INTERNAL_API_TOKEN
+  ? { Accept: "application/json", "X-Internal-Token": INTERNAL_API_TOKEN }
+  : { Accept: "application/json" };
 
 export class ApiUnavailableError extends Error {}
 
 async function get<T>(path: string): Promise<T | null> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, { headers: { Accept: "application/json" } });
+    res = await fetch(`${API_BASE}${path}`, { headers: HEADERS });
   } catch (e) {
     throw new ApiUnavailableError(`無法連線到後端：${(e as Error).message}`);
   }
