@@ -116,3 +116,32 @@ class MoreAgenciesTests(TestCase):
                              year=dup.year, agency=dup.agency, recipient=dup.recipient, purpose=dup.purpose,
                              approved_on=dup.approved_on, amount=dup.amount)
         self.assertEqual(len(self.client.get("/api/orgs/05557110").json()["grants"]), 2)
+
+
+class LK108SourcesTests(TestCase):
+    """LK-108：文化部（整份 XML）、水利署（統編）進既有的政府補助紀錄，直接上架。"""
+
+    def setUp(self):
+        self.fubon = Organization.objects.create(ubn="88394232", name="財團法人富邦人壽美術館基金會")
+        self.modo = Organization.objects.create(ubn="95092633", name="社團法人台灣MODO關懷動物協會")
+        self.orgs = list(Organization.objects.values_list("ubn", "name"))
+
+    def items(self, spec, fixture, parse):
+        f = grants.GrantFile(0, 4, spec.whole, "x", spec.id)
+        rows = [{**r, "year": r.get("year") or r["approved_on"].year - 1911}
+                for r in grants.rows_from_table(parse((FX / fixture).read_bytes()), spec.columns)]
+        rows = [r for r in rows if r["year"] >= period.since_roc_year()]
+        return list(grants.to_items(f, rows, grants.OrgMatcher(self.orgs), spec.agency))
+
+    def test_new_sources_seeded_and_applied(self):
+        for key in ("moc_grants", "hakka_grants", "wra_grants", "mdf_grants"):
+            self.assertTrue(CrawlerSource.objects.get(key=key).auto_approve, key)
+        run = run_source(CrawlerSource.objects.get(key="moc_grants"),
+                         items=self.items(grants.MOC, "grants_moc_sample.xml", grants.xml_table))
+        self.assertEqual((run.created, run.applied), (1, 1))
+        g = Grant.objects.get(organization=self.fubon)
+        self.assertEqual((g.source_name, g.agency, g.amount), ("文化部 獎補助已結案核銷案件", "文化部-藝術發展司", 1980000))
+        run = run_source(CrawlerSource.objects.get(key="wra_grants"),
+                         items=self.items(grants.WRA, "grants_wra_sample.csv", grants.csv_table))
+        self.assertEqual(run.applied, 1)
+        self.assertEqual(Grant.objects.get(organization=self.modo).recipient, "台灣MO DO關懷動物協會")

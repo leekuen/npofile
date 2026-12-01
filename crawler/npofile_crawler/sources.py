@@ -93,6 +93,18 @@ SOURCES = {
                 ("wda_grants", grants.WDA, "勞動部勞動力發展署及所屬分署（公務預算與特別預算；寫「對個人」的列不收）"),
                 ("nidf_grants", grants.NIDF, "新住民發展基金（內政部移民署）對個人及團體"),
                 ("oac_grants", grants.OAC, "海洋委員會（含海巡署、海保署等所屬；111、112 年只公開 PDF，讀不到）"),
+                ("mdf_grants", grants.MDF, "醫療發展基金（衛福部；基金預算，跟衛福部主管公務預算的表是不同的錢）"),
+            )
+        ),
+        # LK-108：整份一張表、每列自帶年度的資料集（不是每季累計表）
+        *(
+            Source(key, spec.name, grants.DATASET_PAGE.format(id=spec.id), True, grants.fetcher(spec),
+                   f"政府公開資料：{what}；近 5 年的列，對組織的規則同衛福部補助",
+                   options=("since_roc", "orgs"))
+            for key, spec, what in (
+                ("moc_grants", grants.MOC, "文化部及所屬館所的獎補助已結案核銷案件（金額是核定金額；申請者是個人的不收）"),
+                ("hakka_grants", grants.HAKKA, "客家委員會對民間團體的補(捐)助（資料集只放今年度，每季更新）"),
+                ("wra_grants", grants.WRA, "經濟部水利署對民間團體辦理水利宣導活動或研討會的捐助（有統一編號，統編在站上就直接對組織；資料集只放今年度）"),
             )
         ),
         *(

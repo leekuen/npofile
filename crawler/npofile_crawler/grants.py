@@ -8,6 +8,8 @@
 每個資料集一個 `DatasetSpec`，要加新的部會多一行設定。
 有的資料集同一季分好幾份表（例：勞發署的公務預算、特別預算），`variant_re` 標出怎麼分；
 有的資料集只放一份「清單」CSV、每季的表要再點進公告頁拿附件（海委會），`index=True`。
+LK-108／LK-117：有的資料集整個只有一份表、每列自己帶年度或日期（文化部、客委會、水利署、臺北市兵役局），`whole="CSV"`／`"XML"`；
+欄名寫法跟季報不一樣的用 `columns` 對到同一組欄位。有統編欄的（水利署）統編在名冊裡就直接用統編對組織。
 
 表上的受補助對象只有名稱、沒有統編；名稱對組織由呼叫端給的組織名冊（`orgs`）比對，對不到的不回傳
 （多半是醫院診所、社區發展協會、公會、個人，不在收錄的非營利組織裡）。
@@ -24,6 +26,7 @@ import zipfile
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from datetime import date
 from urllib.parse import urljoin
 from xml.etree.ElementTree import iterparse
 
@@ -44,6 +47,8 @@ class DatasetSpec:
     variant_re: re.Pattern | None = None  # 同一年有幾份不同的表：標題裡符合的字當成「哪一份」，每份各取季數最大的
     prefix_re: re.Pattern | None = None   # 受補助對象前面黏著承辦單位（例：「北基宜花金馬分署某某協會」）：切下來當補助機關（跟就業安定基金的寫法一樣）
     index: bool = False                   # 資料集只有一份清單 CSV（名稱、連結、期間），每季的表要照連結再抓
+    whole: str = ""                       # 整個資料集一份表、每列自帶年度或日期：讀哪個格式（CSV｜XML）；空白＝每年每季一份累計表
+    columns: tuple[tuple[str, str], ...] = ()  # 這個資料集自己的欄名（比對時拿掉空白與括號）→ 欄位（agency、recipient、amount…）
 
 
 # 衛福部主管：同一個資料集還有「補(捐)助情形季報表」「補助地方政府情形表」，只拿逐筆列出受補助對象的彙總表；
@@ -66,10 +71,37 @@ NIDF = DatasetSpec(86171, "新住民發展基金 獎補助經費季報表", re.c
 # 海洋委員會：資料集只放一份清單，113 年第 2 季起的公告頁附 ODS（更早的只有 PDF，讀不到）
 OAC = DatasetSpec(139265, "海洋委員會主管預算 對民間團體及個人補(捐)助經費彙總表", None, "海洋委員會", index=True)
 
+# ---- LK-108：再擴充的中央機關（盤點與不接的理由見 tickets/LK-108〈開發備註〉）----
+# 文化部（含所屬館所）：整份 XML（108 年起約 2.1 萬筆），是「已結案核銷」的案件，金額用核定金額；
+# 申請者類型「個人」的不收（「公務單位」對不到組織，自然不收）
+MOC = DatasetSpec(
+    24171, "文化部 獎補助已結案核銷案件", None, "文化部", whole="XML",
+    columns=(("Year", "year"), ("UnitName", "agency"), ("CaseName", "purpose"), ("CaseType", "kind"),
+             ("Apply", "recipient"), ("ApproveMoney", "amount"), ("ApproveDate", "approved")),
+)
+# 客家委員會：一份 CSV，只放今年度（每季更新，舊的會被換掉；編號不含季數，每季重抓不重複）
+HAKKA = DatasetSpec(
+    162625, "客家委員會 對民間團體補(捐)助經費", None, "客家委員會", whole="CSV",
+    columns=(("city_name", "county"), ("Subsidized_object", "recipient"), ("item", "purpose"), ("Date", "approved"),
+             ("DollarTWD", "amount")),
+)
+# 經濟部水利署：一份 CSV、只放今年度；有統一編號欄，統編在名冊裡就直接對（LK-108 驗收：經濟部用統編比對）
+WRA = DatasetSpec(
+    131904, "經濟部水利署 對民間團體辦理水利宣導活動或研討會捐助", None, "經濟部水利署", whole="CSV",
+    columns=(("獎補助事項", "purpose"), ("獎補助對象類別", "kind"), ("統一編號", "ubn"), ("獎補助對象", "recipient"),
+             ("獎補助對象所在直轄市或縣市名稱", "county"), ("補助金額", "amount")),
+)
+# 醫療發展基金（衛福部）：基金預算，跟 44952 的公務預算是不同的錢（111 年逐列比對 0 筆重複）；只拿「對民間團體及個人」那份
+MDF = DatasetSpec(44953, "醫療發展基金 對民間團體及個人補(捐)助經費彙總表", TITLE_RE, "衛生福利部")
+
+WHOLE_TIMEOUT = 300  # 秒：整份一張表（whole）的下載
+
 DATASET_ID = MOHW.id
 SOURCE_NAME = MOHW.name
-YEAR_RE = re.compile(r"(\d{3})(?=年|第)")
-QUARTER_RE = re.compile(r"第\s*(\d)\s*季")
+YEAR_RE = re.compile(r"(\d{3})(?=年|第|Q\d)")
+QUARTER_RE = re.compile(r"第\s*([1-4一二三四])\s*季|\d{3}Q([1-4])")
+CN_QUARTER = {"一": 1, "二": 2, "三": 3, "四": 4}
+WESTERN_DATE_RE = re.compile(r"((?:19|20)\d{2})[/.-]?(\d{1,2})[/.-]?(\d{1,2})")
 ROC_TEXT_DATE_RE = re.compile(r"(\d{2,3})年(\d{1,2})月(\d{1,2})日")
 
 # 表頭比對前拿掉所有括號（半形全形都有人用，也有人省略「(含累積金額)」的括號）
@@ -84,6 +116,17 @@ HEADERS = {
     "核准日期": "approved",
     "補捐助金額含累積金額": "amount",
     "補捐助金額含累積金額_元": "amount",
+    # LK-109 國營事業、LK-117 地方政府的寫法
+    "補捐助金額含累積金額核定金額": "amount",
+    "補捐助金額含累積金額單位：新台幣元": "amount",
+    "補捐助對象": "recipient",
+    "補捐助事項": "purpose",
+    "累計補捐助金額元": "amount",
+    "補助對象": "recipient",
+    "補助事項或用途": "purpose",
+    "累計撥付金額": "amount",
+    "累計撥付金額千元": "amount",
+    "主辦機關": "agency",
 }
 FORMAT_RANK = {"CSV": 2, "ODS": 1, "PAGE": 0}  # 同一季有幾種格式時用哪個（PAGE＝要再進公告頁拿附件）
 ATTACHMENT_RE = re.compile(r'href="([^"]*filedownload\?file=[^"]+?\.(ods|csv)[^"]*)"', re.I)
@@ -121,8 +164,9 @@ def pick_files(distributions: Iterable[dict], since_roc: int | None = None, spec
         if not (y and url and fmt in FORMAT_RANK):
             continue
         q = QUARTER_RE.search(title)
+        quarter = q.group(1) or q.group(2) if q else "4"
         variant = "".join(spec.variant_re.findall(title)) if spec.variant_re else ""
-        f = GrantFile(int(y.group(1)), int(q.group(1)) if q else 4, fmt, url, spec.id, variant)
+        f = GrantFile(int(y.group(1)), CN_QUARTER.get(quarter) or int(quarter), fmt, url, spec.id, variant)
         if since_roc is not None and f.year < since_roc:
             continue
         # 同一年同一季兩種格式都有時用 CSV（解析快）
@@ -177,25 +221,48 @@ def _clean(text: str) -> str:
 
 
 def _header(text: str) -> str:
-    return re.sub(r"[()（）]", "", _clean(text))
+    return re.sub(r"[()（）\[\]［］【】]", "", _clean(text))
 
 
 def _date(text: str):
-    """「1140528」「114/05/28」「114年05月28日」「114.05.28」都認。"""
+    """「1140528」「114/05/28」「114年05月28日」「114.05.28」都認；西元的「2026/06/15」「20250402」也認（文化部、水利署）。"""
     m = ROC_TEXT_DATE_RE.fullmatch(text)
     if m:
         return roc_date(f"{m.group(1)}/{m.group(2)}/{m.group(3)}")
+    m = WESTERN_DATE_RE.fullmatch(text)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return None
     return roc_date(text.replace(".", "/"))
 
 
-def rows_from_table(table: Iterable[list[str]]) -> Iterator[dict]:
-    """表格的列 → 每筆補助（表頭依欄名找；總計、合計、註解列跳過）。"""
+def _roc_year(text: str) -> int | None:
+    """「115」「115年」「2026」→ 民國年。"""
+    m = re.search(r"\d{3,4}", text or "")
+    if not m:
+        return None
+    y = int(m.group(0))
+    return y - 1911 if y > 1911 else y
+
+
+def rows_from_table(table: Iterable[list[str]], columns: Iterable[tuple[str, str]] = ()) -> Iterator[dict]:
+    """表格的列 → 每筆補助（表頭依欄名找；總計、合計、註解列跳過）。columns：這個資料集自己的欄名寫法（優先於通用的）。
+    金額欄名寫「千元」、或「單位」欄寫「千元」的，金額換成元。"""
+    headers = {**HEADERS, **{_header(k): v for k, v in columns}}
     index: dict[str, int] | None = None
+    thousand = False
     for cells in table:
         if index is None:
-            found = {HEADERS[_header(c)]: i for i, c in enumerate(cells) if _header(c) in HEADERS}
+            found: dict[str, int] = {}
+            for i, c in enumerate(cells):
+                key = headers.get(_header(c))
+                if key and key not in found:  # 同一個欄位對到兩欄時用左邊先列的；要別欄就用 columns 指定
+                    found[key] = i
             if {"recipient", "amount"} <= set(found):
                 index = found
+                thousand = "千元" in cells[found["amount"]]
             continue
         if not cells:
             continue
@@ -209,13 +276,20 @@ def rows_from_table(table: Iterable[list[str]]) -> Iterator[dict]:
             return (cells[i] or "").strip() if i is not None and i < len(cells) else ""
 
         recipient = get("recipient")
-        amount = money(get("amount"))
+        amount = money(get("amount").split(".")[0])
         if not recipient or amount is None:
             continue
-        # 有「受補(捐)助種類」欄的表（勞發署）：寫「對個人」的列不收（LK-30 條件確認）
+        if thousand or "千元" in get("unit"):
+            amount *= 1000
+        # 有「受補(捐)助種類」欄的表（勞發署、文化部）：寫「個人」的列不收（LK-30 條件確認、LK-108）
         if "個人" in get("kind"):
             continue
         dates = [d for d in (_date(x) for x in re.split(r"[\s、,]+", get("approved")) if x) if d]
+        extra = {}
+        if (ubn := re.sub(r"\D", "", get("ubn"))) and len(ubn) == 8:
+            extra["ubn"] = ubn
+        if (year := _roc_year(get("year"))) is not None:
+            extra["year"] = year
         yield {
             "agency": get("agency"),
             "county": get("county"),
@@ -224,6 +298,7 @@ def rows_from_table(table: Iterable[list[str]]) -> Iterator[dict]:
             "approved_on": min(dates) if dates else None,
             "approved_dates": [d.isoformat() for d in sorted(dates)],
             "amount": amount,
+            **extra,
         }
 
 
@@ -234,6 +309,22 @@ def csv_table(data: bytes) -> Iterator[list[str]]:
     except UnicodeDecodeError:
         text = data.decode("cp950", errors="replace")
     yield from csv.reader(io.StringIO(text))
+
+
+def xml_table(data: bytes) -> Iterator[list[str]]:
+    """「<Case><Year>…</Year><Apply>…</Apply>…</Case>」這種一筆一個元素的 XML（文化部）→ 表格：
+    第一列是欄名（第一筆的子元素名稱），之後每筆一列。"""
+    header: list[str] | None = None
+    for _event, elem in iterparse(io.BytesIO(data), events=("end",)):
+        children = list(elem)
+        if not children or any(len(c) for c in children):
+            continue  # 只看「子元素都是葉子」的那一層（一筆資料）
+        if header is None:
+            header = [c.tag for c in children]
+            yield header
+        values = {c.tag: (c.text or "").strip() for c in children}
+        yield [values.get(k, "") for k in header]
+        elem.clear()
 
 
 def ods_table(data: bytes) -> Iterator[list[str]]:
@@ -285,6 +376,7 @@ class OrgMatcher:
                     by_bare[LEGAL_PREFIX_RE.sub("", key)].add(ubn)
         self._by_name = by_name
         self._by_bare = by_bare
+        self.ubns = {ubn for ubns in by_name.values() for ubn in ubns}
         self.loose_prefix = loose_prefix
 
     def _unique(self, name: str) -> str | None:
@@ -293,8 +385,11 @@ class OrgMatcher:
             ubns = self._by_bare.get(name)
         return next(iter(ubns)) if ubns and len(ubns) == 1 else None
 
-    def match(self, recipient: str) -> tuple[str, str] | None:
-        """回傳（統編, 附設單位名稱；直接對到時是空字串）；對不到回 None。"""
+    def match(self, recipient: str, ubn: str = "") -> tuple[str, str] | None:
+        """回傳（統編, 附設單位名稱；直接對到時是空字串）；對不到回 None。
+        表上有統編（LK-108 水利署）而且統編在名冊裡：直接用統編，不看名稱。"""
+        if ubn and ubn in self.ubns:
+            return ubn, ""
         recipient = _clean(recipient).strip(QUOTES)  # 「財團法人台聚教育基金會」整個加了引號
         name = _key(recipient)
         if ubn := self._unique(name):
@@ -329,42 +424,88 @@ def to_items(f: GrantFile, rows: Iterable[dict], matcher: OrgMatcher, agency: st
             row = {**row, "agency": agency}
         if prefix_re is not None and (m := prefix_re.match(row["recipient"])):
             row = {**row, "recipient": row["recipient"][m.end():].strip(), "agency": m.group(0)}
-        hit = matcher.match(row["recipient"])
+        hit = matcher.match(row["recipient"], row.get("ubn", ""))
         if hit is None:
             continue
         ubn, facility = hit
-        base = grant_id(f.year, row)
+        year = row.get("year") or f.year
+        base = grant_id(year, row)
         seen[base] += 1
         yield Item(
             kind="grant",
             ubn=ubn,
-            external_id=grant_id(f.year, row, seen[base]),
+            external_id=grant_id(year, row, seen[base]),
             source_url=DATASET_PAGE.format(id=f.dataset),
-            data={**row, "year": f.year, "quarter": f.quarter, "facility": facility},
+            data={**{k: v for k, v in row.items() if k != "ubn"}, "year": year, "quarter": f.quarter, "facility": facility},
         )
+
+
+def looks_like_html(data: bytes) -> bool:
+    """下載回來的不是表格，是網頁（機器人驗證、錯誤頁）：不讀、不繞過（LK-109 臺灣銀行）。"""
+    head = data[:512].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    return head.startswith((b"<!doctype", b"<html", b"<head", b"<body", b"<script"))
+
+
+def _table(data: bytes, fmt: str) -> Iterator[list[str]]:
+    if fmt == "XML":
+        return xml_table(data)
+    return csv_table(data) if fmt == "CSV" else ods_table(data)
+
+
+def dataset_tables(client: PoliteClient, spec: DatasetSpec, since_roc: int | None = None,
+                   skipped: list[str] | None = None) -> Iterator[tuple[GrantFile, Iterator[dict]]]:
+    """資料集 →（哪份檔, 那份檔的列）。每季累計表：近 5 年每年取最新一份；整份一張表（whole）：每列自帶年度，
+    年度看「年度」欄、沒有就看核准日期，近 5 年外的列不回傳。抓回來不是表格（網頁）的檔略過，原因記進 skipped。"""
+    meta = client.get(DATASET_API.format(id=spec.id)).json()["result"]
+    distributions = meta.get("distribution", [])
+    if spec.whole:
+        found = [d for d in distributions if (d.get("resourceFormat") or "").upper() == spec.whole]
+        if not found:
+            if skipped is not None:
+                skipped.append(f"資料集 {spec.id} 沒有 {spec.whole} 檔")
+            return
+        url = found[0]["resourceDownloadUrl"]
+        data = client.get(url, timeout=WHOLE_TIMEOUT).content  # 文化部整份約 20MB、主機慢，30 秒會逾時
+        if looks_like_html(data):
+            if skipped is not None:
+                skipped.append(f"資料集 {spec.id} 下載到的是網頁不是表格")
+            return
+        f = GrantFile(0, 4, spec.whole, url, spec.id)
+
+        def whole_rows() -> Iterator[dict]:
+            for row in rows_from_table(_table(data, spec.whole), spec.columns):
+                year = row.get("year") or (row["approved_on"].year - 1911 if row["approved_on"] else None)
+                if year is None or (since_roc is not None and year < since_roc):
+                    continue
+                yield {**row, "year": year}
+        yield f, whole_rows()
+        return
+    if spec.index:
+        lists = [d for d in distributions if (d.get("resourceFormat") or "").upper() == "CSV"]
+        distributions = [d for lst in lists
+                         for d in index_distributions(csv_table(client.get(lst["resourceDownloadUrl"]).content))]
+    for f in pick_files(distributions, since_roc, spec):
+        url, fmt = f.url, f.fmt
+        if fmt == "PAGE":
+            found_page = page_attachment(client.get(url).text, url)
+            if found_page is None:
+                continue
+            url, fmt = found_page
+        data = client.get(url).content
+        if looks_like_html(data):
+            if skipped is not None:
+                skipped.append(f"{f.year} 年第 {f.quarter} 季的檔下載到的是網頁不是表格")
+            continue
+        yield f, rows_from_table(_table(data, fmt), spec.columns)
 
 
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
           orgs: Iterable[tuple[str, str]] = (), spec: DatasetSpec = MOHW) -> Iterator[Item]:
     """近 5 年每年最新一份累計表，對到組織的補助一筆一個 Item。limit 算的是 Item 數。"""
     matcher = OrgMatcher(orgs)
-    meta = client.get(DATASET_API.format(id=spec.id)).json()["result"]
-    distributions = meta.get("distribution", [])
-    if spec.index:
-        lists = [d for d in distributions if (d.get("resourceFormat") or "").upper() == "CSV"]
-        distributions = [d for lst in lists
-                         for d in index_distributions(csv_table(client.get(lst["resourceDownloadUrl"]).content))]
     count = 0
-    for f in pick_files(distributions, since_roc, spec):
-        url, fmt = f.url, f.fmt
-        if fmt == "PAGE":
-            found = page_attachment(client.get(url).text, url)
-            if found is None:
-                continue
-            url, fmt = found
-        data = client.get(url).content
-        table = csv_table(data) if fmt == "CSV" else ods_table(data)
-        for item in to_items(f, rows_from_table(table), matcher, spec.agency, spec.prefix_re):
+    for f, rows in dataset_tables(client, spec, since_roc):
+        for item in to_items(f, rows, matcher, spec.agency, spec.prefix_re):
             if limit is not None and count >= limit:
                 return
             count += 1
