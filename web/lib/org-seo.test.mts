@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { jsonLdString, orgJsonLd, orgMetaDescription, orgSummarySentence } from "./org-seo.ts";
+import { jsonLdString, orgFaq, orgJsonLd, orgMetaDescription, orgSummarySentence } from "./org-seo.ts";
 
 const base = {
   ubn: "00969129",
@@ -80,4 +80,61 @@ test("理念句結尾已有句號時不會變成「。。」（LK-148）", () =>
   const d = orgMetaDescription({ ...base, mission: { summary: "幫助學生自主學習。" } as never });
   assert.match(d, /^幫助學生自主學習。財團法人測試基金會/);
   assert.doesNotMatch(d, /。。/);
+});
+
+// ── 常見問答（LK-162）──────────────────────────────────────────────
+const silver = {
+  level: 2,
+  medal: "銀",
+  name: "活動可查",
+  max_level: 4,
+  active: true,
+  layers: [{ met: true }, { met: true }, { met: false }, { met: false }],
+};
+const faqBase = { ...base, since_roc_year: 111, levels: silver as never };
+const answers = (o: Parameters<typeof orgFaq>[0]) => orgFaq(o).map((f) => f.a);
+
+test("常見問答：四題，答案口徑同摘要句", () => {
+  const faq = orgFaq(faqBase);
+  assert.deepEqual(
+    faq.map((f) => f.q),
+    [
+      "財團法人測試基金會有被裁罰過嗎？",
+      "財團法人測試基金會近 5 年募了多少錢？",
+      "財團法人測試基金會的揭露層級是幾級？",
+      "財團法人測試基金會的統一編號是多少？",
+    ],
+  );
+  assert.deepEqual(answers(faqBase), [
+    "財團法人測試基金會近 5 年沒有重大或一般裁罰紀錄（輕微的行政手續類不列）。",
+    "近 5 年（民國 111 年起）公開募款實募 1,234,567 元；同期政府補助 3,000 元。這裡只算衛福部公益勸募等公開紀錄的實募金額，不是組織的全部收入。",
+    "財團法人測試基金會的揭露層級是銀級（活動可查），4 層已達 2 層。層級只代表公開了多少資料，不代表本站背書或評價。",
+    "財團法人測試基金會的統一編號是 00969129，屬於財團法人、位在臺北市。",
+  ]);
+});
+
+test("常見問答：有裁罰、沒募款、未分級、已解散", () => {
+  const [penalty, raised] = answers({
+    ...faqBase,
+    public_raised: { ...base.public_raised, total: 0 },
+    grants: [],
+    penalty_count_5y: 1,
+    penalties: [{ category: "labor", shown: true }] as never,
+  });
+  assert.equal(penalty, "有，近 5 年裁罰紀錄一般 1 筆（勞動法令）。處分日期、機關與事由列在本頁「受裁罰紀錄」。");
+  assert.match(raised, /^近 5 年（民國 111 年起）沒有公開募款紀錄。這裡只算/);
+
+  const unrated = answers({ ...faqBase, levels: { ...silver, level: 0, medal: "未分級", name: "資料不足" } as never });
+  assert.match(unrated[2], /^財團法人測試基金會目前未分級（資料不足）。/);
+
+  const closed = answers({
+    ...faqBase,
+    city: "",
+    org_type: "",
+    status: "closed",
+    status_label: "已解散",
+    levels: { ...silver, active: false } as never,
+  });
+  assert.equal(closed[2], "財團法人測試基金會目前狀態為「已解散」，不分揭露層級。");
+  assert.equal(closed[3], "財團法人測試基金會的統一編號是 00969129，目前狀態為「已解散」。");
 });

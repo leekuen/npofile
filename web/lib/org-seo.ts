@@ -48,6 +48,53 @@ export function orgSummarySentence(org: SeoOrg): string {
   return `${who}：${inactive}${parts.join("，")}。資料截至民國 ${formatRocDate(org.updated_at)}，來源為衛福部公益勸募管理系統、財政部等政府公開資料。`;
 }
 
+export type FaqItem = { q: string; a: string };
+type FaqOrg = SeoOrg & Pick<OrgDetail, "levels" | "since_roc_year">;
+
+/** 組織頁「常見問答」（LK-162）：畫面上的問答與 FAQPage JSON-LD 用同一份。
+ * 口徑同 orgSummarySentence：近 5 年公開募款、政府補助、裁罰（LK-57／LK-143）；每題答案自己讀得懂，AI 會單獨引用 */
+export function orgFaq(org: FaqOrg): FaqItem[] {
+  const n = org.name;
+  const raised = org.public_raised.total;
+  const grants = org.grants.reduce((sum, g) => sum + g.amount, 0);
+  const since = `近 5 年（民國 ${org.since_roc_year} 年起）`;
+  const grantText = grants > 0 ? `；同期政府補助 ${formatMoney(grants)}` : "";
+  const penalty = penaltyText(org);
+  const lv = org.levels;
+  const met = lv.layers.filter((l) => l.met).length;
+
+  const idParts = [org.org_type ? `屬於${org.org_type}` : "", org.city ? `位在${org.city}` : ""].filter(Boolean);
+  const inactive = org.status !== "active" && org.status_label ? `，目前狀態為「${org.status_label}」` : "";
+
+  return [
+    {
+      q: `${n}有被裁罰過嗎？`,
+      a:
+        org.penalty_count_5y > 0
+          ? `有，${penalty}。處分日期、機關與事由列在本頁「受裁罰紀錄」。`
+          : `${n}${penalty}（輕微的行政手續類不列）。`,
+    },
+    {
+      q: `${n}近 5 年募了多少錢？`,
+      a:
+        (raised > 0 ? `${since}公開募款實募 ${formatMoney(raised)}${grantText}。` : `${since}沒有公開募款紀錄${grantText}。`) +
+        "這裡只算衛福部公益勸募等公開紀錄的實募金額，不是組織的全部收入。",
+    },
+    {
+      q: `${n}的揭露層級是幾級？`,
+      a: !lv.active
+        ? `${n}目前狀態為「${org.status_label}」，不分揭露層級。`
+        : lv.level > 0
+          ? `${n}的揭露層級是${lv.medal}級（${lv.name}），${lv.layers.length} 層已達 ${met} 層。層級只代表公開了多少資料，不代表本站背書或評價。`
+          : `${n}目前未分級（${lv.name}）。層級只代表公開了多少資料，不代表本站背書或評價。`,
+    },
+    {
+      q: `${n}的統一編號是多少？`,
+      a: `${n}的統一編號是 ${org.ubn}${idParts.length ? `，${idParts.join("、")}` : ""}${inactive}。`,
+    },
+  ];
+}
+
 /** <meta name="description">：搜尋結果與 AI 摘要會直接拿去用，控制在 160 字左右 */
 export function orgMetaDescription(org: SeoOrg): string {
   // 理念句本身常以句號結尾，不要再補一個變成「。。」（LK-148）
