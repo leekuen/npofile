@@ -82,7 +82,7 @@ ANY_FILE_RE = re.compile(r"\.(?:pdf|xlsx?|ods|docx?|odt|jpe?g|png|gif|zip|rar|7z
 # 看起來是清冊、連結字卻看不出接受還是支付的檔案（「捐贈名冊清單」「受捐贈及獎助名冊」，LK-166）：
 # 下載後看檔案標題或表頭，還是看不出就不收（沿用 LK-111）
 LIST_LINK_RE = re.compile(r"清冊|(?:捐|贈|獎助|補助|捐助).{0,6}名[單冊]")
-NOT_LIST_LINK_RE = re.compile(r"芳名|得獎|獲獎|錄取|物資|物品|申請|勸募|徵信|表單|簡章|辦法|說明")
+NOT_LIST_LINK_RE = re.compile(r"芳名|得獎|獲獎|錄取|物資|物品|申請|勸募|徵信|表單|簡章|辦法|說明|財產|不動產|機構清冊|員工|收據")
 DRIVE_FILE_RE = re.compile(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?)", re.I)
 # 電子書（LK-83）：報告放在 heyzine 翻頁電子書，官網只連到電子書頁（常常寫在頁面的資料區、不是 <a>）。
 # 電子書頁的 <title> 是報告名稱，頁裡有原始 PDF 的網址。
@@ -325,10 +325,12 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
             if list_nav is not None and same_host and not ANY_FILE_RE.search(urlparse(url).path):
                 list_nav.append(url)  # 清冊總表頁、或清冊網頁裡其實只放檔案連結（LK-166）：往下看
             continue
-        if (list_nav is not None and url not in docs and is_list_file(url) and LIST_LINK_RE.search(own_all)
+        if (list_nav is not None and url not in docs and LIST_LINK_RE.search(own_all)
+                and (is_list_file(url) or (same_host and not ANY_FILE_RE.search(urlparse(url).path)))
                 and not NOT_LIST_LINK_RE.search(own_all)
                 and not annual_donors.NOT_ANNUAL_RE.search(re.sub(r"\s", "", own_all))):
-            # 像清冊、看不出接受或支付的檔案（LK-166）：只在走官網時收（list_nav 有給），下載後看檔案標題或表頭
+            # 像清冊、看不出接受或支付的檔案或同站網頁（下載程式 UploadURL.aspx?… 也算，LK-166）：只在走官網時收
+            # （list_nav 有給），下載後看檔案標題或表頭；網頁沒有表格、或還是看不出方向就不收
             year = find_year(own_all)
             if year is None:
                 year, _, _ = _context(a, None, "skip")
