@@ -251,7 +251,6 @@ class BankDisclosurePage(models.Model):
         FEIB = "feib", "遠東：一頁、每年一張表"
         TAIPEISTAR = "taipeistar", "瑞興：一頁逐筆日期"
         DBS = "dbs", "星展：PDF，分政黨／利害關係人／公益團體"
-        CTBC = "ctbc", "中國信託：每季公司治理運作情形 PDF 第（七）項"
         EXIM = "exim", "輸出入銀行：每年補(捐)助公告 CSV"
         CLAUDE = "claude", "交給 Claude 讀（讀不成表格的網頁或 PDF）"
 

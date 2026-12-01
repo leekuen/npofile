@@ -79,7 +79,8 @@ class BankPagesTests(TestCase):
     def test_seeded_list_and_enabled_pages(self):
         self.assertGreaterEqual(BankDisclosurePage.objects.count(), 38)
         enabled = {p["parser"] for p in bank_targets.pages()}
-        self.assertTrue({"sc", "feib", "dbs", "ctbc", "exim"} <= enabled)
+        self.assertTrue({"sc", "feib", "dbs", "exim"} <= enabled)
+        self.assertNotIn("ctbc", enabled)  # 列表頁有機器人驗證：不收（使用者 2026-12-01）
         self.assertNotIn("cathay", enabled)  # 防火牆擋爬蟲識別：不啟用
 
     def test_admin_only(self):

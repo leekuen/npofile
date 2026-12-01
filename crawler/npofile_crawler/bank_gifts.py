@@ -9,8 +9,6 @@
 - feib：遠東商銀。一頁、每年一張表「捐贈事項｜金額」，受贈單位與說明寫在同一格「名稱 (說明)」，沒有日期。
 - taipeistar：瑞興。一頁，「捐贈日期｜受捐贈機構｜目的｜金額（國字大寫）」，政治獻金專戶混在同一張表。
 - dbs：星展。一份 PDF，每年分「政黨／利害關係人／公益團體／其他」四段，只收「公益團體」段。
-- ctbc：中國信託。每季的「公司治理運作情形」PDF 第（七）項，當年度累計、只有受贈單位與金額。
-  列表頁有機器人驗證，不讀列表頁；檔名固定是季底日期（corpgovernance_operation_YYYYMMDD.pdf），每年只取最新一季。
 - exim：中國輸出入銀行。公股銀行沒有銀行公會格式的頁，公開的是「對民間團體補(捐)助」每年一份 CSV（Big5），
   網址固定是「{民國年}年度捐助公告.csv」，有逐筆核准日期。對象可能有個人：名稱看不出是團體的丟掉。
 - claude：讀不成表格的頁面，網頁或 PDF 的文字交給 Claude（`claude -p`）整理成逐筆；受贈單位名稱要在原文找得到才留。
@@ -48,7 +46,7 @@ log = logging.getLogger(__name__)
 SOURCE_NAME = "銀行官網（對政黨、利害關係人及公益團體之捐贈）"
 SOURCE_URL = "https://www.ba.org.tw/"  # 依據：銀行公會的公司治理實務守則；實際網址在後台的揭露頁清單
 
-PARSERS = ("sc", "cathay", "feib", "taipeistar", "dbs", "ctbc", "exim", "claude")
+PARSERS = ("sc", "cathay", "feib", "taipeistar", "dbs", "exim", "claude")
 
 # 政黨、政治獻金專戶、參選人：不收（參選人是自然人，爬蟲端就丟）
 POLITICAL_RE = re.compile(r"政黨|黨部|政治獻金|參選人|候選人|競選")
@@ -330,41 +328,6 @@ def parse_dbs(text: str, stats: Stats | None = None) -> list[Row]:
     return out
 
 
-CTBC_URL = "https://www.ctbcbank.com/content/dam/twrbo/pdf/aboutctbc/corpgovernance_operation_{ymd}.pdf"
-CTBC_SECTION_RE = re.compile(r"[（(]七[)）]\s*對政黨、利害關係\s*人及公益團體所為之捐贈情形(.*?)(?=[（(]八[)）])", re.S)
-CTBC_PERIOD_RE = re.compile(r"自\s*(\d{2,3})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日起至\s*(\d{2,3})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日止")
-CTBC_LINE_RE = re.compile(r"^(.+?)\s+([0-9][0-9,]*)$")
-
-
-def parse_ctbc(text: str) -> list[Row]:
-    """中信「公司治理運作情形」PDF 第（七）項：期間＋「受贈單位名稱 捐贈金額(元)」。"""
-    m = CTBC_SECTION_RE.search(text)
-    if not m:
-        return []
-    body = m.group(1)
-    p = CTBC_PERIOD_RE.search(body)
-    if not p:
-        return []
-    y1, m1, d1, y2, m2, d2 = (int(x) for x in p.groups())
-    start, end = date(y1 + 1911, m1, d1), date(y2 + 1911, m2, d2)
-    period = (start, end, f"{y2 + 1911} 年 {m1}–{m2} 月累計")
-    out = []
-    for line in (x.strip() for x in body[p.end():].splitlines()):
-        lm = CTBC_LINE_RE.match(line)
-        if lm and "受贈單位" not in line:
-            out.append(Row(lm.group(1).strip(), parse_amount(lm.group(2)), period=period))
-    return out
-
-
-def ctbc_candidates(today: date, floor: date) -> list[tuple[int, list[str]]]:
-    """每一年 → 該年各季底日期（新到舊）；只取讀得到的最新一季（當年累計，舊的季被新的取代）。"""
-    out = []
-    for year in range(today.year, floor.year - 1, -1):
-        ends = [f"{year}1231", f"{year}0930", f"{year}0630", f"{year}0331"]
-        out.append((year, [e for e in ends if date(year, int(e[4:6]), int(e[6:])) <= today]))
-    return out
-
-
 EXIM_URL = "https://www.eximbank.com.tw/zh-tw/GID/DAG/SiteAssets/Pages/DomateInfo/{roc}年度捐助公告.csv"
 # 補(捐)助公告的對象可能是個人：名稱裡要看得出是團體、機關或學校才收
 GROUP_RE = re.compile(r"法人|基金會|協會|學會|公會|工會|總會|促進會|聯合會|教會|寺|宮|廟|醫院|學校|大學|學院|國中|高中|國小|"
@@ -556,21 +519,6 @@ def bank_rows(client: PoliteClient, page: dict, floor: date, today: date, stats:
     elif parser == "dbs":
         for row in parse_dbs(_page_text(_get(client, robots, url)), stats):
             yield row, url
-    elif parser == "ctbc":
-        for _year, ends in ctbc_candidates(today, floor):
-            for ymd in ends:
-                pdf_url = CTBC_URL.format(ymd=ymd)
-                try:
-                    resp = _get(client, robots, pdf_url)
-                except Blocked:
-                    raise
-                except Exception:  # 這一季還沒出（404）：試前一季
-                    continue
-                rows = parse_ctbc(_page_text(resp))
-                if rows:
-                    for row in rows:
-                        yield row, pdf_url
-                    break
     elif parser == "exim":
         for year in range(floor.year, today.year + 1):
             csv_url = EXIM_URL.format(roc=year - 1911)

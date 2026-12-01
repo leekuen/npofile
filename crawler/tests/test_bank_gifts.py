@@ -67,16 +67,6 @@ DBS_TEXT = """星展銀行(台灣) 年度對外捐贈明細
 其他
 2024/1/30 八百金股份有限公司 200,000"""
 
-CTBC_TEXT = """(六)董事及監察人購買責任保險：詳公開資訊觀測站
-(七)對政黨、利害關係人及公益團體所為之捐贈情形(自 115 年 1 月 1 日起至 115 年 9 月 30 日止)：
-受贈單位名稱 捐贈金額(元)
- 中國信託育樂股份有限公司 163,000,000
-財團法人中國信託慈善基金會 67,000,000
-財團法人國際合作發展基金會國際重大災害勸募專戶 6,075,000
-(八)本行公司治理主管之進修情形(自 115 年 1 月 1 日起至 115 年 9 月 30 日止)：
-115.08.11 115.08.11 社團法人中華公司治理協會 ESG 最新法令規範 3 小時"""
-
-
 class ParseTests(unittest.TestCase):
     def test_sc_links_keep_odd_urls(self):
         links = b.sc_links(SC_LIST, "https://www.sc.com/tw/regulatory-announcement/")
@@ -124,12 +114,6 @@ class ParseTests(unittest.TestCase):
         self.assertEqual((joint[0].amount, joint[0].amount_text),
                          (None, "與社團法人彰化縣鹽光社會福利協會共同受贈，合計 408,828 元"))
         self.assertEqual(stats.dropped_other_section, 2)
-
-    def test_ctbc_section_seven_with_period(self):
-        rows = b.parse_ctbc(CTBC_TEXT)
-        self.assertEqual(len(rows), 3)
-        self.assertEqual((rows[1].recipient, rows[1].amount), ("財團法人中國信託慈善基金會", 67_000_000))
-        self.assertEqual(rows[0].period[:2], (date(2026, 1, 1), date(2026, 9, 30)))
 
     def test_exim_subsidy_csv_big5_and_person_dropped(self):
         csv_text = ("項次,補(捐)助機關,受補(捐)助對象所歸屬之直轄市或縣（市）,受補(捐)助對象,補(捐)助事項或用途,核准日期,補(捐)助金額(含累積金額),備註\n"
@@ -234,18 +218,6 @@ class FetchTests(unittest.TestCase):
         pages = {url: FakeResp("<html>Just a moment...</html>")}
         items, stats = self.fetch(pages, [{"bank": "某銀行", "ubn": "", "url": url, "parser": "cathay"}])
         self.assertIn("機器人驗證", stats.skipped[0])
-
-    def test_ctbc_tries_latest_quarter_first(self):
-        url = b.CTBC_URL.format(ymd="20260930")
-        client_pages = {url: FakeResp(ctype="application/pdf", content=b"%PDF")}
-        original = b.pdf_text
-        b.pdf_text = lambda data: CTBC_TEXT
-        try:
-            items, _ = self.fetch(client_pages, [{"bank": "中信", "ubn": "", "url": url, "parser": "ctbc"}])
-        finally:
-            b.pdf_text = original
-        self.assertEqual(len(items), 3)
-        self.assertEqual(items[0].data["donated_on"], date(2026, 9, 30))
 
     def test_claude_parser_without_reader_is_skipped(self):
         url = "https://bank.example/x"
