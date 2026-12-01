@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { jsonLdString, orgJsonLd, orgSummarySentence } from "@/lib/org-seo";
+import { jsonLdString, orgSummarySentence, orgTitle } from "@/lib/org-seo";
+import { orgPageJsonLd } from "@/lib/structured-data";
 import { absoluteUrl } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
@@ -120,7 +121,7 @@ export async function OrgDetailView({
     <div className="space-y-6">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLdString(orgJsonLd(org, absoluteUrl(`/orgs/${org.ubn}`))) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdString(orgPageJsonLd(org, absoluteUrl(`/orgs/${org.ubn}`), orgTitle(org))) }}
       />
       {/* 頁首捲出畫面後，頂部滑出固定列（LK-90） */}
       <OrgStickyBar

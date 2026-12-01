@@ -36,6 +36,13 @@ function send(path: string, referrer: string) {
   }
 }
 
+/** 沒有 document.referrer 時，用網址的 utm_source 當來源（LK-148）：ChatGPT 等 AI 助理的連結會帶
+ *  ?utm_source=chatgpt.com，但有些 App 不送 referrer，不補就全算成「直接開啟」 */
+function utmReferrer(): string {
+  const src = new URLSearchParams(location.search).get("utm_source")?.trim().toLowerCase() ?? "";
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(src) ? `https://${src}/` : "";
+}
+
 /**
  * 網站流量（LK-94）：每換一頁送一筆給 /api/pv，不設 cookie。平常不渲染任何東西，
  * 只有用 ?notrack= 改設定時短暫顯示一句確認（LK-134）。
@@ -61,7 +68,7 @@ export function PageViewTracker() {
     if (optedOut) return;
 
     let last = location.pathname;
-    send(last, document.referrer);
+    send(last, document.referrer || utmReferrer());
 
     const check = () => {
       if (location.pathname === last) return;

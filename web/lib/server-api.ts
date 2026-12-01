@@ -86,6 +86,12 @@ export async function getSitemapOrgs() {
   return data?.results ?? [];
 }
 
+/** sitemap.xml 用（LK-148）：公開的捐款企業頁編號與最近一筆捐款日 */
+export async function getSitemapDonors() {
+  const data = await get<{ results: { id: number; last_donated_on: string | null }[] }>("/api/sitemap/donors");
+  return data?.results ?? [];
+}
+
 export interface DonorQuery {
   q?: string;
   kind?: string;

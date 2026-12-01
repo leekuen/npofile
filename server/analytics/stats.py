@@ -12,6 +12,52 @@ from .models import PageView
 
 PERIODS = (7, 30, 90)
 
+# AI 助理與 AI 搜尋的網域（LK-148）：訪客從這些地方點進來，算「AI 助理帶來」。子網域也算（例：www.perplexity.ai）
+AI_HOSTS = {
+    "chatgpt.com": "ChatGPT",
+    "chat.openai.com": "ChatGPT",
+    "openai.com": "ChatGPT",
+    "perplexity.ai": "Perplexity",
+    "claude.ai": "Claude",
+    "gemini.google.com": "Gemini",
+    "bard.google.com": "Gemini",
+    "copilot.microsoft.com": "Microsoft Copilot",
+    "deepseek.com": "DeepSeek",
+    "chat.deepseek.com": "DeepSeek",
+    "kimi.moonshot.cn": "Kimi",
+    "kimi.com": "Kimi",
+    "doubao.com": "豆包",
+    "grok.com": "Grok",
+    "x.ai": "Grok",
+    "meta.ai": "Meta AI",
+    "you.com": "You.com",
+    "phind.com": "Phind",
+    "poe.com": "Poe",
+    "felo.ai": "Felo",
+    "genspark.ai": "Genspark",
+    "mistral.ai": "Mistral Le Chat",
+}
+
+
+def ai_assistant(host: str) -> str:
+    """referrer 網域是哪個 AI 助理；不是就回空字串。"""
+    host = (host or "").lower()
+    for domain, name in AI_HOSTS.items():
+        if host == domain or host.endswith("." + domain):
+            return name
+    return ""
+
+
+def ai_referrals(qs) -> dict:
+    """AI 助理帶來的瀏覽：總數、各家筆數（多到少）。"""
+    by_name: dict[str, int] = {}
+    for row in qs.exclude(referrer_host="").values("referrer_host").annotate(n=Count("id")):
+        name = ai_assistant(row["referrer_host"])
+        if name:
+            by_name[name] = by_name.get(name, 0) + row["n"]
+    rows = sorted(({"name": k, "n": v} for k, v in by_name.items()), key=lambda r: (-r["n"], r["name"]))
+    return {"total": sum(r["n"] for r in rows), "rows": rows}
+
 COUNTRY_NAMES = {
     "TW": "台灣", "HK": "香港", "MO": "澳門", "CN": "中國", "JP": "日本", "KR": "韓國",
     "SG": "新加坡", "MY": "馬來西亞", "TH": "泰國", "VN": "越南", "PH": "菲律賓", "ID": "印尼",
@@ -66,6 +112,7 @@ def summary(days: int) -> dict:
         qs.exclude(referrer_host="").values("referrer_host").annotate(n=Count("id")).order_by("-n")[:15]
     )
     direct = qs.filter(referrer_host="").count()
+    ai = ai_referrals(qs)
 
     # LK-134 訪客地區：國家按瀏覽數；城市連同國家一起列（同名城市不混）
     countries = list(
@@ -104,6 +151,7 @@ def summary(days: int) -> dict:
         "start_day": start_day,
         "today": today,
         "views": views,
+        "ai": ai,
         "visitors": visitors,
         "per_visitor": round(views / visitors, 1) if visitors else 0,
         "mobile_share": mobile_share,

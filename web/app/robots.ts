@@ -20,12 +20,14 @@ const AI_BOTS = [
 ];
 
 const DISALLOW = ["/api/", "/admin/", "/login", "/register"];
+// LK-148：組織標誌與揭露徽章是圖片，結構化資料（NGO 的 logo）與組織官網會引用，要讓爬蟲讀得到
+const ALLOW = ["/", "/api/orgs/*/logo", "/api/orgs/*/badge.svg"];
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/", disallow: DISALLOW },
-      { userAgent: AI_BOTS, allow: "/", disallow: DISALLOW },
+      { userAgent: "*", allow: ALLOW, disallow: DISALLOW },
+      { userAgent: AI_BOTS, allow: ALLOW, disallow: DISALLOW },
     ],
     sitemap: absoluteUrl("/sitemap.xml"),
   };

@@ -75,3 +75,9 @@ test("JSON-LD 帶統編與地址，字串化時擋掉 </script>", () => {
   assert.deepEqual(ld.sameAs, ["https://example.org"]);
   assert.doesNotMatch(jsonLdString(ld), /<\/script>/);
 });
+
+test("理念句結尾已有句號時不會變成「。。」（LK-148）", () => {
+  const d = orgMetaDescription({ ...base, mission: { summary: "幫助學生自主學習。" } as never });
+  assert.match(d, /^幫助學生自主學習。財團法人測試基金會/);
+  assert.doesNotMatch(d, /。。/);
+});

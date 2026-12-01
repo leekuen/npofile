@@ -2,8 +2,16 @@ import type { Metadata } from "next";
 
 import { LevelBadge, PageHeader, SectionHeading, TextLink } from "@/components/ui";
 import { CHECK_GUIDE, LEVEL_CHECKS, LEVEL_SUMMARY } from "@/lib/level-guide";
+import { jsonLdString } from "@/lib/org-seo";
+import { absoluteUrl } from "@/lib/site";
+import { faqPageJsonLd } from "@/lib/structured-data";
 
-export const metadata: Metadata = { title: "給非營利組織" };
+// LK-148：每頁自己的描述與 canonical（帶 ?page=、?q= 的都指回這一頁）
+export const metadata: Metadata = {
+  title: "給非營利組織",
+  description: "非營利組織不必註冊、不必付費：看懂本站的揭露層級怎麼算、怎麼提升，拿揭露徽章放官網，發現資料有誤時怎麼回報更正。",
+  alternates: { canonical: "/for-orgs" },
+};
 
 const LEVELS = [1, 2, 3, 4];
 
@@ -14,6 +22,8 @@ const FAQ = [
   },
   {
     q: "可以自己改本站上的資料嗎？",
+    // 結構化資料（FAQPage）用的純文字版，內容同下面畫面上那段
+    text: "政府來源的資料本站也不能直接改，請到原始來源更正（例：衛福部公益勸募管理系統、國稅局），下次抓取後會自動更新。如果是本站整理時出的錯（AI 讀錯的數字、對錯組織、標誌不對）或希望下架，請到組織頁最下面的「資料有誤？」或資料說明頁的回報表單告訴我們，不用登入。",
     a: (
       <>
         政府來源的資料本站也不能直接改，請到原始來源更正（例：衛福部公益勸募管理系統、國稅局），下次抓取後會自動更新。這樣捐款人才能相信：站上看到的，都查得到出處。
@@ -36,9 +46,16 @@ const FAQ = [
   },
 ];
 
+// LK-148：畫面上的常見問答也給搜尋引擎與 AI 一份（FAQPage）
+const FAQ_LD = faqPageJsonLd(
+  absoluteUrl("/for-orgs"),
+  FAQ.map((f) => ({ q: f.q, a: typeof f.a === "string" ? f.a : (f.text ?? "") })),
+);
+
 export default function ForOrgsPage() {
   return (
     <div className="space-y-10">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(FAQ_LD) }} />
       <PageHeader
         title="給非營利組織"
         description="捐款人在這裡查你們的募款、補助、財報與裁罰紀錄。資料全部來自政府與你們自己公開的來源，不用註冊，也不用填資料。"

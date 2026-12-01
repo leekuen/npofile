@@ -1,0 +1,49 @@
+// 組織頁 Markdown 版（LK-148）：make test-web
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { orgMarkdown } from "./org-markdown.ts";
+
+const org = {
+  ubn: "00969129",
+  name: "財團法人測試基金會",
+  city: "臺北市",
+  org_type: "財團法人",
+  status: "active" as const,
+  status_label: "營運中",
+  registered_address: "臺北市中正區某路 1 號",
+  website: "https://example.org",
+  mission: { summary: "陪伴街友｜自立生活。", intro: [] } as never,
+  public_raised: { total: 3000, permit: 2000, crowdfunding: 1000, crowdfunding_counted: 1000 },
+  grants: [{ year: 114, agency: "衛福部", purpose: "安置", amount: 500 }] as never,
+  penalty_count_5y: 1,
+  penalty_major_count: 0,
+  penalties: [
+    { shown: true, level: "general", category: "labor", decided_on: "2025-02-03", authority: "臺北市勞動局", reason: "延長工時", level_note: "", law: "", fine_text: "2 萬元" },
+    { shown: false, level: "minor", category: "labor", decided_on: "2025-01-01", authority: "勞保局", reason: "滯納金", level_note: "", law: "", fine_text: "" },
+  ] as never,
+  updated_at: "2026-11-30T03:00:00+08:00",
+  levels: { level: 3, name: "金", max_level: 4 } as never,
+  annual_records: [{ year: 113, raised: 2000, target: 5000, source_name: "衛福部" }] as never,
+  financials: [] as never,
+  corporate_donors: [{ name: "甲公司", kind_label: "企業", total: 900, count: 2 }] as never,
+  categories: { fields: [{ code: "welfare", label: "社會福利", subs: [] }], targets: [] } as never,
+  since_roc_year: 111,
+};
+
+test("Markdown 版有標題、摘要、各節表格與引用建議", () => {
+  const md = orgMarkdown(org, "https://npofile.example/orgs/00969129");
+  assert.match(md, /^# 財團法人測試基金會（統一編號 00969129）\n/);
+  assert.match(md, /- 揭露層級：3 級（金；滿分 4 級/);
+  assert.match(md, /\| 民國 113 年 \| 2,000 元 \| 5,000 元 \| 衛福部 \|/);
+  assert.match(md, /\| 甲公司 \| 企業 \| 900 元 \| 2 \|/);
+  assert.match(md, /延長工時/);
+  assert.doesNotMatch(md, /滯納金/, "輕微、不直接顯示的裁罰不列");
+  assert.match(md, /陪伴街友｜自立生活。/);
+  assert.match(md, /引用建議：「財團法人測試基金會，非營利檔案 NPOFile，資料截至民國 115\/11\/30，https:\/\/npofile.example\/orgs\/00969129」/);
+});
+
+test("沒有裁罰時寫一句話", () => {
+  const md = orgMarkdown({ ...org, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
+  assert.match(md, /## 裁罰紀錄\n\n近 5 年沒有重大或一般裁罰紀錄。/);
+});

@@ -8,6 +8,8 @@
 30 2 * * * /app/deploy/run-job.sh crawl python manage.py crawl all
 # 每天 05:30 清掉近 5 年以外的資料與 400 天前的瀏覽紀錄（LK-94）、重算揭露指數（「近五年」隨日期移動）；重新對上市櫃公司 ESG 到企業捐款人（LK-39）
 30 5 * * * /app/deploy/run-job.sh scores bash -c "python manage.py prune_old_records && python manage.py prune_pageviews && python manage.py recompute_scores && python manage.py match_court_registrations && python manage.py sync_esg --link-only && python manage.py warm_peer_funders"
+# 每天 09:15 用 IndexNow 通知 Bing 等搜尋引擎最近 26 小時更新過的組織頁（LK-148；ChatGPT 搜尋用 Bing 的索引；排在夜間爬取與 05:30 重算之後，不是正式網址就自動略過）
+15 9 * * * /app/deploy/run-job.sh indexnow python manage.py indexnow_ping
 # 每週日 06:30 更新上市櫃公司 ESG 彙總資料並對到企業捐款人（LK-39；證交所約每年 6 月更新年度資料）
 30 6 * * 0 /app/deploy/run-job.sh esg python manage.py sync_esg
 # 每週日 07:00 從組織官網找成立宗旨與一句話介紹（LK-54；理念不常變，不放進每晚的 crawl all；抓到的先待審核）
