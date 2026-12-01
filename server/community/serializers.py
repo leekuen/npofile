@@ -5,6 +5,7 @@ from rest_framework import serializers
 from orgs.models import Organization
 
 from .models import Comment, DataReport, DonationSubmission, DonorProfile, OrgSubmission
+from .page_path import safe_page_path
 
 User = get_user_model()
 BODY_MAX = 1000
@@ -96,6 +97,10 @@ class DataReportSerializer(serializers.ModelSerializer):
         if len(value) < 5:
             raise serializers.ValidationError("請多寫幾個字，讓我們找得到是哪一筆")
         return value
+
+    def validate_page_url(self, value):
+        # 只收站內路徑；不合格改存空白，回報本身照收（LK-154）
+        return safe_page_path(value)
 
     def create(self, data):
         ubn = data.pop("ubn", "")
