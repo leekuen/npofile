@@ -132,7 +132,18 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # 快取放資料庫（LK-56）：gunicorn 各 worker 與排程 container 共用同一份，排程先算好的首頁推薦前台直接拿得到；
 # 登入失敗次數也跨 worker 一起算。資料表由 migration orgs 0025 建（createcachetable）。
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
+# 預設 MAX_ENTRIES 只有 300，滿了砍三分之一（LK-151）：首頁、同儕資助者這類預算結果放 default；
+# 限次與登入鎖定放 ratelimit、瀏覽去重放 pageviews，各自一張表，大量瀏覽擠不掉限次計數。
+# 新增的表由 migration orgs 0043 建（createcachetable 會建所有設定的表）。
+_DB_CACHE = "django.core.cache.backends.db.DatabaseCache"
+CACHES = {
+    "default": {"BACKEND": _DB_CACHE, "LOCATION": "django_cache", "OPTIONS": {"MAX_ENTRIES": 20000}},
+    "ratelimit": {"BACKEND": _DB_CACHE, "LOCATION": "django_cache_ratelimit", "OPTIONS": {"MAX_ENTRIES": 100000}},
+    "pageviews": {"BACKEND": _DB_CACHE, "LOCATION": "django_cache_pageviews", "OPTIONS": {"MAX_ENTRIES": 100000}},
+}
+
+# Next 伺服器端打 API 時帶的共用密鑰（LK-151）：帶對的不算進公開 API 限次。compose 內部用，不對外
+INTERNAL_API_TOKEN = os.environ.get("INTERNAL_API_TOKEN", "")
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
@@ -146,7 +157,15 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
-    "DEFAULT_THROTTLE_RATES": {"comment_create": "3/min", "auth": "10/min", "report_create": "10/hour"},
+    # 限次一律依真實訪客 IP（npofile/ratelimit.py，LK-151）；站內 SSR 請求不算進 api
+    "DEFAULT_THROTTLE_CLASSES": ["npofile.ratelimit.PublicApiThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "api": "120/min",
+        "comment_create": "3/min",
+        "auth": "10/min",
+        "report_create": "10/hour",
+        "pv": "60/min",
+    },
     "EXCEPTION_HANDLER": "npofile.errors.exception_handler",
 }
 

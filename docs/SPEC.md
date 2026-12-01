@@ -358,6 +358,7 @@
 > 效能、資安、相容性等跨功能的承諾與現況；沒有就留空。
 
 - 祕密走環境變數（`server/.env.example`）；正式環境沒設 `DJANGO_SECRET_KEY` 拒絕啟動。登入／註冊檢查 CSRF，前台經同源 `/api/*` 轉給後端。
+- 限次（LK-151）：一律依 Cloudflare 給的真實訪客 IP（`server/npofile/ratelimit.py`）。公開 API 每 IP 每分鐘 120 次；登入、註冊每分鐘 10 次；同一帳號 15 分鐘內錯 5 次鎖 15 分鐘；瀏覽紀錄每分鐘最多記 60 次；搜尋字截 100 字。前台伺服器端產生頁面帶 `INTERNAL_API_TOKEN`，不算進限次。限次與瀏覽去重各用一張專用快取表（`ratelimit`、`pageviews`）。
 - 資料庫一律 PostgreSQL（`DATABASE_URL`）。本機開發也用 PostgreSQL 16（LK-75）：每棵工作樹連自己的 `npofile_<工作樹>`（`.env` 寫 `npofile_{worktree}`，`settings.py` 代換），用 `make dev-db`／`scripts/dev-db.sh` 從範本庫 `npofile_template`（正式機 `pg_dump` 還原）複製；排序規則照正式機（ICU `en-US`）。沒設 `DATABASE_URL` 仍退回 SQLite。
 - 部署：DigitalOcean 單機（nginx → Next.js＋gunicorn／Django＋PostgreSQL＋cron），伺服器只拉 `prod`，更新跑 `deploy/deploy.sh`；步驟見 `deploy/README.md`（LK-10）。2026-11-27 起正式站 https://npofile-kuen.duckdns.org，與 LINE CRM 共用同一台 512MB Droplet（CRM 的 Caddy 轉到主機 nginx :8080），做法見 `deploy/README.md`〈與 LINE CRM 共用主機〉。
 - Docker Compose 部署（LK-14）：`compose.yaml`（db、backend、web、nginx、scheduler、cloudflared），映像檔支援 linux/arm64 與 amd64；資料路徑用 `.env` 變數（`PG_DATA_DIR`、`BACKUP_DIR_HOST`、`LOG_DIR_HOST`）；對外走 Cloudflare Tunnel 指向 `nginx:80`，主機不開 port；每次推送 GitHub Actions 在 x86 與 ARM64 各整套測一次。`updater`（profile `autoupdate`）每 5 分鐘看 GitHub 的 `prod`，有新版就自己 pull 並重建。步驟見 `docker/README.md`。
@@ -375,6 +376,7 @@
 
 | 日期 | 變更內容 | 對應功能 | 原因 / 來源 | 狀態 |
 |------|----------|----------|-------------|------|
+| 2026-12-01 | 限次改依真實訪客 IP；登入失敗改依帳號鎖定，登入與註冊加每分鐘上限；公開 API、瀏覽紀錄加整體上限；快取拆成三張表並提高容量 | 4 | 上線前資安檢查（LK-151） | 🚧 |
 | 2026-12-01 | 組織頁下方加「常見問答」四題（有被裁罰過嗎、近 5 年募了多少、揭露層級幾級、統一編號），預設收合；答案口徑同資料摘要句，同一份輸出 FAQPage 結構化資料 | 3.1 | 使用者：GEO、SEO 盡可能多做、盡量自動（LK-162） | 🚧 |
 | 2026-12-01 | 揭露檢核表「未公開」改「本站沒找到」（圖例「沒找到」）；官網擋自動讀取或連不上時，財務報告與年報兩項多一行提示並連到組織工具包貼網址；官網爬蟲記下讀不到的原因與日期（後台可篩），深層官網網址也從首頁找；給非營利組織常見問題加「官網明明有放報告，為什麼顯示沒找到？」；層級計算不變 | 3.3、3.2 | 使用者 TA 實測：家扶官網有 Cloudflare 驗證、本站讀不到，檢核表卻寫「年報…未公開」，冤枉組織也誤導捐款人（LK-146；使用者 2026-12-01 同意先上線、被擋家數上 prod 後再確認） | 🚧 |
 | 2026-12-01 | 捐款企業頁寫出資料範圍與限制；新增「提供捐贈資料」頁，捐款方或受贈方附公開佐證送出，管理員核准後上架（出處「當事方提供」） | 3.5 | 使用者：捐款企業公開管道少要寫侷限性，並給企業與組織提供資訊的流程與規則（LK-149） | ✅ |
