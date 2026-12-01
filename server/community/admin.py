@@ -2,7 +2,11 @@ from django.contrib import admin, messages
 from django.utils import timezone
 from django.utils.html import format_html
 
-from .models import Comment, DataReport, DonorProfile, OrgSubmission
+from .admin_login import LockingAdminAuthenticationForm
+from .models import AdminLoginAttempt, Comment, DataReport, DonorProfile, OrgSubmission
+
+# 後台登入加失敗鎖定（LK-150）
+admin.site.login_form = LockingAdminAuthenticationForm
 
 
 class CommentStatusFilter(admin.SimpleListFilter):
@@ -153,3 +157,19 @@ class OrgSubmissionAdmin(admin.ModelAdmin):
     def read_again(self, request, queryset):
         n = queryset.update(status=OrgSubmission.Status.QUEUED, result="")
         self.message_user(request, f"{n} 筆排回佇列")
+
+
+@admin.register(AdminLoginAttempt)
+class AdminLoginAttemptAdmin(admin.ModelAdmin):
+    """後台登入紀錄（LK-150）：只能看，不能改。保留 90 天。"""
+
+    list_display = ("created_at", "username", "success", "ip")
+    list_filter = ("success",)
+    search_fields = ("username", "ip")
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

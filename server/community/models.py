@@ -112,3 +112,20 @@ class OrgSubmission(models.Model):
 
     def __str__(self):
         return f"#{self.pk} {self.url[:60]}"
+
+
+class AdminLoginAttempt(models.Model):
+    """後台（/admin/）每一次登入嘗試（LK-150）：拿來算失敗鎖定，也讓管理員看得到有沒有人在猜密碼。"""
+
+    username = models.CharField("帳號", max_length=254, db_index=True)
+    ip = models.CharField("IP", max_length=64, blank=True)
+    success = models.BooleanField("成功", default=False)
+    created_at = models.DateTimeField("時間", auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "後台登入紀錄"
+        verbose_name_plural = "後台登入紀錄"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.username} {'成功' if self.success else '失敗'}"
