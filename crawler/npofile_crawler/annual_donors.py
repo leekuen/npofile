@@ -43,6 +43,9 @@ AMOUNT_HEADER_RE = re.compile(r"金額|金\s*額|補助額度|捐[贈助]額度|
 # 表頭之外、看起來不像人名或單位名的字（說明列、合計列、計畫名稱）
 NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法|明細表|清冊|^\S{0,4}收入$")  # 「捐款收入」彙總列、表名（LK-133）
 MAX_NAME = 60
+TOTAL_RE = re.compile(r"^(?:合\s*計|總\s*計|小\s*計|共\s*計|總\s*額)$")
+# 切字的位置是照平均字寬估的；切完若在法人名稱結尾後只多出幾個字（「…基金會公務車」），切回名稱結尾
+ORG_END_RE = re.compile(r"(?:基金會|協會|學會|公會|公司|扶輪社|獅子會|同濟會|教會|醫院|學校|大學)")
 ITEM_HEADER_RE = re.compile(r"品名|品項|物品|物資|捐物|內容")
 # 這些欄的數字不是金額（衡山：金額格讀不到時，抓到「收據編號」111010102773 當金額，LK-133）
 NOT_AMOUNT_HEADER_RE = re.compile(r"編號|序號|項次|號碼|統編|電話|日期")
@@ -290,7 +293,12 @@ def _cut_at(cell: tuple[float, float, str], limit: float | None) -> str:
     if limit is None or x1 <= limit + 2 or x0 >= limit or len(t) < 2:
         return t
     keep = round((limit - x0) / ((x1 - x0) / len(t)))
-    return t[:keep] if keep > 0 else t
+    if keep <= 0:
+        return t
+    ends = [m.end() for m in ORG_END_RE.finditer(t[:keep])]
+    if ends and keep - ends[-1] <= 4:
+        keep = ends[-1]
+    return t[:keep]
 
 
 def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list[RawRow]:
@@ -339,6 +347,11 @@ def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list
             name = " ".join(n for n in (LEADING_NO_DATE_RE.sub("", t) for _, _, t in line) if n and not NO_DATE_ONLY_RE.match(n))
             # 只有名稱、沒有金額：多半是折行的名稱，留給下一列
             carry = name if len(line) == 1 else ""
+            continue
+        total_i = next((i for i, t in enumerate(texts) if TOTAL_RE.search(t)), None)
+        # 「合計」前面沒有別的字（只有序號、日期、數字）才是合計列；左右並排兩張表時，右邊那張的「總計」不影響左邊那筆
+        if total_i is not None and all(MONEY_CELL_RE.match(t) or NO_DATE_ONLY_RE.match(t) for t in texts[:total_i]):
+            carry = ""  # 合計列：不收，也不能拿上一行折下來的字（「(B06-Y01)」「執行」）當名稱（LK-133）
             continue
         amount_i = min(in_col or numbers)[1]
         amount = money(line[amount_i][2])
