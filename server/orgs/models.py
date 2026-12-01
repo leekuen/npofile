@@ -50,6 +50,12 @@ class Organization(models.Model):
     public_raised_5y = models.BigIntegerField("近 5 年公開募款", default=0, db_index=True, editable=False)
     # 組織頁上有沒有任一種紀錄（口徑見 scoring.has_data_q / tickets/LK-46）；列表排序用，有資料的排前面
     has_data = models.BooleanField("有資料", default=False, db_index=True, editable=False)
+    # 政策性捐助（LK-144）：銀行依政策固定捐給信用保證基金這類受贈單位的錢，不是一般公益捐款。
+    # 捐款企業排行預設不算、企業頁另列；組織頁照常列出捐款人。名單起點見 orgs/policy_funding.py
+    policy_funding = models.BooleanField(
+        "政策性捐助受贈單位", default=False, db_index=True,
+        help_text="勾選後，捐給這個組織的錢在「捐款企業」排行預設不算（可切換納入），企業頁另外標「政策性捐助」。例：信用保證基金。",
+    )
     created_at = models.DateTimeField("建立時間", auto_now_add=True)
     updated_at = models.DateTimeField("更新時間", auto_now=True)
 
@@ -138,6 +144,38 @@ class Donor(models.Model):
     @property
     def is_public(self) -> bool:
         return self.kind in self.PUBLIC_KINDS and not self.hidden
+
+
+class DonorMergeCandidate(models.Model):
+    """同一家公司被拆成兩筆捐款人時的合併候選（LK-144）：指令列出、管理員在後台確認才合，不自動合。
+
+    合併後被併掉的那筆捐款人刪除，這一列留著：舊網址 /donors/<source_old_id> 靠它轉到保留的那筆。
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "待確認"
+        MERGED = "merged", "已合併"
+        REJECTED = "rejected", "不合併"
+
+    source = models.ForeignKey(
+        Donor, on_delete=models.SET_NULL, null=True, blank=True, related_name="merge_as_source", verbose_name="要併掉的捐款人"
+    )
+    source_old_id = models.PositiveIntegerField("要併掉的捐款人編號", db_index=True)
+    source_name = models.CharField("要併掉的捐款人名稱", max_length=200)
+    target = models.ForeignKey(Donor, on_delete=models.CASCADE, related_name="merge_as_target", verbose_name="保留的捐款人")
+    rule = models.CharField("為什麼列為候選", max_length=100)
+    status = models.CharField("狀態", max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    decided_at = models.DateTimeField("確認時間", null=True, blank=True)
+    created_at = models.DateTimeField("列出時間", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "捐款人合併候選"
+        verbose_name_plural = "捐款人合併候選"
+        ordering = ["status", "-created_at"]
+        constraints = [models.UniqueConstraint(fields=["source_old_id", "target"], name="uniq_donor_merge_pair")]
+
+    def __str__(self):
+        return f"{self.source_name} → {self.target}"
 
 
 class Donation(SourceMixin):

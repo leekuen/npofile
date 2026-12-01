@@ -52,3 +52,118 @@ def merge_donors(Donor, Donation) -> dict[str, int]:
         if changes:
             Donor.objects.filter(pk=keep.pk).update(**changes)
     return {"merged": merged, "renamed": renamed, "donors": len(groups)}
+
+
+# ── 同一家公司被拆成兩筆：列合併候選、管理員確認才合（LK-144）──────────────────────────
+
+# 比對前去掉的公司字尾（比對用名稱已把「(股)公司」「(股)」換成「股份有限公司」）
+_COMPANY_SUFFIXES = ("保險股份有限公司", "股份有限公司")
+# 名稱是開頭也算候選時，去掉字尾後至少要這麼長：太短（「富邦」）會對到一整個集團
+MIN_PREFIX_LEN = 4
+
+RULE_SAME = "去掉「股份有限公司」後名稱相同"
+RULE_PREFIX = "去掉「股份有限公司」後是對方名稱的開頭"
+RULE_UBN = "統一編號相同"
+
+
+def company_core(name: str) -> str:
+    """比對用的公司名稱主體：比對用名稱（台臺、空白、(股) 已統一）去掉公司字尾。"""
+    key = identity_key(name)
+    for suffix in _COMPANY_SUFFIXES:
+        if key.endswith(suffix) and len(key) > len(suffix):
+            return key[: -len(suffix)]
+    return key
+
+
+def find_candidates(Donor) -> list[tuple]:
+    """回 [(要併掉的, 保留的, 規則)]；只看企業、都沒被隱藏的。
+
+    1. 沒有統編的企業：名稱主體跟有統編的企業相同 → 候選；不同的話，是剛好一家有統編企業的開頭（至少 4 個字）→ 候選。
+       對到兩家以上的開頭不列（不知道是哪一家）。
+    2. 統編相同的兩筆（補統編之後會出現）：保留管理員指定過類型的、捐款多的那筆。
+    """
+    companies = list(Donor.objects.filter(kind="company", hidden=False))
+    with_ubn = [d for d in companies if d.ubn]
+    cores = {d.pk: company_core(d.name) for d in companies}
+    by_core: dict[str, list] = defaultdict(list)
+    for d in with_ubn:
+        by_core[cores[d.pk]].append(d)
+
+    out: list[tuple] = []
+    for d in companies:
+        if d.ubn:
+            continue
+        core = cores[d.pk]
+        same = by_core.get(core, [])
+        if len(same) == 1:
+            out.append((d, same[0], RULE_SAME))
+            continue
+        if same or len(core) < MIN_PREFIX_LEN:
+            continue
+        prefixed = [t for t in with_ubn if cores[t.pk].startswith(core)]
+        if len(prefixed) == 1:
+            out.append((d, prefixed[0], RULE_PREFIX))
+
+    by_ubn: dict[str, list] = defaultdict(list)
+    for d in with_ubn:
+        by_ubn[d.ubn].append(d)
+    if any(len(v) > 1 for v in by_ubn.values()):
+        from .models import Donation  # 只有統編重複時才需要算筆數
+
+        counts = dict(Donation.objects.filter(donor__isnull=False).values_list("donor").annotate(n=Count("id")))
+        for members in by_ubn.values():
+            if len(members) < 2:
+                continue
+            members.sort(key=lambda d: _keep_order(d, counts))
+            out.extend((d, members[0], RULE_UBN) for d in members[1:])
+    return out
+
+
+def list_candidates(Donor, DonorMergeCandidate) -> dict[str, int]:
+    """把候選寫進後台的「捐款人合併候選」；已列過的（不論待確認、不合併）不重列。"""
+    created = existing = 0
+    for source, target, rule in find_candidates(Donor):
+        _, made = DonorMergeCandidate.objects.get_or_create(
+            source_old_id=source.pk, target=target,
+            defaults={"source": source, "source_name": source.name, "rule": rule},
+        )
+        created += made
+        existing += not made
+    return {"created": created, "existing": existing}
+
+
+@transaction.atomic
+def merge_candidate(candidate) -> bool:
+    """管理員按「確認合併」：把要併掉那筆的捐款、災害捐款、夥伴、新聞捐贈、ESG 都改掛到保留的那筆，再刪掉它。
+    不刪任何捐款紀錄。要併掉的已經不在（被別的候選合掉了）就不動、回 False。"""
+    from django.utils import timezone
+
+    from news.models import NewsGift
+
+    from .models import CompanyESG, DisasterDonation, Donation, Donor, DonorMergeCandidate, OrgPartner
+
+    source, target = candidate.source, candidate.target
+    if source is None or candidate.status == DonorMergeCandidate.Status.MERGED:
+        return False
+    for model in (Donation, DisasterDonation, OrgPartner, NewsGift, CompanyESG):
+        model.objects.filter(donor=source).update(donor=target)
+    if source.hidden and not target.hidden:
+        Donor.objects.filter(pk=target.pk).update(hidden=True)  # 寧可少顯示，同 merge_donors
+    # 之前併進「要併掉這筆」的舊網址，改指向保留的那筆（不然刪掉這筆時會跟著消失）
+    DonorMergeCandidate.objects.filter(target=source, status=DonorMergeCandidate.Status.MERGED).update(target=target)
+    DonorMergeCandidate.objects.filter(pk=candidate.pk).update(
+        status=DonorMergeCandidate.Status.MERGED, decided_at=timezone.now()
+    )
+    source.delete()
+    return True
+
+
+def merged_into(old_id: int) -> int | None:
+    """舊網址 /donors/<old_id>：管理員合併掉的捐款人 → 保留那筆的編號；不是合併掉的回 None。"""
+    from .models import DonorMergeCandidate
+
+    row = (
+        DonorMergeCandidate.objects.filter(source_old_id=old_id, status=DonorMergeCandidate.Status.MERGED)
+        .values_list("target_id", flat=True).first()
+    )
+    return row

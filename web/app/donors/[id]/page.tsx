@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 
 import { DonorDetailSkeleton, DonorDetailView } from "@/components/donor-detail";
@@ -12,7 +13,8 @@ export async function generateMetadata({ params }: PageProps<"/donors/[id]">): P
   let donor;
   try {
     donor = await getDonor(id);
-  } catch {
+  } catch (e) {
+    unstable_rethrow(e); // 合併掉的舊網址要轉走（LK-144），不能被這裡吞掉
     return { title: "捐款企業", robots: { index: false } };
   }
   if (!donor) return { title: "找不到這個捐款企業或團體", robots: { index: false } };

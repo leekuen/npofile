@@ -18,7 +18,7 @@ from django.db.models import Count, F, IntegerField, Max, Min, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce, ExtractYear
 from npofile_crawler import relief
 
-from . import period, scoring
+from . import period, policy_funding, scoring
 from .models import DisasterDonation, Donation, Donor, DonorListSummary, Organization, OrgPartner, Penalty
 
 RANKING_SIZE = 20
@@ -139,38 +139,56 @@ def roc_year(prefix: str = ""):
     return Coalesce(F(f"{prefix}year"), ExtractYear(f"{prefix}donated_on") - 1911, output_field=IntegerField())
 
 
-def public_donors() -> QuerySet[Donor]:
+def public_donors(include_policy: bool = False, with_pages: bool = False) -> QuerySet[Donor]:
+    """公開的企業與團體，標上近 5 年的總額、筆數、組織數、支持年數、最近一次。
+
+    政策性捐助（LK-144，見 policy_funding）預設不算進這些數字，只捐政策性捐助的也不在結果裡；
+    include_policy=True（排行的「含政策性捐助」切換）才全部算。
+    with_pages=True：有企業頁的全部捐款人——只捐政策性捐助的也有頁面（數字照樣不含政策性捐助）。
+    policy_total、policy_count 一律標上：企業頁寫「不含政策性捐助 X 元」用。
+    """
     in_window = period.donation_q("donations__")
-    dated = in_window & dated_q("donations__")
-    yeared = in_window & year_q("donations__")
-    return (
-        Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False)
-        .annotate(
-            total=Sum("donations__amount", filter=in_window),
-            donation_count=Count("donations", filter=in_window, distinct=True),
-            org_count=Count("donations__organization", filter=in_window, distinct=True),
-            active_year_count=Count(roc_year("donations__"), filter=yeared, distinct=True),
-            last_donated_on=Max("donations__donated_on", filter=dated),
-        )
-        .filter(donation_count__gt=0)
+    counted = in_window if include_policy else in_window & policy_funding.general_q("donations__")
+    policy = in_window & policy_funding.q("donations__")
+    dated = counted & dated_q("donations__")
+    yeared = counted & year_q("donations__")
+    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False).annotate(
+        total=Coalesce(Sum("donations__amount", filter=counted), 0),
+        donation_count=Count("donations", filter=counted, distinct=True),
+        org_count=Count("donations__organization", filter=counted, distinct=True),
+        active_year_count=Count(roc_year("donations__"), filter=yeared, distinct=True),
+        last_donated_on=Max("donations__donated_on", filter=dated),
+        policy_total=Coalesce(Sum("donations__amount", filter=policy), 0),
+        policy_count=Count("donations", filter=policy, distinct=True),
     )
+    if with_pages:
+        return qs.filter(Q(donation_count__gt=0) | Q(policy_count__gt=0))
+    return qs.filter(donation_count__gt=0)
+
+
+def _counted(donor: Donor) -> QuerySet[Donation]:
+    """企業頁的總額、概況、趨勢、領域都算這些：近 5 年、不含政策性捐助（LK-144）。"""
+    return donor.donations.filter(period.donation_q()).filter(policy_funding.general_q())
 
 
 def _dated(donor: Donor) -> QuerySet[Donation]:
-    return donor.donations.filter(period.donation_q()).filter(dated_q())
+    return _counted(donor).filter(dated_q())
 
 
 def _yeared(donor: Donor) -> QuerySet[Donation]:
     """畫年度趨勢、算「持續幾年」用：有日期的加上年度清冊的，標上民國年度 y。"""
-    return donor.donations.filter(period.donation_q()).filter(year_q()).annotate(y=roc_year())
+    return _counted(donor).filter(year_q()).annotate(y=roc_year())
 
 
 def donor_rank(donor: Donor) -> dict:
-    """同類（企業比企業、團體比團體）依近 5 年總額排名；同額同名次（比自己多的人數 + 1）。"""
+    """同類（企業比企業、團體比團體）依近 5 年總額排名；同額同名次（比自己多的人數 + 1）。
+    只捐政策性捐助的不在排行裡（LK-144）：rank 是 None。"""
     peers = public_donors().filter(kind=donor.kind)
     total = getattr(donor, "total", None)
     if total is None:
-        total = donor.donations.filter(period.donation_q()).aggregate(t=Sum("amount"))["t"] or 0
+        total = _counted(donor).aggregate(t=Sum("amount"))["t"] or 0
+    if not _counted(donor).exists():
+        return {"rank": None, "rank_of": peers.count()}
     return {"rank": peers.filter(total__gt=total).count() + 1, "rank_of": peers.count()}
 
 
@@ -194,7 +212,7 @@ def donor_yearly(donor: Donor) -> list[dict]:
 
 def donor_overview(donor: Donor) -> dict:
     agg = _dated(donor).aggregate(first=Min("donated_on"), last=Max("donated_on"))
-    biggest = donor.donations.filter(period.donation_q()).aggregate(m=Max("amount"))["m"]
+    biggest = _counted(donor).aggregate(m=Max("amount"))["m"]
     years = sorted(set(_yeared(donor).values_list("y", flat=True)))
     return {
         **donor_rank(donor),
@@ -207,15 +225,18 @@ def donor_overview(donor: Donor) -> dict:
 
 
 def donor_by_org(donor: Donor) -> list[dict]:
+    """捐給哪些組織：政策性捐助的受贈單位也列（標 policy），排在一般捐款後面（LK-144）。"""
     rows = list(
         donor.donations.filter(period.donation_q())
-        .values("organization_id", "organization__ubn", "organization__name")
+        .values("organization_id", "organization__ubn", "organization__name", "organization__policy_funding")
         .annotate(total=Sum("amount"), count=Count("id"))
         .order_by("-total", "organization__name")
     )
     org_ids = [r["organization_id"] for r in rows]
+    rows.sort(key=lambda r: r["organization__policy_funding"])  # 穩定排序：同一組內照金額
     years: dict[int, set[int]] = {}
-    for org_id, y in _yeared(donor).values_list("organization_id", "y"):
+    yeared = donor.donations.filter(period.donation_q()).filter(year_q()).annotate(y=roc_year())
+    for org_id, y in yeared.values_list("organization_id", "y"):
         years.setdefault(org_id, set()).add(y)
     # 跟組織頁頁首同口徑（LK-57）：近 5 年一般＋任何時期重大，輕微不算
     penalties = dict(
@@ -228,6 +249,7 @@ def donor_by_org(donor: Donor) -> list[dict]:
         {
             "ubn": r["organization__ubn"], "name": r["organization__name"], "total": r["total"], "count": r["count"],
             "years": sorted(years.get(r["organization_id"], ())), "penalty_count": penalties.get(r["organization_id"], 0),
+            "policy": r["organization__policy_funding"],
         }
         for r in rows
     ]
@@ -272,7 +294,7 @@ def org_partners(org: Organization) -> dict | None:
     rows = _partner_rows(org.partners.all())
     if not rows:
         return None
-    pages = set(public_donors().filter(id__in={p.donor_id for p in rows if p.donor_id}).values_list("id", flat=True))
+    pages = set(public_donors(with_pages=True).filter(id__in={p.donor_id for p in rows if p.donor_id}).values_list("id", flat=True))
     orgs = set(Organization.objects.filter(ubn__in={p.ubn for p in rows if p.kind == Donor.Kind.GROUP and p.ubn})
                .values_list("ubn", flat=True))
     labels, relations = dict(Donor.Kind.choices), dict(OrgPartner.Relation.choices)
