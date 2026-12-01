@@ -268,8 +268,47 @@ export function ErrorBox({ title, children }: { title: string; children?: ReactN
   );
 }
 
+/** 骨架：淺灰底，一道玻璃青的光掃過（LK-130；動畫在 globals.css 的 .skeleton-shine） */
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded bg-ink-200 ${className}`} aria-hidden />;
+  return <div className={`skeleton-shine rounded bg-ink-200 ${className}`} aria-hidden />;
+}
+
+const FOLDER_PATH = "M9 0h22l8 9h38a9 9 0 0 1 9 9v49a9 9 0 0 1-9 9H9a9 9 0 0 1-9-9V9a9 9 0 0 1 9-9z";
+
+/** 清單骨架上方的小提示：玻璃青小資料夾＋載入中（LK-130） */
+export function LoadingHint() {
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm text-ink-600">
+      <svg viewBox="0 0 86 76" className="loader-bob h-4 w-5" aria-hidden>
+        <path d={FOLDER_PATH} fill="var(--color-brand-400)" fillOpacity={0.85} />
+      </svg>
+      <span className="loader-dots">載入中</span>
+    </p>
+  );
+}
+
+/** 整頁在等資料時：資料夾打開、紙張探出來（LK-130「翻檔案」；動畫在 globals.css 的 .loader-*） */
+export function PageLoader() {
+  return (
+    <div role="status" className="flex min-h-[50vh] flex-col items-center justify-center gap-4 py-16" aria-busy>
+      <svg viewBox="0 0 96 96" className="h-24 w-24 overflow-visible" aria-hidden>
+        <path
+          fill="var(--color-brand-900)"
+          d="M14 18h18l7 8h37a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6V24a6 6 0 0 1 6-6z"
+        />
+        <rect className="loader-sheet" x="18" y="30" width="54" height="40" rx="3" />
+        <rect className="loader-sheet" style={{ animationDelay: "150ms" }} x="24" y="34" width="54" height="40" rx="3" />
+        <rect className="loader-sheet" style={{ animationDelay: "300ms" }} x="30" y="38" width="50" height="38" rx="3" />
+        <path
+          className="loader-flap"
+          fill="var(--color-brand-400)"
+          fillOpacity={0.9}
+          d="M8 46h76a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6z"
+        />
+      </svg>
+      <p className="loader-dots text-sm tracking-widest text-ink-600">正在翻檔案</p>
+    </div>
+  );
 }
 
 export function SourceNote({ name, url }: { name: string; url: string }) {
