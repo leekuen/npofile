@@ -32,7 +32,8 @@ async function HomeBody({ searchParams }: { searchParams: Promise<Search> }) {
   const round = Math.max(Number.parseInt(typeof sp.round === "string" ? sp.round : "", 10) || 0, 0);
   return (
     <div className="space-y-6">
-      <ModeTabs mode={db ? "db" : "guide"} />
+      {/* 登陸頁（LK-123）不放模式切換：由主視覺與入口卡分流；點進領域後的切換鈕在 HomeGuide 裡 */}
+      {db && <ModeTabs mode="db" />}
       {db ? (
         <Suspense fallback={<OrgSearchSkeleton />}>
           <OrgSearch

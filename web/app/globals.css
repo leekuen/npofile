@@ -54,6 +54,39 @@
   box-shadow: var(--shadow-card), inset 0 0 0 1px var(--color-ink-200);
 }
 
+/*
+ * LK-123 首頁登陸頁
+ * bleed：整條色帶往左右鋪滿視窗，但不改版面寬度（內容仍對齊 max-w-6xl）。顏色用 --bleed 指定
+ * folder：品牌的資料夾外形——左上一塊凸出的標籤、左上角是直角
+ * landing-hero 的兩團光用百分比橢圓，確保在內容框邊緣前淡到 0（否則和左右鋪出去的純色接不起來）
+ */
+@utility bleed {
+  background-color: var(--bleed);
+  box-shadow: 0 0 0 100vmax var(--bleed);
+  clip-path: inset(0 -100vmax);
+}
+@utility folder-plain {
+  border-radius: 0 2rem 2rem 2rem;
+}
+@utility folder {
+  border-radius: 0 1.5rem 1.5rem 1.5rem;
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    width: 42%;
+    height: 1.6rem;
+    border-radius: 0.9rem 0.9rem 0 0;
+    background: inherit;
+  }
+}
+.landing-hero {
+  background-image:
+    radial-gradient(ellipse 30% 55% at 70% 45%, rgb(86 194 176 / 0.28), transparent 100%),
+    radial-gradient(ellipse 20% 35% at 22% 100%, rgb(42 168 145 / 0.2), transparent 100%);
+}
+
 html {
   color-scheme: light;
   scroll-padding-top: 5rem;
