@@ -335,7 +335,72 @@ nav a[aria-current="page"].border-b-2:not([data-ink])::after {
   to { transform: none; opacity: 1; }
 }
 
+/* 載入中（LK-130）：骨架掃光、整頁「翻檔案」、清單小資料夾。不動時就是靜止的圖 */
+/* 光是疊在底色上的半透明一道，底色仍由 bg-* 決定（深色主視覺上的骨架才不會變成淺灰） */
+@layer components {
+  .skeleton-shine {
+    background-image: linear-gradient(100deg, transparent 30%, rgb(86 194 176 / 0.28) 50%, transparent 70%);
+    background-size: 300% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
+  }
+}
+.loader-sheet {
+  fill: #fff;
+  stroke: var(--color-ink-200);
+  stroke-width: 1.2;
+  transform-box: fill-box;
+  transform-origin: bottom;
+}
+.loader-flap {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.loader-dots::after {
+  content: "…";
+}
+@keyframes skeleton-shine {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@keyframes loader-sheet {
+  0%, 15% { transform: translateY(14px); }
+  45%, 60% { transform: translateY(-10px); }
+  90%, 100% { transform: translateY(14px); }
+}
+@keyframes loader-flap {
+  0%, 10% { transform: perspective(300px) rotateX(0); }
+  40%, 65% { transform: perspective(300px) rotateX(38deg); }
+  95%, 100% { transform: perspective(300px) rotateX(0); }
+}
+@keyframes loader-dots {
+  0% { content: ""; }
+  25% { content: "．"; }
+  50% { content: "．．"; }
+  75% { content: "．．．"; }
+}
+@keyframes loader-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .skeleton-shine {
+    animation: skeleton-shine 1.6s ease-in-out infinite;
+  }
+  .loader-sheet {
+    animation: loader-sheet 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .loader-flap {
+    animation: loader-flap 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .loader-dots::after {
+    animation: loader-dots 1.2s steps(4) infinite;
+  }
+  .loader-bob {
+    animation: loader-bob 1.6s ease-in-out infinite;
+  }
+
   /* 首頁範例檔案卡：前面那張輕輕浮、後面那張慢慢晃；折線畫出來 */
   .file-float {
     animation: float 7s ease-in-out infinite;

@@ -7,7 +7,7 @@ import { ApiUnavailableError, getDonor } from "@/lib/server-api";
 import type { CompanyEsg, DonorDetail, DonorDisasters } from "@/lib/types";
 
 import { DonorTrendChart } from "./financial-chart";
-import { Card, ErrorBox, PageHeader, Skeleton, SourceNote, TextLink } from "./ui";
+import { Card, ErrorBox, PageHeader, SourceNote, TextLink, PageLoader } from "./ui";
 
 export async function DonorDetailView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -379,14 +379,5 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function DonorDetailSkeleton() {
-  return (
-    <div className="space-y-6" aria-busy>
-      <Skeleton className="h-4 w-24" />
-      <div className="flex flex-col gap-4 sm:flex-row sm:justify-between">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-28 w-full sm:w-72" />
-      </div>
-      <Skeleton className="h-48 w-full" />
-    </div>
-  );
+  return <PageLoader />;
 }

@@ -7,7 +7,7 @@ import { ApiUnavailableError, getCategory } from "@/lib/server-api";
 import type { CategoryOverview } from "@/lib/types";
 
 import { PenaltyLevelTag } from "./penalty-level";
-import { Card, EmptyState, ErrorBox, PageHeader, LevelBadge, SectionHeading, Skeleton, Stat, TextLink } from "./ui";
+import { Card, EmptyState, ErrorBox, PageHeader, LevelBadge, SectionHeading, Stat, TextLink, PageLoader } from "./ui";
 
 function listHref(c: CategoryOverview) {
   if (c.dimension === "target") return `/?target=${c.code}`;
@@ -164,15 +164,5 @@ function OrgList({ rows }: { rows: { ubn: string; name: string; city: string; ri
 }
 
 export function CategoryOverviewSkeleton() {
-  return (
-    <div className="space-y-6" aria-busy>
-      <Skeleton className="h-4 w-32" />
-      <Skeleton className="h-9 w-1/2" />
-      <Skeleton className="h-20 w-full max-w-2xl" />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Skeleton className="h-64 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    </div>
-  );
+  return <PageLoader />;
 }
