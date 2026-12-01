@@ -97,6 +97,26 @@
     </div>
 
     <div class="pv-box">
+      <h2>訪客地區</h2>
+      {% if s.countries %}
+      <table class="pv-table">
+        {% for r in s.countries %}
+        <tr><td>{{ r.name }}{% if r.country %} <span class="pv-note">{{ r.country }}</span>{% endif %}<div class="pv-meter"><span style="width: {{ r.pct }}%"></span></div></td><td class="num">{{ r.n|intcomma }} 頁・{{ r.v|intcomma }} 人次</td></tr>
+        {% endfor %}
+      </table>
+      {% if s.cities %}
+      <h2 style="margin-top: 14px">城市（前 15）</h2>
+      <table class="pv-table">
+        {% for r in s.cities %}
+        <tr><td>{{ r.city }} <span class="pv-note">{{ r.country_name }}</span></td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      {% endif %}
+      {% else %}<div class="pv-empty">這段期間還沒有瀏覽紀錄。</div>{% endif %}
+      <div class="pv-note">由 Cloudflare 依連線位置推估（不存 IP）；「未知」含 12/1 以前的舊紀錄。「人次」是每天各算的不重複訪客加總。</div>
+    </div>
+
+    <div class="pv-box">
       <h2>裝置與頁面種類</h2>
       <table class="pv-table">
         {% for r in s.devices %}
@@ -111,7 +131,8 @@
 
   <p class="pv-note">
     開始記錄：{% if s.first_at %}{{ s.first_at|date:"Y/m/d H:i" }}，累計 {{ s.total_all_time|intcomma }} 次瀏覽{% else %}還沒有任何紀錄{% endif %}。
-    不存 IP、不設 cookie；機器人與 10 秒內重複的同一頁不算；紀錄保留 400 天。
+    不存 IP、不設 cookie；機器人與 10 秒內重複的同一頁不算；紀錄保留 400 天。<br>
+    自己人不算：登入後台的管理員看前台不記；任一瀏覽器打開一次 <code>/?notrack=1</code> 之後就不再記（<code>/?notrack=0</code> 恢復）。
   </p>
 </div>
 {% endblock %}
