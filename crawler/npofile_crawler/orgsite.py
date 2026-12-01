@@ -528,12 +528,12 @@ def download_list(client: PoliteClient, d: DocLink) -> list[Item]:
     """下載一份年度捐贈名單清冊、讀出名稱與金額（LK-48）。下載失敗、格式讀不了回空的；掃描檔照樣回傳（scanned）。
     一份檔裡接受、支付兩段接著放的，拆成兩份（第二段的網址加上「#方向」，LK-110）。"""
     try:
-        resp = client.get(download_url(d.url))
-    except Exception as exc:
+        resp = client.get(download_url(d.url), max_bytes=MAX_PDF_BYTES)  # 串流讀、超過上限就中止（LK-155）
+    except Exception as exc:  # 含超過上限（ResponseTooLarge）
         log.info("orgsite: list download failed %s (%s)", d.url, exc)
         return []
     body = resp.content
-    if len(body) > MAX_PDF_BYTES:
+    if len(body) > MAX_PDF_BYTES:  # 測試用的假 client 不會中止，這裡再擋一次
         return []
     parsed = annual_donors.parse(d.url, body, resp.headers.get("content-type", ""))
     if parsed is None:
@@ -554,8 +554,8 @@ def download_list(client: PoliteClient, d: DocLink) -> list[Item]:
 
 def download_pdf(client: PoliteClient, url: str) -> bytes | None:
     try:
-        resp = client.get(download_url(url))
-    except Exception as exc:
+        resp = client.get(download_url(url), max_bytes=MAX_PDF_BYTES)  # 串流讀、超過上限就中止（LK-155）
+    except Exception as exc:  # 含超過上限（ResponseTooLarge）
         log.info("orgsite: download failed %s (%s)", url, exc)
         return None
     body = resp.content

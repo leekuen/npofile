@@ -294,8 +294,8 @@ def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots
         if not robots.allowed(cand.url):
             continue
         try:
-            got = client.get(cand.url)
-        except Exception as exc:  # 一張圖讀不到就試下一張
+            got = client.get(cand.url, max_bytes=MAX_IMAGE_BYTES)  # 超過上限中途就中止（LK-155）
+        except Exception as exc:  # 一張圖讀不到（含太大）就試下一張
             log.info("logo: %s %s failed: %s", cand.method, cand.url, exc)
             continue
         if len(got.content) > MAX_IMAGE_BYTES or "svg" in got.headers.get("content-type", ""):
