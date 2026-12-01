@@ -43,7 +43,7 @@ LK-68 只替「有官網」的組織抓 Logo，但 10.2 萬家裡只有約 2,000
 - 驗證：首頁打得開、轉址後不是社群網站、而且寫著組織名稱（全名、去掉法人類別、去掉中華民國／臺灣、去掉「社會福利慈善事業」這類通用詞，四個字以上；台／臺視為同字）才收。同時驗 8 個網站、每站每秒一個請求，逾時 15 秒。
 - 直接上架（同 LK-61 方向：不是編造的資料直接公開），紀錄裡寫來源名冊、怎麼找到的、首頁寫著哪個名稱。
 - 排程：每週一 11:00（最多 60 分鐘），不進每晚 crawl all；排在 11:30 找標誌之前，新補的官網當天就找標誌。
-- 官網網址整理：「http://null」「無」「NA」、email、缺 http、多打的斜線，存之前先整理；migration orgs 0031 清既有資料。
+- 官網網址整理：「http://null」「無」「NA」、email、缺 http、多打的斜線，存之前先整理；migration orgs 0032 清既有資料（stage 已有 0031_lk122，改號）。
 - Logo（orgsite_logo）：同時找 8 個網站（`LOGO_WORKERS`，預設 8），每站仍每秒一個請求、逾時 15 秒；排程改每天 11:30，
   同一家一週只找一次，官網網址換了隔天就找。
 - 欄位權限：不涉及（官網原本就是公開欄位，誰看得到不變；只是有值的組織變多）。
@@ -80,7 +80,7 @@ LK-68 只替「有官網」的組織抓 Logo，但 10.2 萬家裡只有約 2,000
 
 - Logo 加速 149b936：`logo.fetch(workers=)` 用 ThreadPoolExecutor，每個網站自己一個 PoliteClient（min_interval 照舊）；名單產生器只在主執行緒讀（會寫 OrgLogoCheck）。
   `logo_targets.targets()` 加一週內找過且官網沒換的跳過（--ubn 不管）。
-- 網址整理 e493169：`crawler/npofile_crawler/website.py`（clean、email_domain），mohw／twnpos 解析與 ingest 的官網都先整理；orgs 0031 清既有資料。
+- 網址整理 e493169：`crawler/npofile_crawler/website.py`（clean、email_domain），mohw／twnpos 解析與 ingest 的官網都先整理；orgs 0032 清既有資料（stage 已有 0031_lk122，改號）。
 - 補官網：`crawler/npofile_crawler/websites.py`、來源 org_websites、Item 種類 website、crawling 0016；社創登錄快照 `crawler/npofile_crawler/data/sic_168969.csv`（366 家非公司組織，33 KB）。
   Wikidata 規定 User-Agent 要附聯絡方式，不然 403 → 這支請求附本站網址。
 - 本機試跑（11-30 正式站複本、本機沒設 MOENV_API_KEY）：4 分鐘，需要找的 100,632 家，補上 125 家。

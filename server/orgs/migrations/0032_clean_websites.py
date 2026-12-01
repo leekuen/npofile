@@ -20,6 +20,6 @@ def clean_websites(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("orgs", "0030_penalty_subsidy_stop")]
+    dependencies = [("orgs", "0031_lk122_also_report")]
 
     operations = [migrations.RunPython(clean_websites, migrations.RunPython.noop)]
