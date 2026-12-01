@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { jsonLdString, orgFaq, orgSummarySentence, orgTitle } from "@/lib/org-seo";
+import { jsonLdString, orgCitation, orgFaq, orgSummarySentence, orgTitle } from "@/lib/org-seo";
 import { orgPageJsonLd } from "@/lib/structured-data";
 import { absoluteUrl } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
@@ -48,6 +48,7 @@ import {
 } from "./org-overview";
 import { PeerFunders } from "./peer-funders";
 import { SocialLinks } from "./org-updates";
+import { CiteCopy } from "./cite-copy";
 import { PenaltyLevelTag } from "./penalty-level";
 import { Card, EmptyState, ErrorBox, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
 
@@ -1601,6 +1602,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
           </p>
           {/* 一句話講完這頁的重點（LK-79）：搜尋引擎與 AI 直接引用，文字要留在頁面裡 */}
           <p className="text-xs leading-relaxed text-pretty text-ink-600">{orgSummarySentence(org)}</p>
+          <CiteCopy text={orgCitation(org, absoluteUrl(`/orgs/${org.ubn}`))} />
         </div>
       </div>
       <CourtRegistrationsCard regs={org.court_registrations} />
