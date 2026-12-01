@@ -13,6 +13,7 @@ from .models import (
     AnnualFundraising,
     CompanyESG,
     CourtRegistration,
+    DisasterDonation,
     Donation,
     DonationCode,
     Donor,
@@ -536,6 +537,18 @@ class DonationAdmin(admin.ModelAdmin):
     @admin.display(description="捐款人")
     def donor_display(self, obj):
         return obj.donor.name if obj.donor_id else (obj.donor_name or "匿名")
+
+
+@admin.register(DisasterDonation)
+class DisasterDonationAdmin(admin.ModelAdmin):
+    """政府賑災專戶的法人捐款（LK-113）：只在企業頁「災害捐款」一段顯示，不算進組織與捐款總額。"""
+
+    list_display = ("donor_name", "donor", "campaign", "recipient", "amount", "donated_on", "source_name")
+    list_filter = ("campaign", "recipient", "source_name")
+    search_fields = ("donor_name", "donor__name", "donor__ubn", "campaign")
+    autocomplete_fields = ("donor",)
+    list_select_related = ("donor",)
+    date_hierarchy = "donated_on"
 
 
 @admin.register(Donor)

@@ -30,6 +30,7 @@ from orgs.models import (
     AnnualDonorList,
     AnnualFundraising,
     CompanyESG,
+    DisasterDonation,
     Donation,
     DonationCode,
     Donor,
@@ -61,7 +62,7 @@ BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
-              "mission": 13, "impact": 14, "logo": 15, "website": 16}
+              "mission": 13, "impact": 14, "logo": 15, "website": 16, "relief": 17}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -70,7 +71,7 @@ PROJECT_FIELDS = (
 )
 DATE_FIELDS = {"start_date", "end_date", "result_filed_on", "closed_filed_on", "result_due_on", "closed_due_on"}
 # 名冊類（LK-32）：對不到組織也照樣存（前台不顯示、後台可查），不算失敗
-ORGLESS_KINDS = {"registry", "einvoice"}
+ORGLESS_KINDS = {"registry", "einvoice", "relief"}  # relief：政府賑災專戶的法人捐款（LK-113），受款方不是組織
 
 
 def record_source_name(source: CrawlerSource) -> str:
@@ -423,6 +424,8 @@ def _apply_records(records: list[CrawlRecord], status: str, user) -> tuple[int, 
         if rec.kind == "court_reg" or rec.kind in ORGLESS_KINDS:  # 對不到組織也照存（法院公告 LK-31、名冊 LK-32），不算失敗
             if rec.kind == "court_reg":
                 _apply_court_registration(rec, org, record_source_name(sources[rec.source_id]))
+            elif rec.kind == "relief":
+                _apply_relief(rec, record_source_name(sources[rec.source_id]))
             else:
                 _apply_registry(rec, org, record_source_name(sources[rec.source_id]))
             rec.organization = org
@@ -645,6 +648,56 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         existing.save()
     else:
         rec.review_note = f"同一筆捐款已經從「{existing.source_name}」收過，沒有重複記"
+
+
+_esg_cache: dict[str, tuple[int, dict[str, str]]] = {}
+
+
+def _esg_ubns() -> dict[str, str]:
+    """上市櫃公司名冊（LK-39）：比對用名稱 → 統編。公司數變了才重建。"""
+    n = CompanyESG.objects.count()
+    cached = _esg_cache.get("esg")
+    if cached is None or cached[0] != n:
+        names: dict[str, str] = {}
+        for name, ubn in CompanyESG.objects.exclude(ubn="").order_by("report_year").values_list("name", "ubn"):
+            names[donor_names.identity_key(name)[:200]] = ubn  # 新年度的蓋掉舊的
+        cached = _esg_cache["esg"] = (n, names)
+    return cached[1]
+
+
+def _relief_donor(d: dict) -> Donor:
+    """賑災專戶清冊上的法人（LK-113）→ 捐款人。統編的來源依序：名稱後面寫的統編、上市櫃公司名冊（LK-39）同名的、
+    站上組織（含營業稅籍名冊補進來的財團法人，LK-62）同名的；統編對得到既有捐款人就用那一位，否則用名稱對（台／臺、(股) 不同也算同一位），
+    都沒有才新建（企業或團體）。"""
+    name, ubn = d.get("donor_name") or "", d.get("donor_ubn") or ""
+    key = donor_names.identity_key(name)[:200]
+    kind = Donor.Kind.GROUP if d.get("donor_kind") == "group" else Donor.Kind.COMPANY
+    if not ubn:
+        ubn = _esg_ubns().get(key, "")
+    if not ubn and kind == Donor.Kind.GROUP and (hit := org_matcher(loose_prefix=False).match(name)):
+        ubn = hit[0]
+    if ubn:
+        same = Donor.objects.filter(ubn=ubn, kind__in=Donor.PUBLIC_KINDS).order_by("id").first()
+        if same:
+            return same
+    donor = _donors_for([{"name": name, "kind": kind}])[key]
+    if ubn and not donor.ubn:
+        donor.ubn = ubn
+        donor.save(update_fields=["ubn"])
+    return donor
+
+
+def _apply_relief(rec: CrawlRecord, source_name: str) -> None:
+    """一列賑災專戶的法人捐款＝一筆災害捐款（LK-113）。只進 DisasterDonation：不建 Donation、不掛組織，
+    所以企業捐款總額、排名、組織頁都不受影響。同來源同編號的再抓到就更新。"""
+    d = rec.payload
+    donor = _relief_donor(d)
+    DisasterDonation.objects.update_or_create(
+        source_name=source_name, external_id=rec.external_id,
+        defaults={"donor": donor, "donor_name": (d.get("donor_name") or "")[:200], "campaign": (d.get("campaign") or "")[:100],
+                  "recipient": (d.get("recipient") or "")[:100], "amount": d.get("amount") or 0,
+                  "donated_on": _date(d.get("donated_on")), "source_url": rec.source_url},
+    )
 
 
 MISSION_RANK = {OrgMission.Origin.REGISTRY: 3, OrgMission.Origin.TWNPOS: 2, OrgMission.Origin.WEBSITE: 1}

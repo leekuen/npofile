@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from . import (bank_gifts, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission,
-               moe_foundations, mohw, orgsite, procurement, registries, subsidy_stop, swft, twnpos, violations, wabay, websites)
+               moe_foundations, mohw, orgsite, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites)
 from .http import PoliteClient
 from .items import Item
 
@@ -193,6 +193,13 @@ SOURCES = {
                "實物捐贈金額空白、項目照原文顯示；沒有逐筆日期的記期間最後一天並在用途寫明期間。受贈單位對不到組織的進審核清單，前台不出現。"
                "robots.txt 擋的、機器人驗證的頁不讀；每 7 天讀一次，「每次最多抓幾筆」算的是銀行數",
                options=("since_roc", "orgs", "bank_pages", "bank_reader", "bank_stats"), every_days=7),
+        # LK-113：衛福部賑災專戶公開徵信的法人捐款（受款方是政府專戶，只在企業頁列「災害捐款」，不掛組織、不併進捐款總額）
+        Source("mohw_relief", relief.SOURCE_NAME, relief.INDEX, True, relief.fetch,
+               "政府公開資料：衛福部賑災專戶每半年公告的捐贈清冊（每個災害一張工作表）與大災害專案專區的逐日清冊"
+               "（土耳其震災、0402 臺鐵事故）。只收名稱看得出是公司、基金會、協會、寺廟等法人的列，個人、匿名、"
+               "名字遮蔽的（113 年起全部遮蔽）在抓取時就丟掉；近 5 年以前的不收。清冊每半年才更新，每 30 天跑一次就夠；"
+               "「每次最多抓幾筆」算的是檔案數",
+               options=("since_roc", "listed"), every_days=30),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",

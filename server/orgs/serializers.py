@@ -347,12 +347,17 @@ class DonorDetailSerializer(DonorListSerializer):
     fields_breakdown = serializers.SerializerMethodField()
     overview = serializers.SerializerMethodField()
     esg = serializers.SerializerMethodField()
+    disasters = serializers.SerializerMethodField()
 
     class Meta(DonorListSerializer.Meta):
         fields = DonorListSerializer.Meta.fields + (
             "registered_name", "representative", "capital", "address", "organizations", "donations", "fields_breakdown",
-            "overview", "esg",
+            "overview", "esg", "disasters",
         )
+
+    def get_disasters(self, obj):
+        """災害捐款（LK-113）：捐進政府賑災專戶的錢，不併進 total、overview（見 donor_rules.donor_disasters）。"""
+        return donor_rules.donor_disasters(obj)
 
     def get_esg(self, obj):
         """上市櫃公司 ESG（LK-39）：只有對到的企業才有，只給最新一個報告年度；沒填的欄位是 null／空字串。"""
