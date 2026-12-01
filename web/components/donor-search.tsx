@@ -33,7 +33,7 @@ function href(query: DonorQuery, patch: Partial<DonorQuery>) {
 }
 
 function readQuery(sp: Search): DonorQuery {
-  return { q: pick(sp, "q"), kind: pick(sp, "kind"), page: pick(sp, "page") || "1" };
+  return { q: pick(sp, "q"), kind: pick(sp, "kind"), policy: pick(sp, "policy") === "1" ? "1" : "", page: pick(sp, "page") || "1" };
 }
 
 /** 色帶裡的搜尋（LK-126）：關鍵字用打的；類型只有三種，改成點的（點了立刻換，不用再按查詢） */
@@ -41,8 +41,9 @@ export async function DonorSearchForm({ searchParams }: { searchParams: Promise<
   const query = readQuery(await searchParams);
   return (
     <div className="max-w-2xl space-y-4">
-      <form key={`${query.q}|${query.kind}`} action="/donors" method="get" role="search">
+      <form key={`${query.q}|${query.kind}|${query.policy}`} action="/donors" method="get" role="search">
         {query.kind && <input type="hidden" name="kind" value={query.kind} />}
+        {query.policy && <input type="hidden" name="policy" value={query.policy} />}
         <HeroSearch id="donor-q" label="企業或團體名稱、統一編號" defaultValue={query.q} placeholder="例：銀行、22099131" submit="查詢" />
       </form>
       <ul aria-label="類型" className="flex flex-wrap gap-2">
@@ -64,7 +65,32 @@ export async function DonorSearchForm({ searchParams }: { searchParams: Promise<
           );
         })}
       </ul>
+      {/* LK-144：銀行依政策捐給信用保證基金的錢預設不算，打開才算進排行 */}
+      <PolicyToggle query={query} />
     </div>
+  );
+}
+
+function PolicyToggle({ query }: { query: DonorQuery }) {
+  const on = query.policy === "1";
+  return (
+    <Link
+      href={href(query, { policy: on ? "" : "1", page: "1" })}
+      role="switch"
+      aria-checked={on}
+      scroll={false}
+      className="inline-flex min-h-11 items-center gap-2 text-sm text-white/85 hover:text-white"
+    >
+      <span
+        aria-hidden
+        className={`grid size-5 shrink-0 place-items-center rounded border text-xs font-bold ${
+          on ? "border-white bg-white text-brand-900" : "border-white/50"
+        }`}
+      >
+        {on ? "✓" : ""}
+      </span>
+      含政策性捐助（信用保證基金等）
+    </Link>
   );
 }
 
@@ -88,6 +114,7 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
   const chips = [
     query.q && { label: `關鍵字：${query.q}`, clear: { q: "" } },
     query.kind && { label: KINDS.find((k) => k.value === query.kind)?.label ?? query.kind, clear: { kind: "" } },
+    query.policy && { label: "含政策性捐助", clear: { policy: "" } },
   ].filter(Boolean) as { label: string; clear: Partial<DonorQuery> }[];
 
   const current = Number(query.page) || 1;
@@ -116,7 +143,7 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
       </div>
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82） */}
-      <Swap k={`${query.q}|${query.kind}|${current}`}>
+      <Swap k={`${query.q}|${query.kind}|${query.policy}|${current}`}>
         {page.results.length === 0 ? (
           <EmptyState title="找不到符合條件的企業或團體">換個關鍵字，或移除上面的條件再試一次。</EmptyState>
         ) : (

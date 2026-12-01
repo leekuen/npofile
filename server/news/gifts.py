@@ -167,7 +167,7 @@ def for_org(org) -> list[dict]:
 
     rows = list(_visible().filter(organization=org).select_related("donor_org")[:MAX_SHOWN])
     # 企業頁只開給近 5 年有捐款紀錄的捐款人：沒有頁面的不給代號，前台就不放連結
-    with_page = set(donor_rules.public_donors().filter(pk__in={g.donor_id for g in rows if g.donor_id})
+    with_page = set(donor_rules.public_donors(with_pages=True).filter(pk__in={g.donor_id for g in rows if g.donor_id})
                     .values_list("pk", flat=True)) if any(g.donor_id for g in rows) else set()
     return [{"donor_name": g.donor_name, "donor_id": g.donor_id if g.donor_id in with_page else None,
              "donor_ubn": g.donor_org.ubn if g.donor_org else None, **_common(g)} for g in rows]

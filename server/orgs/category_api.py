@@ -7,7 +7,7 @@ from django.http import Http404
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from . import donor_rules, period, scoring, taxonomy
+from . import donor_rules, period, policy_funding, scoring, taxonomy
 from .categorize import org_filter_q
 from .models import Donation, Donor, OrgCategory, Organization, Penalty
 
@@ -128,8 +128,9 @@ def category_overview(request, code):
 
 
 def donor_field_breakdown(donor: Donor) -> list[dict]:
-    """企業捐給哪些領域：依受捐組織的大類加總；組織屬多個大類時各算全額（口徑見 LK-09）。"""
-    donations = donor.donations.filter(period.donation_q())
+    """企業捐給哪些領域：依受捐組織的大類加總；組織屬多個大類時各算全額（口徑見 LK-09）。
+    政策性捐助不算（LK-144）：跟企業頁總額同口徑。"""
+    donations = donor.donations.filter(period.donation_q()).filter(policy_funding.general_q())
     org_totals = {r["organization"]: r["total"] for r in donations.values("organization").annotate(total=Sum("amount"))}
     if not org_totals:
         return []

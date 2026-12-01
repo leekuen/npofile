@@ -3,7 +3,7 @@ from news import services as news_services
 from updates import services as updates_services
 from rest_framework import serializers
 
-from . import category_api, company_esg, donor_rules, period, scoring, spending
+from . import category_api, company_esg, donor_rules, period, policy_funding, scoring, spending
 from . import impact as org_impact
 from . import logo as org_logo
 from . import mission as org_mission
@@ -349,13 +349,15 @@ class DonorDonationSerializer(serializers.ModelSerializer):
     org_ubn = serializers.CharField(source="organization.ubn")
     org_name = serializers.CharField(source="organization.name")
     project_name = serializers.CharField(source="project.name", default="")
+    # 捐給政策性捐助受贈單位（信用保證基金等）的：前台標「政策性捐助」，不算進總額（LK-144）
+    policy = serializers.BooleanField(source="organization.policy_funding")
 
     purpose = serializers.SerializerMethodField()
 
     class Meta:
         model = Donation
         fields = ("id", "donated_on", "year", "month_only", "amount", "amount_note", "purpose", "org_ubn", "org_name", "project_name",
-                  "source_name", "source_url")
+                  "source_name", "source_url", "policy")
 
     def get_purpose(self, obj):
         return donor_rules.clean_purpose(obj.purpose)
@@ -371,12 +373,20 @@ class DonorDetailSerializer(DonorListSerializer):
     partner_orgs = serializers.SerializerMethodField()
     # 新聞提到的捐贈（LK-116）：不算進捐款總額與排名
     news_gifts = serializers.SerializerMethodField()
+    # 政策性捐助（LK-144）：不算在 total、overview、fields_breakdown 裡，另外寫出金額；沒有是 null
+    policy = serializers.SerializerMethodField()
 
     class Meta(DonorListSerializer.Meta):
         fields = DonorListSerializer.Meta.fields + (
             "registered_name", "representative", "capital", "address", "organizations", "donations", "fields_breakdown",
-            "overview", "esg", "disasters", "partner_orgs", "news_gifts",
+            "overview", "esg", "disasters", "partner_orgs", "news_gifts", "policy",
         )
+
+    def get_policy(self, obj):
+        count = getattr(obj, "policy_count", 0)
+        if not count:
+            return None
+        return {"total": obj.policy_total, "count": count, "label": policy_funding.LABEL}
 
     def get_disasters(self, obj):
         """災害捐款（LK-113）：捐進政府賑災專戶的錢，不併進 total、overview（見 donor_rules.donor_disasters）。"""

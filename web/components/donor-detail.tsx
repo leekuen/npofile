@@ -23,6 +23,8 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
   if (!donor) notFound();
 
   const shown = donor.donations.length;
+  // 明細也列政策性捐助（LK-144），筆數要加回去才比得出「最近 N 筆」
+  const allCount = donor.donation_count + (donor.policy?.count ?? 0);
   const ov = donor.overview;
 
   return (
@@ -37,6 +39,11 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
             <p className="mt-1 text-sm text-ink-600">
               捐給 {formatNumber(donor.org_count)} 個組織，共 {formatNumber(donor.donation_count)} 筆
             </p>
+            {donor.policy && (
+              <p className="mt-2 border-t border-ink-200 pt-2 text-sm text-ink-600">
+                不含{donor.policy.label} <span className="tabular-nums">{formatMoney(donor.policy.total)}</span>
+              </p>
+            )}
           </Card>
         }
       >
@@ -46,7 +53,8 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
         </p>
       </PageHeader>
 
-      <Overview donor={donor} />
+      {/* 只捐政策性捐助的（LK-144）：概況四格全是不算的，整塊不出現，頁首總額旁已寫出政策性捐助金額 */}
+      {donor.donation_count > 0 && <Overview donor={donor} />}
 
       {ov.active_years.length >= 2 && (
         <section>
@@ -87,6 +95,7 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
                 <span className="min-w-0 flex-1 break-words">
                   <TextLink href={`/orgs/${o.ubn}?tab=donations`}>{o.name}</TextLink>
                   <span className="ml-2 text-xs text-ink-500 tabular-nums">{formatNumber(o.count)} 筆</span>
+                  {o.policy && <PolicyTag className="ml-2" />}
                   <span className="mt-1 flex flex-wrap items-center gap-1 text-xs">
                     {o.years.map((y) => (
                       <span key={y} className="rounded bg-brand-50 px-1.5 tabular-nums text-brand-800">
@@ -114,7 +123,7 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
 
       <section>
         <h2 className="mb-3 font-display text-xl font-bold text-ink-900">
-          捐款明細{shown < donor.donation_count ? `（最近 ${formatNumber(shown)} 筆）` : ""}
+          捐款明細{shown < allCount ? `（最近 ${formatNumber(shown)} 筆）` : ""}
         </h2>
         <Card className="overflow-x-auto p-0 sm:p-0">
           <table className="w-full text-sm">
@@ -132,6 +141,7 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
                   <td className="px-3 py-2 tabular-nums whitespace-nowrap">{formatDonationWhen(d)}</td>
                   <td className="px-3 py-2">
                     <TextLink href={`/orgs/${d.org_ubn}?tab=donations`}>{d.org_name}</TextLink>
+                    {d.policy && <PolicyTag className="ml-2" />}
                     {d.project_name && <span className="block text-xs text-ink-600">{d.project_name}</span>}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{d.amount_note || formatMoney(d.amount)}</td>
@@ -151,6 +161,11 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
       </section>
     </div>
   );
+}
+
+/** 政策性捐助（LK-144）：銀行依政策捐給信用保證基金這類單位的錢，照列但不算進總額 */
+function PolicyTag({ className = "" }: { className?: string }) {
+  return <span className={`inline-block rounded bg-ink-100 px-1.5 text-xs whitespace-nowrap text-ink-700 ${className}`}>政策性捐助</span>;
 }
 
 /** 災害捐款（LK-113）：捐進政府賑災專戶的錢，受款方不是組織，不併進頁首的捐款總額。 */
@@ -216,14 +231,17 @@ function FieldBreakdown({ rows }: { rows: DonorDetail["fields_breakdown"] }) {
 /** 捐款概況四格（LK-38）：只放客觀數字，不打分數。 */
 function Overview({ donor }: { donor: DonorDetail }) {
   const ov = donor.overview;
-  const pct = Math.max(1, Math.ceil((ov.rank / Math.max(ov.rank_of, 1)) * 100));
+  const pct = ov.rank === null ? 0 : Math.max(1, Math.ceil((ov.rank / Math.max(ov.rank_of, 1)) * 100));
   const stats: { label: string; value: string; note?: string }[] = [
-    {
-      label: `${donor.kind_label}排名`,
-      value: `第 ${formatNumber(ov.rank)} 名`,
-      // 「前 N%」不拆行（窄螢幕會斷成「前」與「1%」兩行）
-      note: `共 ${formatNumber(ov.rank_of)} 個${donor.kind_label}・前 ${pct}%`,
-    },
+    ov.rank === null
+      ? // 只捐政策性捐助的不排名（LK-144）
+        { label: `${donor.kind_label}排名`, value: "—", note: "只有政策性捐助，不列入排名" }
+      : {
+          label: `${donor.kind_label}排名`,
+          value: `第 ${formatNumber(ov.rank)} 名`,
+          // 「前 N%」不拆行（窄螢幕會斷成「前」與「1%」兩行）
+          note: `共 ${formatNumber(ov.rank_of)} 個${donor.kind_label}・前 ${pct}%`,
+        },
     {
       label: "持續支持",
       value: ov.active_years.length ? `${ov.active_years.length} 個年度` : "—",

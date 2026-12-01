@@ -14,13 +14,16 @@ export function donorTitle(donor: Pick<DonorDetail, "name">): string {
 }
 
 export function donorMetaDescription(
-  donor: Pick<DonorDetail, "name" | "ubn" | "kind_label" | "total" | "org_count" | "donation_count">,
+  donor: Pick<DonorDetail, "name" | "ubn" | "kind_label" | "total" | "org_count" | "donation_count"> & Partial<Pick<DonorDetail, "policy">>,
 ): string {
   const who = `${donor.name}（${donor.kind_label}${donor.ubn ? `，統一編號 ${donor.ubn}` : ""}）`;
+  // 政策性捐助（LK-144）不算在 total 裡：只有政策性捐助的另外寫，不寫成「沒有捐款紀錄」
   const what =
     donor.donation_count > 0
       ? `近 5 年公開捐款 ${formatMoney(donor.total)}，捐給 ${formatNumber(donor.org_count)} 個組織，共 ${formatNumber(donor.donation_count)} 筆`
-      : "近 5 年沒有公開捐款紀錄";
+      : donor.policy
+        ? `近 5 年只有政策性捐助（信用保證基金等）${formatMoney(donor.policy.total)}，共 ${formatNumber(donor.policy.count)} 筆`
+        : "近 5 年沒有公開捐款紀錄";
   return clip(`${who}${what}。${SOURCE_NOTE}`);
 }
 

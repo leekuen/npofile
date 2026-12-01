@@ -28,6 +28,12 @@ test("捐款企業描述：有統編就寫；沒有捐款紀錄不寫 0 元", ()
   assert.match(d, /（企業，統一編號 12345678）近 5 年沒有公開捐款紀錄/);
 });
 
+test("捐款企業描述：只有政策性捐助的寫出來，不寫成沒有捐款紀錄（LK-144）", () => {
+  const policy = { total: 1521004198, count: 5, label: "政策性捐助" };
+  const d = donorMetaDescription({ ...donor, total: 0, org_count: 0, donation_count: 0, policy });
+  assert.match(d, /近 5 年只有政策性捐助（信用保證基金等）1,521,004,198 元，共 5 筆/);
+});
+
 test("描述超過 160 字會截斷", () => {
   const d = donorMetaDescription({ ...donor, name: "長".repeat(200) });
   assert.equal(d.length, 160);

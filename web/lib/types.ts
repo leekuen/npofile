@@ -502,8 +502,8 @@ export interface DonorYear {
 }
 
 export interface DonorOverview {
-  /** 同類（企業或團體）依近 5 年總額的名次，同額同名次 */
-  rank: number;
+  /** 同類（企業或團體）依近 5 年總額的名次，同額同名次；只捐政策性捐助的不排名（null，LK-144） */
+  rank: number | null;
   rank_of: number;
   active_years: number[];
   first_donated_on: string | null;
@@ -534,8 +534,12 @@ export interface DonorDetail extends DonorSummaryRow {
     years: number[];
     /** 這個組織直接顯示的裁罰筆數（LK-57：近 5 年一般＋任何時期重大，跟組織頁頁首同口徑） */
     penalty_count: number;
+    /** 政策性捐助的受贈單位（信用保證基金等，LK-144）：排在一般捐款後面 */
+    policy: boolean;
   }[];
   overview: DonorOverview;
+  /** 政策性捐助（LK-144）：不算在 total、org_count、donation_count、overview、fields_breakdown 裡；沒有是 null */
+  policy: { total: number; count: number; label: string } | null;
   /** 上市櫃公司自己申報的 ESG（LK-39）；非上市櫃或對不到是 null */
   esg: CompanyEsg | null;
   /** 災害捐款（LK-113）：捐進政府賑災專戶的錢，不算在 total、overview 裡；沒有是 null */
@@ -556,7 +560,14 @@ export interface DonorDetail extends DonorSummaryRow {
     project_name: string;
     source_name: string;
     source_url: string;
+    /** 捐給政策性捐助受贈單位的（LK-144） */
+    policy: boolean;
   }[];
+}
+
+/** 合併掉的捐款人：舊網址回保留那筆的編號（LK-144） */
+export interface DonorMoved {
+  moved_to: number;
 }
 
 export interface CompanyEsg {

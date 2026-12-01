@@ -9,7 +9,7 @@ from rest_framework.generics import ListAPIView
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, donor_rules, home, name_search, peer_funders, period, scoring
+from . import badge, category_api, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
 from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Project
 from .serializers import (
@@ -213,7 +213,8 @@ class DonorList(ListAPIView):
 
     def get_queryset(self):
         params = self.request.query_params
-        qs = donor_rules.public_donors()
+        # 政策性捐助（信用保證基金等）預設不算；policy=1 才算進去（LK-144）
+        qs = donor_rules.public_donors(include_policy=params.get("policy") == "1")
         q = params.get("q", "").strip()
         if q:
             # 比對用名稱也查：打「台灣」找得到「臺灣」、打「(股)」找得到「股份有限公司」、不看空白與大小寫（LK-16）
@@ -235,7 +236,13 @@ class DonorList(ListAPIView):
 
 @api_view(["GET"])
 def donor_detail(request, pk):
-    donor = get_object_or_404(donor_rules.public_donors(), pk=pk)
+    donor = donor_rules.public_donors(with_pages=True).filter(pk=pk).first()
+    if donor is None:
+        # 管理員合併掉的捐款人（LK-144）：舊網址回保留那筆的編號，前台轉過去
+        moved = donor_merge.merged_into(pk)
+        if moved is not None:
+            return Response({"moved_to": moved})
+        raise Http404
     return Response(DonorDetailSerializer(donor).data)
 
 
