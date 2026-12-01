@@ -1,3 +1,4 @@
+from news import gifts as news_gifts
 from news import services as news_services
 from updates import services as updates_services
 from rest_framework import serializers
@@ -228,6 +229,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     impact = serializers.SerializerMethodField()
     # 近期新聞（LK-55）：依名稱自動比對的媒體報導，只有標題、媒體、日期、連結
     news = serializers.SerializerMethodField()
+    # 新聞提到的捐贈（LK-116）：AI 從新聞標題與前言整理，自成一類、不併進捐款金額；每筆附媒體名稱與原文連結
+    news_gifts = serializers.SerializerMethodField()
     # 近期動態（LK-69）：官網上的社群帳號與近 12 個月的官網文章標題；都沒有是 null
     updates = serializers.SerializerMethodField()
     # 標誌（LK-68）：{url, width, height, page_url, manual}；沒有、下架、不再抓取是 null
@@ -241,7 +244,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "news", "updates", "logo", "updated_at", "has_data",
+            "spending", "mission", "impact", "news", "news_gifts", "updates", "logo", "updated_at", "has_data",
         )
 
     def get_grants(self, obj):
@@ -302,6 +305,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     def get_news(self, obj):
         return news_services.for_org(obj)
 
+    def get_news_gifts(self, obj):
+        return news_gifts.for_org(obj)
+
     def get_updates(self, obj):
         return updates_services.for_org(obj)
 
@@ -344,12 +350,17 @@ class DonorDetailSerializer(DonorListSerializer):
     fields_breakdown = serializers.SerializerMethodField()
     overview = serializers.SerializerMethodField()
     esg = serializers.SerializerMethodField()
+    # 新聞提到的捐贈（LK-116）：不算進捐款總額與排名
+    news_gifts = serializers.SerializerMethodField()
 
     class Meta(DonorListSerializer.Meta):
         fields = DonorListSerializer.Meta.fields + (
             "registered_name", "representative", "capital", "address", "organizations", "donations", "fields_breakdown",
-            "overview", "esg",
+            "overview", "esg", "news_gifts",
         )
+
+    def get_news_gifts(self, obj):
+        return news_gifts.for_donor(obj)
 
     def get_esg(self, obj):
         """上市櫃公司 ESG（LK-39）：只有對到的企業才有，只給最新一個報告年度；沒填的欄位是 null／空字串。"""
