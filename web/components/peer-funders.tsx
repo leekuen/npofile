@@ -8,8 +8,8 @@ import type { PeerFunder, PeerFunderRecords, PeerFunders as PeerFundersData } fr
 
 import { ErrorBox, Skeleton, TextLink } from "./ui";
 
-// 每一組先列 10 個，其餘收在「再看 N 個」裡
-const SHOWN = 10;
+// 每一組先列 3 個，其餘收在「再看 N 個」裡（LK-140：這段是延伸參考，份量壓低）
+const SHOWN = 3;
 
 function FunderName({ f }: { f: PeerFunder }) {
   // 政府機關沒有自己的頁面（票的邊界：不做機關頁），只寫名稱
@@ -56,36 +56,39 @@ function Records({ ubn, funder }: { ubn: string; funder: string }) {
     );
   }
   return (
-    <ul className="space-y-3">
-      {data.orgs.map((o) => (
-        <li key={o.ubn}>
-          {/* 手機（md 以下）連結點擊區撐到 44px；電腦版不變 */}
-          <TextLink
-            href={`/orgs/${o.ubn}?tab=donations`}
-            className="break-words max-md:inline-flex max-md:min-h-11 max-md:items-center"
-          >
-            {o.name}
-          </TextLink>
-          <ul className="mt-1 space-y-0.5 text-xs text-ink-700 max-md:mt-0 max-md:space-y-0">
-            {o.records.map((r, i) => (
-              <li key={i} className="flex flex-wrap gap-x-2 max-md:items-center">
-                <span className="font-num tabular-nums">{r.year ? `${r.year} 年度` : "—"}</span>
-                <span className="font-num font-medium tabular-nums text-ink-900">
-                  {r.amount_note || formatMoney(r.amount)}
-                </span>
-                {r.source_url ? (
-                  <TextLink href={r.source_url} className="max-md:inline-flex max-md:min-h-11 max-md:items-center">
-                    {shortSourceName(r.source_name) || "原始資料"}
-                  </TextLink>
-                ) : (
-                  <span>{shortSourceName(r.source_name)}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
-    </ul>
+    <>
+      <p className="mb-2 text-xs font-semibold text-ink-600">收到這筆資助的組織（不含本會）</p>
+      <ul className="space-y-3">
+        {data.orgs.map((o) => (
+          <li key={o.ubn}>
+            {/* 手機（md 以下）連結點擊區撐到 44px；電腦版不變 */}
+            <TextLink
+              href={`/orgs/${o.ubn}?tab=donations`}
+              className="break-words max-md:inline-flex max-md:min-h-11 max-md:items-center"
+            >
+              {o.name}
+            </TextLink>
+            <ul className="mt-1 space-y-0.5 text-xs text-ink-700 max-md:mt-0 max-md:space-y-0">
+              {o.records.map((r, i) => (
+                <li key={i} className="flex flex-wrap gap-x-2 max-md:items-center">
+                  <span className="font-num tabular-nums">{r.year ? `${r.year} 年度` : "—"}</span>
+                  <span className="font-num font-medium tabular-nums text-ink-900">
+                    {r.amount_note || formatMoney(r.amount)}
+                  </span>
+                  {r.source_url ? (
+                    <TextLink href={r.source_url} className="max-md:inline-flex max-md:min-h-11 max-md:items-center">
+                      {shortSourceName(r.source_name) || "原始資料"}
+                    </TextLink>
+                  ) : (
+                    <span>{shortSourceName(r.source_name)}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -102,19 +105,19 @@ function FunderRow({ ubn, f, rank }: { ubn: string; f: PeerFunder; rank: number 
             </span>
             <span className="ml-2 inline-block rounded bg-ink-100 px-1.5 text-xs text-ink-700">{f.type_label}</span>
             {f.funded_self && (
-              <span className="ml-1 inline-block rounded bg-brand-50 px-1.5 text-xs text-brand-900 ring-1 ring-inset ring-brand-600/30">
+              <span className="ml-1 inline-block rounded bg-emerald-50 px-1.5 text-xs text-emerald-800 ring-1 ring-inset ring-emerald-600/30">
                 也資助本會
               </span>
             )}
             <span className="mt-0.5 block text-xs text-ink-600">
-              {f.recent ? "近 3 年有資助" : "近 3 年沒有"}
+              {f.recent ? "近 3 年有資助其他組織" : "近 3 年沒有資助其他組織"}
               <span aria-hidden className="mx-1.5 text-ink-300">·</span>
-              常見金額 {f.median_amount === null ? "—" : formatMoney(f.median_amount)}
+              給其他組織常見一筆 {f.median_amount === null ? "—" : formatMoney(f.median_amount)}
             </span>
           </span>
           <span className="shrink-0 text-right">
-            <span className="block font-num font-semibold tabular-nums text-ink-900">{formatNumber(f.org_count)} 家</span>
-            <span className="block text-xs text-brand-800 group-open:hidden">看明細</span>
+            <span className="block font-num font-semibold tabular-nums text-ink-900">{formatNumber(f.org_count)} 個組織</span>
+            <span className="block text-xs text-brand-800 group-open:hidden">看是哪些組織</span>
             <span className="hidden text-xs text-brand-800 group-open:block">收起</span>
           </span>
         </summary>
@@ -133,6 +136,10 @@ function FunderGroup({ ubn, label, funders }: { ubn: string; label: string; fund
     <div>
       <h3 className="mb-2 font-semibold text-ink-800">{label}</h3>
       <div className="surface overflow-hidden p-0">
+        <div aria-hidden className="flex justify-between gap-3 border-b border-ink-100 px-4 py-1.5 text-xs text-ink-500">
+          <span className="pl-9">資助者</span>
+          <span>資助了幾個其他組織</span>
+        </div>
         <ol className="divide-y divide-ink-100">
           {shown.map((f, i) => (
             <FunderRow key={f.key} ubn={ubn} f={f} rank={i + 1} />
@@ -156,7 +163,7 @@ function FunderGroup({ ubn, label, funders }: { ubn: string; label: string; fund
   );
 }
 
-/** 同議題組織的資助者（LK-120）：「募款與捐款人」分頁最下面；資料不足時整段不出 */
+/** 同議題組織的資助者（LK-120；LK-140 改成延伸參考區）：「募款與捐款人」分頁最下面；資料不足時整段不出 */
 export function PeerFunders({ ubn }: { ubn: string }) {
   const [data, setData] = useState<PeerFundersData | null | undefined>(undefined);
   const [error, setError] = useState("");
@@ -181,7 +188,7 @@ export function PeerFunders({ ubn }: { ubn: string }) {
   if (error) {
     return (
       <section>
-        <ErrorBox title="同議題組織的資助者沒有載入">
+        <ErrorBox title="其他同議題組織的資助者沒有載入">
           {error}
           <button type="button" onClick={retry} className="ml-2 min-h-11 font-medium underline underline-offset-2">
             再試一次
@@ -202,17 +209,23 @@ export function PeerFunders({ ubn }: { ubn: string }) {
 
   const field = data.field.parent_label ? `${data.field.label}（${data.field.parent_label}）` : data.field.label;
   return (
-    <section aria-labelledby="peer-funders-title">
-      <h2 id="peer-funders-title" className="font-display text-xl font-bold text-ink-900">
-        同議題組織的資助者
-      </h2>
-      <p className="mt-1 mb-3 text-sm text-ink-600">
-        {field}領域另外 {formatNumber(data.peer_org_count)} 個組織，{data.since_roc_year} 年起被哪些企業、基金會與政府機關資助
-      </p>
-      <div className="space-y-5">
-        {data.groups.map((g) => (
-          <FunderGroup key={g.key} ubn={ubn} label={g.label} funders={g.funders} />
-        ))}
+    // LK-140：延伸參考區——分隔線＋淡底框，和上面本會自己的捐款資料分開
+    <section aria-labelledby="peer-funders-title" className="border-t border-ink-200 pt-8 max-md:pt-6">
+      <div className="rounded-xl bg-ink-50 p-5 ring-1 ring-ink-200 ring-inset max-md:-mx-1 max-md:p-3">
+        <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 ring-1 ring-amber-600/30 ring-inset">
+          延伸參考 · 不是本會收到的捐款
+        </span>
+        <h2 id="peer-funders-title" className="mt-2 font-display text-xl font-bold text-ink-900">
+          誰在資助其他{field}組織
+        </h2>
+        <p className="mt-1 mb-4 text-sm text-ink-600">
+          以下是另外 {formatNumber(data.peer_org_count)} 個{field}組織，{data.since_roc_year} 年起公開紀錄裡的資助者。金額是給那些組織的，不是給本會的；有資助本會的會另外標「也資助本會」。
+        </p>
+        <div className="space-y-5">
+          {data.groups.map((g) => (
+            <FunderGroup key={g.key} ubn={ubn} label={g.label} funders={g.funders} />
+          ))}
+        </div>
       </div>
     </section>
   );
