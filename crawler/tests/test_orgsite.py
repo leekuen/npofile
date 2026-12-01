@@ -494,3 +494,106 @@ class AlsoReportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CF_PAGE = ("<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>"
+           "<script>window._cf_chl_opt={cvId:'3'};</script></body></html>")
+DEEP = "https://www.ngo.example.org.tw/about/accountability/raise-advise"
+DEEP_HOME = "https://www.ngo.example.org.tw/"
+
+
+def http_error(url, status, text="", headers=None):
+    import httpx
+
+    req = httpx.Request("GET", url)
+    resp = httpx.Response(status, headers={"content-type": "text/html", **(headers or {})}, text=text, request=req)
+    return httpx.HTTPStatusError(f"{status}", request=req, response=resp)
+
+
+class ErrorClient(FakeClient):
+    """pages 的值是例外就丟出來（模擬 PoliteClient 對 4xx／5xx／連不上丟的錯）。"""
+
+    def get(self, url, **kwargs):
+        value = self.pages.get(url)
+        if isinstance(value, Exception):
+            self.requested.append(url)
+            raise value
+        return super().get(url, **kwargs)
+
+
+class UnreadableSiteTests(unittest.TestCase):
+    """官網擋自動讀取的標記與深層網址也從首頁找（LK-146）。不繞過驗證：遇到就停、記原因。"""
+
+    def status(self, client, website):
+        status = {}
+        docs = orgsite.discover(client, website, since_roc=111, status=status)
+        return docs, status.get("unreadable")
+
+    def test_cloudflare_403_challenge_is_blocked(self):
+        client = ErrorClient({DEEP: http_error(DEEP, 403, CF_PAGE, {"cf-mitigated": "challenge"}),
+                              DEEP_HOME: http_error(DEEP_HOME, 403, CF_PAGE)})
+        docs, reason = self.status(client, DEEP)
+        self.assertEqual((docs, reason), ([], orgsite.BLOCKED))
+        # 不繞過：只試了兩個起點，沒有換身分或重試別的路徑
+        self.assertEqual([u for u in client.requested if not u.endswith("robots.txt")], [DEEP, DEEP_HOME])
+
+    def test_challenge_page_with_200_is_blocked_and_not_parsed(self):
+        page = CF_PAGE.replace("</body>", '<a href="/files/113fin.pdf">113年度財務報告</a></body>')
+        docs, reason = self.status(FakeClient({SITE: page}), SITE)
+        self.assertEqual((docs, reason), ([], orgsite.BLOCKED))
+
+    def test_connection_failure_is_unreachable(self):
+        import httpx
+
+        client = ErrorClient({SITE: httpx.ConnectError("timed out")})
+        self.assertEqual(self.status(client, SITE), ([], orgsite.UNREACHABLE))
+
+    def test_server_error_is_unreachable_but_404_is_not_marked(self):
+        self.assertEqual(self.status(ErrorClient({SITE: http_error(SITE, 503)}), SITE)[1], orgsite.UNREACHABLE)
+        self.assertEqual(self.status(ErrorClient({SITE: http_error(SITE, 404)}), SITE)[1], "")
+
+    def test_robots_disallow_all_is_blocked(self):
+        client = FakeClient({SITE + "robots.txt": "User-agent: *\nDisallow: /", SITE: HOME})
+        self.assertEqual(self.status(client, SITE), ([], orgsite.BLOCKED))
+        self.assertNotIn(SITE, client.requested)
+
+    def test_readable_site_is_not_marked(self):
+        client = DiscoverAndFetchTests().client()
+        docs, reason = self.status(client, SITE)
+        self.assertTrue(docs)
+        self.assertEqual(reason, "")
+
+    def test_normal_page_with_cloudflare_scripts_or_recaptcha_is_readable(self):
+        page = HOME.replace("</body>", '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script>'
+                                       '<div class="g-recaptcha"></div><p>captcha</p></body>')
+        client = FakeClient({SITE: page})
+        self.assertEqual(self.status(client, SITE)[1], "")
+
+    def test_deep_url_also_walks_home_page(self):
+        home = '<html><body><a href="/report">資訊公開</a></body></html>'
+        report = '<html><body><a href="/files/113annual.pdf">113年度年報</a></body></html>'
+        deep = '<html><body><a href="/files/113fin.pdf">113年度財務報告</a></body></html>'
+        client = FakeClient({DEEP: deep, DEEP_HOME: home, DEEP_HOME + "report": report})
+        docs, reason = self.status(client, DEEP)
+        urls = {d.url for d in docs}
+        # 深層頁原本找得到的還在，首頁找到的也收
+        self.assertEqual(urls, {DEEP_HOME + "files/113fin.pdf", DEEP_HOME + "files/113annual.pdf"})
+        self.assertEqual(reason, "")
+        self.assertEqual(client.requested[:2], [DEEP_HOME + "robots.txt", DEEP])  # 先照舊走深層頁
+
+    def test_deep_url_blocked_but_home_readable_is_not_marked(self):
+        client = ErrorClient({DEEP: http_error(DEEP, 403), DEEP_HOME: HOME})
+        self.assertEqual(self.status(client, DEEP)[1], "")
+
+    def test_home_page_helper(self):
+        self.assertIsNone(orgsite.home_page("https://npo.example.org"))
+        self.assertIsNone(orgsite.home_page("https://npo.example.org/"))
+        self.assertEqual(orgsite.home_page(DEEP), DEEP_HOME)
+        self.assertEqual(orgsite.home_page("https://a.org/?page=1"), "https://a.org/")
+
+    def test_fetch_reports_status_per_org(self):
+        calls = []
+        client = ErrorClient({SITE: HOME, DEEP: http_error(DEEP, 403, CF_PAGE), DEEP_HOME: http_error(DEEP_HOME, 403, CF_PAGE)})
+        list(orgsite.fetch(client, targets=[("11111111", SITE), ("52628812", DEEP)], since_roc=111,
+                           site_status=lambda ubn, r: calls.append((ubn, r))))
+        self.assertEqual(calls, [("11111111", ""), ("52628812", orgsite.BLOCKED)])

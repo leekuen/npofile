@@ -23,6 +23,7 @@ from dataclasses import dataclass, replace
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
+import httpx
 from bs4 import BeautifulSoup
 
 from . import annual_donors
@@ -92,6 +93,12 @@ SHORTENER_HOSTS = (
     "goo.gl", "t.ly", "rebrand.ly", "is.gd", "cutt.ly", "s.yam.com",
 )
 MAX_RESOLVE = 10  # 每個網站最多追幾個轉址連結
+# 官網讀不到的原因（LK-146）：起點頁（存的網址與同網域首頁）全都讀不到時才記，前台只顯示提示句。
+# 不繞過任何機器人驗證：遇到就停、記下來，請組織到工具包貼報告網址。
+BLOCKED = "blocked"  # 機器人驗證頁（Cloudflare「Just a moment...」）、403／429 拒絕、robots.txt 不讓讀
+UNREACHABLE = "unreachable"  # 連線失敗、逾時、伺服器一直回 5xx
+# 只認驗證頁本身的特徵：一般頁面也可能帶 Cloudflare 的 challenge-platform 腳本或表單的 reCAPTCHA，不能拿來判斷
+CHALLENGE_RE = re.compile(r"<title>\s*(?:Just a moment|Attention Required|請稍候)|_cf_chl_opt|cf-chl-", re.I)
 
 
 @dataclass(frozen=True)
@@ -402,30 +409,70 @@ class _Robots:
         return self.parser is None or self.parser.can_fetch(USER_AGENT, url)
 
 
-def discover(client: PoliteClient, website: str, since_roc: int | None = None, max_pages: int = MAX_PAGES) -> list[DocLink]:
-    """走官網找報告；同一份檔案只留一筆。單頁讀不到就略過那一頁，不讓整個網站失敗。"""
-    robots = _Robots(client, website)
-    queue: list[tuple[str, int]] = [(website, 0)]
-    seen: set[str] = set()
-    found: dict[str, DocLink] = {}
-    flipbooks: dict[str, str] = {}  # 電子書網址 → 在哪一頁看到
+def is_challenge(resp: httpx.Response) -> bool:
+    """回應是機器人驗證頁（LK-146）：Cloudflare 標頭 cf-mitigated: challenge，或頁面是驗證頁本身。"""
+    if resp.headers.get("cf-mitigated", "").lower() == "challenge":
+        return True
+    return "html" in resp.headers.get("content-type", "") and bool(CHALLENGE_RE.search(resp.text[:20000]))
+
+
+def failure_reason(exc: Exception) -> str | None:
+    """起點頁讀不到的原因：BLOCKED（驗證頁、401／403／429）、UNREACHABLE（連不上、一直 5xx），其他（404 之類）不算。"""
+    if isinstance(exc, httpx.HTTPStatusError):
+        if is_challenge(exc.response) or exc.response.status_code in (401, 403, 429):
+            return BLOCKED
+        return UNREACHABLE if exc.response.status_code >= 500 else None
+    if isinstance(exc, httpx.TransportError):
+        return UNREACHABLE
+    return None
+
+
+def home_page(website: str) -> str | None:
+    """存的官網是深層頁（/about/accountability/…）時，同網域的首頁；本來就是首頁回 None（LK-146）。"""
+    u = urlparse(website)
+    if u.path.strip("/") == "" and not u.query:
+        return None
+    return f"{u.scheme}://{u.netloc}/"
+
+
+class _OffSite(Exception):
+    """起點頁轉到臉書之類，不是組織自己的網站。"""
+
+
+def _walk(client: PoliteClient, robots: _Robots, start: str, since_roc: int | None, max_pages: int,
+          seen: set[str], found: dict[str, DocLink], flipbooks: dict[str, str]) -> str | None:
+    """從一個起點往下走；回傳起點頁讀不到的原因（讀到了是空字串、None 表示原因不算數）。"""
+    queue: list[tuple[str, int]] = [(start, 0)]
     pages = 0
+    start_reason: str | None = None
     while queue and pages < max_pages:
         url, depth = queue.pop(0)
-        if url in seen or not robots.allowed(url):
+        if url in seen:
+            continue
+        if not robots.allowed(url):
+            if depth == 0:
+                start_reason = BLOCKED
             continue
         seen.add(url)
         try:
             resp = client.get(url)
         except Exception as exc:
             log.info("orgsite: skip %s (%s)", url, exc)
+            if depth == 0:
+                start_reason = failure_reason(exc)
             continue
         pages += 1
+        if is_challenge(resp):  # 200 回驗證頁：不繞過，這頁當作讀不到
+            if depth == 0:
+                start_reason = BLOCKED
+            continue
+        if depth == 0:
+            start_reason = ""
         if "html" not in resp.headers.get("content-type", "html"):
             continue
         page_url = str(resp.url)
-        if depth == 0 and _host(page_url) != _host(website) and not is_crawlable_site(page_url):
-            return []  # 首頁轉到臉書之類
+        if depth == 0 and _host(page_url) != _host(start) and not is_crawlable_site(page_url):
+            raise _OffSite
         docs, nav = parse_links(resp.text, page_url)
         for d in docs:
             if since_roc is None or d.year >= since_roc:
@@ -434,6 +481,28 @@ def discover(client: PoliteClient, website: str, since_roc: int | None = None, m
             flipbooks.setdefault(fb, page_url)
         if depth < MAX_DEPTH:
             queue.extend((n, depth + 1) for n in nav if n not in seen)
+    return start_reason
+
+
+def discover(client: PoliteClient, website: str, since_roc: int | None = None, max_pages: int = MAX_PAGES,
+             status: dict | None = None) -> list[DocLink]:
+    """走官網找報告；同一份檔案只留一筆。單頁讀不到就略過那一頁，不讓整個網站失敗。
+
+    存的網址是深層頁時，先照舊從它走，再從同網域首頁另外走一輪（各自最多 max_pages 頁），原本找得到的照樣找得到（LK-146）。
+    status：給了就寫 status["unreadable"]——起點頁全都讀不到時是 BLOCKED／UNREACHABLE，有一頁讀到就是空字串。"""
+    robots = _Robots(client, website)
+    seen: set[str] = set()
+    found: dict[str, DocLink] = {}
+    flipbooks: dict[str, str] = {}  # 電子書網址 → 在哪一頁看到
+    reasons: list[str | None] = []
+    try:
+        for start in filter(None, (website, home_page(website))):
+            reasons.append(_walk(client, robots, start, since_roc, max_pages, seen, found, flipbooks))
+    except _OffSite:
+        return []  # 首頁轉到臉書之類
+    if status is not None:
+        status["unreadable"] = "" if "" in reasons else (
+            BLOCKED if BLOCKED in reasons else UNREACHABLE if UNREACHABLE in reasons else "")
     resolved = resolve_links(client, found.values())
     found = {}
     for d in resolved:
@@ -517,11 +586,13 @@ Extractor = Callable[[bytes, int, str], "dict | None"]
 
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
           targets: Iterable[tuple[str, str]] = (), extractor: Extractor | None = None,
-          seen_docs: frozenset[str] | set[str] = frozenset(), skipped_docs: list[int] | None = None) -> Iterator[Item]:
+          seen_docs: frozenset[str] | set[str] = frozenset(), skipped_docs: list[int] | None = None,
+          site_status: Callable[[str, str], None] | None = None) -> Iterator[Item]:
     """targets：（統編, 官網）依序爬；limit 算的是組織數。seen_docs：已經讀過數字的檔案網址，不再讀（省費用）。
 
     skipped_docs：沒有 extractor（沒設讀取報告的金鑰）時，把「本來要讀數字、這次跳過」的報告份數加在 [0]（LK-53），
-    給執行紀錄寫「跳過 N 份」。"""
+    給執行紀錄寫「跳過 N 份」。
+    site_status：每家爬完呼叫一次 (統編, 讀不到的原因)，原因是 BLOCKED／UNREACHABLE，讀得到是空字串（LK-146）。"""
     done = 0
     for ubn, website in targets:
         if limit is not None and done >= limit:
@@ -529,11 +600,14 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
         if not is_crawlable_site(website):
             continue
         done += 1
+        status: dict = {}
         try:
-            docs = discover(client, website, since_roc)
+            docs = discover(client, website, since_roc, status=status)
         except Exception as exc:  # 某個網站整個掛掉不影響其他組織
             log.warning("orgsite: %s %s failed: %s", ubn, website, exc)
             continue
+        if site_status is not None and "unreadable" in status:
+            site_status(ubn, status["unreadable"])
         for d in docs:
             if not d.is_donor_list:
                 yield d.item(ubn)

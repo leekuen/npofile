@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { BadgeEmbed } from "@/components/badge-embed";
+import { HashHighlight } from "@/components/hash-highlight";
 import { OrgSubmitForm, type SubmitKind } from "@/components/org-submit-form";
 import { ErrorBox, LevelBadge, PageHeader, SectionHeading, TextLink, PageLoader } from "@/components/ui";
 import { CHECK_GUIDE, CORRECTION_SOURCES, LEVEL_SUMMARY } from "@/lib/level-guide";
@@ -78,6 +79,8 @@ async function KitView({ params }: { params: Promise<{ ubn: string }> }) {
           每一級的完整條件與做法見 <TextLink href="/for-orgs">給非營利組織</TextLink>。
         </p>
       </section>
+      {/* 檢核表「組織工具包」連到 #submit-report（LK-146）：站內換頁時內容晚到，瀏覽器不會自己捲過去 */}
+      <HashHighlight />
     </div>
   );
 }
@@ -161,7 +164,7 @@ function NextSteps({ org }: { org: OrgDetail }) {
       )}
 
       {lv.active && (
-        <div className="space-y-3 border-t border-ink-100 pt-4">
+        <div id="submit-report" className="scroll-mt-24 space-y-3 border-t border-ink-100 pt-4">
           <h3 className="font-semibold text-ink-900">已經放上官網了？</h3>
           <p className="text-sm text-ink-700">貼上報告的網址，系統會先讀一遍，管理員確認後就更新，不用等下次抓取。</p>
           <OrgSubmitForm ubn={org.ubn} defaultKind={submitKind(missing)} />
