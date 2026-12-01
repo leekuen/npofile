@@ -10,3 +10,17 @@ export const FIELD_ABOUT: Record<string, string> = {
   international: "到海外做人道救援、災後重建，或在其他國家支持兒童教育與醫療。",
   rights: "推動公民參與、監督政府，也有司法改革、法律扶助和性別平權的組織。",
 };
+
+/** 幫我挑領域頁頂端色帶的背景照片（LK-147）：都是 CC0／公眾領域、沒有可辨識的人臉，檔案在 web/public/fields/（醫療切掉左邊的筆電、動物左右翻轉讓貓在右邊，避開左側文字；人權那張石柱太亮，壓暗到 62%）
+ *  （已轉黑白、縮到 ≤1600px、每張 ≤150KB）。pos＝焦點：電腦版色帶很扁、手機版接近 4:3，兩邊各調一次，
+ *  每張都在 1280 與 375 寬實際看過裁切。credit／url 放在色帶右下角（CC0 不必署名，仍附來源）。 */
+export const FIELD_PHOTOS: Record<string, { pos: string; posMobile: string; credit: string; url: string }> = {
+  welfare: { pos: "40% 62%", posMobile: "40% 62%", credit: "Nilo Velez／WordPress Photos", url: "https://wordpress.org/photos/photo/76266603a3/" },
+  education: { pos: "50% 45%", posMobile: "50% 30%", credit: "RionaJean／Wikimedia Commons", url: "https://commons.wikimedia.org/w/index.php?curid=164353297" },
+  culture: { pos: "50% 92%", posMobile: "50% 80%", credit: "rawpixel", url: "https://www.rawpixel.com/image/3297996/free-photo-image-stage-theatre-auditorium" },
+  health: { pos: "50% 50%", posMobile: "50% 40%", credit: "Negative Space／StockSnap", url: "https://stocksnap.io/photo/stethoscope-medical-9M1HWW2JFV" },
+  environment: { pos: "50% 45%", posMobile: "50% 40%", credit: "leaf0605／Wikimedia Commons", url: "https://commons.wikimedia.org/w/index.php?curid=140747553" },
+  animal: { pos: "50% 50%", posMobile: "60% 58%", credit: "Erik-Jan Leusink／StockSnap", url: "https://stocksnap.io/photo/cat-sleeping-4VZJQM2IVS" },
+  international: { pos: "62% 50%", posMobile: "60% 45%", credit: "João Silas／StockSnap", url: "https://stocksnap.io/photo/globe-world-F3BLO7N7WB" },
+  rights: { pos: "50% 50%", posMobile: "50% 50%", credit: "The Building Envelope／StockSnap", url: "https://stocksnap.io/photo/architecture-column-01VGNXPYYL" },
+};
