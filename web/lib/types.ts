@@ -769,3 +769,43 @@ export interface OrgShareCard {
   public_raised_5y: number;
   penalty_count_5y: number;
 }
+
+/** 同議題組織的資助者（LK-120）：/api/orgs/<統編>/peer-funders；資料不足時 peer_funders 是 null */
+export type PeerFunder = {
+  key: string;
+  name: string;
+  type: "company" | "state_owned" | "foundation" | "group" | "government";
+  type_label: string;
+  donor_id: number | null;
+  org_count: number;
+  record_count: number;
+  recent: boolean;
+  median_amount: number | null;
+  funded_self: boolean;
+};
+
+export type PeerFunders = {
+  field: { code: string; label: string; level: 1 | 2; parent_label: string | null };
+  peer_org_count: number;
+  since_roc_year: number;
+  recent_since_roc_year: number;
+  groups: { key: "private" | "government"; label: string; funders: PeerFunder[] }[];
+};
+
+export type PeerFunderRecords = {
+  key: string;
+  name: string;
+  orgs: {
+    ubn: string;
+    name: string;
+    total: number;
+    records: {
+      year: number | null;
+      amount: number;
+      amount_note: string;
+      purpose: string;
+      source_name: string;
+      source_url: string;
+    }[];
+  }[];
+};

@@ -36,6 +36,7 @@ import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { LevelHero } from "./level-hero";
 import { OrgTabs } from "./org-tabs";
+import { PeerFunders } from "./peer-funders";
 import { SocialLinks } from "./org-updates";
 import { PenaltyLevelTag } from "./penalty-level";
 import {
@@ -983,6 +984,8 @@ function DonationsTab({ org }: { org: OrgDetail }) {
           </Card>
         </section>
       )}
+
+      <PeerFunders ubn={org.ubn} />
     </div>
   );
 }
