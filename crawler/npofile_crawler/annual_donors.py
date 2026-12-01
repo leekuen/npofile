@@ -41,11 +41,19 @@ NOT_ANNUAL_RE = re.compile(r"(?<![年\d])\d{1,2}\s*月(?:份)?|月份|月報|季
 NAME_HEADER_RE = re.compile(r"受[獎補捐]?助者|受贈|受捐|補助單位|補\(?捐\)?助單位|捐[贈助款]者|捐[贈款]人|捐助單位|名稱|姓名|單位|對象")
 AMOUNT_HEADER_RE = re.compile(r"金額|金\s*額|補助額度|捐[贈助]額度|amount", re.I)  # 萬海：「補助額度」
 # 表頭之外、看起來不像人名或單位名的字（說明列、合計列、計畫名稱）
-NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法")
+# 「捐款收入」「勸募收入」「捐物收入」：清冊最後一頁的收入小計，不是捐款人（LK-125）
+NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法|^\S{0,4}收入$|年度\S{0,8}(?:清冊|明細表)$")
+ITEM_HEADER_RE = re.compile(r"^(?:品\s*名|品\s*項|物\s*品|備\s*註|說\s*明)$")
+NOTE_HEADER_RE = re.compile(r"^(?:備\s*註|說\s*明|附\s*註)$")
+HAS_WORD_RE = re.compile(r"[一-鿿㐀-䶿A-Za-zＡ-Ｚａ-ｚㄅ-ㄩ]")  # 名稱至少要有一個字（只有「'」「_」這種殘字的不算）
 MAX_NAME = 60
 MONEY_CELL_RE = re.compile(r"^(?:NT\$|\$)?\s*\d{1,3}(?:,\d{3})+(?:\.\d+)?\s*元?$|^(?:NT\$|\$)?\s*\d+\s*元?$")
 # 只有序號或日期的格（「12」「2024/01/31」「113.05.02」）
-NO_DATE_ONLY_RE = re.compile(r"^[\d\s/.\-~～]+$")
+NO_DATE_ONLY_RE = re.compile(r"^[\d\s/.\-~～]+$|^(?:\d{2,3}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日$")  # 「01月01日」也是日期（LK-125）
+# 「$500謝佳倫」：金額與右邊的捐款人黏成一格（惠光 111 年）
+GLUED_AMOUNT_RE = re.compile(r"^((?:NT\$|\$)\s*\d[\d,]*|\d{1,3}(?:,\d{3})+)(?=[^\d,.\s元])(.+)$")
+# 金額欄裡沒有「$」也沒有千分位的黏字（「600社團法人…」）：只對落在金額欄的格子用
+GLUED_PLAIN_RE = re.compile(r"^(\d{1,3})(?=[一-鿿])(.+)$")
 # PDF 的同一段字常把「序號 日期」黏在名稱前面：「104 2023/01~2023/12 某某協會」
 LEADING_NO_DATE_RE = re.compile(r"^\d{1,5}\s+(?:\d{2,4}[/.\-]\d{1,2}(?:[/.\-]\d{1,2})?(?:\s*[~～\-]\s*\d{2,4}[/.\-]\d{1,2}(?:[/.\-]\d{1,2})?)?\s*)?")
 SCANNED_MIN_TEXT = 40
@@ -132,7 +140,10 @@ def _clean(text: str) -> str:
 
 
 def _name_ok(name: str) -> bool:
-    return bool(name) and len(name) <= MAX_NAME and not NOT_A_NAME_RE.search(name) and not name.isdigit()
+    return (
+        bool(name) and len(name) <= MAX_NAME and not NOT_A_NAME_RE.search(name) and not name.isdigit()
+        and not NO_DATE_ONLY_RE.match(name) and bool(HAS_WORD_RE.search(name))
+    )
 
 
 def rows_from_table(table: Iterable[list[str]]) -> tuple[list[RawRow], str | None]:
@@ -218,6 +229,7 @@ def pdf_page_lines(data: bytes, breaks: Iterable[float] = ()) -> Iterator[tuple[
 
 
 SEGMENT_GAP = 7.0  # 同一列兩個字的間距超過這麼多就是不同格
+AMOUNT_NEAR = 60.0  # 名稱在金額右邊的版型：金額格中心離金額表頭中心最多這麼遠
 PUNCT = ",.，、．"
 
 
@@ -251,27 +263,115 @@ def parse_pdf(data: bytes) -> Parsed:
     return Parsed("pdf", rows_from_pdf_lines(lines), heading_direction=heading_direction(heading[:HEADING_LINES]))
 
 
+def _split_amount_header(lines: list[list[tuple[float, float, str]]], k: int) -> list[float]:
+    """表頭的金額欄被拆成上下兩列（「估價金」／「額」，惠光捐物明細）：上一列與下一列 x 重疊的字接起來看。"""
+    above = lines[k - 1] if k > 0 else []
+    below = lines[k + 1] if k + 1 < len(lines) else []
+    for a0, a1, at in above:
+        if AMOUNT_HEADER_RE.search(at) and len(at) <= 20:
+            return [(a0 + a1) / 2]
+        for b0, b1, bt in below:
+            if b0 < a1 and a0 < b1 and AMOUNT_HEADER_RE.search(at + bt) and len(at + bt) <= 20:
+                return [(min(a0, b0) + max(a1, b1)) / 2]
+    return []
+
+
+def _interleaved(t: str) -> tuple[str, str] | None:
+    """「$4,0財00團法人…」：很長的名稱跟金額的字在 PDF 上疊在一起、被拼成一格（惠光 112 年）。
+    從開頭的「$」往後挑出數字與逗點，湊成一個有千分位的完整金額就停；其餘的字還給名稱。
+    湊不成有逗點的金額（「$5財00」分不出是 500 還是 5,00x）就不拆。"""
+    if not re.match(r"^(?:\$|\d)", t):  # 「$國15際,60扶輪0社」：$ 後面也可能先疊到名稱的字
+        return None
+    lead = "$" if t.startswith("$") else ""
+    t = t[len(lead):]
+    digits, rest = "", []
+    for k, ch in enumerate(t):
+        if ch.isdigit() or ch == ",":
+            digits += ch
+            if re.fullmatch(r"\d{1,3}(?:,\d{3})+", digits) and not (t[k + 1:k + 2].isdigit()):
+                return lead + digits, "".join(rest) + t[k + 1:]
+        else:
+            rest.append(ch)
+        if k > 16:
+            break
+    return None
+
+
+def _join_split_amount(line: list[tuple[float, float, str]], amount_x: float) -> list[tuple[float, float, str]]:
+    """金額的千分位逗點掉到別列、數字被切成兩格（「$1」「500」、「15」「000」）：金額欄附近緊貼的兩格接回去。"""
+    out: list[tuple[float, float, str]] = []
+    for x0, x1, t in line:
+        if (
+            out and re.fullmatch(r"\$?\d{1,3}", out[-1][2]) and re.fullmatch(r"\d{3}", t)
+            and x0 - out[-1][1] <= 3 * SEGMENT_GAP
+            and abs((out[-1][0] + x1) / 2 - amount_x) <= AMOUNT_NEAR
+        ):
+            px0, _, pt = out.pop()
+            out.append((px0, x1, f"{pt},{t}"))
+            continue
+        out.append((x0, x1, t))
+    return out
+
+
+def _split_glued(line: list[tuple[float, float, str]], amount_x: float) -> list[tuple[float, float, str]]:
+    """「$500謝佳倫」這種金額與名稱黏成一格的拆成兩格（x 依字數比例切）；「$1」「500」被切成兩格的接回去。"""
+    out: list[tuple[float, float, str]] = []
+    for x0, x1, t in line:
+        # 沒有千分位的只拆資料列（開頭是序號）裡、落在金額欄的格：頁首「112年度收據明細表」不能拆成 112 元
+        plain_ok = len(line) >= 2 and line[0][2].isdigit() and abs(x0 - amount_x) <= AMOUNT_NEAR
+        m = GLUED_AMOUNT_RE.match(t) or (GLUED_PLAIN_RE.match(t) if plain_ok else None)
+        pair = (m.group(1), m.group(2)) if m and not re.search(r"\d", m.group(2)[:4]) else _interleaved(t)
+        if not pair:
+            out.append((x0, x1, t))
+            continue
+        cut = x0 + (x1 - x0) * len(pair[0]) / len(t)
+        out += [(x0, cut, pair[0]), (cut, x1, pair[1].strip())]
+    return out
+
+
 def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list[RawRow]:
     """PDF 的每一列（[(x 左, x 右, 字)…]）→ 名稱與金額。"""
     out: list[RawRow] = []
     amount_x: float | None = None  # 金額欄表頭的中心
+    name_right = False  # 表頭的名稱欄在金額欄右邊（「序號｜日期｜金額｜捐款人｜備註」，LK-125）
+    name_end = float("inf")  # name_right 時名稱欄的右界（備註欄之前）
+    one_name_cell = False  # 名稱欄與金額欄之間還有品名／備註欄：名稱只取一格（惠光捐物明細，LK-125）
     carry = ""  # 名稱太長折到上一行、這一列名稱格空著時接回去
     section: str | None = None  # 目前在接受還是支付那一段（RawRow.section）
-    for line in lines:
-        line = [(x0, x1, fold_compat(t)) for x0, x1, t in line]
+    lines = [[(x0, x1, fold_compat(t)) for x0, x1, t in line] for line in lines]
+    for k, line in enumerate(lines):
         texts = [t for _, _, t in line]
         if not any(MONEY_CELL_RE.match(t) for t in texts):
             section = section_of(" ".join(texts)) or section
         amount_head = [(x0 + x1) / 2 for x0, x1, t in line if AMOUNT_HEADER_RE.search(t) and len(t) <= 20]
-        if amount_head and any(NAME_HEADER_RE.search(t) and len(t) <= 20 for t in texts):
+        name_head = [
+            (x0 + x1) / 2 for x0, x1, t in line
+            if NAME_HEADER_RE.search(t) and len(t) <= 20 and not AMOUNT_HEADER_RE.search(t)
+        ]
+        if name_head and not amount_head:
+            amount_head = _split_amount_header(lines, k)
+        if amount_head and name_head:
             amount_x = amount_head[0]
+            name_right = name_head[0] > amount_x
+            centers = [((x0 + x1) / 2, t) for x0, x1, t in line]
+            # 名稱格只要從備註欄表頭左邊開始就算名稱（太長的名稱會超出名稱欄：「…(統編:94073672」「)」）
+            note = [x0 for x0, x1, t in line if NOTE_HEADER_RE.match(t) and (x0 + x1) / 2 > name_head[0]]
+            name_end = note[0] - SEGMENT_GAP if name_right and note else float("inf")
+            one_name_cell = not name_right and any(
+                ITEM_HEADER_RE.match(t) and name_head[0] < c < amount_x for c, t in centers
+            )
             carry = ""
             continue
         if amount_x is None:
             continue
+        line = _join_split_amount(line, amount_x)
+        if name_right:
+            line = _split_glued(line, amount_x)
         # 字擠在一起時「依位置分欄」會把貼著日期的名稱分錯欄：金額＝離金額表頭最近的純數字格，
         # 名稱＝金額左邊、去掉序號與日期後還有字的格（序號、日期、名稱、金額、備註是常見順序，備註在金額右邊不讀）
         numbers = [(abs((x0 + x1) / 2 - amount_x), i) for i, (x0, x1, t) in enumerate(line) if MONEY_CELL_RE.match(t)]
+        if name_right:  # 這種版型最左邊是序號：金額只認金額欄附近的格，不然讀不到金額時會抓到序號
+            numbers = [n for n in numbers if n[0] <= AMOUNT_NEAR]
         if not numbers:
             name = " ".join(n for n in (LEADING_NO_DATE_RE.sub("", t) for _, _, t in line) if n and not NO_DATE_ONLY_RE.match(n))
             # 只有名稱、沒有金額：多半是折行的名稱，留給下一列
@@ -279,8 +379,18 @@ def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list
             continue
         amount_i = min(numbers)[1]
         amount = money(line[amount_i][2])
-        parts = [LEADING_NO_DATE_RE.sub("", t) for _, _, t in line[:amount_i]]
-        name = _clean(" ".join(p for p in parts if p and not NO_DATE_ONLY_RE.match(p)))
+        if name_right:  # 名稱在金額右邊、備註欄之前；左邊只該有序號與日期
+            left = [LEADING_NO_DATE_RE.sub("", t) for _, _, t in line[:amount_i]]
+            if any(p and not NO_DATE_ONLY_RE.match(p) for p in left):
+                carry = ""  # 金額左邊有文字（「捐款收入」「合計」）：小計列，不是捐款
+                continue
+            parts = [t for x0, x1, t in line[amount_i + 1:] if x0 < name_end]
+        else:
+            parts = [LEADING_NO_DATE_RE.sub("", t) for _, _, t in line[:amount_i]]
+        parts = [p for p in parts if p and not NO_DATE_ONLY_RE.match(p)]
+        if one_name_cell:
+            parts = parts[:1]
+        name = _clean(" ".join(parts))
         if carry and not _name_ok(name):
             name = carry  # 名稱折到上一行，這一列名稱格放的是說明（「補助辦理…計畫乙案」）或空的
         carry = ""
