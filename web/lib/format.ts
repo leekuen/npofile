@@ -23,8 +23,13 @@ export function formatRocDate(iso: string | null | undefined): string {
   return `${y - 1911}/${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}`;
 }
 
-/** 捐款的日期：財團法人年度清冊只有年度（LK-48），顯示「113 年度」 */
-export function formatDonationWhen(d: { donated_on: string | null; year?: number | null }): string {
+/** 捐款的日期：財團法人年度清冊只有年度（LK-48），顯示「113 年度」；
+ * 每月公開徵信只有月份（LK-118，日期存該月最後一天），顯示「115 年 9 月」，不寫成某一天 */
+export function formatDonationWhen(d: { donated_on: string | null; year?: number | null; month_only?: boolean }): string {
+  if (d.donated_on && d.month_only) {
+    const [y, m] = d.donated_on.slice(0, 7).split("-").map(Number);
+    return `${y - 1911} 年 ${m} 月`;
+  }
   if (d.donated_on) return formatRocDate(d.donated_on);
   return d.year ? `${d.year} 年度` : "—";
 }

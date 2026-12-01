@@ -76,6 +76,7 @@ class CrawlRecord(models.Model):
         WEBSITE = "website", "組織官網"
         RELIEF = "relief", "賑災專戶捐款"
         PARTNER = "partner", "企業與基金會夥伴"
+        MONTHLY_DONATIONS = "monthly_donations", "每月捐款徵信"
 
     class Status(models.TextChoices):
         PENDING = "pending", "待審核"

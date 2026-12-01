@@ -175,7 +175,7 @@ class DonationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Donation
-        fields = ("id", "donor_name", "donor_id", "donor_kind", "amount", "amount_note", "donated_on", "year", "purpose",
+        fields = ("id", "donor_name", "donor_id", "donor_kind", "amount", "amount_note", "donated_on", "year", "month_only", "purpose",
                   "source_name", "source_url")
 
     def get_donor_id(self, obj):
@@ -347,7 +347,7 @@ class DonorDonationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Donation
-        fields = ("id", "donated_on", "year", "amount", "amount_note", "purpose", "org_ubn", "org_name", "project_name",
+        fields = ("id", "donated_on", "year", "month_only", "amount", "amount_note", "purpose", "org_ubn", "org_name", "project_name",
                   "source_name", "source_url")
 
 

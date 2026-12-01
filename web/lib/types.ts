@@ -127,6 +127,8 @@ export interface DonationRow {
   donated_on: string | null;
   /** 財團法人年度捐贈名單清冊（LK-48）只有年度（民國）、沒有日期；其他是 null */
   year: number | null;
+  /** 組織每月公開徵信（LK-118）只有月份：donated_on 是該月最後一天，畫面只顯示年月 */
+  month_only: boolean;
   source_name: string;
   source_url: string;
 }
@@ -543,6 +545,8 @@ export interface DonorDetail extends DonorSummaryRow {
     id: number;
     donated_on: string | null;
     year: number | null;
+    /** 見 DonationRow.month_only（LK-118） */
+    month_only: boolean;
     amount: number;
     /** 見 DonationRow.amount_note（LK-49） */
     amount_note: string;

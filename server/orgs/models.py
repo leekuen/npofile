@@ -161,6 +161,8 @@ class Donation(SourceMixin):
     # 兩個來源都列到時只留先收到的；金額寫成範圍（「20–30 萬元」）的 amount 存 0、原文放 amount_note，不算進加總
     external_id = models.CharField("來源編號", max_length=60, blank=True, db_index=True)
     amount_note = models.CharField("金額原文", max_length=100, blank=True, help_text="金額讀不出確定數字時的原文；有填就不算進加總。")
+    # 組織每月公開徵信（LK-118 世界展望會）：只有月份，donated_on 存該月最後一天，畫面顯示月份
+    month_only = models.BooleanField("日期只到月份", default=False, help_text="徵信只公開月份：日期是該月最後一天，前台只顯示年月。")
     duplicate = models.BooleanField(
         "重複（不計）", default=False, editable=False, db_index=True,
         help_text="同一年、同一對捐款者與受捐組織、同金額已經在別份清冊算過（衛福部清冊＞接受清冊＞支付清冊），這筆不算（LK-48）。",
