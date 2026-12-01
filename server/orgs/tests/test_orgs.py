@@ -631,3 +631,32 @@ class HasDataOrderingTests(TestCase):
         rows = self.client.get("/api/sitemap/orgs").json()["results"]
         self.assertEqual([r["ubn"] for r in rows], ["20000002", "20000003"])
         self.assertTrue(all(r["updated_at"] for r in rows))
+
+
+class TaiVariantSearchTests(TestCase):
+    """搜尋把「台」「臺」當同一個字（LK-136）：打哪一種寫法，兩種寫法的名稱都找得到，混寫的也是。"""
+
+    def setUp(self):
+        self.client = APIClient()
+        make_org("10000001", name="台灣兒童暨家庭扶助基金會")
+        make_org("10000002", name="臺灣世界展望會")
+        make_org("10000003", name="臺北市台灣同鄉會")
+        make_org("10000004", name="中華民國紅十字會")
+
+    def ubns(self, q):
+        return sorted(o["ubn"] for o in self.client.get("/api/orgs", {"q": q}).json()["results"])
+
+    def test_either_form_finds_both(self):
+        self.assertEqual(self.ubns("臺灣兒童暨家庭"), ["10000001"])
+        self.assertEqual(self.ubns("台灣世界"), ["10000002"])
+        self.assertEqual(self.ubns("台灣"), ["10000001", "10000002", "10000003"])
+        self.assertEqual(self.ubns("臺灣"), ["10000001", "10000002", "10000003"])
+
+    def test_mixed_forms(self):
+        self.assertEqual(self.ubns("台北市臺灣"), ["10000003"])
+        self.assertEqual(self.ubns("臺北市台灣同鄉會"), ["10000003"])
+
+    def test_other_search_unchanged(self):
+        self.assertEqual(self.ubns("紅十字"), ["10000004"])
+        self.assertEqual(self.ubns("10000002"), ["10000002"])
+        self.assertEqual(self.ubns("台南"), [])
