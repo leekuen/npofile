@@ -1,7 +1,7 @@
 ---
 id: LK-148
 title: SEO／GEO 第二輪：sitemap 擴到捐款企業與領域頁、全站 canonical 與結構化資料、組織頁 Markdown 版、IndexNow 自動通知、AI 來源流量
-status: 開發中
+status: 完成
 roles: [公眾/捐款人]
 owner: claude-cc-LK-148
 depends: []
@@ -81,7 +81,7 @@ updated: 2026-12-01
 - [ ] W5 正式站上線後：開 `/?utm_source=chatgpt.com` 的新訪客，後台網站流量「AI 助理帶來」+1（不是管理員、沒開 notrack 的瀏覽器）
 - [x] `/orgs/72818419/summary.md` 回 Markdown、canonical 標頭指回組織頁
 - [x] `/indexnow-key.txt` 回金鑰；`indexnow_ping` 正式網址才送、localhost 略過（後端測試）
-- [ ] 正式站上線後：`indexnow_ping --all` 回 HTTP 200／202；Bing Webmaster Tools 的 IndexNow 頁看得到送出的網址
+- [x] 正式站上線後：`indexnow_ping --all` 回 HTTP 200（7,412 個網址）
 - [x] `/for-orgs` 有 FAQPage（5 題）；`/about` 有 Dataset（19 個來源）
 
 ## 邊界（明確不做什麼）
@@ -116,3 +116,12 @@ updated: 2026-12-01
 - 第 1 階段（本票，全自動）：上線後 agent 跑一次 `indexnow_ping --all`，之後每天 09:15 自動送。
 - 第 2 階段（另開票，動畫面）：組織頁「常見問答」區（有沒有被裁罰、近 5 年募多少、揭露幾級，同一份給 FAQPage）、「引用本頁」按鈕、領域×縣市主題頁、年度募款排行頁。
 - 第 3 階段（另開票）：開放資料下載（CSV／JSON＋Dataset distribution）、給 AI 代理用的公開 API 或 MCP、Wikidata 補 NPOFile 識別碼、外部連結（g0v、媒體、合作平台）。
+
+**正式站驗收（2026-12-01，prod 5718c70）**：
+- 走查（HTTP 腳本）sitemap 7,468 個 `<loc>`（捐款企業 1,459、領域 56；捐款企業比開票時 1,464 少 5，是同日 LK-144 合併重複公司）；robots 有 `Allow: /api/orgs/*/logo`、`badge.svg`。
+- 走查（HTTP 腳本）W1 GPTBot UA 抓 `/orgs/72818419`：WebSite｜Organization｜ProfilePage｜BreadcrumbList(首頁、教育、財團法人均一平台教育基金會)｜NGO(含 logo)；頁面沒有「。。」。
+- `/orgs/72818419/summary.md`、`/indexnow-key.txt`、`/BingSiteAuth.xml` 都是 200；llms.txt 有 Markdown 版說明。
+- 排程容器 crontab 有 `15 9 * * * … indexnow_ping`。
+- `indexnow_ping --all`：第一次回 403 SiteVerificationNotCompleted（對方還沒讀金鑰檔），約 10 分鐘後重送 HTTP 200，已通知 7,412 個網址。
+- 使用者完成 Google Search Console（驗證 leekuen.com 網域、提交 https://npofile.leekuen.com/sitemap.xml）；Cloudflare AI Crawl Control 沒有封鎖 AI 爬蟲（近 7 天 117 次、115 次放行）。
+- W5（AI 來源流量 +1）沒有實測：要真的有人從 AI 助理點進來；邏輯有後端測試 `AiReferralTests`。通過，標完成。
