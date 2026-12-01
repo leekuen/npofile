@@ -251,7 +251,6 @@ class BankDisclosurePage(models.Model):
         FEIB = "feib", "遠東：一頁、每年一張表"
         TAIPEISTAR = "taipeistar", "瑞興：一頁逐筆日期"
         DBS = "dbs", "星展：PDF，分政黨／利害關係人／公益團體"
-        EXIM = "exim", "輸出入銀行：每年補(捐)助公告 CSV"
         CLAUDE = "claude", "交給 Claude 讀（讀不成表格的網頁或 PDF）"
 
     bank = models.CharField("銀行", max_length=100, unique=True, help_text="捐款人名稱用這個（寫公司全名）。")

@@ -35,9 +35,9 @@ BANKS = [
      "頁面本身是公開網頁表格（計畫名稱｜受贈單位｜捐贈日期｜金額，含海外分行捐給外國團體的），讀法已寫好；"
      "但網站防火牆對名稱含「crawler」的爬蟲識別一律不回應（逾時），一般瀏覽器識別才回應。改識別字串等於繞過，沒有做，先不啟用，待使用者決定。"),
     ("中國輸出入銀行", "", "https://www.eximbank.com.tw/", OTHER,
-     "https://www.eximbank.com.tw/zh-tw/GID/DAG/Pages/DomateInfo.aspx", "CSV（每年一檔）", "年度，逐筆核准日期", "exim", True,
+     "https://www.eximbank.com.tw/zh-tw/GID/DAG/Pages/DomateInfo.aspx", "CSV（每年一檔）", "年度，逐筆核准日期", "", False,
      "沒有銀行公會格式的頁；公開的是捐助公告（公股補捐助格式，「{民國年}年度捐助公告.csv」），每年 1～3 筆。"
-     "先收（內容同樣是銀行捐給哪些團體），是否保留待使用者確認；名稱看不出是團體的（個人）不收。"),
+     "不啟用：改由 LK-109（國營與公股事業捐助）收，避免重複（使用者 2026-12-01）。"),
     ("高雄銀行股份有限公司", "79854797", "https://www.bok.com.tw/", NOT_FOUND, "", "", "", "", False,
      "法定公開揭露事項、公司治理頁只有守則 PDF。"),
     ("兆豐國際商業銀行股份有限公司", "", "https://www.megabank.com.tw/", NOT_FOUND, "", "", "", "", False,
@@ -137,7 +137,7 @@ class Migration(migrations.Migration):
                 ("url", models.URLField(blank=True, max_length=500, verbose_name="揭露頁網址")),
                 ("file_format", models.CharField(blank=True, help_text="例：網頁表格、文字型 PDF、圖片", max_length=50, verbose_name="格式")),
                 ("period", models.CharField(blank=True, help_text="例：每半年、年度、每季累計", max_length=50, verbose_name="期間單位")),
-                ("parser", models.CharField(blank=True, choices=[("sc", "渣打：列表頁＋每半年一頁"), ("cathay", "國泰世華：一頁全部年度"), ("feib", "遠東：一頁、每年一張表"), ("taipeistar", "瑞興：一頁逐筆日期"), ("dbs", "星展：PDF，分政黨／利害關係人／公益團體"), ("exim", "輸出入銀行：每年補(捐)助公告 CSV"), ("claude", "交給 Claude 讀（讀不成表格的網頁或 PDF）")], max_length=20, verbose_name="讀法")),
+                ("parser", models.CharField(blank=True, choices=[("sc", "渣打：列表頁＋每半年一頁"), ("cathay", "國泰世華：一頁全部年度"), ("feib", "遠東：一頁、每年一張表"), ("taipeistar", "瑞興：一頁逐筆日期"), ("dbs", "星展：PDF，分政黨／利害關係人／公益團體"), ("claude", "交給 Claude 讀（讀不成表格的網頁或 PDF）")], max_length=20, verbose_name="讀法")),
                 ("enabled", models.BooleanField(default=False, verbose_name="啟用抓取")),
                 ("note", models.TextField(blank=True, help_text="查過哪些地方、為什麼找不到或被擋。", verbose_name="備註")),
                 ("checked_on", models.DateField(blank=True, null=True, verbose_name="查找日期")),

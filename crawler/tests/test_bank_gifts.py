@@ -115,16 +115,6 @@ class ParseTests(unittest.TestCase):
                          (None, "與社團法人彰化縣鹽光社會福利協會共同受贈，合計 408,828 元"))
         self.assertEqual(stats.dropped_other_section, 2)
 
-    def test_exim_subsidy_csv_big5_and_person_dropped(self):
-        csv_text = ("項次,補(捐)助機關,受補(捐)助對象所歸屬之直轄市或縣（市）,受補(捐)助對象,補(捐)助事項或用途,核准日期,補(捐)助金額(含累積金額),備註\n"
-                    "1,中國輸出入銀行,台北市,財團法人中小企業信用保證基金,捐助基金,114/6/26,1769264,\n"
-                    "2,中國輸出入銀行,新北市,財團法人賑災基金會,丹娜絲風災捐款,114/7/21,100000,\n"
-                    "3,中國輸出入銀行,台北市,王小明,獎學金,114/8/1,20000,\n")
-        rows, persons = b.parse_subsidy_csv(csv_text.encode("cp950"))
-        self.assertEqual([(r.recipient, r.amount, r.donated_on, r.note) for r in rows][1],
-                         ("財團法人賑災基金會", 100_000, date(2025, 7, 21), "丹娜絲風災捐款"))
-        self.assertEqual((len(rows), persons), (2, 1))
-
     def test_claude_rows_must_appear_in_source(self):
         raw = [{"category": "公益團體", "recipient": "財團法人伊甸社會福利基金會", "amount_text": "100,000元", "date": "", "period_year": 2025},
                {"category": "公益團體", "recipient": "財團法人不存在基金會", "amount_text": "5,000元", "date": "", "period_year": 2025},

@@ -43,7 +43,7 @@ def run_note(values: dict) -> str:
         return ""
     parts = [f"讀了 {stats.fetched_banks} 家、收 {stats.rows} 筆"]
     dropped = [(stats.dropped_political, "政黨／參選人"), (stats.dropped_foreign, "外國團體"),
-               (stats.dropped_other_section, "非公益團體段"), (stats.dropped_person, "個人")]
+               (stats.dropped_other_section, "非公益團體段")]
     if any(n for n, _ in dropped):
         parts.append("不收 " + "、".join(f"{label} {n} 筆" for n, label in dropped if n))
     parts.extend(stats.skipped)

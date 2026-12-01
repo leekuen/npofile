@@ -9,9 +9,9 @@
 - feib：遠東商銀。一頁、每年一張表「捐贈事項｜金額」，受贈單位與說明寫在同一格「名稱 (說明)」，沒有日期。
 - taipeistar：瑞興。一頁，「捐贈日期｜受捐贈機構｜目的｜金額（國字大寫）」，政治獻金專戶混在同一張表。
 - dbs：星展。一份 PDF，每年分「政黨／利害關係人／公益團體／其他」四段，只收「公益團體」段。
-- exim：中國輸出入銀行。公股銀行沒有銀行公會格式的頁，公開的是「對民間團體補(捐)助」每年一份 CSV（Big5），
-  網址固定是「{民國年}年度捐助公告.csv」，有逐筆核准日期。對象可能有個人：名稱看不出是團體的丟掉。
 - claude：讀不成表格的頁面，網頁或 PDF 的文字交給 Claude（`claude -p`）整理成逐筆；受贈單位名稱要在原文找得到才留。
+
+公股銀行（臺銀、土銀、輸出入）公開的是公股補（捐）助格式，由 LK-109 收，這裡不讀（使用者 2026-12-01）。
 
 共同規則（tickets/LK-112）：
 - 只收公益團體：政黨、政治獻金專戶、參選人（自然人）在爬蟲端就丟掉，不存。
@@ -46,7 +46,7 @@ log = logging.getLogger(__name__)
 SOURCE_NAME = "銀行官網（對政黨、利害關係人及公益團體之捐贈）"
 SOURCE_URL = "https://www.ba.org.tw/"  # 依據：銀行公會的公司治理實務守則；實際網址在後台的揭露頁清單
 
-PARSERS = ("sc", "cathay", "feib", "taipeistar", "dbs", "exim", "claude")
+PARSERS = ("sc", "cathay", "feib", "taipeistar", "dbs", "claude")
 
 # 政黨、政治獻金專戶、參選人：不收（參選人是自然人，爬蟲端就丟）
 POLITICAL_RE = re.compile(r"政黨|黨部|政治獻金|參選人|候選人|競選")
@@ -82,7 +82,6 @@ class Stats:
     dropped_political: int = 0
     dropped_foreign: int = 0
     dropped_other_section: int = 0
-    dropped_person: int = 0
     skipped: list[str] = field(default_factory=list)  # 「銀行：原因」
 
 
@@ -328,68 +327,6 @@ def parse_dbs(text: str, stats: Stats | None = None) -> list[Row]:
     return out
 
 
-EXIM_URL = "https://www.eximbank.com.tw/zh-tw/GID/DAG/SiteAssets/Pages/DomateInfo/{roc}年度捐助公告.csv"
-# 補(捐)助公告的對象可能是個人：名稱裡要看得出是團體、機關或學校才收
-GROUP_RE = re.compile(r"法人|基金會|協會|學會|公會|工會|總會|促進會|聯合會|教會|寺|宮|廟|醫院|學校|大學|學院|國中|高中|國小|"
-                      r"政府|公所|局|署|處|部|專戶|中心|之家|協進會|合作社|農會|漁會|團|社$|會$")
-
-
-def parse_subsidy_csv(data: bytes) -> tuple[list[Row], int]:
-    """公股銀行「補(捐)助執行情形」CSV（項次、補(捐)助機關、所屬縣市、受補(捐)助對象、事項或用途、核准日期、金額、備註）。
-    回傳（Row, 看起來是個人而丟掉的筆數）。"""
-    import csv
-
-    for enc in ("utf-8-sig", "cp950", "big5hkscs"):
-        try:
-            text = data.decode(enc)
-            break
-        except UnicodeDecodeError:
-            continue
-    else:
-        return [], 0
-    rows = list(csv.reader(io.StringIO(text)))
-    if not rows:
-        return [], 0
-    head = rows[0]
-
-    head = [c.strip() for c in head]
-
-    def col(*keys):  # 先找欄名完全相同的：「受補(捐)助對象所歸屬之直轄市或縣（市）」也含「受補(捐)助對象」
-        return next((i for k in keys for i, c in enumerate(head) if c == k),
-                    next((i for k in keys for i, c in enumerate(head) if k in c and "所歸屬" not in c), None))
-
-    who, what, when, much = col("受補(捐)助對象", "對象名稱"), col("事項或用途"), col("核准日期"), col("金額")
-    if who is None or when is None or much is None:
-        return [], 0
-    out, persons = [], 0
-    for r in rows[1:]:
-        if len(r) <= max(who, when, much):
-            continue
-        name = r[who].strip()
-        if not name:
-            continue
-        if not GROUP_RE.search(name):
-            persons += 1
-            continue
-        on = _roc_any(r[when])
-        if on is None:
-            continue
-        amount = parse_amount(r[much])
-        out.append(Row(name, amount, "" if amount else r[much].strip()[:100], donated_on=on,
-                       note=r[what].strip()[:200] if what is not None else ""))
-    return out, persons
-
-
-def _roc_any(text: str) -> date | None:
-    m = re.match(r"^\s*(\d{2,3})[/.\-](\d{1,2})[/.\-](\d{1,2})", text or "")
-    if not m:
-        return None
-    try:
-        return date(int(m.group(1)) + 1911, int(m.group(2)), int(m.group(3)))
-    except ValueError:
-        return None
-
-
 # ---- Claude 讀（讀不成表格的頁） ----
 
 CLAUDE_SCHEMA = {
@@ -519,19 +456,6 @@ def bank_rows(client: PoliteClient, page: dict, floor: date, today: date, stats:
     elif parser == "dbs":
         for row in parse_dbs(_page_text(_get(client, robots, url)), stats):
             yield row, url
-    elif parser == "exim":
-        for year in range(floor.year, today.year + 1):
-            csv_url = EXIM_URL.format(roc=year - 1911)
-            try:
-                resp = _get(client, robots, csv_url)
-            except Blocked:
-                raise
-            except Exception:  # 那一年還沒有公告
-                continue
-            rows, persons = parse_subsidy_csv(resp.content)
-            stats.dropped_person += persons
-            for row in rows:
-                yield row, csv_url
     elif parser == "claude":
         if reader is None:
             stats.skipped.append(f"{page['bank']}：沒有設定 Claude（CLAUDE_CODE_OAUTH_TOKEN），這次不讀")
