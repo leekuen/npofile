@@ -91,6 +91,21 @@ WRA = DatasetSpec(
     columns=(("獎補助事項", "purpose"), ("獎補助對象類別", "kind"), ("統一編號", "ubn"), ("獎補助對象", "recipient"),
              ("獎補助對象所在直轄市或縣市名稱", "county"), ("補助金額", "amount")),
 )
+# ---- LK-117：地方政府（盤點與不接的理由見 tickets/LK-117〈開發備註〉）----
+# 表上「主辦機關」只寫「觀光旅遊局」「環保局」：不用它，補助機關一律寫成縣市全名
+_LOCAL = (("主辦機關", "host"),)
+TPE_ENV = DatasetSpec(
+    132929, "臺北市政府環境教育基金 對民間團體環境教育計畫補(捐)助", None, "臺北市政府環境保護局",
+    columns=(("補助單位", "recipient"), ("補助計畫", "purpose"), ("補助金額", "amount")),
+)
+TPE_MIL = DatasetSpec(  # 一份 CSV、110 年起每年累加；實施日期只寫月日（不當核准日期）
+    121409, "臺北市政府兵役局 補助民間團體經費報告", None, "臺北市政府兵役局", whole="CSV",
+    columns=(("年", "year"), ("受補助民間團體名稱", "recipient"), ("活動名稱", "purpose"), ("補助金額核定額", "amount")),
+)
+TNN_TOUR = DatasetSpec(144629, "臺南市政府觀光旅遊局 對民間團體補(捐)助經費明細表", None, "臺南市政府觀光旅遊局", columns=_LOCAL)
+TNN_ENV = DatasetSpec(120876, "臺南市政府環境保護局 對民間團體補(捐)助經費明細表", None, "臺南市政府環境保護局", columns=_LOCAL)
+TAO_TOUR = DatasetSpec(161993, "桃園市政府觀光旅遊局 對民間團體補(捐)助經費明細表", None, "桃園市政府觀光旅遊局", columns=_LOCAL)
+
 # 醫療發展基金（衛福部）：基金預算，跟 44952 的公務預算是不同的錢（111 年逐列比對 0 筆重複）；只拿「對民間團體及個人」那份
 MDF = DatasetSpec(44953, "醫療發展基金 對民間團體及個人補(捐)助經費彙總表", TITLE_RE, "衛生福利部")
 
@@ -530,3 +545,119 @@ def fetcher(spec: DatasetSpec):
             orgs: Iterable[tuple[str, str]] = ()) -> Iterator[Item]:
         return fetch(client, limit, since_roc, orgs, spec)
     return run
+
+
+# ---- LK-117：衛福部公益彩券回饋金申請補助核定表（PDF）----
+# 衛福部網站沒有固定的清單頁可以跟（搜尋只找得到單檔下載點），每年核定後把那年的檔加一行。
+LOTTERY_NAME = "公益彩券回饋金（衛福部核定）"
+LOTTERY_AGENCY = "衛生福利部（公益彩券回饋金）"
+LOTTERY_FILES: tuple[tuple[int, str], ...] = (
+    (115, "https://www.mohw.gov.tw/dl-98463-2997b167-5d5f-4ac1-afc1-c807fee0b4dc.html"),  # (全國性)115年公彩核定表.pdf
+)
+LOTTERY_PAGE = LOTTERY_FILES[-1][1]
+LOTTERY_HEADERS = ("序號", "地區別", "計畫名稱", "年度", "申請需求", "核定經常", "核定資本", "合")
+PLAN_CODE_RE = re.compile(r"\d{4}[A-Z]\d{4}[0-9A-Z]")
+
+
+def lottery_rows(pdf: bytes, year: int) -> list[dict]:
+    """核定表（Excel 轉的 PDF，橫式）→ 每個計畫一筆：{agency, county, recipient, purpose, approved_on, amount, plan}。
+    一格的字常跨好幾列（申請單位、計畫名稱太長就折行，跟序號不在同一列），所以先找每一筆的序號列，
+    再把其他列的字依高度歸給最近的序號列，依表頭的位置分欄。核定經常＋核定資本是 0 的（沒通過）不收。"""
+    from .annual_donors import pdf_page_lines
+
+    def header(lines) -> tuple[dict[str, float], float | None]:
+        head: dict[str, float] = {}
+        head_y = None
+        for y, line in lines:
+            for x0, _x1, t in line:
+                for key in LOTTERY_HEADERS:
+                    if t.startswith(key) and key not in head:
+                        head[key] = x0
+                        head_y = y if head_y is None else min(head_y, y)
+        return head, head_y
+
+    # 先讀一次找表頭位置（每頁一樣），再用欄的分界重讀：申請單位與計畫名稱都折行時兩欄的字會靠在一起
+    first, _ = header((y, line) for _p, y, line in pdf_page_lines(pdf))
+    if len(first) < len(LOTTERY_HEADERS):
+        return []
+    cols = (  # （欄位, 左緣下限, 左緣上限）
+        ("county", first["地區別"] - 15, first["地區別"] + 20),
+        ("name", first["地區別"] + 25, first["計畫名稱"] - 37),
+        ("purpose", first["計畫名稱"] - 37, first["年度"] - 10),
+        ("year", first["年度"] - 10, first["申請需求"] - 15),
+        ("regular", first["核定經常"] - 15, first["核定資本"]),
+        ("capital", first["核定資本"], first["合"] - 5),
+    )
+    pages: dict[int, list[tuple[float, list[tuple[float, float, str]]]]] = defaultdict(list)
+    for page, y, line in pdf_page_lines(pdf, breaks=[hi for _k, _lo, hi in cols]):
+        pages[page].append((y, line))
+    out: list[dict] = []
+    for lines in pages.values():
+        head, head_y = header(lines)
+        if len(head) < len(LOTTERY_HEADERS) or head_y is None:
+            continue
+        body = [(y, line) for y, line in lines if y < head_y - 2]
+        anchors = [y for y, line in body if line and line[0][0] < head["地區別"] - 25 and line[0][2].strip().isdigit()]
+        if not anchors:
+            continue
+        cells: dict[float, dict[str, list[tuple[float, str]]]] = {a: defaultdict(list) for a in anchors}
+        for y, line in body:
+            anchor = min(anchors, key=lambda a: abs(a - y))
+            for x0, _x1, t in line:
+                for key, lo, hi in cols:
+                    if lo <= x0 < hi:
+                        cells[anchor][key].append((y, t))
+                        break
+
+        def text(parts, sep=""):
+            return sep.join(t for _y, t in sorted(parts, key=lambda v: -v[0]))
+
+        for a in anchors:
+            c = cells[a]
+            raw = text(c["name"])
+            recipient = PLAN_CODE_RE.sub("", raw).strip()
+            # 跨年度計畫：同一格分成每年一列（115、116 各一個計畫編號與金額），只取這份表那一年的那一列
+            years = [(y, t.strip()) for y, t in c["year"] if t.strip().isdigit()]
+            amounts = {"regular": c["regular"], "capital": c["capital"]}
+            if len(years) > 1:
+                target = [y for y, t in years if t == str(year)]
+                if not target:
+                    continue
+
+                def same_row(y, ty=target[0]):
+                    return min(years, key=lambda v: abs(v[0] - y))[0] == ty
+                amounts = {k: [(y, t) for y, t in v if same_row(y)] for k, v in amounts.items()}
+            amount = (money(text(amounts["regular"])) or 0) + (money(text(amounts["capital"])) or 0)
+            if not recipient or not amount:
+                continue
+            codes = PLAN_CODE_RE.findall(raw)
+            plan = next((x for x in codes if x.startswith(str(year))), codes[0] if codes else "")
+            out.append({
+                "agency": LOTTERY_AGENCY, "county": text(c["county"])[:20], "recipient": recipient,
+                "purpose": text(c["purpose"]), "approved_on": None, "approved_dates": [], "amount": amount,
+                "plan": plan,
+            })
+    return out
+
+
+def fetch_lottery(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
+                  orgs: Iterable[tuple[str, str]] = ()) -> Iterator[Item]:
+    """近 5 年每年一份核定表；對到組織的一筆一個 Item（同一計畫編號＝同一筆）。limit 算的是 Item 數。"""
+    matcher = OrgMatcher(orgs)
+    count = 0
+    for year, url in LOTTERY_FILES:
+        if since_roc is not None and year < since_roc:
+            continue
+        data = client.get(url, timeout=WHOLE_TIMEOUT).content
+        if looks_like_html(data):
+            continue
+        for row in lottery_rows(data, year):
+            hit = matcher.match(row["recipient"])
+            if hit is None:
+                continue
+            if limit is not None and count >= limit:
+                return
+            count += 1
+            key = row["plan"] or hashlib.sha1(f"{row['recipient']}|{row['purpose']}".encode("utf-8")).hexdigest()[:12]
+            yield Item(kind="grant", ubn=hit[0], external_id=f"{year}-lottery-{key}", source_url=url,
+                       data={**row, "year": year, "quarter": 4, "facility": hit[1]})

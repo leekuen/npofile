@@ -108,6 +108,23 @@ SOURCES = {
                 ("wra_grants", grants.WRA, "經濟部水利署對民間團體辦理水利宣導活動或研討會的捐助（有統一編號，統編在站上就直接對組織；資料集只放今年度）"),
             )
         ),
+        # LK-117：地方政府的補助（同一套欄位，盤點與不接的理由見 tickets/LK-117）、衛福部公益彩券回饋金核定表
+        *(
+            Source(key, spec.name, grants.DATASET_PAGE.format(id=spec.id), True, grants.fetcher(spec),
+                   f"政府公開資料：{what}；近 5 年，對組織的規則同衛福部補助",
+                   options=("since_roc", "orgs"))
+            for key, spec, what in (
+                ("tpe_env_grants", grants.TPE_ENV, "臺北市政府環境教育基金對民間團體環境教育計畫的補(捐)助（每年一份）"),
+                ("tpe_mil_grants", grants.TPE_MIL, "臺北市政府兵役局補助民間團體經費（一份表、110 年起）"),
+                ("tnn_tour_grants", grants.TNN_TOUR, "臺南市政府觀光旅遊局對民間團體補(捐)助（每年一份，金額千元換成元）"),
+                ("tnn_env_grants", grants.TNN_ENV, "臺南市政府環境保護局對民間團體補(捐)助（每年一份）"),
+                ("tao_tour_grants", grants.TAO_TOUR, "桃園市政府觀光旅遊局對民間團體補(捐)助（每年一份）"),
+            )
+        ),
+        Source("lottery_grants", grants.LOTTERY_NAME, grants.LOTTERY_PAGE, True, grants.fetch_lottery,
+               "政府公開資料：衛福部公益彩券回饋金申請補助核定表（全國性，PDF；每年核定後加一行檔案網址）；"
+               "核定經常＋核定資本為 0（沒通過）的不收，申請單位名稱對組織的規則同衛福部補助",
+               options=("since_roc", "orgs")),
         *(
             Source(spec.key, spec.source_name, labor.DATASET_PAGE.format(id=spec.dataset), True, labor.fetcher(spec),
                    f"政府公開資料：{spec.county}依勞動基準法第 80-1 條公布的違反事業單位（每月更新的總表）；"

@@ -145,3 +145,28 @@ class LK108SourcesTests(TestCase):
                          items=self.items(grants.WRA, "grants_wra_sample.csv", grants.csv_table))
         self.assertEqual(run.applied, 1)
         self.assertEqual(Grant.objects.get(organization=self.modo).recipient, "台灣MO DO關懷動物協會")
+
+
+class LK117SourcesTests(TestCase):
+    """LK-117：公彩核定表與地方政府補助進既有的政府補助紀錄，直接上架；來源名稱照原表。"""
+
+    def test_lottery_ingest(self):
+        org = Organization.objects.create(ubn="20000006", name="財團法人天主教白永恩神父社會福利基金會")
+        url = grants.LOTTERY_FILES[-1][1]
+
+        class Client:
+            def get(self, u, **kwargs):
+                import httpx
+                return httpx.Response(200, content=(FX / "lottery_mohw_115_p2-3.pdf").read_bytes(), request=httpx.Request("GET", u))
+
+        items = list(grants.fetch_lottery(Client(), since_roc=period.since_roc_year(),
+                                          orgs=list(Organization.objects.values_list("ubn", "name"))))
+        source = CrawlerSource.objects.get(key="lottery_grants")
+        self.assertEqual(source.url, url)
+        run = run_source(source, items=items)
+        self.assertEqual((run.created, run.applied), (1, 1))
+        g = Grant.objects.get(organization=org)
+        self.assertEqual((g.source_name, g.agency, g.amount, g.year),
+                         ("公益彩券回饋金（衛福部核定）", "衛生福利部（公益彩券回饋金）", 412000, 115))
+        for key in ("tpe_env_grants", "tpe_mil_grants", "tnn_tour_grants", "tnn_env_grants", "tao_tour_grants"):
+            self.assertTrue(CrawlerSource.objects.get(key=key).auto_approve, key)
