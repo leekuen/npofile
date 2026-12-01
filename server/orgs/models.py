@@ -709,6 +709,30 @@ class OrgMission(models.Model):
         return f"{self.organization_id} {self.summary}"
 
 
+class OrgAlias(models.Model):
+    """組織別名（LK-142）：大家習慣的簡稱（家扶、世展、TFT）。搜尋同時比對別名，別名完全相同的排最前面；
+    搜尋結果卡在名稱下方顯示「又稱：家扶」。來源與抽取規則見 orgs/aliases.py。"""
+
+    class Source(models.TextChoices):
+        CURATED = "curated", "整理清單"
+        MISSION = "mission", "官網理念自稱"
+        ADMIN = "admin", "管理員新增"
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="aliases", verbose_name="組織")
+    name = models.CharField("別名", max_length=50)
+    source = models.CharField("來源", max_length=20, choices=Source.choices, default=Source.ADMIN)
+    source_url = models.URLField("出處網址", max_length=500, blank=True)
+
+    class Meta:
+        verbose_name = "別名"
+        verbose_name_plural = "別名"
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["organization", "name"], name="orgalias_org_name_uniq")]
+
+    def __str__(self):
+        return self.name
+
+
 class OrgLogo(models.Model):
     """組織標誌（LK-68）：從組織官網首頁抓、縮成最長邊 256px 的小圖存在資料庫（不留原圖）。一個組織一筆。
 
