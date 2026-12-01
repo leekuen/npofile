@@ -84,10 +84,7 @@ ANY_FILE_RE = re.compile(r"\.(?:pdf|xlsx?|ods|docx?|odt|jpe?g|png|gif|zip|rar|7z
 # 下載後看檔案標題或表頭，還是看不出就不收（沿用 LK-111）
 LIST_LINK_RE = re.compile(r"清冊|(?:捐|贈|獎助|補助|捐助).{0,6}名[單冊]")
 NOT_LIST_LINK_RE = re.compile(r"芳名|得獎|獲獎|錄取|物資|物品|申請|勸募|徵信|表單|簡章|辦法|說明|財產|不動產|機構清冊|員工|收據")
-# 看不出方向的那種另外再嚴一點：寫了月份（「1-5月」「10-12月」）卻不是整年、或用引號標出活動名稱（「萬點繁星」捐款人名冊）的，
-# 是單一期間或單一活動的名單，不是年度清冊（尤努斯，LK-166）
-PART_YEAR_RE = re.compile(r"\d{1,2}\s*月")
-FULL_YEAR_RE = re.compile(r"(?<!\d)0?1\s*月?\s*[-~～至到]\s*12\s*月")
+# 看不出方向的那種另外再嚴一點：用引號標出活動名稱（「萬點繁星」捐款人名冊）的是單一活動的名單，不是年度清冊（尤努斯，LK-166）
 CAMPAIGN_RE = re.compile(r"[「『].+?[」』]")
 DRIVE_FILE_RE = re.compile(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?)", re.I)
 # 電子書（LK-83）：報告放在 heyzine 翻頁電子書，官網只連到電子書頁（常常寫在頁面的資料區、不是 <a>）。
@@ -334,8 +331,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
         if (list_nav is not None and url not in docs and LIST_LINK_RE.search(own_all)
                 and (is_list_file(url) or (same_host and not ANY_FILE_RE.search(urlparse(url).path)))
                 and not NOT_LIST_LINK_RE.search(own_all) and not CAMPAIGN_RE.search(own_all)
-                and not (PART_YEAR_RE.search(own_all) and not FULL_YEAR_RE.search(own_all))
-                and not annual_donors.NOT_ANNUAL_RE.search(re.sub(r"\s", "", own_all))):
+                and not annual_donors.not_annual(own_all)):
             # 像清冊、看不出接受或支付的檔案或同站網頁（下載程式 UploadURL.aspx?… 也算，LK-166）：只在走官網時收
             # （list_nav 有給），下載後看檔案標題或表頭；網頁沒有表格、或還是看不出方向就不收
             year = find_year(own_all)
@@ -346,7 +342,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
                                     _title(own, url_text, year, "捐贈名單清冊"), url, page_url)
                 continue
         if (list_nav is not None and same_host and not ANY_FILE_RE.search(urlparse(url).path) and LIST_NAV_RE.search(own)
-                and not NOT_LIST_LINK_RE.search(own) and not annual_donors.NOT_ANNUAL_RE.search(re.sub(r"\s", "", own))):
+                and not NOT_LIST_LINK_RE.search(own) and not annual_donors.not_annual(own)):
             list_nav.append(url)
         if is_document_url(url):
             if url in docs:

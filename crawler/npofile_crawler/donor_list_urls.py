@@ -78,7 +78,7 @@ def find_lists(html: str, page_url: str) -> list[orgsite.DocLink]:
         own_all = f"{own} {filename}"
         if OTHER_DOC_RE.search(own) or OTHER_DOC_RE.search(filename):
             continue
-        if annual_donors.NOT_ANNUAL_RE.search(re.sub(r"\s", "", own_all)):
+        if annual_donors.not_annual(own_all):
             continue  # 每月徵信、每季名單、收據
         _, _, ctx = orgsite._context(a, None, "skip")
         if _file_url(url):

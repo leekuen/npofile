@@ -36,10 +36,25 @@ FROM_US_RE = re.compile(r"(?:接受|獲得|受)(?:本會|本基金會)\S{0,6}?(?
 # 標題只寫「捐贈名單清冊」沒寫方向：當成接受（法條的第一份）
 GENERIC_RE = re.compile(r"捐贈名單" + _LIST_WORD)
 # 每月徵信、芳名錄、徵信錄不是年度清冊，不收（條件確認第 1 條）
-# 「2026年3月受贈清冊」這種寫在年後面的月份也算每月的（雅文，LK-166）；但「1月1日」這種日期、「1月至12月」這種整年的範圍不算
-NOT_ANNUAL_RE = re.compile(
-    r"(?<![\d至到~～\-–])\d{1,2}\s*月(?!\s*\d{1,2}\s*日)(?!份?\s*[至到~～\-–])(?:份)?|月份|月報|季|徵信錄|芳名|收據"
-)
+NOT_ANNUAL_RE = re.compile(r"月份|月報|季|徵信錄|芳名|收據")
+# 寫了月份的（「2026年3月」「10-12月」「1-5月」）是一段期間的名單，除非是整年（「1月至12月」「1-12月」，LK-166：雅文、司改、菩提）；
+# 「1月1日」這種日期不算月份
+MONTH_RE = re.compile(r"\d{1,2}\s*月(?!\s*\d{1,2}\s*日)")
+FULL_YEAR_RE = re.compile(r"(?<!\d)0?1\s*月?\s*[-~～至到]\s*12\s*月")
+# 「20230321-20230630」這種寫在標題裡的起訖日期：不到一整年的徵信名單（紅絲帶）
+DATE_RANGE_RE = re.compile(r"(?<!\d)(20\d{2})(\d{4})\s*[-~～至到]\s*(20\d{2})(\d{4})(?!\d)")
+
+
+def not_annual(text: str) -> bool:
+    """標題看得出不是年度清冊：每月、每季、一段期間（不是整年）、芳名錄、徵信錄、收據。"""
+    t = re.sub(r"\s", "", text or "")
+    if NOT_ANNUAL_RE.search(t):
+        return True
+    if MONTH_RE.search(t) and not FULL_YEAR_RE.search(t):
+        return True
+    m = DATE_RANGE_RE.search(t)
+    return bool(m) and not (m.group(2) == "0101" and m.group(4) == "1231")
+
 
 # 「捐款公司/個人」（許願，LK-166）
 NAME_HEADER_RE = re.compile(r"受[獎補捐]?助者|受贈|受捐|補助單位|補\(?捐\)?助單位|捐[贈助款]者|捐[贈款]人|捐助單位|捐[贈款]公司|名稱|姓名|單位|對象")
@@ -97,7 +112,7 @@ def fold_compat(text: str) -> str:
 def direction(text: str) -> str | None:
     """標題（連結文字＋檔名）看得出是年度接受／支付清冊就回傳方向；每月徵信、芳名錄回 None。"""
     t = re.sub(r"[\s()（）]", "", text or "")  # 「補(捐)助」→「補捐助」
-    if NOT_ANNUAL_RE.search(t):
+    if not_annual(t):
         return None
     if PAY_RE.search(t) or FROM_US_RE.search(t):
         return PAY

@@ -32,6 +32,10 @@ class DirectionTests(unittest.TestCase):
             "113年1月1日至12月31日接受捐贈名單清冊": ad.RECEIVE,
             "113年1月至12月支付獎助、捐贈名單清冊": ad.PAY,
             "112年1-12月接受捐贈名單清冊": ad.RECEIVE,
+            "2025 10-12月《財團法人法》接受捐贈名單清冊": None,  # 一季（司改）
+            "115年度1-5月接受捐贈清冊": None,  # 不到一整年（菩提）
+            "20230321-20230630財團法人範例基金會捐贈名單清冊": None,  # 起訖日期不到一整年（紅絲帶）
+            "20230101-20231231財團法人範例基金會捐贈名單清冊": ad.RECEIVE,
         }
         for text, want in cases.items():
             self.assertEqual(ad.direction(text), want, text)
