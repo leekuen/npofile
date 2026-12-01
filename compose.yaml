@@ -138,9 +138,9 @@ services:
       <<: [*app-env, *ai-env]
       RUN_CLASSIFY: "1"
     # 記憶體上限（LK-155）：夜間爬蟲要讀 PDF、跑 OCR、叫 claude -p（node），是最吃記憶體的；
-    # 單一下載另有上限（官網報告 20MB、其他 128MB，npofile_crawler.http），2g 是給尖峰的寬鬆值。
+    # 單一下載另有上限（官網報告 20MB、其他 128MB，npofile_crawler.http），3g 是給尖峰的寬鬆值（夜間爬蟲被砍的代價大，寧可寬）。
     # 被砍會在 docker inspect 看到 OOMKilled=true（票 W6 追蹤），看到再調高，不要拿掉
-    mem_limit: 2g
+    mem_limit: 3g
     command: ["supercronic", "-passthrough-logs", "/app/docker/crontab"]
     volumes:
       - ${BACKUP_DIR_HOST:-./data/backups}:/backups
