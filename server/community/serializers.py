@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from orgs.models import Organization
 
-from .models import Comment, DataReport, DonorProfile, OrgSubmission
+from .models import Comment, DataReport, DonationSubmission, DonorProfile, OrgSubmission
 
 User = get_user_model()
 BODY_MAX = 1000
@@ -134,3 +134,71 @@ class OrgSubmissionSerializer(serializers.ModelSerializer):
         if value:
             serializers.EmailField().run_validation(value)
         return value
+
+
+def _ubn(value: str) -> str:
+    value = (value or "").strip()
+    if value and not (len(value) == 8 and value.isdigit()):
+        raise serializers.ValidationError("統一編號是 8 位數字；不知道可以不填")
+    return value
+
+
+class DonationSubmissionSerializer(serializers.ModelSerializer):
+    """捐款方或受贈方提供的一筆捐贈（LK-149）。年度只收近 5 年到今年；一定要附公開佐證網址、聯絡 Email、勾同意公開。"""
+
+    website = serializers.CharField(required=False, allow_blank=True, write_only=True)  # 機器人陷阱
+    consent = serializers.BooleanField(write_only=True)
+
+    class Meta:
+        model = DonationSubmission
+        fields = ["role", "donor_name", "donor_ubn", "recipient_name", "recipient_ubn", "year", "amount", "form",
+                  "evidence_url", "note", "contact", "consent", "website"]
+        extra_kwargs = {
+            "role": {"error_messages": {"invalid_choice": "請選你是捐款方還是受贈方", "required": "請選你是捐款方還是受贈方"}},
+            "donor_name": {"error_messages": {"blank": "請填捐款方名稱", "required": "請填捐款方名稱"}},
+            "recipient_name": {"error_messages": {"blank": "請填受贈組織名稱", "required": "請填受贈組織名稱"}},
+            "evidence_url": {"error_messages": {"invalid": "請貼完整的網址（http:// 或 https:// 開頭）",
+                                                "blank": "請貼上佐證網址", "required": "請貼上佐證網址"}},
+            "contact": {"error_messages": {"invalid": "Email 格式不對", "blank": "請留聯絡 Email", "required": "請留聯絡 Email"}},
+        }
+
+    def validate_donor_name(self, value):
+        return value.strip()
+
+    def validate_recipient_name(self, value):
+        return value.strip()
+
+    def validate_donor_ubn(self, value):
+        return _ubn(value)
+
+    def validate_recipient_ubn(self, value):
+        return _ubn(value)
+
+    def validate_year(self, value):
+        from orgs import period
+
+        latest = period.today().year - 1911
+        if not period.since_roc_year() <= value <= latest:
+            raise serializers.ValidationError(f"本站只收近 5 年：年度請選 {period.since_roc_year()}～{latest} 年")
+        return value
+
+    def validate_amount(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError("金額要大於 0；金額沒公開就留空")
+        return value
+
+    def validate_evidence_url(self, value):
+        if not value.lower().startswith(("http://", "https://")):
+            raise serializers.ValidationError("請貼完整的網址（http:// 或 https:// 開頭）")
+        return value.strip()
+
+    def validate_consent(self, value):
+        if not value:
+            raise serializers.ValidationError("請勾選確認你是該單位人員、資料可以公開")
+        return value
+
+    def create(self, data):
+        data.pop("consent", None)
+        if data.get("recipient_ubn"):
+            data["organization"] = Organization.objects.filter(ubn=data["recipient_ubn"]).first()
+        return super().create(data)
