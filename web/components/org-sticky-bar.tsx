@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { OrgAvatar } from "./org-avatar";
 import { LevelBadge } from "./ui";
@@ -9,7 +9,8 @@ import { LevelBadge } from "./ui";
  * 組織頁捲動時的固定頂列（LK-90，參照 Charity Navigator 往下捲後的深色條）。
  * 頁首（watchId 那一塊）整個捲到導覽列底下才滑出，蓋在網站導覽列上、高度跟導覽列一樣，
  * 所以錨點跳轉被遮住的範圍和原本只有導覽列時相同。捲回頁首就收起。
- * 右側主要行動：有發票捐贈碼就給複製鈕，沒有就給官網連結（手機只留捐贈碼）。
+ * 右側有官網就給官網連結（手機不放）。原本的發票捐贈碼複製鈕 LK-105 拿掉：捐贈碼是結帳時說出或掃描用的，
+ * 複製到剪貼簿派不上用場；碼本身仍在右欄基本資料。
  */
 export function OrgStickyBar({
   watchId,
@@ -19,7 +20,6 @@ export function OrgStickyBar({
   logoWidth,
   logoHeight,
   level,
-  donationCode,
   website,
 }: {
   watchId: string;
@@ -29,7 +29,6 @@ export function OrgStickyBar({
   logoWidth?: number;
   logoHeight?: number;
   level: number;
-  donationCode?: string | null;
   website?: string | null;
 }) {
   const [shown, setShown] = useState(false);
@@ -86,9 +85,7 @@ export function OrgStickyBar({
           </p>
           <LevelBadge level={level} />
         </div>
-        {donationCode ? (
-          <CopyCode code={donationCode} />
-        ) : website ? (
+        {website ? (
           <a
             href={website}
             target="_blank"
@@ -100,58 +97,6 @@ export function OrgStickyBar({
           </a>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-/** 「發票捐贈碼 247284」＋複製；回饋跟徽章頁的複製鈕一樣（✓ 已複製 彈一下） */
-function CopyCode({ code }: { code: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const codeRef = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    if (state !== "copied") return;
-    const t = setTimeout(() => setState("idle"), 2000);
-    return () => clearTimeout(t);
-  }, [state]);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setState("copied");
-      return;
-    } catch {
-      // 剪貼簿權限被擋：選取號碼再用舊做法複製；還是不行就留著選取，讓人自己按 Ctrl+C
-    }
-    const el = codeRef.current;
-    const sel = window.getSelection();
-    if (el && sel) {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-    setState(document.execCommand?.("copy") ? "copied" : "failed");
-  }
-
-  return (
-    <div className="flex shrink-0 items-center gap-2 text-sm max-sm:w-full max-sm:justify-between">
-      <span className="text-brand-100">
-        發票捐贈碼{" "}
-        <span ref={codeRef} className="font-mono text-base font-semibold text-white tabular-nums">
-          {code}
-        </span>
-      </span>
-      <button
-        type="button"
-        onClick={copy}
-        aria-live="polite"
-        className="min-h-11 shrink-0 rounded-lg bg-brand-400 px-4 font-medium text-brand-900 hover:bg-brand-300"
-      >
-        <span key={state} className={`inline-block ${state === "copied" ? "press-pop" : ""}`}>
-          {state === "copied" ? "✓ 已複製" : state === "failed" ? "已選取，請按 Ctrl+C" : "複製"}
-        </span>
-      </button>
     </div>
   );
 }
