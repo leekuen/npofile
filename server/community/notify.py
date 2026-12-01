@@ -11,6 +11,8 @@ from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.core.validators import validate_email
 
+from .page_path import safe_page_path
+
 logger = logging.getLogger(__name__)
 
 
@@ -26,10 +28,11 @@ def report_email(report) -> EmailMessage:
     site = settings.SITE_URL.rstrip("/")
     org = report.organization
     who = f"{org.name}（{org.ubn}）" if org else "沒有指定組織"
+    page = safe_page_path(report.page_url)  # 舊資料或後台改過的也再檢查一次（LK-154）
     lines = [
         f"組織：{who}",
         f"問題類型：{report.get_kind_display()}",
-        f"在哪一頁：{site}{report.page_url}" if report.page_url else "在哪一頁：（沒帶）",
+        f"在哪一頁：{site}{page}" if page else "在哪一頁：（沒帶）",
         f"聯絡方式：{report.contact or '（沒留）'}",
         "",
         report.message,

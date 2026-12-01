@@ -5,6 +5,8 @@ from django.core.validators import RegexValidator
 from django.db import models
 from npofile_crawler import donors as donor_names
 
+from .fields import HttpURLField
+
 ubn_validator = RegexValidator(r"^\d{8}$", "統一編號必須是 8 碼數字")
 
 # 爬蟲可以覆蓋、管理員手動改過就鎖住的基本欄位
@@ -36,7 +38,7 @@ class Organization(models.Model):
     registered_address = models.CharField("登記地址", max_length=300, blank=True)
     contact_address = models.CharField("聯絡地址", max_length=300, blank=True)
     phone = models.CharField("電話", max_length=50, blank=True)
-    website = models.URLField("官網", max_length=500, blank=True)
+    website = HttpURLField("官網", max_length=500, blank=True)
     city = models.CharField("所在縣市", max_length=10, blank=True, db_index=True)
     purposes = models.CharField("勸募用途", max_length=300, blank=True)
     status = models.CharField("營運狀態", max_length=10, choices=Status.choices, default=Status.ACTIVE, db_index=True)
@@ -70,7 +72,7 @@ class Organization(models.Model):
 
 class SourceMixin(models.Model):
     source_name = models.CharField("來源名稱", max_length=100, blank=True)
-    source_url = models.URLField("來源網址", max_length=500, blank=True)
+    source_url = HttpURLField("來源網址", max_length=500, blank=True)
 
     class Meta:
         abstract = True
@@ -329,7 +331,7 @@ class DonorListSummary(models.Model):
     anonymous_amount = models.BigIntegerField("匿名金額", default=0)
     threshold = models.BigIntegerField("個人顯示門檻", default=0)
     source_name = models.CharField("來源名稱", max_length=100, blank=True)
-    source_url = models.URLField("來源網址", max_length=500, blank=True)
+    source_url = HttpURLField("來源網址", max_length=500, blank=True)
     updated_at = models.DateTimeField("更新時間", auto_now=True)
 
     class Meta:
@@ -356,8 +358,8 @@ class AnnualDonorList(models.Model):
     year = models.PositiveSmallIntegerField("年度（民國）", db_index=True)
     direction = models.CharField("接受／支付", max_length=10, choices=Direction.choices)
     title = models.CharField("標題", max_length=200)
-    url = models.URLField("檔案網址", max_length=1000)
-    found_on = models.URLField("在哪一頁找到", max_length=1000, blank=True)
+    url = HttpURLField("檔案網址", max_length=1000)
+    found_on = HttpURLField("在哪一頁找到", max_length=1000, blank=True)
     file_format = models.CharField("格式", max_length=10, blank=True)
     scanned = models.BooleanField("掃描檔（尚未讀取）", default=False)
     total_rows = models.PositiveIntegerField("清冊總筆數", default=0)
@@ -396,7 +398,7 @@ class DonorListUrl(models.Model):
     只在後台出現；讀出來的清冊與捐款跟官網找到的一樣（AnnualDonorList）。"""
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="donor_list_urls", verbose_name="組織")
-    url = models.URLField("網址", max_length=1000, help_text="清冊所在的網頁（列出各年度清冊的那一頁）或清冊檔案")
+    url = HttpURLField("網址", max_length=1000, help_text="清冊所在的網頁（列出各年度清冊的那一頁）或清冊檔案")
     note = models.CharField("備註", max_length=300, blank=True)
     active = models.BooleanField("啟用", default=True, help_text="取消勾選：爬蟲不再去看這個網址（已讀進的清冊保留）")
     created_at = models.DateTimeField("建立時間", auto_now_add=True)
@@ -541,8 +543,8 @@ class OrgDocument(models.Model):
     year = models.PositiveSmallIntegerField("年度（民國）", db_index=True)
     kind = models.CharField("種類", max_length=10, choices=Kind.choices)
     title = models.CharField("標題", max_length=200)
-    url = models.URLField("檔案網址", max_length=1000)
-    found_on = models.URLField("在哪一頁找到", max_length=1000, blank=True)
+    url = HttpURLField("檔案網址", max_length=1000)
+    found_on = HttpURLField("在哪一頁找到", max_length=1000, blank=True)
     source_name = models.CharField("來源名稱", max_length=100, blank=True)
     # 財報與工作報告的合訂本（LK-122）：種類是財務報告，揭露層級的「年報或工作／成果報告」也算它
     also_report = models.BooleanField("也是年報／工作報告（合訂本）", default=False)
@@ -591,7 +593,7 @@ class FinancialYear(models.Model):
     total_liabilities = models.BigIntegerField("年底負債總額", null=True, blank=True)
     net_assets = models.BigIntegerField("年底淨資產", null=True, blank=True)
     audited = models.BooleanField("經會計師查核", null=True, blank=True)
-    document_url = models.URLField("數字出自哪份報告", max_length=1000, blank=True)
+    document_url = HttpURLField("數字出自哪份報告", max_length=1000, blank=True)
     document_title = models.CharField("報告標題", max_length=200, blank=True)
     method = models.CharField("怎麼來的", max_length=10, choices=Method.choices, default=Method.MANUAL)
     notes = models.CharField("備註", max_length=300, blank=True)
@@ -655,7 +657,7 @@ class CourtRegistration(models.Model):
     change_items = models.JSONField("變更事項", default=list, blank=True, help_text="只存類別（例：董監事、主事務所），不存原文。")
     detail_fetched = models.BooleanField("已讀過公告內頁", default=False)
     source_name = models.CharField("來源名稱", max_length=100, blank=True)
-    source_url = models.URLField("公告網址", max_length=500, blank=True)
+    source_url = HttpURLField("公告網址", max_length=500, blank=True)
     updated_at = models.DateTimeField("更新時間", auto_now=True)
 
     class Meta:
@@ -733,7 +735,7 @@ class OrgMission(models.Model):
     origin = models.CharField("原文出處", max_length=20, choices=Origin.choices, default=Origin.WEBSITE)
     summary_method = models.CharField("摘要方式", max_length=20, choices=Method.choices, default=Method.FIRST_SENTENCE)
     source_name = models.CharField("來源", max_length=100, blank=True)
-    source_url = models.URLField("原文網址", max_length=1000, blank=True)
+    source_url = HttpURLField("原文網址", max_length=1000, blank=True)
     fetched_on = models.DateField("抓取日", null=True, blank=True)
     locked = models.BooleanField("管理員改過", default=False, help_text="勾起後官網重抓不會覆蓋。")
     updated_at = models.DateTimeField("更新時間", auto_now=True)
@@ -759,7 +761,7 @@ class OrgAlias(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="aliases", verbose_name="組織")
     name = models.CharField("別名", max_length=50)
     source = models.CharField("來源", max_length=20, choices=Source.choices, default=Source.ADMIN)
-    source_url = models.URLField("出處網址", max_length=500, blank=True)
+    source_url = HttpURLField("出處網址", max_length=500, blank=True)
 
     class Meta:
         verbose_name = "別名"
@@ -798,8 +800,8 @@ class OrgLogo(models.Model):
     status = models.CharField("狀態", max_length=10, choices=Status.choices, default=Status.SHOWN, db_index=True)
     method = models.CharField("怎麼找到的", max_length=20, choices=Method.choices, blank=True)
     manual = models.BooleanField("管理員換過圖", default=False, help_text="勾起後官網重抓不會覆蓋。")
-    image_url = models.URLField("原始圖片網址", max_length=1000, blank=True)
-    page_url = models.URLField("在哪一頁找到", max_length=1000, blank=True)
+    image_url = HttpURLField("原始圖片網址", max_length=1000, blank=True)
+    page_url = HttpURLField("在哪一頁找到", max_length=1000, blank=True)
     fetched_on = models.DateField("抓取日", null=True, blank=True)
     note = models.CharField("備註", max_length=300, blank=True, help_text="例：哪一天誰申請移除、為什麼下架。")
     updated_at = models.DateTimeField("更新時間", auto_now=True)
@@ -853,7 +855,7 @@ class CompanyESG(models.Model):
     name = models.CharField("公司全名", max_length=200)
     short_name = models.CharField("簡稱", max_length=100, blank=True)
     ubn = models.CharField("統一編號", max_length=8, blank=True, db_index=True)
-    website = models.URLField("公司網站", max_length=300, blank=True)
+    website = HttpURLField("公司網站", max_length=300, blank=True)
     report_year = models.PositiveSmallIntegerField("報告年度（民國）")
     published_on = models.DateField("出表日期", null=True, blank=True)
     donor = models.ForeignKey(
@@ -877,7 +879,7 @@ class CompanyESG(models.Model):
     transition_plan = models.TextField("氣候轉型計畫", blank=True)
     climate_targets = models.TextField("氣候目標與進度", blank=True)
     source_name = models.CharField("來源名稱", max_length=100, blank=True)
-    source_url = models.URLField("來源網址", max_length=500, blank=True)
+    source_url = HttpURLField("來源網址", max_length=500, blank=True)
     fetched_at = models.DateTimeField("抓取時間", auto_now=True)
 
     class Meta:
@@ -903,7 +905,7 @@ class OrgProgram(models.Model):
     audience = models.CharField("服務對象", max_length=60, blank=True)
     region = models.CharField("服務地區", max_length=40, blank=True)
     source_name = models.CharField("來源", max_length=100, blank=True)
-    source_url = models.URLField("原頁網址", max_length=1000, blank=True)
+    source_url = HttpURLField("原頁網址", max_length=1000, blank=True)
     fetched_on = models.DateField("抓取日", null=True, blank=True)
     position = models.PositiveSmallIntegerField("排序", default=0, help_text="小的排前面。")
     hidden = models.BooleanField("隱藏", default=False, help_text="勾起來前台不顯示。")
@@ -933,7 +935,7 @@ class OrgMetric(models.Model):
     as_of = models.CharField("數據時間", max_length=7, blank=True, help_text="西元 YYYY 或 YYYY-MM；看不出來留空。")
     quote = models.CharField("原文", max_length=200, blank=True)
     source_name = models.CharField("來源", max_length=100, blank=True)
-    source_url = models.URLField("原頁網址", max_length=1000, blank=True)
+    source_url = HttpURLField("原頁網址", max_length=1000, blank=True)
     fetched_on = models.DateField("抓取日", null=True, blank=True)
     position = models.PositiveSmallIntegerField("排序", default=0, help_text="小的排前面；前台最多顯示 8 個指標。")
     hidden = models.BooleanField("隱藏", default=False, help_text="勾起來前台不顯示。")
@@ -987,7 +989,7 @@ class OrgPartner(models.Model):
     source_kind = models.CharField("出處種類", max_length=10, choices=SourceKind.choices, default=SourceKind.PAGE)
     source_title = models.CharField("出處標題", max_length=200, blank=True)
     source_name = models.CharField("來源", max_length=100, blank=True)
-    source_url = models.URLField("出處網址", max_length=1000, blank=True)
+    source_url = HttpURLField("出處網址", max_length=1000, blank=True)
     fetched_on = models.DateField("抓取日", null=True, blank=True)
     hidden = models.BooleanField("下架", default=False, help_text="勾起來前台不顯示。")
     locked = models.BooleanField("管理員改過", default=False, help_text="勾起後重抓不會覆蓋或刪除。")
