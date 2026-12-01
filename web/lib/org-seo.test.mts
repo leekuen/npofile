@@ -18,6 +18,7 @@ const base = {
   grants: [{ amount: 1000 }, { amount: 2000 }] as never,
   penalty_count_5y: 0,
   penalty_major_count: 0,
+  penalties: [] as never,
   updated_at: "2026-11-30T03:00:00+08:00",
 };
 
@@ -38,11 +39,27 @@ test("沒資料、有裁罰、已解散的寫法", () => {
     grants: [],
     penalty_count_5y: 3,
     penalty_major_count: 1,
+    penalties: [
+      { category: "fundraising", shown: true },
+      { category: "labor", shown: true },
+      { category: "labor", shown: true },
+      { category: "environment", shown: false },
+    ] as never,
   });
-  assert.match(s, /^財團法人測試基金會（統一編號 00969129）：目前狀態為「已解散」；近 5 年沒有公開募款紀錄，有 3 筆裁罰紀錄（含重大 1 筆）。/);
+  assert.match(s, /^財團法人測試基金會（統一編號 00969129）：目前狀態為「已解散」；近 5 年沒有公開募款紀錄，裁罰紀錄重大 1 筆・一般 2 筆（勞動法令等 2 類）。/);
   assert.doesNotMatch(s, /政府補助/);
-  assert.match(orgSummarySentence({ ...base, penalty_count_5y: 4 }), /近 5 年有 4 筆裁罰紀錄/);
-  assert.match(orgSummarySentence({ ...base, penalty_count_5y: 2, penalty_major_count: 2 }), /有 2 筆重大裁罰紀錄/);
+});
+
+test("裁罰寫出等級與類型（LK-143）：只有一般才寫近 5 年，重大不限年份", () => {
+  const labor = [{ category: "labor", shown: true }] as never;
+  assert.match(
+    orgSummarySentence({ ...base, penalty_count_5y: 1, penalties: labor }),
+    /，近 5 年裁罰紀錄一般 1 筆（勞動法令）。/,
+  );
+  assert.match(
+    orgSummarySentence({ ...base, penalty_count_5y: 2, penalty_major_count: 2, penalties: [] as never }),
+    /，裁罰紀錄重大 2 筆。/,
+  );
 });
 
 test("description 太長會截斷", () => {

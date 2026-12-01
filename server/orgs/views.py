@@ -89,7 +89,8 @@ def organization_detail(request, ubn):
 @api_view(["GET"])
 def organization_share(request, ubn):
     """組織分享預覽圖的資料（LK-95）：只回圖上要用的幾個欄位，前台產圖時不必拉整頁的組織資料。
-    數字口徑同組織頁與列表：近 5 年公開勸募用 public_raised_5y、裁罰用 penalty_count_5y（LK-57）。"""
+    數字口徑同組織頁與列表：近 5 年公開勸募用 public_raised_5y、裁罰用 penalty_count_5y（LK-57）；
+    圖上寫裁罰等級與類型（LK-143）另給其中重大的筆數與類型（筆數多的在前）。"""
     org = get_object_or_404(
         scoring.with_penalty_count(Organization.objects.only("ubn", "name", "has_data", "disclosure_level", "public_raised_5y")),
         ubn=ubn,
@@ -101,6 +102,8 @@ def organization_share(request, ubn):
         "disclosure_level": org.disclosure_level,
         "public_raised_5y": org.public_raised_5y,
         "penalty_count_5y": org.penalty_count_5y,
+        "penalty_major_count": org.penalty_major_count,
+        "penalty_categories": scoring.shown_penalty_categories(org) if org.penalty_count_5y else [],
     })
     resp["Cache-Control"] = "public, max-age=3600"
     return resp

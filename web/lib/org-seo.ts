@@ -1,6 +1,7 @@
 // 組織頁給搜尋引擎與 AI 讀的文字（LK-79）：一句話摘要、meta description、JSON-LD。
 // 純函式，不碰 React，方便測試；數字口徑跟頁面上的摘要卡一樣（近 5 年公開募款、政府補助、直接顯示的裁罰筆數）。
 import { formatMoney, formatRocDate } from "./format.ts";
+import { penaltyCategoryText, penaltyLevelText, shownPenaltyCategories } from "./org-highlights.ts";
 import type { OrgDetail } from "./types.ts";
 
 type SeoOrg = Pick<
@@ -18,17 +19,19 @@ type SeoOrg = Pick<
   | "grants"
   | "penalty_count_5y"
   | "penalty_major_count"
+  | "penalties"
   | "updated_at"
 >;
 
-// 跟摘要卡的 penaltyCountText 同口徑（LK-57）：近 5 年的一般＋任何時期的重大，輕微不算
+// 跟組織頁裁罰卡同一套寫法（LK-143）：寫出等級與類型。口徑同 LK-57：近 5 年的一般＋任何時期的重大，輕微不算；
+// 有重大時不寫「近 5 年」（重大不限年份）
 function penaltyText(org: SeoOrg): string {
   const count = org.penalty_count_5y;
   const major = org.penalty_major_count;
   if (count <= 0) return "近 5 年沒有重大或一般裁罰紀錄";
-  if (major <= 0) return `近 5 年有 ${count} 筆裁罰紀錄`;
-  if (major >= count) return `有 ${major} 筆重大裁罰紀錄`;
-  return `有 ${count} 筆裁罰紀錄（含重大 ${major} 筆）`;
+  const category = penaltyCategoryText(shownPenaltyCategories(org.penalties ?? []));
+  const text = `${penaltyLevelText(count, major)}${category ? `（${category}）` : ""}`;
+  return major > 0 ? `裁罰紀錄${text}` : `近 5 年裁罰紀錄${text}`;
 }
 
 /** 頁面上那一段「資料摘要」：一句話講完這個組織的募款、補助、裁罰，附資料日期與來源 */

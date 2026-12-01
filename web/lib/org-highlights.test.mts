@@ -10,8 +10,13 @@ import {
   financeFigures,
   growthSentence,
   latestRaised,
+  penaltyCategoryText,
+  penaltyLevelText,
+  penaltyNote,
+  penaltySummary,
   projectGoals,
   raisedByYear,
+  shownPenaltyCategories,
   statCells,
   statusBadges,
 } from "./org-highlights.ts";
@@ -139,15 +144,67 @@ test("有逾期備查：不出備查徽章，紀錄卡寫 N 次中 M 次逾期�
   assert.equal(filingLine({ ...org, levels: { results_due: 0, results_filed: 0 } as never }), null);
 });
 
-test("有裁罰：沒有裁罰徽章、數字帶第一格是紅色裁罰；非營運中不出徽章", () => {
-  const org = { ...junyi, penalty_count_5y: 3, penalty_major_count: 1 };
+test("有裁罰：沒有裁罰徽章、數字帶第一格是裁罰；有重大是深紅；非營運中不出徽章", () => {
+  const penalties = [
+    { category: "fundraising", shown: true, level: "major", content: "", level_note: "勸募許可被廢止" },
+    { category: "labor", shown: true, level: "general", content: "勞基法第24條；延長工時未加給", level_note: "" },
+    { category: "labor", shown: true, level: "general", content: "勞基法第38條；未給特休", level_note: "" },
+  ] as never;
+  const org = { ...junyi, penalty_count_5y: 3, penalty_major_count: 1, penalties };
   assert.deepEqual(statusBadges(org).map((b) => b.key), ["filing"]);
   const cells = statCells(org, TODAY);
   assert.equal(cells[0].key, "penalty");
-  assert.equal(cells[0].alert, true);
-  assert.equal(cells[0].sub, "其中重大 1 筆");
+  assert.equal(cells[0].tone, "alert");
+  assert.equal(cells[0].sub, "重大 1 筆・一般 2 筆・勞動法令等 2 類");
+  assert.equal(cells[0].note, undefined);
   assert.equal(statusBadges({ ...junyi, status: "dissolved" as never }).length, 0);
   assert.equal(statusBadges({ ...junyi, court_dissolution: {} as never }).length, 0);
+});
+
+test("只有一般 1 筆（LK-143，家扶那一筆）：警示色、寫等級與類型＋事由摘要", () => {
+  const penalties = [
+    {
+      category: "labor",
+      shown: true,
+      level: "general",
+      level_note: "",
+      content:
+        "職業安全衛生法第37條第2項第3款暨職業安全衛生法第37條第2項；事業單位勞動場所發生災害之罹災人數在一人以上，且需住院治療之職業災害時，雇主應於8小時內通報勞動檢查機構。（職業災害罹災 1 人）",
+    },
+    { category: "environment", shown: false, level: "minor", level_note: "", content: "罰" },
+  ] as never;
+  const s = penaltySummary({ penalty_count_5y: 1, penalty_major_count: 0, penalties });
+  assert.deepEqual(s, { tone: "general", text: "一般 1 筆・勞動法令", note: "事業單位勞動場所發生災害之罹災人數在一人以上，且…" });
+  const cell = statCells({ ...junyi, penalty_count_5y: 1, penalty_major_count: 0, penalties }, TODAY)[0];
+  assert.equal(cell.tone, "warn");
+  assert.equal(cell.sub, "一般 1 筆・勞動法令");
+  assert.equal(cell.note, s?.note);
+  assert.equal(penaltySummary({ penalty_count_5y: 0, penalty_major_count: 0, penalties }), null);
+});
+
+test("事由摘要：重大的白話狀況優先；沒有「；」用整段；短的不加…、去掉句號", () => {
+  assert.equal(penaltyNote({ level_note: "勸募許可被廢止", content: "法條；別的" }), "勸募許可被廢止");
+  assert.equal(penaltyNote({ level_note: "", content: "處該會新臺幣2萬元罰鍰" }), "處該會新臺幣2萬元罰鍰");
+  assert.equal(penaltyNote({ level_note: "", content: "勞動基準法第38條；未依規定給予特別休假。" }), "未依規定給予特別休假");
+  assert.equal(penaltyNote({ level_note: "", content: "法；" + "字".repeat(24) }), "字".repeat(24));
+  assert.equal(penaltyNote({ level_note: "", content: "法；" + "字".repeat(25) }), `${"字".repeat(24)}…`);
+});
+
+test("類型：筆數多的在前，同筆數照固定順序；收起來的不算；兩類以上寫「等 N 類」", () => {
+  const cats = shownPenaltyCategories([
+    { category: "environment", shown: true },
+    { category: "fundraising", shown: true },
+    { category: "fundraising", shown: true },
+    { category: "labor", shown: true },
+    { category: "labor", shown: true },
+    { category: "procurement", shown: false },
+  ]);
+  assert.deepEqual(cats, ["labor", "fundraising", "environment"]);
+  assert.equal(penaltyCategoryText(cats), "勞動法令等 3 類");
+  assert.equal(penaltyCategoryText(["procurement"]), "政府採購停權");
+  assert.equal(penaltyCategoryText([]), "");
+  assert.equal(penaltyLevelText(2, 2), "重大 2 筆");
+  assert.equal(penaltyLevelText(3, 0), "一般 3 筆");
 });
 
 test("數字帶最多 4 格，補助排最後被擠掉；完全沒資料就是空的", () => {

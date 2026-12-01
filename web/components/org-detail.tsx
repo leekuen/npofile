@@ -6,7 +6,7 @@ import { jsonLdString, orgJsonLd, orgSummarySentence } from "@/lib/org-seo";
 import { absoluteUrl } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
-import { PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
+import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES } from "@/lib/sources";
 import type {
@@ -1340,14 +1340,6 @@ function GrantsTab({ grants }: { grants: Grant[] }) {
   );
 }
 
-const PENALTY_CATEGORY = {
-  labor: "勞動法令",
-  fundraising: "公益勸募",
-  environment: "環境保護",
-  procurement: "政府採購停權",
-  subsidy_stop: "社福補助停止",
-} as const;
-
 function PenaltiesTab({ org }: { org: OrgDetail }) {
   if (org.penalties.length === 0) {
     return (
@@ -1406,7 +1398,7 @@ function PenaltyCard({ p }: { p: Penalty }) {
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <PenaltyLevelTag level={p.level} />
         <span className="inline-flex items-center rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-800 ring-1 ring-inset ring-ink-500/30">
-          {PENALTY_CATEGORY[p.category]}
+          {PENALTY_CATEGORIES[p.category]}
         </span>
         <span className={`text-sm font-semibold tabular-nums ${p.level === "minor" ? "text-ink-700" : "text-red-900"}`}>
           處分日期 {formatRocDate(p.decided_on)}
