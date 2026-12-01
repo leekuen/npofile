@@ -45,6 +45,14 @@ class ClassifyTests(unittest.TestCase):
             "陳亮嘉 余品嫺": donors.INDIVIDUAL,
             "品言國際美學館": donors.INDIVIDUAL,  # 認不出的一律先當個人
             "星巴克": donors.INDIVIDUAL,  # 只有品牌名的認不出來，由管理員改類型
+            # LK-133：姓氏開頭的三個字人名剛好帶「禪」「堂」或姓「宮」，不是寺廟
+            "翁靜禪": donors.INDIVIDUAL,
+            "莊銘堂": donors.INDIVIDUAL,
+            "宮全喜": donors.INDIVIDUAL,
+            "碧雲堂": donors.GROUP,
+            "慈悟寺": donors.GROUP,
+            "天傳佛堂": donors.GROUP,
+            "台北元貞宮": donors.GROUP,
         }
         for name, kind in cases.items():
             with self.subTest(name=name):

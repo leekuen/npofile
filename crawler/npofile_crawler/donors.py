@@ -37,6 +37,14 @@ GROUP_EN_RE = re.compile(
 )
 # 政府機關與宗教場所：名稱結尾判斷（「外交部」「台北真理堂」）
 GROUP_SUFFIX_RE = re.compile(r"(部|署|局|政府|公所|議會|法院|委員會|辦公室|堂|宮|寺|廟|教會)$")
+# 三個字的人名剛好帶到「禪」「堂」結尾，或姓「宮」（翁靜禪、莊銘堂、宮全喜，LK-133）：常見姓氏開頭才算人名；
+# 「慈惠堂」「碧雲堂」這類不是姓氏開頭的照舊算宗教團體
+COMMON_SURNAMES = (
+    "陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周徐蘇葉莊呂江何蕭羅高潘簡朱鍾游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋鄧杜傅"
+    "侯曹薛丁卓阮馬董温唐藍石蔣古紀姚連馮歐程湯黎田康姜白汪鄒尤巫鐘涂龔嚴韓袁金童陸夏柳邵錢伍倪溫于譚駱熊任甘秦顧毛章史"
+    "官萬俞雷粘饒張闕凃崔尹孔辛武辜陶段龍韋葛池孟褚殷麥賀賈莫文管關向包丘梅華利裴樊房全佘左花鄞宮"
+)
+PERSON_LIKE_TEMPLE_RE = re.compile(rf"^(?:[{COMMON_SURNAMES}][一-鿿](?:禪|堂)|宮[一-鿿]{{2}})$")
 # 「王小明(同001772220)」「李素菁 (同 001179057)」：清冊的內部附註，分類前去掉
 NOTE_RE = re.compile(r"[（(]\s*同\s*\d+\s*[)）]")
 # 看不見的字元（零寬空白、方向控制、軟連字號…）：畫面上看不出來，卻會讓同一家變成兩家（LK-16）
@@ -70,6 +78,8 @@ def classify(name: str) -> str:
         return ANONYMOUS
     if COMPANY_RE.search(n) or COMPANY_EN_RE.search(n):
         return COMPANY
+    if PERSON_LIKE_TEMPLE_RE.match(n):
+        return INDIVIDUAL  # 「翁靜禪」「莊銘堂」「宮全喜」：姓氏開頭的三個字，是人名不是寺廟（LK-133）
     if GROUP_RE.search(n) or GROUP_EN_RE.search(n) or GROUP_SUFFIX_RE.search(n):
         return GROUP
     # 其餘（個人姓名、英文名、夫妻並列、沒寫公司的店名）一律先當個人：隱私上比較保守
