@@ -166,3 +166,18 @@ class DashboardTests(TestCase):
         call_command("prune_pageviews", stdout=out)
         self.assertEqual(PageView.objects.count(), 3)
         self.assertIn("刪掉 1 筆", out.getvalue())
+
+
+class AiReferralTests(TestCase):
+    """LK-148：AI 助理帶來的瀏覽（看來源網域，子網域也算），其他外站不算。"""
+
+    def test_groups_ai_hosts(self):
+        from analytics.stats import ai_assistant, ai_referrals
+
+        for ref in ["chatgpt.com", "chatgpt.com", "www.perplexity.ai", "google.com", "notchatgpt.com", ""]:
+            PageView.objects.create(path="/", kind="home", visitor="a", referrer_host=ref)
+        self.assertEqual(ai_assistant("gemini.google.com"), "Gemini")
+        self.assertEqual(ai_assistant("google.com"), "")
+        r = ai_referrals(PageView.objects.all())
+        self.assertEqual(r["total"], 3)
+        self.assertEqual(r["rows"], [{"name": "ChatGPT", "n": 2}, {"name": "Perplexity", "n": 1}])

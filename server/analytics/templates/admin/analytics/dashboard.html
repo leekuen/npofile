@@ -97,6 +97,17 @@
     </div>
 
     <div class="pv-box">
+      <h2>AI 助理帶來（LK-148）</h2>
+      <table class="pv-table">
+        <tr><td>合計</td><td class="num">{{ s.ai.total|intcomma }}</td></tr>
+        {% for r in s.ai.rows %}
+        <tr><td class="path">{{ r.name }}</td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      <div class="pv-note">從 ChatGPT、Perplexity、Claude、Gemini、Copilot 等 AI 助理點連結進來的瀏覽（看來源網域，或連結上的 utm_source）。AI 爬蟲來讀頁面不會算在這裡（它們不跑網頁程式），要看爬蟲請到 Cloudflare 的 AI Crawl Control。</div>
+    </div>
+
+    <div class="pv-box">
       <h2>訪客地區</h2>
       {% if s.countries %}
       <table class="pv-table">

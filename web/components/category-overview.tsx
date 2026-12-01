@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { formatMoney, formatNumber, formatRocDate } from "@/lib/format";
+import { jsonLdString } from "@/lib/org-seo";
 import { ApiUnavailableError, getCategory } from "@/lib/server-api";
+import { absoluteUrl } from "@/lib/site";
+import { categoryPageJsonLd } from "@/lib/structured-data";
 import type { CategoryOverview } from "@/lib/types";
 
 import { PenaltyLevelTag } from "./penalty-level";
@@ -29,6 +32,11 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
 
   return (
     <div className="space-y-8">
+      {/* LK-148：領域頁的結構化資料（清單頁、麵包屑、募款較多的組織） */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdString(categoryPageJsonLd(c, absoluteUrl(`/categories/${c.code}`))) }}
+      />
       <PageHeader
         crumbs={[
           { href: "/", label: "組織" },

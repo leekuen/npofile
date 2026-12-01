@@ -7,7 +7,12 @@ import { formatNumber } from "@/lib/format";
 import { ApiUnavailableError, listOrgs } from "@/lib/server-api";
 import { EmptyState, ErrorBox, PageHeader } from "@/components/ui";
 
-export const metadata: Metadata = { title: "鑽石級組織" };
+// LK-148：每頁自己的描述與 canonical（帶 ?page=、?q= 的都指回這一頁）
+export const metadata: Metadata = {
+  title: "鑽石級組織",
+  description: "資訊公開最完整的台灣非營利組織：勸募、財務報告、捐贈人清冊、成果等從公開來源都查得到長期紀錄的鑽石級組織名單。",
+  alternates: { canonical: "/diamond" },
+};
 
 const PAGE_SIZE = 20;
 
