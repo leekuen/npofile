@@ -233,3 +233,43 @@ class OrgLogoCheck(models.Model):
 
     def __str__(self):
         return f"{self.ubn} {self.checked_at:%Y-%m-%d}"
+
+
+class BankDisclosurePage(models.Model):
+    """本國銀行官網「對政黨、利害關係人及公益團體之捐贈」揭露頁清單（LK-112）。只在後台、只有管理員看得到；
+    讀出的捐贈跟保險業一樣進企業捐贈紀錄（公開）。有網址、有讀法、勾了啟用的才會抓。"""
+
+    class Status(models.TextChoices):
+        FOUND = "found", "有揭露頁"
+        NOT_FOUND = "not_found", "找不到"
+        BLOCKED = "blocked", "被擋（機器人驗證、robots、連不上）"
+        OTHER_FORMAT = "other_format", "有，但不是這種揭露（補捐助公告、年報等）"
+        NONE = "none", "有，內容寫「無捐贈」"
+
+    class Parser(models.TextChoices):
+        SC = "sc", "渣打：列表頁＋每半年一頁"
+        CATHAY = "cathay", "國泰世華：一頁全部年度"
+        FEIB = "feib", "遠東：一頁、每年一張表"
+        TAIPEISTAR = "taipeistar", "瑞興：一頁逐筆日期"
+        DBS = "dbs", "星展：PDF，分政黨／利害關係人／公益團體"
+        CLAUDE = "claude", "交給 Claude 讀（讀不成表格的網頁或 PDF）"
+
+    bank = models.CharField("銀行", max_length=100, unique=True, help_text="捐款人名稱用這個（寫公司全名）。")
+    ubn = models.CharField("統一編號", max_length=8, blank=True)
+    website = models.URLField("官網", max_length=300, blank=True)
+    status = models.CharField("查找結果", max_length=20, choices=Status.choices, default=Status.NOT_FOUND)
+    url = models.URLField("揭露頁網址", max_length=500, blank=True)
+    file_format = models.CharField("格式", max_length=50, blank=True, help_text="例：網頁表格、文字型 PDF、圖片")
+    period = models.CharField("期間單位", max_length=50, blank=True, help_text="例：每半年、年度、每季累計")
+    parser = models.CharField("讀法", max_length=20, choices=Parser.choices, blank=True)
+    enabled = models.BooleanField("啟用抓取", default=False)
+    note = models.TextField("備註", blank=True, help_text="查過哪些地方、為什麼找不到或被擋。")
+    checked_on = models.DateField("查找日期", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "銀行捐贈揭露頁"
+        verbose_name_plural = "銀行捐贈揭露頁"
+        ordering = ["bank"]
+
+    def __str__(self):
+        return self.bank

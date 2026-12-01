@@ -12,7 +12,7 @@ from orgs.models import FinancialYear, OrgDocument, Organization, OrgMetric, Org
 
 from . import progress
 from .ingest import apply_records, recompute_ubns, run_source
-from .models import (ActivityProgress, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck,
+from .models import (ActivityProgress, BankDisclosurePage, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck,
                      OrgMissionCheck, OrgSiteCheck)
 
 TRIAL_LIMIT = 5
@@ -431,3 +431,13 @@ class OrgImpactCheckAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+@admin.register(BankDisclosurePage)
+class BankDisclosurePageAdmin(admin.ModelAdmin):
+    """銀行捐贈揭露頁清單（LK-112）：只有管理員（後台）看得到。"""
+
+    list_display = ("bank", "status", "enabled", "parser", "file_format", "period", "url", "checked_on")
+    list_filter = ("status", "enabled", "parser")
+    list_editable = ("enabled",)
+    search_fields = ("bank", "url", "note")

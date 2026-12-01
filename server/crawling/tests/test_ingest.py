@@ -31,7 +31,7 @@ class SourceSeedTests(TestCase):
              "oac_grants": True, "mdf_grants": True, "moc_grants": True, "hakka_grants": True, "wra_grants": True, "cpc_donations": True, "bot_donations": True, "twfhc_donations": True, "ttl_donations": True, "eximbank_donations": True, "landbank_donations": True, "water_donations": True, "tpe_env_grants": True, "tpe_mil_grants": True, "tnn_tour_grants": True, "tnn_env_grants": True, "tao_tour_grants": True, "lottery_grants": True, "tpe_labor": True, "mol_labor": True, "orgsite": True, "orgsite_mission": True, "orgsite_impact": True, "orgsite_logo": True, "judicial": True, "moe_registry": True,
              "einvoice_codes": True, "swft": True, "twnpos": True, "moenv_penalties": True,
              "pcc_debarment": True, "mops_donations": True, "insurer_donations": True, "fia_business": True, "mohw_subsidy_stop": True, "org_websites": True,
-             "moe_donor_lists": True, "donor_list_urls": True},
+             "moe_donor_lists": True, "donor_list_urls": True, "bank_donations": True},
         )
 
 

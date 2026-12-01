@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, moe_foundations,
-               mohw, orgsite, procurement, registries, subsidy_stop, swft, twnpos, violations, wabay, websites)
+from . import (bank_gifts, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission,
+               moe_foundations, mohw, orgsite, procurement, registries, subsidy_stop, swft, twnpos, violations, wabay, websites)
 from .http import PoliteClient
 from .items import Item
 
@@ -33,6 +33,7 @@ class Source:
     # website_needed＝還沒有能爬的官網的統編（LK-121）
     # impact_targets／impact_extractor／impact_seen／impact_counts／mohw_probe＝官網服務與成果（LK-59），意思同上，見 impact.fetch
     # moenv_api_key＝環境部開放資料 API 金鑰、since_date＝上次成功抓取往前推的日期（只抓新的）
+    # bank_pages＝後台啟用的銀行揭露頁（LK-112）、bank_reader＝讀不成表格時用的 bank_gifts.ClaudeCodeReader（沒設是 None）、bank_stats＝每家讀到／丟掉幾筆
     options: tuple[str, ...] = ()
     # 解析規則的版本（LK-74）：payload 的 parser 比這個小的報告，「have」不算已收過，下次會重新下載、重新解析
     parser_version: int = 0
@@ -185,6 +186,13 @@ SOURCES = {
                    options=("since_roc", "orgs", "skipped"))
             for spec in corporate_gifts.SOE_SPECS
         ),
+        # LK-112：本國銀行官網依銀行公會公司治理實務守則公開的捐贈（揭露頁網址清單在後台「銀行捐贈揭露頁」）
+        Source("bank_donations", bank_gifts.SOURCE_NAME, bank_gifts.SOURCE_URL, True, bank_gifts.fetch,
+               "銀行官網公開資料：本國銀行依銀行業公司治理實務守則第三章第 16 條之一，在官網揭露的「對政黨、利害關係人及公益團體所為之捐贈情形」，"
+               "只讀後台「銀行捐贈揭露頁」清單上勾了啟用的銀行，近 5 年逐筆；政黨、政治獻金專戶、參選人與沒有中文名稱的外國團體不收。"
+               "實物捐贈金額空白、項目照原文顯示；沒有逐筆日期的記期間最後一天並在用途寫明期間。受贈單位對不到組織的進審核清單，前台不出現。"
+               "robots.txt 擋的、機器人驗證的頁不讀；每 7 天讀一次，「每次最多抓幾筆」算的是銀行數",
+               options=("since_roc", "orgs", "bank_pages", "bank_reader", "bank_stats"), every_days=7),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",
