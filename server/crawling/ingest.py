@@ -47,7 +47,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, progress
+from . import bank_targets, impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, progress
 from .checks import nothing_to_show, record_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
@@ -172,6 +172,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values.update(impact_targets.options(source, only_ubns))
                     if source.key == "orgsite_logo":
                         values.update(logo_targets.options(source, only_ubns))
+                    if "bank_pages" in src.options:
+                        values.update(bank_targets.options())
                     items = src.fetch(client, limit, **{k: values[k] for k in src.options})
                 org_ubns = None
                 if source.key in SOURCES and SOURCES[source.key].known_orgs_only:
@@ -204,6 +206,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
             if source.key == "orgsite" and (note := orgsite_targets.skipped_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "orgsite_impact" and (note := impact_targets.run_note(values)):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if note := bank_targets.run_note(values):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if plan is not None:
                 run.note = "；".join(x for x in (run.note, progress.summary_text()) if x)[:300]
@@ -579,6 +583,16 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
     # 第一筆不帶序號，才能跟別的來源的同一筆對上
     seq = m.group(1) if (m := re.search(r"-(\d+)$", rec.external_id or "")) else ""
     key = f"{donor.id}|{org.id}|{on.isoformat() if on else ''}|{amount or note}{'#' + seq if seq else ''}"[:60]
+    if d.get("donation_key"):
+        # 沒有逐筆日期、只有期間的（銀行揭露，LK-112）：同一期同一對象＝同一筆，累計數字或「截至」日期更新時蓋掉舊的
+        key = f"p|{donor.id}|{org.id}|{d['donation_key']}"[:60]
+        start, end = _date(d.get("period_start")), _date(d.get("period_end"))
+        if amount and start and end:  # 別的來源（重大訊息）在這段期間收過同捐款者、同組織、同金額的：同一筆，不重複算
+            other = (Donation.objects.filter(organization=org, donor=donor, amount=amount, donated_on__range=(start, end))
+                     .exclude(source_name=source_name).first())
+            if other is not None:
+                rec.review_note = f"同一筆捐款已經從「{other.source_name}」收過，沒有重複記"
+                return
     values = {
         "donor": donor, "donor_name": donor.name[:200], "amount": amount, "amount_note": note, "donated_on": on,
         "purpose": (d.get("purpose") or "")[:200], "source_name": source_name, "source_url": rec.source_url,
