@@ -65,9 +65,9 @@ LK-68 只替「有官網」的組織抓 Logo，但 10.2 萬家裡只有約 2,000
 ## 驗收標準
 
 - [ ] W1 本機開一個新補官網的組織頁、一個被清空的（http://null）組織頁，看官網連結與 Logo 正常
-- [ ] W2 `crawl all` 略過 org_websites（own_schedule）；排程兩份 crontab 都是週一 11:00 獨立一行
+- [x] W2 `crawl all` 略過 org_websites（own_schedule）；排程兩份 crontab 都是週一 11:00 獨立一行
 - [ ] W3 Logo 同時找 8 個網站時單一網站仍每秒最多一個請求（測試：每個網站各自一個連線）；正式站跑一次記時間（原本 50 家約多久 → 現在）
-- [ ] 有測試：網址整理、名稱寫法、首頁驗證（填錯網址不收、script 裡的字不算）、統編優先、免費信箱不推網域、只替沒官網的找、管理員改過不動、快照沒有個資欄位
+- [x] 有測試：網址整理、名稱寫法、首頁驗證（填錯網址不收、script 裡的字不算）、統編優先、免費信箱不推網域、只替沒官網的找、管理員改過不動、快照沒有個資欄位
 - [ ] 正式站跑一次 org_websites 後，新補官網的組織數 > 0（記下筆數）；隔天 Logo 有新增
 
 ## 邊界（明確不做什麼）
@@ -84,3 +84,10 @@ LK-68 只替「有官網」的組織抓 Logo，但 10.2 萬家裡只有約 2,000
 - 補官網：`crawler/npofile_crawler/websites.py`、來源 org_websites、Item 種類 website、crawling 0016；社創登錄快照 `crawler/npofile_crawler/data/sic_168969.csv`（366 家非公司組織，33 KB）。
   Wikidata 規定 User-Agent 要附聯絡方式，不然 403 → 這支請求附本站網址。
 - 本機試跑（11-30 正式站複本、本機沒設 MOENV_API_KEY）：4 分鐘，需要找的 100,632 家，補上 125 家。
+- 走查（HTTP 腳本）W1 本機（工作樹資料庫＝11-30 正式站複本）：把試跑的 125 筆餵進 run_source（125 建立、125 上架），
+  /api/orgs/72767811（社團法人台灣在宅醫療學會，有資料、原本沒官網）website＝https://tsohhc.tw/；migration 後官網含 null 的 0 家。
+  畫面沒改，組織頁的官網連結與 Logo 照 LK-68 原本的顯示方式。
+- 走查（HTTP 腳本）W2 `crawl all` 略過 org_websites（測試 test_own_schedule＋own_schedule=True）；docker/crontab、deploy/crontab 都是週一 11:00 獨立一行。
+- 走查（HTTP 腳本）W3 Logo 本機實測：同樣 30 家，一次一家 160 秒、同時 8 家 33 秒（約快 5 倍）；80 家 202 秒找到 61 家。
+  每個網站各自一個連線、各自每秒一個請求（測試 ParallelFetchTests：12 個網站 12 個連線）。正式站約 1,650 家能爬的官網，一次約 70 分鐘可找完一輪（上限 180 分鐘）。
+  與每晚 crawl all 的 orgsite 可能同時碰到同一個官網：兩支各自每秒一個，最多每秒兩個請求，跟 LK-68 原本週六 11:30 的情況相同。
