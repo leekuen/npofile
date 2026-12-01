@@ -26,6 +26,7 @@ from .models import (
     OrgLogo,
     OrgMetric,
     OrgMission,
+    OrgPartner,
     OrgProgram,
     RegistryEntry,
 )
@@ -628,3 +629,31 @@ class CompanyESGAdmin(admin.ModelAdmin):
     def unlink(self, request, queryset):
         n = company_esg.unlink(queryset)
         self.message_user(request, f"已解除 {n} 筆對應", messages.SUCCESS)
+
+
+@admin.register(OrgPartner)
+class OrgPartnerAdmin(admin.ModelAdmin):
+    """企業與基金會夥伴（LK-115）：AI 整理、直接公開；管理員可改、可下架。在後台改過就鎖住，重抓不覆蓋。"""
+
+    list_display = ("organization", "display_name", "name", "kind", "relation", "year", "amount_text", "counted",
+                    "same_as_other", "source_kind", "hidden", "locked")
+    list_filter = ("hidden", "locked", "kind", "relation", "source_kind", "same_as_other")
+    list_editable = ("hidden",)
+    search_fields = ("organization__name", "organization__ubn", "name", "display_name", "ubn")
+    autocomplete_fields = ("organization",)
+    raw_id_fields = ("donor", "donation")
+    readonly_fields = ("matched_via", "same_as_other", "source_name", "fetched_on", "updated_at")
+    fields = ("organization", "name", "display_name", "kind", "ubn", "donor", "relation", "year", "amount", "amount_text",
+              "donation", "same_as_other", "source_kind", "source_title", "source_url", "hidden", "locked",
+              "matched_via", "source_name", "fetched_on", "updated_at")
+
+    @admin.display(boolean=True, description="算進捐款")
+    def counted(self, obj):
+        return obj.donation_id is not None
+
+    def save_model(self, request, obj, form, change):
+        if not ("locked" in form.changed_data and not obj.locked) and form.changed_data:
+            obj.locked = True
+        if not obj.source_name:
+            obj.source_name = "管理員填寫"
+        super().save_model(request, obj, form, change)

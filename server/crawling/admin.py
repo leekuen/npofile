@@ -12,7 +12,7 @@ from orgs.models import FinancialYear, OrgDocument, Organization, OrgMetric, Org
 
 from . import progress
 from .ingest import apply_records, recompute_ubns, run_source
-from .models import (ActivityProgress, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck,
+from .models import (ActivityProgress, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck, OrgPartnerCheck,
                      OrgMissionCheck, OrgSiteCheck)
 
 TRIAL_LIMIT = 5
@@ -428,6 +428,15 @@ class OrgLogoCheckAdmin(admin.ModelAdmin):
 class OrgImpactCheckAdmin(admin.ModelAdmin):
     list_display = ("ubn", "website", "checked_at")
     search_fields = ("ubn", "website")
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(OrgPartnerCheck)
+class OrgPartnerCheckAdmin(admin.ModelAdmin):
+    list_display = ("ubn", "checked_at")
+    search_fields = ("ubn",)
 
     def has_add_permission(self, request):
         return False

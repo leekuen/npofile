@@ -838,3 +838,55 @@ class OrgMetric(models.Model):
 
     def __str__(self):
         return f"{self.organization_id} {self.label} {self.value_text}"
+
+
+class OrgPartner(models.Model):
+    """企業與基金會夥伴（LK-115）：組織自己在官網夥伴／感謝頁或年報裡寫出的支持單位，由 Claude 整理、程式把關後直接公開
+    （照 LK-61，前台標示「AI 從組織公開資料整理」）。
+
+    只收對得到名冊（站上組織、上市櫃公司、站上既有企業／團體捐款人、商工登記）的法人；個人一律不建。
+    沒有金額的只是「夥伴」，不算捐款金額與筆數；有金額、有年度的另建一筆捐款（Donation），
+    跟別的來源同一筆（同組織、同捐款者、同年、同金額）就不另建，donation 指向那一筆、same_as_other 打勾。
+    同一個來源（網頁或報告）重抓時，沒鎖、沒隱藏的整批換新。"""
+
+    class Relation(models.TextChoices):
+        SPONSOR = "sponsor", "贊助"
+        DONOR = "donor", "捐贈"
+        PARTNER = "partner", "合作"
+
+    class SourceKind(models.TextChoices):
+        PAGE = "page", "官網網頁"
+        DOCUMENT = "document", "年報／成果報告"
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="partners", verbose_name="組織")
+    donor = models.ForeignKey(Donor, on_delete=models.SET_NULL, null=True, blank=True, related_name="partnerships",
+                              verbose_name="捐款人（企業／團體）")
+    name = models.CharField("原文名稱", max_length=200, help_text="組織原文的寫法，例：台積電。")
+    display_name = models.CharField("名冊名稱", max_length=200, help_text="對到的名冊上的名稱，例：台灣積體電路製造股份有限公司。")
+    kind = models.CharField("類型", max_length=12, choices=[c for c in Donor.Kind.choices if c[0] != Donor.Kind.INDIVIDUAL])
+    ubn = models.CharField("統一編號", max_length=8, blank=True, db_index=True)
+    matched_via = models.CharField("對到哪一份名冊", max_length=40, blank=True)
+    relation = models.CharField("關係", max_length=10, choices=Relation.choices, default=Relation.PARTNER)
+    year = models.PositiveSmallIntegerField("年度（民國）", null=True, blank=True)
+    amount = models.BigIntegerField("金額", null=True, blank=True, help_text="原文有寫、而且那一句對得上才有。")
+    amount_text = models.CharField("金額原文", max_length=60, blank=True)
+    donation = models.ForeignKey(Donation, on_delete=models.SET_NULL, null=True, blank=True, related_name="partner_rows",
+                                 verbose_name="算進的捐款", help_text="有金額、有年度才算進捐款；沒有金額的是夥伴，不算捐款金額與筆數。")
+    same_as_other = models.BooleanField("跟別的來源同一筆", default=False,
+                                        help_text="同組織、同捐款者、同年、同金額的捐款別的來源已經收過，這筆不另算。")
+    source_kind = models.CharField("出處種類", max_length=10, choices=SourceKind.choices, default=SourceKind.PAGE)
+    source_title = models.CharField("出處標題", max_length=200, blank=True)
+    source_name = models.CharField("來源", max_length=100, blank=True)
+    source_url = models.URLField("出處網址", max_length=1000, blank=True)
+    fetched_on = models.DateField("抓取日", null=True, blank=True)
+    hidden = models.BooleanField("下架", default=False, help_text="勾起來前台不顯示。")
+    locked = models.BooleanField("管理員改過", default=False, help_text="勾起後重抓不會覆蓋或刪除。")
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "企業與基金會夥伴（AI 整理）"
+        verbose_name_plural = "企業與基金會夥伴（AI 整理）"
+        ordering = ["organization", "-year", "display_name", "id"]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.display_name}"

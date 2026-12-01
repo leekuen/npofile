@@ -226,6 +226,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     mission = serializers.SerializerMethodField()
     # 做了什麼（LK-59）：官網整理、管理員核准的服務計畫與成果數字；沒有是 null
     impact = serializers.SerializerMethodField()
+    partners = serializers.SerializerMethodField()
     # 近期新聞（LK-55）：依名稱自動比對的媒體報導，只有標題、媒體、日期、連結
     news = serializers.SerializerMethodField()
     # 近期動態（LK-69）：官網上的社群帳號與近 12 個月的官網文章標題；都沒有是 null
@@ -241,7 +242,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "news", "updates", "logo", "updated_at", "has_data",
+            "spending", "mission", "impact", "partners", "news", "updates", "logo", "updated_at", "has_data",
         )
 
     def get_grants(self, obj):
@@ -291,6 +292,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_impact(self, obj):
         return org_impact.for_org(obj)
+
+    def get_partners(self, obj):
+        return donor_rules.org_partners(obj)
 
     def get_logo(self, obj):
         return org_logo.for_org(obj)
@@ -344,12 +348,16 @@ class DonorDetailSerializer(DonorListSerializer):
     fields_breakdown = serializers.SerializerMethodField()
     overview = serializers.SerializerMethodField()
     esg = serializers.SerializerMethodField()
+    partner_orgs = serializers.SerializerMethodField()
 
     class Meta(DonorListSerializer.Meta):
         fields = DonorListSerializer.Meta.fields + (
             "registered_name", "representative", "capital", "address", "organizations", "donations", "fields_breakdown",
-            "overview", "esg",
+            "overview", "esg", "partner_orgs",
         )
+
+    def get_partner_orgs(self, obj):
+        return donor_rules.donor_partner_orgs(obj)
 
     def get_esg(self, obj):
         """上市櫃公司 ESG（LK-39）：只有對到的企業才有，只給最新一個報告年度；沒填的欄位是 null／空字串。"""

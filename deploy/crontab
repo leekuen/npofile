@@ -17,6 +17,8 @@ JOB=/home/npofile/app/deploy/run-job.sh
 # 每週日 07:00 從組織官網找成立宗旨與一句話介紹（LK-54；理念不常變，不放進每晚的 crawl all；抓到的先待審核）
 0 7 * * 0 $JOB mission bash -c "cd $APP && .venv/bin/python manage.py crawl orgsite_mission"
 0 11 * * 0 $JOB impact bash -c "cd $APP && .venv/bin/python manage.py crawl orgsite_impact"
+# 每週日 13:30 從組織官網夥伴／感謝頁與已收年報整理企業與基金會夥伴（LK-115；最多 90 分鐘，排在理念、成果之後）
+30 13 * * 0 $JOB partners bash -c "cd $APP && .venv/bin/python manage.py crawl orgsite_partners"
 # 每週六 07:00 讀組織官網上的社群帳號連結與「最新消息」標題（LK-69；不存圖片、不讀臉書與 IG；最多 4 小時，下週接著找最久沒找的）
 0 7 * * 6 $JOB updates bash -c "cd $APP && .venv/bin/python manage.py crawl_updates --minutes 240"
 # 每週六 11:30 從組織官網首頁找標誌、縮成小圖（LK-68；標誌不常換，不放進每晚的 crawl all；最多跑 180 分鐘，沒跑完的下週接著；排在 LK-69 近期動態 07:00～11:00 之後，同一批官網不同時被兩支爬）
