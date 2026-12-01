@@ -122,7 +122,7 @@ def seed(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("crawling", "0015_lk68_logo"),
+        ("crawling", "0016_website_kind"),
     ]
 
     operations = [

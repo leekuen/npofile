@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('crawling', '0015_lk68_logo'),
+        ("crawling", "0018_lk113_relief_kind"),
     ]
 
     operations = [
