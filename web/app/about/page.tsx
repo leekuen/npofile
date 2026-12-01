@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
 
-import { PageHeader, SectionHeading, Skeleton, TextLink } from "@/components/ui";
+import { LevelLadder } from "@/components/home-landing";
+import { PageHero } from "@/components/page-hero";
+import { Skeleton, TextLink } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { ApiUnavailableError, getStats } from "@/lib/server-api";
 import { ReportForm } from "@/components/report-form";
@@ -130,10 +132,23 @@ const LEVELS = [
   },
 ];
 
+// 本頁目錄：順序與下面各節相同
+const TOC = [
+  ["sources", "資料從哪來"],
+  ["ai", "程式或 AI 整理的內容"],
+  ["report", "資料有誤怎麼辦"],
+  ["period", "收哪些期間"],
+  ["score", "揭露層級怎麼算"],
+  ["categories", "分類怎麼來"],
+  ["donors", "捐款人與隱私"],
+] as const;
+
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="space-y-3">
-      <SectionHeading id={id}>{title}</SectionHeading>
+    <section aria-labelledby={id} className="scroll-mt-24 space-y-3">
+      <h2 id={id} className="font-display text-2xl leading-tight font-extrabold text-ink-900 md:text-[1.75rem]">
+        {title}
+      </h2>
       <div className="space-y-3 text-sm leading-relaxed text-ink-800 sm:text-base">{children}</div>
     </section>
   );
@@ -141,12 +156,31 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 export default function AboutPage() {
   return (
-    <article className="mx-auto max-w-3xl space-y-10">
-      <PageHeader title="資料說明" description="這裡的資料都來自公開來源，每天凌晨更新一次。以下說明收了什麼、數字怎麼算、怎麼回報錯誤。" />
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-        <AboutBody />
-      </Suspense>
-    </article>
+    <div className="space-y-8 md:space-y-12">
+      {/* LK-126：頁首改成和首頁同一套色帶；內容左邊加本頁目錄（手機是一排膠囊） */}
+      <PageHero eyebrow="每一筆都有出處" title="資料說明" lead="這裡的資料都來自公開來源，每天凌晨更新一次。以下說明收了什麼、數字怎麼算、怎麼回報錯誤。" />
+      <div className="grid gap-8 lg:grid-cols-[12rem_minmax(0,48rem)] lg:gap-14">
+        <nav aria-label="本頁內容" className="lg:sticky lg:top-24 lg:self-start">
+          <ul className="flex flex-wrap gap-2 lg:block lg:space-y-0.5 lg:border-l lg:border-ink-200">
+            {TOC.map(([id, label]) => (
+              <li key={id}>
+                <a
+                  href={`#${id}`}
+                  className="inline-flex min-h-11 items-center rounded-full border border-ink-300 bg-white px-4 text-sm font-medium text-ink-800 hover:border-brand-400 hover:text-brand-900 lg:-ml-px lg:flex lg:min-h-0 lg:rounded-none lg:border-0 lg:border-l-2 lg:border-transparent lg:bg-transparent lg:py-2 lg:pl-4 lg:hover:border-brand-500"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <article>
+          <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+            <AboutBody />
+          </Suspense>
+        </article>
+      </div>
+    </div>
   );
 }
 
@@ -164,11 +198,11 @@ async function AboutBody() {
   const window5 = since ? `近 5 年（民國 ${since} 年起）` : "近 5 年";
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-12 md:space-y-14">
       <Section id="sources" title="資料從哪來">
         <ul className="surface divide-y divide-ink-100">
           {SOURCES.map((s) => (
-            <li key={s.name} className="px-4 py-3.5 sm:px-5">
+            <li key={s.name} className="reveal-row px-4 py-3.5 sm:px-5">
               <p className="font-semibold text-ink-900">
                 <TextLink href={s.url}>{s.name}</TextLink>
               </p>
@@ -229,6 +263,9 @@ async function AboutBody() {
           揭露層級看組織在政府與公開來源上留下了多少看得到的資料，分銅、銀、金、鑽石四級，要依序達到：前一級達到了，下一級才算。
           每一條都是站上查得到來源的資料，不收組織自己填的內容。層級不是好壞評等，也不代表本站背書；受裁罰不影響層級，另外標示。
         </p>
+        <div className="rounded-[1.25rem] bg-brand-900 px-5 pt-6 pb-5 md:px-8">
+          <LevelLadder />
+        </div>
         <div className="surface px-4 sm:px-5">
           {/* 桌機（md 以上）維持原表格 */}
           <div className="hidden overflow-x-auto md:block">

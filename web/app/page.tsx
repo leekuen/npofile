@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { HomeGuide, HomeGuideSkeleton, ModeTabs } from "@/components/home-guide";
+import { HomeGuide, HomeGuideSkeleton } from "@/components/home-guide";
 import { OrgSearch, OrgSearchSkeleton } from "@/components/org-search";
 import { StatsCards, StatsSkeleton } from "@/components/stats-cards";
 
@@ -32,8 +32,7 @@ async function HomeBody({ searchParams }: { searchParams: Promise<Search> }) {
   const round = Math.max(Number.parseInt(typeof sp.round === "string" ? sp.round : "", 10) || 0, 0);
   return (
     <div className="space-y-6">
-      {/* 登陸頁（LK-123）不放模式切換：由主視覺與入口卡分流；點進領域後的切換鈕在 HomeGuide 裡 */}
-      {db && <ModeTabs mode="db" />}
+      {/* 模式切換不在這裡放：登陸頁（LK-123）由主視覺與入口卡分流；點進領域的在 HomeGuide、查資料庫的在 OrgSearch 的色帶裡（LK-126） */}
       {db ? (
         <Suspense fallback={<OrgSearchSkeleton />}>
           <OrgSearch

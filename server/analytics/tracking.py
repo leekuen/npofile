@@ -2,6 +2,8 @@
 
 規則都在這裡，view 只負責收與回：
 - 機器人（瀏覽器資訊有 bot、crawler、預覽抓取、無頭瀏覽器…）不記。
+- 登入後台的管理員不記；前台開過 ?notrack=1 的瀏覽器根本不會送（LK-134）。
+- 國家／城市取自 Cloudflare 標頭，IP 不存（LK-134）。
 - 同一位訪客 10 秒內重送同一頁只記一次（重新整理、快速來回）。
 - `/admin`、`/api` 不算前台頁面。
 - 來源網站只存外站網域；站內點擊、搜尋引擎以外的空值都留白。
@@ -119,10 +121,32 @@ def visitor_hash(ip: str, user_agent: str, day=None) -> str:
     return hashlib.sha256(f"{salt}|{ip}|{user_agent}".encode()).hexdigest()[:16]
 
 
+UNKNOWN_COUNTRIES = {"XX", "T1"}  # Cloudflare：XX＝查不到、T1＝Tor
+COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+
+
+def location_of(request) -> tuple[str, str]:
+    """(國家 2 碼, 城市)：取自 Cloudflare 的 CF-IPCountry／CF-IPCity（LK-134）。
+
+    城市要 Cloudflare 開「Add visitor location headers」才有。只存這兩個粗略欄位，IP 不存。
+    """
+    country = request.META.get("HTTP_CF_IPCOUNTRY", "").strip().upper()
+    if not COUNTRY_RE.match(country) or country in UNKNOWN_COUNTRIES:
+        return "", ""
+    city = request.META.get("HTTP_CF_IPCITY", "").strip()[:80]
+    return country, city
+
+
+def is_staff(request) -> bool:
+    """登入後台的管理員看前台不算訪客（LK-134）。beacon 與後台同網域，會帶登入 cookie。"""
+    user = getattr(request, "user", None)
+    return bool(user is not None and user.is_authenticated and user.is_staff)
+
+
 def record(request, data) -> PageView | None:
-    """記一筆；不該記的（機器人、不是前台頁、10 秒內重送）回 None。"""
+    """記一筆；不該記的（機器人、管理員、不是前台頁、10 秒內重送）回 None。"""
     user_agent = request.META.get("HTTP_USER_AGENT", "")[:500]
-    if is_bot(user_agent):
+    if is_bot(user_agent) or is_staff(request):
         return None
     path = clean_path(data.get("path") if isinstance(data, dict) else None)
     if path is None:
@@ -140,7 +164,10 @@ def record(request, data) -> PageView | None:
     except ValueError:  # 剛好過期
         cache.set(cap_key, 1, 3600)
     kind, ubn = kind_of(path)
+    country, city = location_of(request)
     return PageView.objects.create(
+        country=country,
+        city=city,
         path=path,
         kind=kind,
         org_ubn=ubn,

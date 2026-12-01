@@ -161,6 +161,8 @@ class Donation(SourceMixin):
     # 兩個來源都列到時只留先收到的；金額寫成範圍（「20–30 萬元」）的 amount 存 0、原文放 amount_note，不算進加總
     external_id = models.CharField("來源編號", max_length=60, blank=True, db_index=True)
     amount_note = models.CharField("金額原文", max_length=100, blank=True, help_text="金額讀不出確定數字時的原文；有填就不算進加總。")
+    # 組織每月公開徵信（LK-118 世界展望會）：只有月份，donated_on 存該月最後一天，畫面顯示月份
+    month_only = models.BooleanField("日期只到月份", default=False, help_text="徵信只公開月份：日期是該月最後一天，前台只顯示年月。")
     duplicate = models.BooleanField(
         "重複（不計）", default=False, editable=False, db_index=True,
         help_text="同一年、同一對捐款者與受捐組織、同金額已經在別份清冊算過（衛福部清冊＞接受清冊＞支付清冊），這筆不算（LK-48）。",
@@ -181,6 +183,29 @@ class Donation(SourceMixin):
             return "匿名"
         name = self.donor.name if self.donor_id else self.donor_name
         return name.strip() or "匿名"
+
+
+class DisasterDonation(SourceMixin):
+    """政府賑災專戶公開徵信裡的法人捐款（LK-113）：受款方是政府專戶、不是組織。
+    只在企業頁列一段「災害捐款」：不掛到組織、不併進捐款總額、排名與年度趨勢（口徑見 tickets/LK-113）。
+    個人、匿名、名字遮蔽的在爬蟲端就丟掉，這裡只有法人。"""
+
+    donor = models.ForeignKey(Donor, on_delete=models.CASCADE, related_name="disaster_donations", verbose_name="捐款人")
+    donor_name = models.CharField("清冊上的名稱", max_length=200)
+    campaign = models.CharField("災害／捐款用途", max_length=100, help_text="清冊上的捐贈用途或工作表名稱，例「土耳其震災專案」。")
+    recipient = models.CharField("受款專戶", max_length=100, help_text="照原文寫專戶名稱，例「衛生福利部賑災專戶」。")
+    amount = models.BigIntegerField("金額")
+    donated_on = models.DateField("捐款日期", null=True, blank=True)
+    external_id = models.CharField("來源編號", max_length=60)
+
+    class Meta:
+        verbose_name = "災害捐款（政府專戶）"
+        verbose_name_plural = "災害捐款（政府專戶）"
+        ordering = ["-donated_on", "-amount"]
+        constraints = [models.UniqueConstraint(fields=["source_name", "external_id"], name="uniq_disaster_source_id")]
+
+    def __str__(self):
+        return f"{self.donor_name} {self.campaign} {self.amount}"
 
 
 class Project(SourceMixin):
@@ -326,6 +351,27 @@ class AnnualDonorList(models.Model):
     @property
     def source_label(self) -> str:
         return self.SOURCE_LABELS[self.direction]
+
+
+class DonorListUrl(models.Model):
+    """清冊網址（LK-111）：管理員確認過的年度捐贈名單清冊所在頁（或檔案），爬蟲定期回去看有沒有新年度的檔。
+    只在後台出現；讀出來的清冊與捐款跟官網找到的一樣（AnnualDonorList）。"""
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="donor_list_urls", verbose_name="組織")
+    url = models.URLField("網址", max_length=1000, help_text="清冊所在的網頁（列出各年度清冊的那一頁）或清冊檔案")
+    note = models.CharField("備註", max_length=300, blank=True)
+    active = models.BooleanField("啟用", default=True, help_text="取消勾選：爬蟲不再去看這個網址（已讀進的清冊保留）")
+    created_at = models.DateTimeField("建立時間", auto_now_add=True)
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "清冊網址"
+        verbose_name_plural = "清冊網址"
+        ordering = ["organization_id", "url"]
+        constraints = [models.UniqueConstraint(fields=["organization", "url"], name="uniq_donor_list_url")]
+
+    def __str__(self):
+        return self.url
 
 
 class Grant(SourceMixin):
@@ -840,3 +886,55 @@ class OrgMetric(models.Model):
 
     def __str__(self):
         return f"{self.organization_id} {self.label} {self.value_text}"
+
+
+class OrgPartner(models.Model):
+    """企業與基金會夥伴（LK-115）：組織自己在官網夥伴／感謝頁或年報裡寫出的支持單位，由 Claude 整理、程式把關後直接公開
+    （照 LK-61，前台標示「AI 從組織公開資料整理」）。
+
+    只收對得到名冊（站上組織、上市櫃公司、站上既有企業／團體捐款人、商工登記）的法人；個人一律不建。
+    沒有金額的只是「夥伴」，不算捐款金額與筆數；有金額、有年度的另建一筆捐款（Donation），
+    跟別的來源同一筆（同組織、同捐款者、同年、同金額）就不另建，donation 指向那一筆、same_as_other 打勾。
+    同一個來源（網頁或報告）重抓時，沒鎖、沒隱藏的整批換新。"""
+
+    class Relation(models.TextChoices):
+        SPONSOR = "sponsor", "贊助"
+        DONOR = "donor", "捐贈"
+        PARTNER = "partner", "合作"
+
+    class SourceKind(models.TextChoices):
+        PAGE = "page", "官網網頁"
+        DOCUMENT = "document", "年報／成果報告"
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="partners", verbose_name="組織")
+    donor = models.ForeignKey(Donor, on_delete=models.SET_NULL, null=True, blank=True, related_name="partnerships",
+                              verbose_name="捐款人（企業／團體）")
+    name = models.CharField("原文名稱", max_length=200, help_text="組織原文的寫法，例：台積電。")
+    display_name = models.CharField("名冊名稱", max_length=200, help_text="對到的名冊上的名稱，例：台灣積體電路製造股份有限公司。")
+    kind = models.CharField("類型", max_length=12, choices=[c for c in Donor.Kind.choices if c[0] != Donor.Kind.INDIVIDUAL])
+    ubn = models.CharField("統一編號", max_length=8, blank=True, db_index=True)
+    matched_via = models.CharField("對到哪一份名冊", max_length=40, blank=True)
+    relation = models.CharField("關係", max_length=10, choices=Relation.choices, default=Relation.PARTNER)
+    year = models.PositiveSmallIntegerField("年度（民國）", null=True, blank=True)
+    amount = models.BigIntegerField("金額", null=True, blank=True, help_text="原文有寫、而且那一句對得上才有。")
+    amount_text = models.CharField("金額原文", max_length=60, blank=True)
+    donation = models.ForeignKey(Donation, on_delete=models.SET_NULL, null=True, blank=True, related_name="partner_rows",
+                                 verbose_name="算進的捐款", help_text="有金額、有年度才算進捐款；沒有金額的是夥伴，不算捐款金額與筆數。")
+    same_as_other = models.BooleanField("跟別的來源同一筆", default=False,
+                                        help_text="同組織、同捐款者、同年、同金額的捐款別的來源已經收過，這筆不另算。")
+    source_kind = models.CharField("出處種類", max_length=10, choices=SourceKind.choices, default=SourceKind.PAGE)
+    source_title = models.CharField("出處標題", max_length=200, blank=True)
+    source_name = models.CharField("來源", max_length=100, blank=True)
+    source_url = models.URLField("出處網址", max_length=1000, blank=True)
+    fetched_on = models.DateField("抓取日", null=True, blank=True)
+    hidden = models.BooleanField("下架", default=False, help_text="勾起來前台不顯示。")
+    locked = models.BooleanField("管理員改過", default=False, help_text="勾起後重抓不會覆蓋或刪除。")
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "企業與基金會夥伴（AI 整理）"
+        verbose_name_plural = "企業與基金會夥伴（AI 整理）"
+        ordering = ["organization", "-year", "display_name", "id"]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.display_name}"

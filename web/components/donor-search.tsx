@@ -4,7 +4,8 @@ import { formatMoney, formatNumber, formatRocMonth } from "@/lib/format";
 import { ApiUnavailableError, listDonors, type DonorQuery } from "@/lib/server-api";
 
 import { Swap } from "./motion";
-import { Card, EmptyState, ErrorBox, Skeleton } from "./ui";
+import { HeroSearch } from "./page-hero";
+import { EmptyState, ErrorBox, Skeleton, LoadingHint } from "./ui";
 
 const PAGE_SIZE = 20;
 const KINDS = [
@@ -31,12 +32,48 @@ function href(query: DonorQuery, patch: Partial<DonorQuery>) {
   return s ? `/donors?${s}` : "/donors";
 }
 
-const inputCls =
-  "w-full rounded-xl border border-ink-300 bg-white px-3 py-2 text-sm text-ink-900 focus:border-brand-600 focus:outline-none";
+function readQuery(sp: Search): DonorQuery {
+  return { q: pick(sp, "q"), kind: pick(sp, "kind"), page: pick(sp, "page") || "1" };
+}
+
+/** 色帶裡的搜尋（LK-126）：關鍵字用打的；類型只有三種，改成點的（點了立刻換，不用再按查詢） */
+export async function DonorSearchForm({ searchParams }: { searchParams: Promise<Search> }) {
+  const query = readQuery(await searchParams);
+  return (
+    <div className="max-w-2xl space-y-4">
+      <form key={`${query.q}|${query.kind}`} action="/donors" method="get" role="search">
+        {query.kind && <input type="hidden" name="kind" value={query.kind} />}
+        <HeroSearch id="donor-q" label="企業或團體名稱、統一編號" defaultValue={query.q} placeholder="例：銀行、22099131" submit="查詢" />
+      </form>
+      <ul aria-label="類型" className="flex flex-wrap gap-2">
+        {KINDS.map((k) => {
+          const active = (query.kind ?? "") === k.value;
+          return (
+            <li key={k.value}>
+              <Link
+                href={href(query, { kind: k.value, page: "1" })}
+                aria-current={active ? "true" : undefined}
+                scroll={false}
+                className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${
+                  active ? "border-white bg-white font-bold text-brand-900" : "border-white/30 text-white/85 hover:border-white/60 hover:text-white"
+                }`}
+              >
+                {k.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export function DonorSearchFormSkeleton() {
+  return <div aria-hidden className="skeleton-shine h-[7.5rem] max-w-2xl rounded-2xl bg-white/10" />;
+}
 
 export async function DonorSearch({ searchParams }: { searchParams: Promise<Search> }) {
-  const sp = await searchParams;
-  const query: DonorQuery = { q: pick(sp, "q"), kind: pick(sp, "kind"), page: pick(sp, "page") || "1" };
+  const query = readQuery(await searchParams);
 
   let page;
   try {
@@ -59,28 +96,6 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
 
   return (
     <section className="space-y-4" aria-label="捐款企業列表">
-      <Card>
-        <form action="/donors" method="get" className="grid gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-ink-700">企業或團體名稱、統一編號</span>
-            <input type="search" name="q" defaultValue={query.q} placeholder="例：銀行、22099131" className={inputCls} />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-ink-700">類型</span>
-            <select name="kind" defaultValue={query.kind} className={inputCls}>
-              {KINDS.map((k) => (
-                <option key={k.value} value={k.value}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="h-10 rounded-xl bg-brand-400 px-5 text-sm font-semibold text-brand-900 hover:bg-brand-300">
-            查詢
-          </button>
-        </form>
-      </Card>
-
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-ink-700">
           共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個，依捐款總額排序
@@ -105,22 +120,30 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
         {page.results.length === 0 ? (
           <EmptyState title="找不到符合條件的企業或團體">換個關鍵字，或移除上面的條件再試一次。</EmptyState>
         ) : (
-          <ol className="divide-y divide-ink-200 overflow-hidden surface">
+          <ol className="surface divide-y divide-dashed divide-ink-300 overflow-hidden">
             {page.results.map((d, i) => (
-              <li key={d.id}>
-                <Link href={`/donors/${d.id}`} className="group flex items-center gap-3 px-4 py-3 hover:bg-ink-50">
-                  <span className="w-8 shrink-0 text-right font-semibold tabular-nums text-ink-500">{rankBase + i + 1}</span>
+              <li key={d.id} className="reveal-row">
+                <Link href={`/donors/${d.id}`} className="group flex items-center gap-3 px-4 py-4 transition-colors hover:bg-brand-50/40 sm:gap-4 sm:px-6">
+                  <span
+                    className={`grid size-8 shrink-0 place-items-center rounded-full font-num text-sm font-bold tabular-nums ${
+                      rankBase + i < 3 ? "bg-brand-900 text-white" : "bg-ink-100 text-ink-600"
+                    }`}
+                  >
+                    {rankBase + i + 1}
+                  </span>
                   <div className="min-w-0 flex-1">
-                    <p className="break-words font-semibold text-brand-900 underline-offset-2 group-hover:underline">{d.name}</p>
-                    <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-600">
+                    <p className="font-display text-lg leading-snug font-bold break-words text-brand-900 underline-offset-2 group-hover:underline">{d.name}</p>
+                    <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-ink-600">
                       <span className="rounded bg-ink-100 px-1.5 text-ink-700">{d.kind_label}</span>
                       {d.ubn && <span className="tabular-nums">統編 {d.ubn}</span>}
                       <span>捐給 {formatNumber(d.org_count)} 個組織</span>
                       {d.active_year_count > 0 && <span>支持 {d.active_year_count} 年</span>}
                       {d.last_donated_on && <span className="tabular-nums">最近 {formatRocMonth(d.last_donated_on)}</span>}
                     </p>
+                    {/* 手機：金額放到名稱下面，名稱才不會被擠成三四行 */}
+                    <p className="mt-1.5 font-num font-bold tabular-nums text-ink-900 sm:hidden">{formatMoney(d.total)}</p>
                   </div>
-                  <span className="shrink-0 text-right font-semibold tabular-nums text-ink-900">{formatMoney(d.total)}</span>
+                  <span className="hidden shrink-0 text-right font-num text-lg font-bold whitespace-nowrap tabular-nums text-ink-900 sm:block">{formatMoney(d.total)}</span>
                 </Link>
               </li>
             ))}
@@ -131,7 +154,7 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
       {lastPage > 1 && (
         <nav aria-label="分頁" className="flex items-center justify-between text-sm">
           {current > 1 ? (
-            <Link href={href(query, { page: String(current - 1) })} className="rounded-xl border border-ink-300 bg-white px-4 py-2 hover:bg-ink-50">
+            <Link href={href(query, { page: String(current - 1) })} className="surface px-4 py-2 font-medium text-ink-800 hover:text-brand-800">
               ‹ 上一頁
             </Link>
           ) : (
@@ -141,7 +164,7 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
             第 {formatNumber(current)} / {formatNumber(lastPage)} 頁
           </span>
           {current < lastPage ? (
-            <Link href={href(query, { page: String(current + 1) })} className="rounded-xl border border-ink-300 bg-white px-4 py-2 hover:bg-ink-50">
+            <Link href={href(query, { page: String(current + 1) })} className="surface px-4 py-2 font-medium text-ink-800 hover:text-brand-800">
               下一頁 ›
             </Link>
           ) : (
@@ -155,14 +178,12 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
 
 export function DonorSearchSkeleton() {
   return (
-    <div className="space-y-4">
-      <Card>
-        <Skeleton className="h-10 w-full" />
-      </Card>
+    <div className="space-y-3">
+      <LoadingHint />
       <div className="space-y-px overflow-hidden surface">
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="flex items-center gap-3 px-4 py-3">
-            <Skeleton className="h-4 w-6" />
+          <div key={i} className="flex items-center gap-3 px-4 py-4 sm:px-6">
+            <Skeleton className="size-8 rounded-full" />
             <div className="flex-1 space-y-2">
               <Skeleton className="h-4 w-1/2" />
               <Skeleton className="h-3 w-1/3" />

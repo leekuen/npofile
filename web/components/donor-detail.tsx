@@ -4,10 +4,10 @@ import type { ReactNode } from "react";
 
 import { formatCompact, formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getDonor } from "@/lib/server-api";
-import type { CompanyEsg, DonorDetail } from "@/lib/types";
+import type { CompanyEsg, DonorDetail, DonorDisasters } from "@/lib/types";
 
 import { DonorTrendChart } from "./financial-chart";
-import { Card, ErrorBox, PageHeader, Skeleton, SourceNote, TextLink } from "./ui";
+import { Card, ErrorBox, PageHeader, SourceNote, TextLink, PageLoader } from "./ui";
 
 export async function DonorDetailView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -110,6 +110,8 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
         </Card>
       </section>
 
+      {donor.disasters && <DisasterSection disasters={donor.disasters} />}
+
       <section>
         <h2 className="mb-3 font-display text-xl font-bold text-ink-900">
           捐款明細{shown < donor.donation_count ? `（最近 ${formatNumber(shown)} 筆）` : ""}
@@ -148,6 +150,40 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
         </Card>
       </section>
     </div>
+  );
+}
+
+/** 災害捐款（LK-113）：捐進政府賑災專戶的錢，受款方不是組織，不併進頁首的捐款總額。 */
+function DisasterSection({ disasters }: { disasters: DonorDisasters }) {
+  return (
+    <section aria-labelledby="donor-disasters">
+      <h2 id="donor-disasters" className="mb-1 font-display text-xl font-bold text-ink-900">
+        災害捐款
+      </h2>
+      <p className="mb-3 text-sm text-ink-600">
+        捐進政府賑災專戶，共 <span className="tabular-nums">{formatMoney(disasters.total)}</span>，不算在上面的捐款總額裡。
+      </p>
+      <Card className="p-0 sm:p-0">
+        <ul className="divide-y divide-ink-100">
+          {disasters.campaigns.map((c) => (
+            <li key={`${c.campaign}|${c.recipient}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+              <span className="min-w-0 flex-1 break-words">
+                <span className="font-medium text-ink-900">{c.campaign}</span>
+                <span className="block text-xs text-ink-600 tabular-nums">
+                  {c.recipient}・{formatNumber(c.count)} 筆・最近一次 {formatRocDate(c.last_donated_on)}
+                </span>
+              </span>
+              <span className="font-medium tabular-nums">{formatMoney(c.total)}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <p className="mt-2 text-xs text-ink-600">
+        {disasters.sources.map((s) => (
+          <SourceNote key={s.name} name={s.name} url={s.url} />
+        ))}
+      </p>
+    </section>
   );
 }
 
@@ -343,14 +379,5 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function DonorDetailSkeleton() {
-  return (
-    <div className="space-y-6" aria-busy>
-      <Skeleton className="h-4 w-24" />
-      <div className="flex flex-col gap-4 sm:flex-row sm:justify-between">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-28 w-full sm:w-72" />
-      </div>
-      <Skeleton className="h-48 w-full" />
-    </div>
-  );
+  return <PageLoader />;
 }

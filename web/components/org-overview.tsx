@@ -394,11 +394,10 @@ export function FinanceCard({ org, wide, index }: { org: OrgDetail; wide?: boole
   );
 }
 
-/** 紀錄：裁罰、備查、法院解散公告、輕微裁罰，各一行 */
+/** 紀錄：裁罰、備查、法院解散公告，各一行（輕微裁罰不在總覽提，只在裁罰分頁「其他紀錄」，LK-132） */
 export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolean; index?: number }) {
   const penalized = org.penalty_count_5y > 0;
   const filing = filingLine(org);
-  const minor = org.penalties.filter((p) => p.level === "minor").length;
   const lines: { ok: boolean | null; text: ReactNode }[] = [];
   if (filing) lines.push({ ok: filing.ok, text: filing.text });
   lines.push(
@@ -406,7 +405,6 @@ export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolea
       ? { ok: false, text: `已向法院辦理解散（${org.court_dissolution.court}）` }
       : { ok: true, text: "沒有法院解散公告" },
   );
-  if (minor > 0) lines.push({ ok: null, text: `另有輕微紀錄 ${formatNumber(minor)} 筆（不算進上面的筆數）` });
   return (
     <HighlightCard
       tone={penalized ? "alert" : "rec"}

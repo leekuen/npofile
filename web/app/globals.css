@@ -294,6 +294,183 @@ nav a[aria-current="page"].border-b-2:not([data-ink])::after {
   animation: press-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+/*
+ * LK-127 全站視覺動畫：捲動與進場時多一點動態，不擋操作、不改內容。
+ * - 捲到才出現（scroll-driven animation）：白色區塊、區塊標題、`reveal` 的東西進到畫面時淡入上浮。
+ *   用的是瀏覽器原生的 animation-timeline: view()，不支援的瀏覽器（目前 Firefox）就是直接顯示。
+ * - 頁首：往下捲時底下長出陰影；最上面一條細細的進度線跟著捲動長出來。
+ * - 首頁範例檔案卡輕輕浮動，折線畫出來、長條長出來；層級四階一根接一根長出來。
+ * - 全部包在「沒有要求減少動態」裡：系統開「減少動態」時這一整段都不套用。
+ * 關鍵影格只用 opacity 與舊的 transform 屬性——Tailwind v4 的位移／縮放工具類用的是 translate／scale 屬性，兩邊不打架。
+ */
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(22px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes reveal-x {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes header-lift {
+  to { box-shadow: 0 10px 30px -18px rgb(15 35 40 / 0.45); background-color: rgb(255 255 255 / 0.94); }
+}
+@keyframes progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes sway {
+  0%, 100% { transform: none; }
+  50% { transform: rotate(2deg) translateY(4px); }
+}
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes rise-bar {
+  from { transform: scaleY(0.12); opacity: 0.2; }
+  to { transform: none; opacity: 1; }
+}
+
+/* 載入中（LK-130）：骨架掃光、整頁「翻檔案」、清單小資料夾。不動時就是靜止的圖 */
+/* 光是疊在底色上的半透明一道，底色仍由 bg-* 決定（深色主視覺上的骨架才不會變成淺灰） */
+@layer components {
+  .skeleton-shine {
+    background-image: linear-gradient(100deg, transparent 30%, rgb(86 194 176 / 0.28) 50%, transparent 70%);
+    background-size: 300% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
+  }
+}
+.loader-sheet {
+  fill: #fff;
+  stroke: var(--color-ink-200);
+  stroke-width: 1.2;
+  transform-box: fill-box;
+  transform-origin: bottom;
+}
+.loader-flap {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.loader-dots::after {
+  content: "…";
+}
+@keyframes skeleton-shine {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@keyframes loader-sheet {
+  0%, 15% { transform: translateY(14px); }
+  45%, 60% { transform: translateY(-10px); }
+  90%, 100% { transform: translateY(14px); }
+}
+@keyframes loader-flap {
+  0%, 10% { transform: perspective(300px) rotateX(0); }
+  40%, 65% { transform: perspective(300px) rotateX(38deg); }
+  95%, 100% { transform: perspective(300px) rotateX(0); }
+}
+@keyframes loader-dots {
+  0% { content: ""; }
+  25% { content: "．"; }
+  50% { content: "．．"; }
+  75% { content: "．．．"; }
+}
+@keyframes loader-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-shine {
+    animation: skeleton-shine 1.6s ease-in-out infinite;
+  }
+  .loader-sheet {
+    animation: loader-sheet 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .loader-flap {
+    animation: loader-flap 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .loader-dots::after {
+    animation: loader-dots 1.2s steps(4) infinite;
+  }
+  .loader-bob {
+    animation: loader-bob 1.6s ease-in-out infinite;
+  }
+
+  /* 首頁範例檔案卡：前面那張輕輕浮、後面那張慢慢晃；折線畫出來 */
+  .file-float {
+    animation: float 7s ease-in-out infinite;
+  }
+  .file-sway {
+    animation: sway 9s ease-in-out infinite;
+  }
+  .draw-line {
+    stroke-dasharray: 1;
+    animation: draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both;
+  }
+
+  @supports (animation-timeline: view()) {
+    /* 捲到才出現：自己已經有進場動態（animate-*）或固定在畫面上的不套 */
+    main .surface:not([class*="animate-"]):not(.sticky):not(.fixed),
+    main section > h2:not([class*="animate-"]),
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 180px;
+    }
+    /* 清單一列一列進來 */
+    .reveal-row {
+      animation: reveal-x linear both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 120px;
+    }
+    /* 一組直條一根接一根長出來（--i 排順序） */
+    .reveal-bar {
+      transform-origin: bottom;
+      animation: rise-bar linear both;
+      animation-timeline: view();
+      animation-range: entry calc(var(--i, 0) * 36px) entry calc(150px + var(--i, 0) * 36px);
+    }
+    /* 捲到才畫出來的線、才長出來的橫條 */
+    .reveal-draw {
+      stroke-dasharray: 1;
+      animation: draw linear both;
+      animation-timeline: view();
+      animation-range: entry 20px cover 38%;
+    }
+    .reveal-grow {
+      transform-origin: left;
+      animation: progress linear both;
+      animation-timeline: view();
+      animation-range: entry 20px cover 34%;
+    }
+
+    /* 頁首：離開最上面就長出陰影 */
+    body > header.sticky {
+      animation: header-lift linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0px 140px;
+    }
+    /* 最上面的閱讀進度線 */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0 0 auto 0;
+      z-index: 40;
+      height: 3px;
+      background: linear-gradient(90deg, var(--color-brand-500), var(--color-brand-300));
+      transform-origin: left;
+      animation: progress linear both;
+      animation-timeline: scroll(root);
+      pointer-events: none;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

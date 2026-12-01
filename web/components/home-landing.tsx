@@ -31,7 +31,12 @@ export function LandingHero() {
           >
             捐款之前，
             <br />
-            先翻翻它的<span className="text-brand-400">檔案</span>。
+            先翻翻它的
+            <span className="relative isolate inline-block text-brand-400">
+              <span aria-hidden className="animate-grow-x absolute inset-x-0 bottom-[0.06em] -z-10 h-[0.32em] origin-left rounded-sm bg-brand-400/25 [animation-delay:0.5s]" />
+              檔案
+            </span>
+            。
           </h1>
           <p className="mt-4 max-w-[33rem] text-[1.0625rem] leading-[1.8] text-white/85 md:text-lg md:leading-[1.8]">
             NPOFile 把政府公開的資料，整理成每個公益組織的一份檔案：收到多少捐款、錢花到哪裡、有沒有被裁罰。
@@ -77,8 +82,8 @@ export function LandingHero() {
 function SampleFile() {
   return (
     <div aria-hidden className="stagger animate-rise relative mx-auto hidden w-full max-w-[26rem] md:block" style={order(2)}>
-      <div className="folder absolute -top-5 -right-4 -bottom-4 left-6 rotate-[4deg] bg-brand-400/70" />
-      <div className="folder relative bg-white px-5 pt-5 pb-6 text-ink-900 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.6)]">
+      <div className="folder file-sway absolute -top-5 -right-4 -bottom-4 left-6 rotate-[4deg] bg-brand-400/70" />
+      <div className="folder file-float relative bg-white px-5 pt-5 pb-6 text-ink-900 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.6)]">
         <span className="absolute bottom-[calc(100%+0.25rem)] left-4 text-xs font-bold tracking-[0.12em] text-ink-600">FILE</span>
         <span className="absolute top-3.5 right-3.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-ink-600">範例</span>
         <div className="flex items-center gap-3 border-b border-ink-200 pb-4">
@@ -95,19 +100,19 @@ function SampleFile() {
         <dl className="mt-1">
           <SampleRow label="近 5 年公開募款" value="3.2" unit="億元">
             <svg viewBox="0 0 88 32" fill="none" className="h-8 w-[5.5rem]">
-              <path d="M2 26 L23 20 L44 22 L65 10 L86 6" stroke="var(--color-brand-500)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="86" cy="6" r="3" fill="var(--color-brand-500)" />
+              <path pathLength={1} className="draw-line" d="M2 26 L23 20 L44 22 L65 10 L86 6" stroke="var(--color-brand-500)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle className="animate-pop [animation-delay:1.7s]" cx="86" cy="6" r="3" fill="var(--color-brand-500)" style={{ transformBox: "fill-box", transformOrigin: "center" }} />
             </svg>
           </SampleRow>
           <SampleRow label="每 100 元用在服務" value="71" unit="元">
-            <span className="flex h-2.5 w-[5.5rem] overflow-hidden rounded-full">
+            <span className="animate-grow-x flex h-2.5 w-[5.5rem] origin-left overflow-hidden rounded-full [animation-delay:0.9s]">
               <span className="w-[71%] bg-brand-500" />
               <span className="w-[12%] bg-brand-200" />
               <span className="w-[17%] bg-ink-200" />
             </span>
           </SampleRow>
           <SampleRow label="近 5 年裁罰" value="0" unit="件" last>
-            <span className="grid size-7 place-items-center rounded-full bg-emerald-100 font-extrabold text-emerald-700">✓</span>
+            <span className="animate-pop grid size-7 place-items-center rounded-full bg-emerald-100 font-extrabold text-emerald-700 [animation-delay:1.3s]">✓</span>
           </SampleRow>
         </dl>
       </div>
@@ -169,6 +174,20 @@ const LADDER = [
   { medal: "鑽石", name: "長期可查", cls: "h-44 bg-brand-400" },
 ] as const;
 
+/** 揭露層級四階：一階比一階高（首頁與資料說明共用，LK-126） */
+export function LevelLadder() {
+  return (
+    <ol aria-label="揭露層級由低到高" className="grid grid-cols-4 items-end gap-2">
+      {LADDER.map((l, i) => (
+        <li key={l.medal} style={order(i)} className={`reveal-bar flex flex-col justify-end rounded-t-[0.9rem] rounded-b-lg px-1.5 py-3 text-brand-900 md:px-2.5 ${l.cls}`}>
+          <b className="text-[1.05rem]">{l.medal}</b>
+          <span className="text-xs break-keep opacity-85">{l.name}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Viz({ children }: { children: ReactNode }) {
   return (
     <div aria-hidden className="relative mt-4 flex min-h-[6.5rem] flex-col justify-center rounded-[0.9rem] bg-ink-50 p-4">
@@ -191,7 +210,7 @@ function Legend({ items }: { items: readonly (readonly [string, string])[] }) {
   );
 }
 
-const cell = "rounded-[1.25rem] border border-ink-200 bg-white p-5 md:p-7";
+const cell = "reveal rounded-[1.25rem] border border-ink-200 bg-white p-5 md:p-7";
 const cellTitle = "font-display text-xl font-extrabold text-ink-900";
 const cellText = "mt-1.5 text-[0.9375rem] leading-relaxed text-ink-600";
 
@@ -203,28 +222,21 @@ export function LandingWhat() {
         一份檔案，看得到這些
       </h2>
       <div className="mt-7 grid gap-3.5 md:grid-cols-3 md:gap-4">
-        <div className="grid items-center gap-5 rounded-[1.25rem] bg-brand-900 p-5 md:col-span-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-10 md:p-7">
+        <div className="reveal grid items-center gap-5 rounded-[1.25rem] bg-brand-900 p-5 md:col-span-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-10 md:p-7">
           <div>
             <h3 className="font-display text-2xl font-extrabold text-white">揭露層級</h3>
             <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-white/80">
               資料公開到哪一級：從查得到身分，到連續幾年都有財報與成果可查，分成銅、銀、金、鑽石四級。
             </p>
           </div>
-          <ol className="grid grid-cols-4 items-end gap-2">
-            {LADDER.map((l) => (
-              <li key={l.medal} className={`flex flex-col justify-end rounded-t-[0.9rem] rounded-b-lg px-1.5 py-3 text-brand-900 md:px-2.5 ${l.cls}`}>
-                <b className="text-[1.05rem]">{l.medal}</b>
-                <span className="text-xs break-keep opacity-85">{l.name}</span>
-              </li>
-            ))}
-          </ol>
+          <LevelLadder />
         </div>
         <div className={cell}>
           <h3 className={cellTitle}>收到多少捐款</h3>
           <p className={cellText}>公開募款、群眾集資、政府補助，近 5 年逐年列出。</p>
           <Viz>
             <svg viewBox="0 0 240 70" fill="none" className="h-[4.5rem] w-full">
-              <path d="M4 56 L62 40 L120 30 L178 36 L236 14" stroke="var(--color-brand-500)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+              <path pathLength={1} className="reveal-draw" d="M4 56 L62 40 L120 30 L178 36 L236 14" stroke="var(--color-brand-500)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
               <path d="M4 62 L62 58 L120 60 L178 52 L236 50" stroke="var(--color-ink-400)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 7" />
             </svg>
             <Legend items={[["bg-brand-500", "公開募款"], ["bg-ink-400", "政府補助"]]} />
@@ -234,7 +246,7 @@ export function LandingWhat() {
           <h3 className={cellTitle}>錢花到哪裡</h3>
           <p className={cellText}>每 100 元有多少用在服務、行政與募款。</p>
           <Viz>
-            <span className="flex h-4 w-full overflow-hidden rounded-full">
+            <span className="reveal-grow flex h-4 w-full overflow-hidden rounded-full">
               <span className="w-[71%] bg-brand-500" />
               <span className="w-[12%] bg-brand-300" />
               <span className="w-[17%] bg-ink-300" />
@@ -253,7 +265,7 @@ export function LandingWhat() {
                 ["bg-ink-100 text-ink-700", "輕微", "勞退金滯納金"],
               ] as const
             ).map(([color, level, text]) => (
-              <div key={level} className="flex items-center gap-2.5 py-1 text-sm text-ink-900">
+              <div key={level} className="reveal-row flex items-center gap-2.5 py-1 text-sm text-ink-900">
                 <span className={`rounded-full px-2 text-xs font-bold ${color}`}>{level}</span>
                 {text}
               </div>
@@ -340,7 +352,7 @@ export function LandingSources() {
       </div>
       <ul className="grid gap-x-8 border-t border-ink-200 sm:grid-cols-2">
         {SOURCES.map(([agency, name]) => (
-          <li key={name} className="border-b border-ink-200 py-3 text-[0.9375rem] text-ink-900">
+          <li key={name} className="reveal-row border-b border-ink-200 py-3 text-[0.9375rem] text-ink-900">
             <span className="block text-xs text-ink-500">{agency}</span>
             {name}
           </li>
@@ -354,9 +366,9 @@ export function LandingForOrgs() {
   return (
     <section
       aria-labelledby="landing-orgs"
-      className="relative mt-14 grid items-center gap-5 overflow-hidden rounded-3xl bg-brand-900 px-6 py-7 text-white md:mt-20 md:grid-cols-[1fr_auto] md:px-12 md:py-10"
+      className="reveal relative mt-14 grid items-center gap-5 overflow-hidden rounded-3xl bg-brand-900 px-6 py-7 text-white md:mt-20 md:grid-cols-[1fr_auto] md:px-12 md:py-10"
     >
-      <span aria-hidden className="folder-plain absolute -top-16 -right-12 size-64 rotate-[14deg] bg-brand-400/25" />
+      <span aria-hidden className="folder-plain file-sway absolute -top-16 -right-12 size-64 rotate-[14deg] bg-brand-400/25" />
       <div className="relative">
         <h2 id="landing-orgs" className="font-display text-2xl font-extrabold">
           你是公益組織？

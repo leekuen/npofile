@@ -28,6 +28,9 @@ class PageView(models.Model):
     referrer_host = models.CharField("來源網站", max_length=200, blank=True)
     device = models.CharField("裝置", max_length=10, choices=Device.choices, default=Device.DESKTOP)
     visitor = models.CharField("當天訪客代號", max_length=16)
+    # LK-134：Cloudflare 依 IP 推的國家（2 碼）與城市；IP 本身不存。沒有標頭或未知就留白。
+    country = models.CharField("國家", max_length=2, blank=True, db_index=True)
+    city = models.CharField("城市", max_length=80, blank=True)
 
     class Meta:
         verbose_name = "瀏覽紀錄"

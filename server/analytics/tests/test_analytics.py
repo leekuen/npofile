@@ -83,6 +83,23 @@ class PageViewApiTests(TestCase):
         self.assertEqual(self.send("/").status_code, 204)
         self.assertEqual(PageView.objects.count(), 1)
 
+    def test_staff_not_recorded(self):
+        staff = get_user_model().objects.create_user("s", password="pw-123456", is_staff=True)
+        self.client.force_login(staff)
+        self.assertEqual(self.send("/").status_code, 204)
+        self.assertEqual(PageView.objects.count(), 0)
+
+    def test_location_from_cloudflare_headers(self):
+        self.send("/", HTTP_CF_IPCOUNTRY="tw", HTTP_CF_IPCITY="Taipei")
+        self.send("/about", HTTP_CF_IPCOUNTRY="XX", HTTP_CF_IPCITY="Nowhere")
+        self.send("/diamond", HTTP_CF_IPCOUNTRY="T1")
+        self.send("/for-orgs", HTTP_CF_IPCOUNTRY="<script>")
+        self.send("/donors")
+        rows = dict(PageView.objects.values_list("path", "country"))
+        self.assertEqual(rows, {"/": "TW", "/about": "", "/diamond": "", "/for-orgs": "", "/donors": ""})
+        self.assertEqual(PageView.objects.get(path="/").city, "Taipei")
+        self.assertEqual(PageView.objects.get(path="/about").city, "")
+
     def test_hourly_cap(self):
         original = tracking.HOURLY_CAP
         tracking.HOURLY_CAP = 2
@@ -103,13 +120,19 @@ class PageViewApiTests(TestCase):
 class DashboardTests(TestCase):
     def setUp(self):
         Organization.objects.create(ubn="12345678", name="測試基金會")
-        for path, ubn, visitor, ref in [
-            ("/orgs/12345678", "12345678", "a", "google.com"),
-            ("/orgs/12345678", "12345678", "b", ""),
-            ("/", "", "a", ""),
+        for path, ubn, visitor, ref, country, city in [
+            ("/orgs/12345678", "12345678", "a", "google.com", "TW", "Taipei"),
+            ("/orgs/12345678", "12345678", "b", "", "JP", ""),
+            ("/", "", "a", "", "TW", "Taipei"),
         ]:
             PageView.objects.create(
-                path=path, kind="org" if ubn else "home", org_ubn=ubn, visitor=visitor, referrer_host=ref
+                path=path,
+                kind="org" if ubn else "home",
+                org_ubn=ubn,
+                visitor=visitor,
+                referrer_host=ref,
+                country=country,
+                city=city,
             )
         old = PageView.objects.create(path="/", kind="home", visitor="z")
         PageView.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=401))
@@ -125,6 +148,10 @@ class DashboardTests(TestCase):
         self.assertEqual(s["top_orgs"][0]["n"], 2)
         self.assertContains(res, "測試基金會")
         self.assertContains(res, "google.com")
+        self.assertEqual([(r["name"], r["n"], r["v"]) for r in s["countries"]], [("台灣", 2, 1), ("日本", 1, 1)])
+        self.assertEqual([(r["city"], r["n"]) for r in s["cities"]], [("Taipei", 2)])
+        self.assertContains(res, "訪客地區")
+        self.assertContains(res, "notrack=1")
         self.assertEqual(self.client.get("/admin/analytics/pageview/?days=999").context["s"]["days"], 30)
         self.assertEqual(self.client.get("/admin/analytics/pageview/add/").status_code, 403)
 

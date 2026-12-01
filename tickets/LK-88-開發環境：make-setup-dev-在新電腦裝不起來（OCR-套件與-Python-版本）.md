@@ -1,13 +1,13 @@
 ---
 id: LK-88
 title: 開發環境：make setup-dev 在新電腦裝不起來（OCR 套件與 Python 版本）
-status: 開發中
+status: 完成
 roles: [管理員／編輯]
 owner: claude-cc-LK-88
 depends: []
 spec: docs/SPEC.md#4-非功能事項
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 ## 目的（要解決什麼問題）
@@ -71,3 +71,4 @@ updated: 2026-11-30
 - 走查（HTTP 腳本）W1 正式機爬蟲讀掃描檔（OCR）：GitHub Actions docker 工作流程用正式機同一份 `server/Dockerfile`（python:3.12-slim）建映像檔，x86 與 ARM 兩台都 `OCR ok, Python 3.12.16`，`OcrInstalledTests` 真的跑了辨識並通過（run 46377502731）。同一次的「自動更新」步驟在 x86 失敗，是功能分支原本就有的狀況（LK-85／86／87 的分支同樣失敗、stage／prod 都通過），與本票無關。
 - 走查（HTTP 腳本）W2 既有的 venv：主目錄（3.13）與 LK-85 工作區（手動建的 3.13）的 venv 都沒重建，讓它們讀這條分支的爬蟲程式跑 `manage.py test`，各 482 個 OK；主目錄 venv 跑 `make test-crawler` 362 個 OK。註：舊 venv 的爬蟲套件是指向各自那棵樹的 `crawler/`，直接拿主目錄 venv 跑這條分支會因主目錄落後而對不上 migration，那是舊 venv 本來的特性，不是這次改的。
 - 走查（HTTP 腳本）W3 `make check` 的後端、爬蟲測試：`make test-crawler`、`make test-server` 在新 venv 通過（同上數字），Docker CI 裡的後端測試兩台都通過。`make check` 整串沒跑完：前面的 `git-sync-gate-test` 在這台本來就有十多項失敗（票的邊界不處理）；`scripts/ticket-lint.sh` 通過。
+- 合流與上線：46e97cd 進 stage（同時 SPEC 同步、✅），合流後補修 954a07a（`setup-dev.sh` 提示行變數改 `${cmd}`，bash 3.2 會把後面的全形字讀進變數名），d74353e 隨 stage 進 prod。2026-12-01 核對五項驗收都有證據，標完成。

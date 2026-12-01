@@ -6,9 +6,11 @@ import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery }
 import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
+import { ModeTabs } from "./home-guide";
+import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
 import { Swap } from "./motion";
-import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge } from "./ui";
+import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge, LoadingHint } from "./ui";
 
 const PAGE_SIZE = 20;
 
@@ -70,7 +72,12 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
     [filters, page, taxonomy] = await Promise.all([getFilters(), listOrgs(apiQuery), getTaxonomy()]);
   } catch (e) {
     if (e instanceof ApiUnavailableError) {
-      return <ErrorBox title="目前查不到組織資料">資料服務暫時沒有回應，請稍後重新整理。</ErrorBox>;
+      return (
+        <div className="space-y-6">
+          <ModeTabs mode="db" />
+          <ErrorBox title="目前查不到組織資料">資料服務暫時沒有回應，請稍後重新整理。</ErrorBox>
+        </div>
+      );
     }
     throw e;
   }
@@ -97,48 +104,25 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
 
   return (
     <div className="space-y-8">
-      <section
-        aria-labelledby="search-title"
-        className="surface relative isolate grid gap-6 overflow-hidden p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-stretch lg:gap-10 lg:p-10"
-      >
-        {/* 淡淡的靛藍＋暖黃光暈，只當背景，不放任何資訊 */}
-        {/* LK-50：兩團光暈慢慢飄（減少動態時靜止） */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-          <div className="hero-glow absolute -top-1/2 -left-1/4 h-[44rem] w-[64rem] max-w-none rounded-full bg-[radial-gradient(closest-side,var(--color-brand-100),transparent)] opacity-80" />
-          <div className="hero-glow-2 absolute -top-40 -right-32 h-[26rem] w-[34rem] max-w-none rounded-full bg-[radial-gradient(closest-side,var(--color-brand-100),transparent)] opacity-90" />
-        </div>
+      {/* LK-126：搜尋區改成和首頁同一套深色色帶；模式切換放在色帶最上面 */}
+      <section aria-labelledby="search-title" className={`${heroBand} pt-6 pb-10 md:pb-12`}>
+        <ModeTabs mode="db" tone="dark" />
+        <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-stretch lg:gap-10">
         <div className="min-w-0 space-y-5">
-        <h1 id="search-title" className="animate-rise font-display max-w-2xl text-3xl leading-tight font-extrabold text-balance text-ink-900 sm:text-[2.5rem]">
+        <h1 id="search-title" className={`animate-rise relative isolate max-w-2xl ${heroTitle}`}>
           查一個非營利組織的<Marker>募款</Marker>與<Marker delay={1}>裁罰</Marker>紀錄
         </h1>
         <form
           key={`${query.q}|${query.city}|${query.status}|${query.level}|${query.ordering}|${query.field}|${query.sub}|${query.target}`}
           action="/"
           method="get"
+          role="search"
           style={order(1)}
           className="stagger animate-rise space-y-3"
         >
           {query.field && <input type="hidden" name="field" value={query.field} />}
           {query.sub && <input type="hidden" name="sub" value={query.sub} />}
-          <div className="flex">
-            <label htmlFor="org-q" className="sr-only">
-              組織名稱或統一編號
-            </label>
-            <input
-              id="org-q"
-              type="search"
-              name="q"
-              defaultValue={query.q}
-              placeholder="組織名稱或統一編號"
-              className="min-w-0 flex-1 rounded-l-xl border-2 border-r-0 border-ink-900 bg-white px-4 py-3 text-base text-ink-900 placeholder:text-ink-500 focus:border-brand-700 focus:outline-none sm:py-3.5 sm:text-lg"
-            />
-            <button
-              type="submit"
-              className="shrink-0 rounded-r-xl border-2 border-l-0 border-ink-900 bg-brand-400 px-6 text-base font-bold text-brand-900 transition-colors hover:bg-brand-300 sm:px-8"
-            >
-              搜尋
-            </button>
-          </div>
+          <HeroSearch id="org-q" label="組織名稱或統一編號" labelHidden defaultValue={query.q} placeholder="組織名稱或統一編號" />
           <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]">
             <label className="text-sm">
               <span className="sr-only">縣市</span>
@@ -194,15 +178,17 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
             </label>
           </div>
         </form>
-        <CategoryBrowser
-          taxonomy={taxonomy}
-          field={query.field ?? ""}
-          sub={query.sub ?? ""}
-          hrefFor={(patch) => href(query, { ...patch, page: "1" })}
-        />
         </div>
         {stats}
+        </div>
       </section>
+
+      <CategoryBrowser
+        taxonomy={taxonomy}
+        field={query.field ?? ""}
+        sub={query.sub ?? ""}
+        hrefFor={(patch) => href(query, { ...patch, page: "1" })}
+      />
 
       {showDiscover && (
         <Suspense fallback={<HomeSectionSkeleton />}>
@@ -376,6 +362,7 @@ export function revenueScale(rev: OrgSummary["latest_revenue"]): string | null {
 export function OrgSearchSkeleton() {
   return (
     <div className="space-y-8">
+      <LoadingHint />
       <div className="surface space-y-5 p-5 sm:p-8">
         <Skeleton className="h-10 w-2/3" />
         <Skeleton className="h-12 w-full max-w-3xl" />
@@ -396,14 +383,14 @@ export function OrgSearchSkeleton() {
   );
 }
 
-/** 標題重點字下方的暖黃螢光筆，由左往右畫出來（LK-50） */
+/** 標題重點字下方的玻璃青螢光筆，由左往右畫出來（LK-50） */
 function Marker({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
   return (
     <span className="relative inline-block">
       <span
         aria-hidden
         style={{ animationDelay: `${0.35 + delay * 0.2}s` }}
-        className="animate-grow-x absolute inset-x-0 bottom-[0.08em] -z-10 h-[0.38em] origin-left rounded-sm bg-brand-300/50"
+        className="animate-grow-x absolute inset-x-0 bottom-[0.08em] -z-10 h-[0.38em] origin-left rounded-sm bg-brand-400/45"
       />
       {children}
     </span>

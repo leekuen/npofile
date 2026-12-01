@@ -24,6 +24,7 @@ from .models import (
     Donor,
     FinancialYear,
     Organization,
+    OrgLogo,
     OrgMission,
     Penalty,
     Project,
@@ -39,7 +40,7 @@ PICK_LIMIT = 3
 PICK_SCAN = 3000  # 依揭露層級排好的候選，最多看這麼多個找「名稱看得出相關」的
 GUIDE_CACHE_SECONDS = 6 * 3600
 # 回傳的欄位改了（例 LK-78 加 subs、logo_url）就加一：快取 key 跟著換，換版後不會拿到少欄位的舊結果
-GUIDE_SHAPE = 2
+GUIDE_SHAPE = 3  # 3：領域方塊加 thumbs（LK-131）
 # 引導模式頂端「我在意的事」（LK-56）：勾了的項目符合越多越前面，只改排序、不篩掉。網址參數 care=spending,mission
 CARES = {
     "spending": "有經費去向資料",  # 推薦卡「經費」那一行有每 100 元花在哪（LK-53 spending.card_lines）
@@ -309,7 +310,7 @@ def _care_order(candidates: list[Organization], code: str, cares: tuple[str, ...
 
 def _data_stamp() -> str:
     """推薦結果會跟著變的資料摘要：日期（進行中募款每天變）＋層級／實募總和（recompute_scores 改了就變）＋裁罰與專案＋理念（LK-54 核准或改過）
-    ＋經費（LK-53：財報、勸募活動支出）＋新聞（LK-55：新抓到、隱藏）。
+    ＋經費（LK-53：財報、勸募活動支出）＋新聞（LK-55：新抓到、隱藏）＋Logo（LK-131）。
     快取放在各 worker 自己的記憶體，排程容器碰不到，所以不靠「跑完去清快取」，而是資料一變 key 就跟著變。"""
     org = Organization.objects.aggregate(level=Sum("disclosure_level"), raised=Sum("public_raised_5y"))
     # shown：管理員改等級（LK-57）不會動到筆數與 id，要另外看「直接顯示」的筆數
@@ -321,7 +322,11 @@ def _data_stamp() -> str:
     news = NewsArticle.objects.aggregate(n=Count("id"), last=Max("id"), hidden=Count("id", filter=Q(hidden=True)))
     mis = OrgMission.objects.aggregate(n=Count("id"), last=Max("updated_at"))
     reg = RegistryEntry.objects.aggregate(n=Count("id"), last=Max("id"))
+    # Logo（LK-131）：新抓到、下架都要換掉卡片與方塊上的頭像；shown 抓管理員批次下架（不動 updated_at）
+    lg = OrgLogo.objects.aggregate(n=Count("id"), last=Max("updated_at"),
+                                   shown=Count("id", filter=Q(status=OrgLogo.Status.SHOWN)))
     return ":".join(str(v) for v in (
+        lg["n"], lg["last"], lg["shown"],
         timezone.localdate(), org["level"], org["raised"], pen["n"], pen["last"], pen["shown"], pen["major"], proj["n"], proj["last"],
         proj["spent"], mis["n"], mis["last"], reg["n"], reg["last"], fin["n"], fin["last"], news["n"], news["last"],
         news["hidden"]))
@@ -363,6 +368,17 @@ def warm_guide() -> tuple[int, int]:
     return built, len(combos)
 
 
+def _thumbs(code: str, cards: list[dict]) -> list[dict]:
+    """領域方塊上的小頭像（LK-131）：同一套推薦順序裡有 Logo 的先放，不夠三個再用推薦卡的補（字母章）。
+    只換方塊上的圖；點進去的推薦卡照原本推薦順序，不因為有沒有 Logo 改變。"""
+    with_logo = _ranked(code, {"field": code}, timezone.localdate()).filter(logo_sha__isnull=False)
+    thumbs = [{"ubn": o.ubn, "name": o.name, "logo_url": logo.list_url(o)}
+              for o in _ordered(code, with_logo, (), PICK_LIMIT)]
+    seen = {t["ubn"] for t in thumbs}
+    thumbs += [{"ubn": c["ubn"], "name": c["name"], "logo_url": c["logo_url"]} for c in cards if c["ubn"] not in seen]
+    return thumbs[:PICK_LIMIT]
+
+
 def _build_guide(cares: tuple[str, ...] = ()) -> dict:
     counts = category_api.code_counts()
     fields, empty = [], []
@@ -373,7 +389,8 @@ def _build_guide(cares: tuple[str, ...] = ()) -> dict:
         if picks["orgs"]:
             # subs（LK-78）：領域方塊上那一行「這個領域在做什麼」，取 taxonomy 前 4 個小類
             fields.append({"code": f.code, "label": f.label, "count": counts.get(f.code, 0),
-                           "subs": [s.label for s in f.subs[:4]], "orgs": picks["orgs"]})
+                           "subs": [s.label for s in f.subs[:4]], "orgs": picks["orgs"],
+                           "thumbs": _thumbs(f.code, picks["orgs"])})
         else:
             empty.append({"code": f.code, "label": f.label})
     return {"penalty_sources": list(PENALTY_SOURCES.values()), "fields": fields, "empty": empty,

@@ -12,6 +12,9 @@
 對不到的、捐給政黨的照樣回傳（統編空白），後端放進審核清單只給管理員看，前台不出現。
 金額寫成範圍或讀不出數字的，金額留空、原文放 amount_text（前台照原文顯示、不算進加總）。
 捐款者只帶名稱與代號／統編，後端再對到上市櫃公司全名與統編、建成企業捐款人。
+3. 國營與公股事業的補（捐）助明細（LK-109）：照政府補（捐）助的規定按季或按年在政府資料開放平臺公開，
+   表的寫法跟政府補（捐）助季報幾乎一樣，讀表沿用 `grants.dataset_tables`；捐款者是那家事業（名稱與統編寫在 `SOE_SPECS`）。
+   受款者是個人（或看不出是團體）的列在這裡就丟掉，不存、不進審核清單。
 """
 
 from __future__ import annotations
@@ -21,8 +24,10 @@ import html
 import re
 import time
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from datetime import date, timedelta
 
+from . import grants
 from .grants import OrgMatcher, normalize
 from .http import PoliteClient
 from .items import Item, roc_date
@@ -322,3 +327,101 @@ def fetch_insurers(client: PoliteClient, limit: int | None = None, *, since_roc:
                       "amount_text": row["amount_text"], "purpose": row["note"], "relation": "",
                       "subject": "", "category": row["category"][:50], "note": row["note"]},
             )
+
+
+# ---- 國營與公股事業的補（捐）助明細（LK-109）----
+
+@dataclass(frozen=True)
+class SoeSpec:
+    key: str
+    donor_name: str      # 捐款者：事業全名（財政部稅籍登記的寫法）
+    donor_ubn: str       # 事業的統一編號（財政部全國營業（稅籍）登記資料，2026-12-01 查）
+    dataset: grants.DatasetSpec
+    swapped: bool = False  # 有幾年「事項」「對象」兩欄寫反（臺灣金控）：對象沒有法人字樣、事項有，就對調
+
+
+SOE_SOURCE_NAME = "國營與公股事業補(捐)助明細（{name}）"
+SOE_SPECS: tuple[SoeSpec, ...] = (
+    # 中油：一份 CSV、104 年起每月累加；只有年、月，沒有日期
+    SoeSpec("cpc_donations", "台灣中油股份有限公司", "03707901", grants.DatasetSpec(
+        30134, "台灣中油公司捐助支出", whole="CSV",
+        columns=(("年度", "year"), ("月份", "month"), ("受補捐助單位名稱", "recipient"), ("計畫名稱", "purpose"),
+                 ("補捐助金額元", "amount"), ("所屬縣市", "county")))),
+    # 臺灣銀行：每年第 4 季一份＋今年最新一季（「(115Q2)」）；檔案放在 bot.com.tw，下載到網頁（機器人驗證）就略過
+    SoeSpec("bot_donations", "臺灣銀行股份有限公司", "03557311", grants.DatasetSpec(40261, "臺灣銀行補(捐)助")),
+    # 臺灣金控：每年一份；單位有「新臺幣元」也有「新臺幣千元」；112 年起有幾列「事項」「對象」兩欄寫反
+    SoeSpec("twfhc_donations", "臺灣金融控股股份有限公司", "28428379", grants.DatasetSpec(
+        41363, "臺灣金融控股股份有限公司對民間團體補(捐)助",
+        columns=(("民國年", "year"), ("單位", "unit"), ("事項", "purpose"), ("對象", "recipient"), ("所屬縣市", "county"),
+                 ("補捐助對象金額-累積", "amount"))), swapped=True),
+    # 臺灣菸酒：每年每季一份「截至第 N 季止」累計表（季數寫國字）
+    SoeSpec("ttl_donations", "臺灣菸酒股份有限公司", "03787101", grants.DatasetSpec(45057, "臺灣菸酒股份有限公司補(捐)助執行情形")),
+    # 中國輸出入銀行：每年一份
+    SoeSpec("eximbank_donations", "中國輸出入銀行", "12211183", grants.DatasetSpec(42528, "中國輸出入銀行補(捐)助執行情形")),
+    # 臺灣土地銀行：每季一份累計表
+    SoeSpec("landbank_donations", "臺灣土地銀行股份有限公司", "03700301", grants.DatasetSpec(
+        20033, "臺灣土地銀行捐助民間團體支出明細",
+        columns=(("對象名稱", "recipient"), ("所屬直轄市或縣市", "county")))),
+    # 台灣自來水：一份 CSV（只有「申請金額」欄，當捐助金額用）
+    SoeSpec("water_donations", "台灣自來水股份有限公司", "52242444", grants.DatasetSpec(
+        95120, "台灣自來水公司對民間團體及個人之補（捐）助經費表", whole="CSV",
+        columns=(("申請單位", "recipient"), ("活動摘要", "purpose"), ("申請金額元", "amount"), ("活動縣市", "county")))),
+)
+
+# 團體的名稱一定帶這些字；都沒有的（「王小明」「陳○華」「個人」）當成自然人，不收
+_ORG_HINT_RE = re.compile(
+    r"會|社|院|校|學|所|館|團|隊|局|處|署|部|府|中心|基金|法人|公司|教會|寺|宮|廟|堂|殿|壇|里|村|園|站|台|臺|室|班|組|盟|廠|廳|行|店|坊|苑|協|聯|專戶"
+)
+_MASKED_RE = re.compile(r"[○◯〇●＊*Ｏ]|^[一-鿿]O[一-鿿]")  # 「王O明」
+_NONE_NAMES = {"無", "-", "－", "個人", "退休人員"}
+_LEGAL_HINT_RE = re.compile(r"法人|基金會|協會|學會|總會|聯合會|公會|工會|促進會")
+
+
+def is_person(name: str) -> bool:
+    """看起來是自然人（或看不出是團體）的受款者：遮了名字的、2～4 個字又沒有團體字樣的。"""
+    name = re.sub(r"\s+", "", name or "")
+    if not name or name in _NONE_NAMES or _MASKED_RE.search(name):
+        return True
+    return len(name) <= 4 and not _ORG_HINT_RE.search(name)
+
+
+def soe_items(spec: SoeSpec, f: grants.GrantFile, rows: Iterable[dict], matcher: OrgMatcher) -> Iterator[Item]:
+    seen: dict[str, int] = {}
+    for row in rows:
+        recipient, purpose = row["recipient"], row["purpose"]
+        if spec.swapped and not _LEGAL_HINT_RE.search(recipient) and _LEGAL_HINT_RE.search(purpose):
+            recipient, purpose = purpose, recipient
+        recipient = " ".join(recipient.split())
+        if is_person(recipient) or not row["amount"]:
+            continue
+        year = row.get("year") or f.year
+        on = row["approved_on"]
+        if on is None and year and row.get("month"):
+            on = date(year + 1911, row["month"], 1)  # 中油只有年月：記成那個月的 1 日
+        base = gift_id("s", spec.donor_ubn, on.isoformat() if on else str(year), normalize(recipient), str(row["amount"]))
+        seen[base] = seen.get(base, 0) + 1  # 同一份表上同一天、同一對象、同金額列兩次＝兩筆
+        yield _gift_item(
+            matcher, recipient=recipient,
+            external_id=base if seen[base] == 1 else f"{base}-{seen[base]}",
+            source_url=grants.DATASET_PAGE.format(id=spec.dataset.id),
+            data={"donor_name": spec.donor_name, "company_code": "", "company_short": "", "subsidiary": "",
+                  "donor_ubn": spec.donor_ubn, "donated_on": on, "year": year, "amount": row["amount"], "amount_text": "",
+                  "purpose": " ".join(purpose.split())[:200], "relation": "", "subject": "", "category": "",
+                  "note": row.get("county", "")},
+        )
+
+
+def soe_fetcher(spec: SoeSpec):
+    """給來源登記表用：一家事業一個來源。limit 算的是筆數；讀不到的檔（網頁、機器人驗證）略過、原因寫進 skipped。"""
+    def run(client: PoliteClient, limit: int | None = None, *, since_roc: int | None = None,
+            orgs: Iterable[tuple[str, str]] = (), skipped: list[str] | None = None) -> Iterator[Item]:
+        matcher = OrgMatcher(orgs, loose_prefix=True)  # 受贈名稱常省略「財團法人」（LK-58）
+        count = 0
+        for f, rows in grants.dataset_tables(client, spec.dataset, since_roc, skipped):
+            for item in soe_items(spec, f, rows, matcher):
+                if limit is not None and count >= limit:
+                    return
+                count += 1
+                yield item
+    return run
+

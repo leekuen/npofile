@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, mohw, orgsite, procurement, registries,
-               subsidy_stop, swft, twnpos, violations, wabay, websites)
+from . import (bank_gifts, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission,
+               moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites,
+               worldvision)
 from .http import PoliteClient
 from .items import Item
 
@@ -26,12 +27,15 @@ class Source:
     # orgs_city＝（統編, 名稱, 所在縣市）名冊、seen_regs＝已存過的法院登記公告編號、floor_reached＝法院登記公告回補完了沒、listed＝列表讀到幾筆（[0]，給 crawl 判斷網站改版）、
     # targets＝要爬的（統編, 官網）、extractor＝讀報告數字的 financials.ClaudeExtractor（沒設金鑰是 None）、seen_docs＝已讀過數字的檔案網址
     # have＝已經收過的財報編號（不再下載）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
+    # skipped＝讀不到、略過的檔的原因（list，寫進執行紀錄的備註，LK-109）
     # mission_raw＝主管機關名冊的宗旨（LK-65）、mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝整理介紹的 mission.ClaudeSummarizer／ClaudeCodeSummarizer（都沒設是 None）、
     # mission_seen＝{統編: 上次抓到的宗旨原文雜湊}（沒變就不再送審）
     # logo_targets＝要找標誌的（統編, 名稱, 官網）（LK-68）、workers＝同時找幾個網站（LK-121）
     # website_needed＝還沒有能爬的官網的統編（LK-121）
     # impact_targets／impact_extractor／impact_seen／impact_counts／mohw_probe＝官網服務與成果（LK-59），意思同上，見 impact.fetch
+    # partner_targets／partner_extractor／partner_seen／partner_resolver／partner_counts／partner_gcis＝年報與官網的企業夥伴（LK-115），見 partners.fetch
     # moenv_api_key＝環境部開放資料 API 金鑰、since_date＝上次成功抓取往前推的日期（只抓新的）
+    # bank_pages＝後台啟用的銀行揭露頁（LK-112）、bank_reader＝讀不成表格時用的 bank_gifts.ClaudeCodeReader（沒設是 None）、bank_stats＝每家讀到／丟掉幾筆
     options: tuple[str, ...] = ()
     # 解析規則的版本（LK-74）：payload 的 parser 比這個小的報告，「have」不算已收過，下次會重新下載、重新解析
     parser_version: int = 0
@@ -94,8 +98,37 @@ SOURCES = {
                 ("wda_grants", grants.WDA, "勞動部勞動力發展署及所屬分署（公務預算與特別預算；寫「對個人」的列不收）"),
                 ("nidf_grants", grants.NIDF, "新住民發展基金（內政部移民署）對個人及團體"),
                 ("oac_grants", grants.OAC, "海洋委員會（含海巡署、海保署等所屬；111、112 年只公開 PDF，讀不到）"),
+                ("mdf_grants", grants.MDF, "醫療發展基金（衛福部；基金預算，跟衛福部主管公務預算的表是不同的錢）"),
             )
         ),
+        # LK-108：整份一張表、每列自帶年度的資料集（不是每季累計表）
+        *(
+            Source(key, spec.name, grants.DATASET_PAGE.format(id=spec.id), True, grants.fetcher(spec),
+                   f"政府公開資料：{what}；近 5 年的列，對組織的規則同衛福部補助",
+                   options=("since_roc", "orgs"))
+            for key, spec, what in (
+                ("moc_grants", grants.MOC, "文化部及所屬館所的獎補助已結案核銷案件（金額是核定金額；申請者是個人的不收）"),
+                ("hakka_grants", grants.HAKKA, "客家委員會對民間團體的補(捐)助（資料集只放今年度，每季更新）"),
+                ("wra_grants", grants.WRA, "經濟部水利署對民間團體辦理水利宣導活動或研討會的捐助（有統一編號，統編在站上就直接對組織；資料集只放今年度）"),
+            )
+        ),
+        # LK-117：地方政府的補助（同一套欄位，盤點與不接的理由見 tickets/LK-117）、衛福部公益彩券回饋金核定表
+        *(
+            Source(key, spec.name, grants.DATASET_PAGE.format(id=spec.id), True, grants.fetcher(spec),
+                   f"政府公開資料：{what}；近 5 年，對組織的規則同衛福部補助",
+                   options=("since_roc", "orgs"))
+            for key, spec, what in (
+                ("tpe_env_grants", grants.TPE_ENV, "臺北市政府環境教育基金對民間團體環境教育計畫的補(捐)助（每年一份）"),
+                ("tpe_mil_grants", grants.TPE_MIL, "臺北市政府兵役局補助民間團體經費（一份表、110 年起）"),
+                ("tnn_tour_grants", grants.TNN_TOUR, "臺南市政府觀光旅遊局對民間團體補(捐)助（每年一份，金額千元換成元）"),
+                ("tnn_env_grants", grants.TNN_ENV, "臺南市政府環境保護局對民間團體補(捐)助（每年一份）"),
+                ("tao_tour_grants", grants.TAO_TOUR, "桃園市政府觀光旅遊局對民間團體補(捐)助（每年一份）"),
+            )
+        ),
+        Source("lottery_grants", grants.LOTTERY_NAME, grants.LOTTERY_PAGE, True, grants.fetch_lottery,
+               "政府公開資料：衛福部公益彩券回饋金申請補助核定表（全國性，PDF；每年核定後加一行檔案網址）；"
+               "核定經常＋核定資本為 0（沒通過）的不收，申請單位名稱對組織的規則同衛福部補助",
+               options=("since_roc", "orgs")),
         *(
             Source(spec.key, spec.source_name, labor.DATASET_PAGE.format(id=spec.dataset), True, labor.fetcher(spec),
                    f"政府公開資料：{spec.county}依勞動基準法第 80-1 條公布的違反事業單位（每月更新的總表）；"
@@ -144,6 +177,39 @@ SOURCES = {
                "近 5 年逐筆（受贈團體、日期、金額）；公司清單每次從該站下拉選單讀。受贈團體對不到組織的、捐給政黨的進審核清單，前台不出現；"
                "「每次最多抓幾筆」算的是公司數",
                options=("since_roc", "orgs")),
+        # LK-109：國營與公股事業依政府補(捐)助規定公開的捐助明細，進企業捐贈（捐款者＝那家事業，用統編建企業）
+        *(
+            Source(spec.key, corporate_gifts.SOE_SOURCE_NAME.format(name=spec.donor_name),
+                   grants.DATASET_PAGE.format(id=spec.dataset.id), True, corporate_gifts.soe_fetcher(spec),
+                   f"政府公開資料：{spec.donor_name}依政府補(捐)助規定在政府資料開放平臺公開的捐助明細；近 5 年，"
+                   "同一年取最新一份累計表、同一筆不重複算。受款者是個人（或看不出是團體）的不收；"
+                   "名稱對不到組織的、捐給政黨的進審核清單（學校、政府機關、社區發展協會等自動退回），前台不出現；"
+                   "讀不到的檔（例：下載到機器人驗證頁）略過，原因寫在執行紀錄",
+                   options=("since_roc", "orgs", "skipped"))
+            for spec in corporate_gifts.SOE_SPECS
+        ),
+        # LK-112：本國銀行官網依銀行公會公司治理實務守則公開的捐贈（揭露頁網址清單在後台「銀行捐贈揭露頁」）
+        Source("bank_donations", bank_gifts.SOURCE_NAME, bank_gifts.SOURCE_URL, True, bank_gifts.fetch,
+               "銀行官網公開資料：本國銀行依銀行業公司治理實務守則第三章第 16 條之一，在官網揭露的「對政黨、利害關係人及公益團體所為之捐贈情形」，"
+               "只讀後台「銀行捐贈揭露頁」清單上勾了啟用的銀行，近 5 年逐筆；政黨、政治獻金專戶、參選人與沒有中文名稱的外國團體不收。"
+               "實物捐贈金額空白、項目照原文顯示；沒有逐筆日期的記期間最後一天並在用途寫明期間。受贈單位對不到組織的進審核清單，前台不出現。"
+               "robots.txt 擋的、機器人驗證的頁不讀；每 7 天讀一次，「每次最多抓幾筆」算的是銀行數",
+               options=("since_roc", "orgs", "bank_pages", "bank_reader", "bank_stats"), every_days=7),
+        # LK-113：衛福部賑災專戶公開徵信的法人捐款（受款方是政府專戶，只在企業頁列「災害捐款」，不掛組織、不併進捐款總額）
+        Source("mohw_relief", relief.SOURCE_NAME, relief.INDEX, True, relief.fetch,
+               "政府公開資料：衛福部賑災專戶每半年公告的捐贈清冊（每個災害一張工作表）與大災害專案專區的逐日清冊"
+               "（土耳其震災、0402 臺鐵事故）。只收名稱看得出是公司、基金會、協會、寺廟等法人的列，個人、匿名、"
+               "名字遮蔽的（113 年起全部遮蔽）在抓取時就丟掉；近 5 年以前的不收。清冊每半年才更新，每 30 天跑一次就夠；"
+               "「每次最多抓幾筆」算的是檔案數",
+               options=("since_roc", "listed"), every_days=30),
+        # LK-118：台灣世界展望會每月公開徵信（一個月約 11.8 萬列，幾乎都是個人）：個人在爬蟲端就丟
+        Source("worldvision", worldvision.SOURCE_NAME, worldvision.PAGE_URL, False, worldvision.fetch,
+               "台灣世界展望會官網「年度徵信」每月公開的捐款人名稱與金額；只留名稱有法人字樣（公司、企業、銀行、基金會、協會、"
+               "學校、寺、宮、教會、公會…或結尾是行、社、廠、店）而且對得到站上組織或財政部營業人名冊的列，記成世界展望會的捐款；"
+               "個人、對不到名冊的（含獨資商號）在爬蟲端就丟，不存、不進審核清單、不寫進紀錄。每次只抓最新一個已公布、還沒收過的月份，"
+               "日期用該月最後一天並標示只有月份；每秒最多 1 次請求，對方回錯誤或變慢就停、下次重抓。"
+               "每月另外排程在離峰時段跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是頁數（抽樣用，沒讀完的月份下次照樣重抓）",
+               options=("orgs", "have", "listed"), known_orgs_only=True, own_schedule=True),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",
@@ -161,6 +227,17 @@ SOURCES = {
                "網頁文字跟上次一樣的不再整理、不再送審。每週日另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
                data_name=impact.SOURCE_NAME,
                options=("impact_targets", "impact_extractor", "impact_seen", "impact_counts", "mohw_probe"), own_schedule=True),
+        # LK-115：組織自己公開的夥伴／贊助／感謝名單；只收對得到名冊的法人，個人不收不存
+        Source("orgsite_partners", partners.SOURCE_NAME, "", False, partners.fetch,
+               "組織自己官網上「合作夥伴、贊助單位、感謝名單、企業夥伴、支持我們」這類網頁（含圖片替代文字），以及站上已收的年報、"
+               "工作／成果報告 PDF 裡的感謝頁，用 Claude 整理出支持它的企業與基金會。名稱要能在原文逐字找到才收；"
+               "只收對得到站上組織、上市櫃公司、站上既有企業／團體捐款人或商工登記（公司全名完全相同）的法人，"
+               "對不到但像公司或團體的只記名稱在後台，個人姓名一律不收不存。金額原文有寫、那一句對得上才留；"
+               "沒有金額的不算捐款金額與筆數。要設 CLAUDE_CODE_OAUTH_TOKEN 而且裝了 Claude Code（走訂閱，不用 API 金鑰）才會整理，"
+               "沒有就只記跳過幾家；整理出來直接上架、前台標示 AI 整理。網頁文字跟上次一樣、報告讀過的不再讀。"
+               "每週日另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
+               options=("partner_targets", "partner_extractor", "partner_seen", "partner_resolver", "partner_counts", "partner_gcis"),
+               own_schedule=True),
         # LK-68：標誌是組織自己的、用來指出「這是誰」；只縮成小圖保存，活動照片一律不抓
         Source("orgsite_logo", logo.SOURCE_NAME, "", False, logo.fetch,
                "組織自己官網首頁上的標誌（Logo）：依序找標成 logo 的圖、apple-touch-icon、方形而且不像照片的 og:image、"
@@ -176,6 +253,19 @@ SOURCES = {
                "每個網址都會打開首頁，寫著組織名稱才收（名冊常有填錯的）。管理員改過官網的不動。"
                "每週一另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是要驗證的網址數",
                options=("orgs", "website_needed", "moenv_api_key", "workers"), own_schedule=True),
+        # LK-110：教育部主管的財團法人把年度清冊上傳到教育部平台（臺北市教育局平台的檔案主機 robots.txt 全擋，不收）
+        Source("moe_donor_lists", moe_foundations.SOURCE_NAME, moe_foundations.PAGE, True, moe_foundations.fetch,
+               "政府公開資料：教育部「教育基金會資訊網」上教育財團法人依財團法人法第 25 條上傳的年度「接受補助、捐贈名單清冊」"
+               "與「支付獎助、捐贈名單清冊」；只收平台標「公開」「部份公開」的，「不公開」與沒填的不下載。基金會名稱跟組織名稱"
+               "完全相同且唯一才收；讀檔、分類、個人門檻與去重同官網的年度清冊。近 5 年，已收過的不再下載；還沒收到檔的（只寫官網沒上傳檔、或新出現的）"
+               "分成 7 組、每晚查一組，同一份每週查一次；「每次最多抓幾筆」算的是清冊份數",
+               data_name=moe_foundations.SOURCE_NAME, options=("since_roc", "orgs", "have", "listed")),
+        # LK-111：管理員在後台維護的「清冊網址」（資助型基金會的支付清冊所在頁），每週回去看有沒有新年度的檔
+        Source("donor_list_urls", donor_list_urls.SOURCE_NAME, "", False, donor_list_urls.fetch,
+               "管理員在後台「清冊網址」登記的年度捐贈名單清冊所在頁（或檔案）：每 7 天回去看一次，頁上新出現的清冊檔才下載；"
+               "讀檔、分類、個人門檻與去重同官網的年度清冊（同一份檔官網爬蟲已收過的，覆蓋同一份、不重複）；"
+               "停用的網址不看。「每次最多抓幾筆」算的是網址數",
+               data_name=orgsite.SOURCE_NAME, options=("since_roc", "list_urls", "have"), every_days=7),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",

@@ -127,6 +127,8 @@ export interface DonationRow {
   donated_on: string | null;
   /** 財團法人年度捐贈名單清冊（LK-48）只有年度（民國）、沒有日期；其他是 null */
   year: number | null;
+  /** 組織每月公開徵信（LK-118）只有月份：donated_on 是該月最後一天，畫面只顯示年月 */
+  month_only: boolean;
   source_name: string;
   source_url: string;
 }
@@ -510,6 +512,14 @@ export interface DonorOverview {
   yearly: DonorYear[];
 }
 
+export interface DonorDisasters {
+  total: number;
+  count: number;
+  /** 一個災害（清冊上的捐贈用途）一列，金額大的在前 */
+  campaigns: { campaign: string; recipient: string; total: number; count: number; last_donated_on: string | null }[];
+  sources: { name: string; url: string }[];
+}
+
 export interface DonorDetail extends DonorSummaryRow {
   registered_name: string;
   representative: string;
@@ -528,11 +538,15 @@ export interface DonorDetail extends DonorSummaryRow {
   overview: DonorOverview;
   /** 上市櫃公司自己申報的 ESG（LK-39）；非上市櫃或對不到是 null */
   esg: CompanyEsg | null;
+  /** 災害捐款（LK-113）：捐進政府賑災專戶的錢，不算在 total、overview 裡；沒有是 null */
+  disasters: DonorDisasters | null;
   fields_breakdown: { code: string; label: string; total: number }[];
   donations: {
     id: number;
     donated_on: string | null;
     year: number | null;
+    /** 見 DonationRow.month_only（LK-118） */
+    month_only: boolean;
     amount: number;
     /** 見 DonationRow.amount_note（LK-49） */
     amount_note: string;
@@ -752,7 +766,15 @@ export interface GuidePool extends FieldPicks {
 export interface Guide {
   penalty_sources: string[];
   /** subs：領域方塊上那一行，taxonomy 前 4 個小類（LK-78） */
-  fields: { code: string; label: string; count: number; subs: string[]; orgs: FieldPickOrg[] }[];
+  fields: {
+    code: string;
+    label: string;
+    count: number;
+    subs: string[];
+    orgs: FieldPickOrg[];
+    /** 領域方塊上的小頭像（LK-131）：有 Logo 的先放、不夠再用推薦卡補；舊快取沒有這欄就用 orgs */
+    thumbs?: Pick<FieldPickOrg, "ubn" | "name" | "logo_url">[];
+  }[];
   empty: { code: string; label: string }[];
   /** 「我在意的事」可以勾的項目（LK-56），網址參數 care 用 key，逗號分隔 */
   cares: { key: string; label: string }[];
@@ -769,3 +791,43 @@ export interface OrgShareCard {
   public_raised_5y: number;
   penalty_count_5y: number;
 }
+
+/** 同議題組織的資助者（LK-120）：/api/orgs/<統編>/peer-funders；資料不足時 peer_funders 是 null */
+export type PeerFunder = {
+  key: string;
+  name: string;
+  type: "company" | "state_owned" | "foundation" | "group" | "government";
+  type_label: string;
+  donor_id: number | null;
+  org_count: number;
+  record_count: number;
+  recent: boolean;
+  median_amount: number | null;
+  funded_self: boolean;
+};
+
+export type PeerFunders = {
+  field: { code: string; label: string; level: 1 | 2; parent_label: string | null };
+  peer_org_count: number;
+  since_roc_year: number;
+  recent_since_roc_year: number;
+  groups: { key: "private" | "government"; label: string; funders: PeerFunder[] }[];
+};
+
+export type PeerFunderRecords = {
+  key: string;
+  name: string;
+  orgs: {
+    ubn: string;
+    name: string;
+    total: number;
+    records: {
+      year: number | null;
+      amount: number;
+      amount_note: string;
+      purpose: string;
+      source_name: string;
+      source_url: string;
+    }[];
+  }[];
+};

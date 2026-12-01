@@ -90,6 +90,27 @@ class AnnualListTests(TestCase):
         self.ingest(lst(GIVER, "pay", self.y, [("財團法人範例兒童福利基金會", 300000)], url="https://x.example.org/pay2.pdf"))
         self.assertEqual(self.counted(organization=self.taker).count(), 3)
 
+    def test_same_list_from_site_and_moe_platform_counts_once(self):
+        """LK-110 W1：同一份清冊官網收一次、教育部平台又收一次（不同網址），捐款筆數不變成兩倍。"""
+        rows = [("範例科技股份有限公司", 500000), ("甲乙實業有限公司", 200000), ("甲乙實業有限公司", 200000)]
+        self.ingest(lst(TAKER, "receive", self.y, rows))
+        before = self.counted(organization=self.taker).count()
+        moe = CrawlerSource.objects.get(key="moe_donor_lists")
+        run_source(moe, items=[lst(TAKER, "receive", self.y, rows, url="https://foundation.moe.edu.tw/PublicData/DonationData#114-receive")])
+        self.assertEqual(AnnualDonorList.objects.filter(organization=self.taker).count(), 2)  # 兩份都列出來源
+        self.assertEqual(self.counted(organization=self.taker).count(), before)  # 3 筆（同一份上的兩筆照算）
+        self.assertEqual(set(self.counted(organization=self.taker).values_list("annual_list__url", flat=True)),
+                         {f"https://npo{TAKER}.example.org/{self.y}-receive.pdf"})  # 留先收到的那份
+        # 支付清冊也一樣：受捐組織那邊只算一次
+        pay = [("社團法人範例關懷協會", 80000)]
+        self.ingest(lst(GIVER, "pay", self.y, pay))
+        run_source(moe, items=[lst(GIVER, "pay", self.y, pay, url="https://foundation.moe.edu.tw/PublicData/DonationData#114-pay")])
+        self.assertEqual(self.counted(organization=self.other).count(), 1)
+        # 官網那份重收（內容換了）：平台那份同金額的照舊不算，不同金額的才算
+        self.ingest(lst(TAKER, "receive", self.y, [("範例科技股份有限公司", 500000)]))
+        self.assertEqual(sorted(self.counted(organization=self.taker).values_list("amount", flat=True)),
+                         [200000, 200000, 500000])
+
     def test_mohw_list_wins_over_annual_list(self):
         project = Project.objects.create(organization=self.taker, name="勸募活動", source_name="衛福部",
                                          start_date=date(self.y + 1911, 3, 1))

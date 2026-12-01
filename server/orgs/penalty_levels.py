@@ -30,6 +30,10 @@ LABOR_RIGHTS = re.compile(r"職業安全衛生|性別平等工作|性別工作�
 LABOR_STANDARDS = re.compile(r"(?:勞動基準法|勞基法)第\s*(\d+)\s*條")
 LABOR_STANDARDS_ADMIN = {70, 80}
 LABOR_LATE_FEE = re.compile(r"^\s*加徵滯納金")  # 勞退（第 19 條）與職保的滯納金
+# LK-132：職保加保／退保手續（第 12 條）、投保薪資申報（第 17 條）是行政手續疏失 → 輕微，不看金額。
+# 只有這兩條才算；和員工權益法條一起被罰的，前面就判一般了。
+LABOR_PROCEDURAL = re.compile(r"勞工職業災害保險及保護法第\s*(?:12|17)\s*條")
+LAW_SPLIT = re.compile(r"[、，,；;]|暨")
 LABOR_GENERAL_FROM = 20_000
 ENVIRONMENT_GENERAL_FROM = 100_000
 
@@ -62,6 +66,11 @@ def _labor_rights(law: str) -> bool:
     if LABOR_RIGHTS.search(law):
         return True
     return any(int(n) not in LABOR_STANDARDS_ADMIN for n in LABOR_STANDARDS.findall(law))
+
+
+def _labor_procedural_only(law: str) -> bool:
+    parts = [x for x in LAW_SPLIT.split(law) if x.strip()]
+    return bool(parts) and all(LABOR_PROCEDURAL.search(x) for x in parts)
 
 
 def _roc(m: re.Match) -> date | None:
@@ -114,6 +123,8 @@ def classify(category: str, content: str = "", reason: str = "", fine_text: str 
         law = law or labor_law(content)
         if _labor_rights(law):
             return GENERAL, ""
+        if _labor_procedural_only(law):
+            return MINOR, ""
         fine = amount(fine_text)
         return (MINOR, "") if fine is not None and fine < LABOR_GENERAL_FROM else (GENERAL, "")
     if category == "environment":
