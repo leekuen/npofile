@@ -131,3 +131,63 @@ class RematchPendingGiftsTests(TestCase):
         # 財團法人／社團法人都有同名的：不猜，留在審核清單
         self.assertEqual(CrawlRecord.objects.get(external_id="m2").status, CrawlRecord.Status.PENDING)
         self.assertEqual(rematch_pending_gifts(), (0, 0))
+
+
+class SoeGiftTests(TestCase):
+    """LK-109：國營與公股事業的捐助明細 → 企業捐款（捐款者用事業統編建企業）；跟別的來源同一筆不重複；讀不到的檔寫進紀錄。"""
+
+    def setUp(self):
+        self.org = Organization.objects.create(ubn=ORG, name="財團法人範例企業基金會")
+        self.cpc = CrawlerSource.objects.get(key="cpc_donations")
+        self.ins = CrawlerSource.objects.get(key="insurer_donations")
+        self.spec = next(s for s in corporate_gifts.SOE_SPECS if s.key == "cpc_donations")
+
+    def soe(self, recipient="財團法人範例企業基金會", on=None, amount=200_000):
+        rows = [{"recipient": recipient, "purpose": "睦鄰活動", "approved_on": on or recent(), "amount": amount,
+                 "county": "高雄市", "year": period.today().year - 1911}]
+        f = corporate_gifts.grants.GrantFile(0, 4, "CSV", "x", self.spec.dataset.id)
+        return list(corporate_gifts.soe_items(self.spec, f, rows, corporate_gifts.OrgMatcher([(ORG, self.org.name)])))
+
+    def test_soe_sources_seeded(self):
+        for s in corporate_gifts.SOE_SPECS:
+            src = CrawlerSource.objects.get(key=s.key)
+            self.assertTrue(src.auto_approve, s.key)
+            self.assertEqual(src.url, f"https://data.gov.tw/dataset/{s.dataset.id}")
+
+    def test_becomes_company_donation_with_soe_ubn(self):
+        run = run_source(self.cpc, items=self.soe())
+        self.assertEqual(run.applied, 1)
+        d = Donation.objects.get(organization=self.org)
+        self.assertEqual((d.donor.name, d.donor.ubn, d.donor.kind, d.amount),
+                         ("台灣中油股份有限公司", "03707901", "company", 200_000))
+        self.assertEqual(d.year, period.today().year - 1911)
+        self.assertEqual(d.source_name, "國營與公股事業補(捐)助明細（台灣中油股份有限公司）")
+
+    def test_same_gift_from_other_source_counts_once(self):
+        on = recent()
+        Donor.objects.create(name="台灣中油股份有限公司", ubn="03707901", kind=Donor.Kind.COMPANY)
+        run_source(self.cpc, items=self.soe(on=on))
+        item = insurer(ORG, on=on, amount=200_000)
+        item.data.update(donor_name="台灣中油股份有限公司", donor_ubn="03707901")
+        run_source(self.ins, items=[item])
+        self.assertEqual(Donation.objects.filter(organization=self.org).count(), 1)
+
+    def test_unmatched_school_is_auto_rejected(self):
+        run = run_source(self.cpc, items=self.soe(recipient="高雄市立某某國民小學"))
+        self.assertEqual((run.applied, run.pending), (0, 0))
+        self.assertEqual(CrawlRecord.objects.get(source=self.cpc).status, CrawlRecord.Status.REJECTED)
+
+    def test_skipped_files_written_to_run_note(self):
+        from unittest import mock
+
+        from npofile_crawler import sources
+
+        def fake(client, limit=None, *, since_roc=None, orgs=(), skipped=None):
+            skipped.append("114 年第 4 季的檔下載到的是網頁不是表格")
+            return iter(())
+
+        src = sources.SOURCES["bot_donations"]
+        with mock.patch.dict(sources.SOURCES, {"bot_donations": src.__class__(**{**src.__dict__, "fetch": fake})}):
+            run = run_source(CrawlerSource.objects.get(key="bot_donations"))
+        self.assertEqual(run.status, "success")
+        self.assertIn("略過：114 年第 4 季的檔下載到的是網頁不是表格", run.note)

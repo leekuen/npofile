@@ -26,6 +26,7 @@ class Source:
     # orgs_city＝（統編, 名稱, 所在縣市）名冊、seen_regs＝已存過的法院登記公告編號、floor_reached＝法院登記公告回補完了沒、listed＝列表讀到幾筆（[0]，給 crawl 判斷網站改版）、
     # targets＝要爬的（統編, 官網）、extractor＝讀報告數字的 financials.ClaudeExtractor（沒設金鑰是 None）、seen_docs＝已讀過數字的檔案網址
     # have＝已經收過的財報編號（不再下載）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
+    # skipped＝讀不到、略過的檔的原因（list，寫進執行紀錄的備註，LK-109）
     # mission_raw＝主管機關名冊的宗旨（LK-65）、mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝整理介紹的 mission.ClaudeSummarizer／ClaudeCodeSummarizer（都沒設是 None）、
     # mission_seen＝{統編: 上次抓到的宗旨原文雜湊}（沒變就不再送審）
     # logo_targets＝要找標誌的（統編, 名稱, 官網）（LK-68）、workers＝同時找幾個網站（LK-121）
@@ -94,8 +95,37 @@ SOURCES = {
                 ("wda_grants", grants.WDA, "勞動部勞動力發展署及所屬分署（公務預算與特別預算；寫「對個人」的列不收）"),
                 ("nidf_grants", grants.NIDF, "新住民發展基金（內政部移民署）對個人及團體"),
                 ("oac_grants", grants.OAC, "海洋委員會（含海巡署、海保署等所屬；111、112 年只公開 PDF，讀不到）"),
+                ("mdf_grants", grants.MDF, "醫療發展基金（衛福部；基金預算，跟衛福部主管公務預算的表是不同的錢）"),
             )
         ),
+        # LK-108：整份一張表、每列自帶年度的資料集（不是每季累計表）
+        *(
+            Source(key, spec.name, grants.DATASET_PAGE.format(id=spec.id), True, grants.fetcher(spec),
+                   f"政府公開資料：{what}；近 5 年的列，對組織的規則同衛福部補助",
+                   options=("since_roc", "orgs"))
+            for key, spec, what in (
+                ("moc_grants", grants.MOC, "文化部及所屬館所的獎補助已結案核銷案件（金額是核定金額；申請者是個人的不收）"),
+                ("hakka_grants", grants.HAKKA, "客家委員會對民間團體的補(捐)助（資料集只放今年度，每季更新）"),
+                ("wra_grants", grants.WRA, "經濟部水利署對民間團體辦理水利宣導活動或研討會的捐助（有統一編號，統編在站上就直接對組織；資料集只放今年度）"),
+            )
+        ),
+        # LK-117：地方政府的補助（同一套欄位，盤點與不接的理由見 tickets/LK-117）、衛福部公益彩券回饋金核定表
+        *(
+            Source(key, spec.name, grants.DATASET_PAGE.format(id=spec.id), True, grants.fetcher(spec),
+                   f"政府公開資料：{what}；近 5 年，對組織的規則同衛福部補助",
+                   options=("since_roc", "orgs"))
+            for key, spec, what in (
+                ("tpe_env_grants", grants.TPE_ENV, "臺北市政府環境教育基金對民間團體環境教育計畫的補(捐)助（每年一份）"),
+                ("tpe_mil_grants", grants.TPE_MIL, "臺北市政府兵役局補助民間團體經費（一份表、110 年起）"),
+                ("tnn_tour_grants", grants.TNN_TOUR, "臺南市政府觀光旅遊局對民間團體補(捐)助（每年一份，金額千元換成元）"),
+                ("tnn_env_grants", grants.TNN_ENV, "臺南市政府環境保護局對民間團體補(捐)助（每年一份）"),
+                ("tao_tour_grants", grants.TAO_TOUR, "桃園市政府觀光旅遊局對民間團體補(捐)助（每年一份）"),
+            )
+        ),
+        Source("lottery_grants", grants.LOTTERY_NAME, grants.LOTTERY_PAGE, True, grants.fetch_lottery,
+               "政府公開資料：衛福部公益彩券回饋金申請補助核定表（全國性，PDF；每年核定後加一行檔案網址）；"
+               "核定經常＋核定資本為 0（沒通過）的不收，申請單位名稱對組織的規則同衛福部補助",
+               options=("since_roc", "orgs")),
         *(
             Source(spec.key, spec.source_name, labor.DATASET_PAGE.format(id=spec.dataset), True, labor.fetcher(spec),
                    f"政府公開資料：{spec.county}依勞動基準法第 80-1 條公布的違反事業單位（每月更新的總表）；"
@@ -144,6 +174,17 @@ SOURCES = {
                "近 5 年逐筆（受贈團體、日期、金額）；公司清單每次從該站下拉選單讀。受贈團體對不到組織的、捐給政黨的進審核清單，前台不出現；"
                "「每次最多抓幾筆」算的是公司數",
                options=("since_roc", "orgs")),
+        # LK-109：國營與公股事業依政府補(捐)助規定公開的捐助明細，進企業捐贈（捐款者＝那家事業，用統編建企業）
+        *(
+            Source(spec.key, corporate_gifts.SOE_SOURCE_NAME.format(name=spec.donor_name),
+                   grants.DATASET_PAGE.format(id=spec.dataset.id), True, corporate_gifts.soe_fetcher(spec),
+                   f"政府公開資料：{spec.donor_name}依政府補(捐)助規定在政府資料開放平臺公開的捐助明細；近 5 年，"
+                   "同一年取最新一份累計表、同一筆不重複算。受款者是個人（或看不出是團體）的不收；"
+                   "名稱對不到組織的、捐給政黨的進審核清單（學校、政府機關、社區發展協會等自動退回），前台不出現；"
+                   "讀不到的檔（例：下載到機器人驗證頁）略過，原因寫在執行紀錄",
+                   options=("since_roc", "orgs", "skipped"))
+            for spec in corporate_gifts.SOE_SPECS
+        ),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",

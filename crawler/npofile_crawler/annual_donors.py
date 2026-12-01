@@ -125,7 +125,14 @@ MAX_PDF_PAGES = 3000
 
 
 def _pdf_lines(data: bytes) -> Iterator[list[tuple[float, float, str]]]:
-    """每一頁每一列（同一條水平線上的字）：[(x 左, x 右, 字)…]，由上往下。
+    """每一頁每一列（同一條水平線上的字）：[(x 左, x 右, 字)…]，由上往下。"""
+    for _page, _y, line in pdf_page_lines(data):
+        yield line
+
+
+def pdf_page_lines(data: bytes, breaks: Iterable[float] = ()) -> Iterator[tuple[int, float, list[tuple[float, float, str]]]]:
+    """同 _pdf_lines，多帶第幾頁與這一列的高度（y，越上面越大；LK-117 公彩核定表要靠高度把跨列的格子歸給同一筆）。
+    breaks：欄與欄的分界（x）；字跨過分界就切成兩格，相鄰兩欄的字靠太近也不會黏在一起。
     用 pypdfium2 取每段字的座標（做法同 LK-47：1,638 頁的名單約 35 秒；pdfminer 要 5 分半）。"""
     import pypdfium2 as pdfium
 
@@ -160,8 +167,8 @@ def _pdf_lines(data: bytes) -> Iterator[list[tuple[float, float, str]]]:
                 near = min(lines, key=lambda ln: abs(ln[0] - y), default=None)
                 if near is not None and abs(near[0] - y) <= 8:
                     near[1].append((left, right, ch))
-            for _, line in lines:
-                yield _segments(sorted(line))
+            for y, line in lines:
+                yield i, y, _segments(sorted(line), breaks)
     finally:
         doc.close()
 
@@ -170,11 +177,13 @@ SEGMENT_GAP = 7.0  # 同一列兩個字的間距超過這麼多就是不同格
 PUNCT = ",.，、．"
 
 
-def _segments(chars: list[tuple[float, float, str]]) -> list[tuple[float, float, str]]:
+def _segments(chars: list[tuple[float, float, str]], breaks: Iterable[float] = ()) -> list[tuple[float, float, str]]:
     """一列的字（由左到右）→ 依間距拼成一格一格：[(x 左, x 右, 字)…]。"""
     out: list[tuple[float, float, str]] = []
+    breaks = tuple(breaks)
     for left, right, ch in chars:
-        if out and left - out[-1][1] <= SEGMENT_GAP:
+        crossed = bool(out) and any(out[-1][0] < b <= left for b in breaks)  # 這個字在分界右邊、這一格從分界左邊開始
+        if out and left - out[-1][1] <= SEGMENT_GAP and not crossed:
             x0, _, t = out[-1]
             out[-1] = (x0, max(right, out[-1][1]), t + ch)
         else:
