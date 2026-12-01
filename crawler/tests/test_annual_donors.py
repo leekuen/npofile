@@ -25,6 +25,7 @@ class DirectionTests(unittest.TestCase):
             "113年度捐款徵信錄": None,
             "113 年徵信 /files/113捐款徵信名單.pdf": None,
             "113年度財務報告": None,
+            "114年度接受本會補助(獎助)、捐贈名單清冊": ad.PAY,  # 拿到本會錢的名單（上海商銀文教）
         }
         for text, want in cases.items():
             self.assertEqual(ad.direction(text), want, text)
@@ -110,6 +111,43 @@ TABLE = [
     ["2", "王小明", "500"],
     ["3", "總計", "1,000,500"],
 ]
+
+
+class CompatAndSectionTests(unittest.TestCase):
+    """LK-110／LK-111：部首區的字（萬海清冊）、一份檔接受與支付兩段接著放（海華、金車）。"""
+
+    def test_radical_characters_fold_to_normal(self):
+        self.assertEqual(ad.fold_compat("⾦額 ⼈ ⺠⻑"), "金額 人 民長")
+        rows = ad.rows_from_pdf_lines([
+            line((100, "⽀⾦航運慈善基金會支付獎助、捐贈名單清冊")),
+            line((100, "單位名稱"), (300, "補助⾦額")),
+            line((100, "中華⺠國唐氏症關愛者協會"), (300, "350,000")),
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [("中華民國唐氏症關愛者協會", 350000)])
+
+    def test_amount_column_named_quota(self):
+        rows = ad.rows_from_pdf_lines([line((100, "單位名稱"), (300, "補助額度")), line((100, "財團法人台北市覺修宮"), (300, "8,320,000"))])
+        self.assertEqual([(r.name, r.amount) for r in rows], [("財團法人台北市覺修宮", 8320000)])
+
+    def test_receive_and_pay_sections_in_one_file(self):
+        parsed = ad.Parsed("pdf", ad.rows_from_pdf_lines([
+            line((100, "114年度接受補助、捐贈名單清冊及支付獎助、捐贈名單清冊")),  # 總標題：兩種都寫，看不出段落
+            line((100, "一、接受補助、捐贈名單清冊")),
+            line((100, "捐贈者"), (300, "金額")),
+            line((100, "範例科技股份有限公司"), (300, "500,000")),
+            line((100, "二、支付獎助、捐贈名單清冊")),
+            line((100, "受贈者"), (300, "金額")),
+            line((100, "社團法人範例關懷協會"), (300, "80,000")),
+        ]), heading_direction=ad.PAY)
+        groups = ad.by_direction(parsed, ad.PAY)
+        self.assertEqual([(d, [r.name for r in rows]) for d, rows in groups],
+                         [(ad.RECEIVE, ["範例科技股份有限公司"]), (ad.PAY, ["社團法人範例關懷協會"])])
+
+    def test_one_section_uses_heading_or_fallback(self):
+        parsed = ad.Parsed("pdf", [ad.RawRow("甲協會", 1000)])
+        self.assertEqual([d for d, _ in ad.by_direction(parsed, "unknown")], ["unknown"])
+        parsed.heading_direction = ad.RECEIVE
+        self.assertEqual([d for d, _ in ad.by_direction(parsed, ad.PAY)], [ad.RECEIVE])
 
 
 class HeadingTests(unittest.TestCase):

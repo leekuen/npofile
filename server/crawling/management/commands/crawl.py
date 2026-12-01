@@ -16,7 +16,7 @@ from orgs import period
 # 會建新組織的名冊（LK-62）：跑完有新資料就把待審的企業捐贈重新對一次組織
 ORG_SOURCES = ("fia", "fia_business")
 # 官網類來源：可以用 --ubn 只爬指定組織（LK-83）
-UBN_SOURCES = ("orgsite", "orgsite_mission", "orgsite_impact", "orgsite_logo")
+UBN_SOURCES = ("orgsite", "orgsite_mission", "orgsite_impact", "orgsite_logo", "orgsite_partners")
 SLOW_LAST = ("mops_donations", "judicial", "mohw_activities", "swft", "twnpos", "orgsite")
 
 

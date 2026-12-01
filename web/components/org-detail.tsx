@@ -45,6 +45,7 @@ import {
   StatBand,
   StatusBadges,
 } from "./org-overview";
+import { PeerFunders } from "./peer-funders";
 import { SocialLinks } from "./org-updates";
 import { PenaltyLevelTag } from "./penalty-level";
 import {
@@ -828,6 +829,8 @@ function DonationsTab({ org }: { org: OrgDetail }) {
           </Card>
         </section>
       )}
+
+      <PeerFunders ubn={org.ubn} />
     </div>
   );
 }

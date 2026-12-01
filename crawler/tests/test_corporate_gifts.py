@@ -151,5 +151,125 @@ class CorporateGiftsTest(unittest.TestCase):
         assert party.ubn == "" and party.data["party"] is True  # 政黨捐贈只留後台
 
 
+# ---- LK-109 國營與公股事業 ----
+
+from pathlib import Path  # noqa: E402
+
+import httpx  # noqa: E402
+
+from npofile_crawler import grants  # noqa: E402
+
+FX = Path(__file__).parent / "fixtures"
+SOE = {s.dataset.id: s for s in g.SOE_SPECS}
+SOE_ORGS = [
+    ("10000001", "財團法人罕見疾病基金會"),
+    ("10000002", "財團法人雲林縣私立信義育幼院"),
+    ("10000003", "社團法人台灣金融服務業聯合總會"),
+    ("10000004", "財團法人中小企業信用保證基金"),
+    ("10000005", "台灣啤酒籃球協會"),
+    ("10000006", "財團法人農業信用保證基金"),
+    ("10000007", "苗栗縣傳統文藝推展協會"),
+    ("10000008", "財團法人高雄市私立基督教山地育幼院"),
+]
+
+
+class SoeClient:
+    def __init__(self, dataset_id, files):
+        """files：[(檔名描述, 格式, fixture 或 bytes)]"""
+        self.pages = {grants.DATASET_API.format(id=dataset_id): {"result": {"distribution": [
+            {"resourceDescription": title, "resourceFormat": fmt, "resourceDownloadUrl": f"https://example.test/{n}"}
+            for n, (title, fmt, _) in enumerate(files)]}}}
+        for n, (_, _, body) in enumerate(files):
+            self.pages[f"https://example.test/{n}"] = body if isinstance(body, bytes) else (FX / body).read_bytes()
+
+    def get(self, url, **kwargs):
+        body = self.pages[url]
+        req = httpx.Request("GET", url)
+        if isinstance(body, bytes):
+            return httpx.Response(200, content=body, request=req)
+        return httpx.Response(200, json=body, request=req)
+
+
+def soe_fetch(dataset_id, files, since_roc=111):
+    skipped = []
+    items = list(g.soe_fetcher(SOE[dataset_id])(SoeClient(dataset_id, files), since_roc=since_roc, orgs=SOE_ORGS,
+                                                skipped=skipped))
+    return items, skipped
+
+
+class SoeTests(unittest.TestCase):
+    """LK-109：每個資料集一份真實表頭的節錄；捐款者是事業本身（統編），個人不收，對不到的照樣回傳（統編空白）。"""
+
+    def test_cpc_month_only_and_individual_dropped(self):
+        items, _ = soe_fetch(30134, [("中油公司捐助支出每月更新之資料表-CSV", "CSV", "soe_cpc.csv")])
+        got = [(i.ubn, i.data["recipient"], i.data["donated_on"], i.data["year"]) for i in items]
+        self.assertEqual(got, [
+            ("", "高雄市楠梓區仁昌社區發展協會", date(2022, 1, 1), 111),
+            ("10000001", "財團法人罕見疾病基金會附設新竹縣私立關西身心障礙福利服務中心", date(2025, 1, 1), 114),
+            ("", "宜蘭縣冬山鄉公所", date(2024, 1, 1), 113),
+        ])  # 「張○明」（個人）不收；108 年在近 5 年外
+        d = items[1].data
+        self.assertEqual((d["donor_name"], d["donor_ubn"], d["amount"]), ("台灣中油股份有限公司", "03707901", 200000))
+        self.assertEqual(items[1].source_url, "https://data.gov.tw/dataset/30134")
+
+    def test_bot_quarter_title_and_robot_page_is_skipped(self):
+        items, skipped = soe_fetch(40261, [
+            ("(115Q2)臺灣銀行對民間團體補(捐)助執行情形", "CSV", "soe_bot_115q2_big5.csv"),
+            ("(114Q4)臺灣銀行對民間團體補(捐)助執行情形", "CSV", b"<!DOCTYPE html><html><body>Please verify you are human</body></html>"),
+        ])
+        self.assertEqual([(i.ubn, i.data["recipient"], i.data["amount"]) for i in items], [
+            ("", "中山大學", 5000000), ("", "政治大學", 5000000), ("10000002", "財團法人雲林縣私立信義育幼院", 300000)])
+        self.assertEqual(skipped, ["114 年第 4 季的檔下載到的是網頁不是表格"])
+
+    def test_twfhc_units_and_swapped_columns(self):
+        items, _ = soe_fetch(41363, [
+            ("本公司對民間團體補(捐)助執行情形_110年度", "CSV", "soe_twfhc_110.csv"),
+            ("本公司對民間團體補(捐)助執行情形_112年度", "CSV", "soe_twfhc_112.csv"),
+        ], since_roc=110)
+        got = sorted((i.data["year"], i.ubn, i.data["amount"], i.data["purpose"]) for i in items)
+        self.assertEqual(got, [
+            (110, "10000003", 2500000, "金融服務業教育公益基金"),  # 單位「新臺幣元」
+            (110, "10000008", 120000, "興建院舍多功能活動空間音控設備設置計畫"),
+            (112, "10000003", 2500000, "金融服務業教育公益基金"),  # 單位「新臺幣千元」、兩欄寫反
+        ])
+
+    def test_ttl_cumulative_quarter_in_chinese(self):
+        items, _ = soe_fetch(45057, [
+            ("臺灣菸酒股份有限公司115年度截至第二季止補(捐)助執行情形", "CSV", b"never downloaded"),
+            ("臺灣菸酒股份有限公司115年度截至第三季止補(捐)助執行情形", "CSV", "soe_ttl_115q3_big5.csv"),
+        ])
+        self.assertEqual(len(items), 5)
+        basketball = [i for i in items if i.ubn == "10000005"][0]
+        self.assertEqual((basketball.data["amount"], basketball.data["donated_on"]), (44000000, date(2026, 3, 20)))
+
+    def test_exim_dot_dates(self):
+        items, _ = soe_fetch(42528, [("中國輸出入銀行110年度補(捐)助執行情形", "CSV", "soe_exim_110_big5.csv")], since_roc=110)
+        self.assertEqual([(i.ubn, i.data["donated_on"]) for i in items][0], ("10000004", date(2021, 3, 8)))
+        self.assertEqual(len(items), 3)  # 賑災專戶、市政府社會局照樣回傳（後端自動退回）
+
+    def test_landbank_and_water(self):
+        items, _ = soe_fetch(20033, [("115年第3季捐助季報", "CSV", "soe_landbank_115q3_big5.csv")])
+        self.assertNotIn("林○德", [i.data["recipient"] for i in items])
+        self.assertEqual({i.ubn for i in items} - {""}, {"10000003", "10000004", "10000006"})
+        items, _ = soe_fetch(95120, [("", "CSV", "soe_water.csv")])
+        self.assertEqual([i.ubn for i in items if i.ubn], ["10000007"])
+        self.assertNotIn("王小明", [i.data["recipient"] for i in items])
+
+    def test_same_row_in_two_years_counts_once(self):
+        a = g.soe_items(SOE[42528], grants.GrantFile(110, 4, "CSV", "x"), [
+            {"recipient": "財團法人中小企業信用保證基金", "purpose": "捐助基金", "approved_on": date(2021, 3, 8),
+             "amount": 1431992, "county": "台北市"}], g.OrgMatcher(SOE_ORGS))
+        b = g.soe_items(SOE[42528], grants.GrantFile(111, 4, "CSV", "x"), [
+            {"recipient": "財團法人 中小企業信用保證基金", "purpose": "捐助基金", "approved_on": date(2021, 3, 8),
+             "amount": 1431992, "county": "台北市"}], g.OrgMatcher(SOE_ORGS))
+        self.assertEqual(next(a).external_id, next(b).external_id)
+
+    def test_is_person(self):
+        for name in ("王小明", "陳○華", "林O德", "個人", "無"):
+            self.assertTrue(g.is_person(name), name)
+        for name in ("中山大學", "海安宮", "新厝里", "台灣啤酒籃球協會", "大紐約客家會"):
+            self.assertFalse(g.is_person(name), name)
+
+
 if __name__ == "__main__":
     unittest.main()
