@@ -1,0 +1,44 @@
+"""LK-139：捐款明細「用途」欄，來源寫「無」「NA」這類沒有意義的值一律當空值（前台顯示「—」）。"""
+
+from datetime import date
+
+from django.test import SimpleTestCase, TestCase
+from rest_framework.test import APIClient
+
+from orgs.donor_rules import clean_purpose
+from orgs.models import Donation, Donor, Organization
+
+PLACEHOLDERS = ("無", "NA", "na", "N/A", "n/a", "Ｎ／Ａ", "N.A.", "none", "NULL", "-", "－", "—", "--", "/", "  ", "", " 無 ")
+
+
+class CleanPurposeTests(SimpleTestCase):
+    def test_placeholders_become_empty(self):
+        for v in PLACEHOLDERS:
+            self.assertEqual(clean_purpose(v), "", repr(v))
+        self.assertEqual(clean_purpose(None), "")
+
+    def test_real_purposes_kept(self):
+        for v in ("社會公益", "無指定用途", "急難救助－弱勢家庭", "NAS 設備", "無障礙設施"):
+            self.assertEqual(clean_purpose(v), v)
+        self.assertEqual(clean_purpose(" 社會公益 "), "社會公益")
+
+
+class PurposeApiTests(TestCase):
+    def setUp(self):
+        self.api = APIClient()
+        self.org = Organization.objects.create(ubn="14545566", name="某基金會")
+        self.donor = Donor.objects.create(name="元大人壽保險股份有限公司", kind=Donor.Kind.COMPANY)
+        for i, purpose in enumerate(("無", "NA", "社會公益")):
+            Donation.objects.create(organization=self.org, donor=self.donor, donor_name=self.donor.name,
+                                    amount=100 + i, donated_on=date(2025, 1, 1 + i), purpose=purpose)
+
+    def test_org_page_donations(self):
+        rows = self.api.get(f"/api/orgs/{self.org.ubn}").json()["donations"]
+        self.assertEqual(sorted(r["purpose"] for r in rows), ["", "", "社會公益"])
+
+    def test_donor_page_donations(self):
+        rows = self.api.get(f"/api/donors/{self.donor.pk}").json()["donations"]
+        self.assertEqual(sorted(r["purpose"] for r in rows), ["", "", "社會公益"])
+
+    def test_source_text_kept_in_database(self):
+        self.assertEqual(sorted(Donation.objects.values_list("purpose", flat=True)), ["NA", "無", "社會公益"])

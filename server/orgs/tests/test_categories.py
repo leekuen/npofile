@@ -44,6 +44,14 @@ class RuleTests(SimpleTestCase):
         self.assertNotIn("environment.ocean", codes("宜蘭縣潛水協會"))
         self.assertIn("other.trade", codes("瑋懋營造有限公司勞工退休準備金監督委員會"))
 
+    def test_rotary_club_is_not_family_support(self):
+        """LK-139：扶輪社名稱裡的「家扶輪」不是家扶；真正的家扶照舊算家庭支持。"""
+        for name in ("社團法人新北市綠家扶輪社", "台北客家扶輪社", "嘉義市嘉義皇家扶輪社", "台北大航海家扶輪社"):
+            self.assertNotIn("welfare.family", codes(name), name)
+        self.assertIn("welfare.family", codes("高雄市蓮慈家扶協會"))
+        self.assertIn("welfare.family", codes("連江縣育幼家扶協會"))
+        self.assertIn("welfare.family", codes("財團法人台灣兒童暨家庭扶助基金會"))
+
     def test_research_only_academic(self):
         """LK-21：「研究」單獨出現不算學術研究；醫療、命理類的研究會不算教育。"""
         self.assertIn("education.research", codes("財團法人梅貽琦先生紀念學術基金會"))
