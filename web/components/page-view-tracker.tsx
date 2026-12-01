@@ -1,6 +1,30 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+
+const OPT_OUT_KEY = "npofile-notrack";
+
+/**
+ * 自己人不算（LK-134）：網址帶 ?notrack=1 → 這個瀏覽器記住不送統計；?notrack=0 → 恢復。
+ * 存 localStorage（不是 cookie，也不送給伺服器）。讀寫失敗（無痕、封鎖儲存）就照常統計。
+ * 回傳 [是否不送, 這次有沒有改設定]。
+ */
+function readOptOut(): [boolean, "on" | "off" | null] {
+  try {
+    const flag = new URLSearchParams(location.search).get("notrack");
+    if (flag === "1") {
+      localStorage.setItem(OPT_OUT_KEY, "1");
+      return [true, "on"];
+    }
+    if (flag === "0") {
+      localStorage.removeItem(OPT_OUT_KEY);
+      return [false, "off"];
+    }
+    return [localStorage.getItem(OPT_OUT_KEY) === "1", null];
+  } catch {
+    return [false, null];
+  }
+}
 
 function send(path: string, referrer: string) {
   const body = JSON.stringify({ path, referrer });
@@ -13,7 +37,8 @@ function send(path: string, referrer: string) {
 }
 
 /**
- * 網站流量（LK-94）：每換一頁送一筆給 /api/pv，不渲染任何東西、不設 cookie。
+ * 網站流量（LK-94）：每換一頁送一筆給 /api/pv，不設 cookie。平常不渲染任何東西，
+ * 只有用 ?notrack= 改設定時短暫顯示一句確認（LK-134）。
  *
  * 不用 usePathname：它在動態路由要包 <Suspense>，實測組織頁的那一塊要等使用者點了東西才 hydrate，
  * 只看一頁就走的人會漏記。改成掛載時記第一頁，之後聽 history（Next 站內換頁用 pushState／replaceState）。
@@ -21,7 +46,20 @@ function send(path: string, referrer: string) {
  * 外站來源（document.referrer）只在第一頁送：站內換頁時它不會變，每頁都送會把整趟都算成「從 Google 來」。
  */
 export function PageViewTracker() {
+  const [notice, setNotice] = useState<"on" | "off" | null>(null);
+
   useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  useEffect(() => {
+    const [optedOut, changed] = readOptOut();
+    // localStorage 只有瀏覽器有，伺服器端渲染時讀不到，所以掛載後才決定要不要顯示提示
+    if (changed) queueMicrotask(() => setNotice(changed));
+    if (optedOut) return;
+
     let last = location.pathname;
     send(last, document.referrer);
 
@@ -47,5 +85,13 @@ export function PageViewTracker() {
     };
   }, []);
 
-  return null;
+  if (!notice) return null;
+  return (
+    <div
+      role="status"
+      className="animate-rise fixed inset-x-4 bottom-4 z-50 mx-auto max-w-sm rounded-xl bg-brand-900 px-4 py-3 text-center text-sm text-white shadow-lg sm:inset-x-auto sm:right-4"
+    >
+      {notice === "on" ? "✓ 這個瀏覽器的瀏覽不會再算進流量" : "✓ 已恢復計算這個瀏覽器的瀏覽"}
+    </div>
+  );
 }
