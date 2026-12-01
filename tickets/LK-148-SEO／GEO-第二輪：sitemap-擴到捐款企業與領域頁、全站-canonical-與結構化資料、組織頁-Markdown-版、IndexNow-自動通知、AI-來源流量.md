@@ -46,6 +46,7 @@ updated: 2026-12-01
 - IndexNow：前台 `/indexnow-key.txt` 回金鑰（公開的、不是秘密，前後台各一份常數）；後端 `manage.py indexnow_ping`（預設送最近 26 小時有更新的有資料組織頁，`--all` 送固定頁面＋全部有資料組織頁＋捐款企業頁，`--dry-run` 只印數量）；SITE_URL 不是 https 正式網址就略過。排程每天 09:15（`docker/crontab`、`deploy/crontab` 兩份都加）。
 - robots.txt：多放行 `/api/orgs/*/logo`、`/api/orgs/*/badge.svg`（圖片；NGO 結構化資料的 logo 在這裡），其他 `/api/` 照擋。
 - AI 來源流量：前台流量紀錄在沒有 referrer 時改用網址的 `utm_source`（ChatGPT 的連結會帶 `?utm_source=chatgpt.com`）；後台「網站流量」多一格「AI 助理帶來」：合計與各家（ChatGPT、Perplexity、Claude、Gemini、Copilot、DeepSeek、Kimi、豆包、Grok 等，子網域也算）。
+- Bing Webmaster Tools 驗證檔：`web/public/BingSiteAuth.xml`（使用者 2026-12-01 從 Bing 下載，網址 `/BingSiteAuth.xml`；內容只是 Bing 帳號的驗證碼，公開的）。
 - 欄位權限：不涉及（全是原本公開的欄位換個格式；AI 來源流量只在後台、權限同原本的網站流量頁）。
 
 ## 數字口徑
