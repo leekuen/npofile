@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import { AuthStatus } from "@/components/auth-status";
 import { AuthProvider } from "@/components/auth-provider";
+import { HeaderSearch, HeaderSearchFallback } from "@/components/header-search";
 import { MotionProvider } from "@/components/motion";
 import { PageViewTracker } from "@/components/page-view-tracker";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
@@ -99,7 +100,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   </Suspense>
                 </div>
               </div>
-              <AuthStatus />
+              {/* 頁首搜尋（LK-142）：電腦是輸入框、手機是圖示；首頁本身有大搜尋框就不出現 */}
+              <div className="flex shrink-0 items-center gap-2 md:gap-3">
+                <Suspense fallback={<HeaderSearchFallback />}>
+                  <HeaderSearch />
+                </Suspense>
+                <AuthStatus />
+              </div>
             </div>
           </header>
           <PageViewTracker />

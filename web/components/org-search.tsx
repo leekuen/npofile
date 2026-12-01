@@ -283,6 +283,10 @@ export function OrgRows({ orgs }: { orgs: OrgSummary[] }) {
                   </span>
                   {org.status !== "active" && <StatusBadge status={org.status} label={org.status_label} />}
                 </p>
+                {/* 靠簡稱找到的，說一下為什麼會出現（LK-142） */}
+                {org.matched_aliases && org.matched_aliases.length > 0 && (
+                  <p className="text-sm text-ink-600">又稱：{org.matched_aliases.join("、")}</p>
+                )}
                 <div className="lg:hidden">
                   <LevelBadge level={org.disclosure_level} size="lg" />
                 </div>
