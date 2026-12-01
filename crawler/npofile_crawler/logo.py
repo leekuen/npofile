@@ -4,7 +4,9 @@
 受助者的肖像不能由我們轉貼，所以 og:image 看起來像照片就不用。
 
 挑選順序（前面的有可用的就停）：
-1. 頁面上明確標成標誌的圖：img 的 class／id／alt／檔名有 logo，或 alt 是組織名稱；外層連結或區塊的 class／id 有 logo 也算
+1. 頁面上明確標成標誌的圖：img 的 class／id／alt／檔名有 logo；外層連結或區塊的 class／id 有 logo 也算。
+   alt 是組織名稱（最多再多幾個字）也算，但只靠 alt 對上的要再過照片判斷（LK-129：雅文的捐款海報 alt 是
+   「財團法人雅文…基金會「…捐款專案」海報：一名佩戴助聽輔具的幼童…」，被當成標誌，轉貼了受助兒童的照片）
 2. apple-touch-icon
 3. og:image：只在看起來是方形的標誌時（長寬比接近 1、不是照片，而且網址寫明 logo／icon 或顏色極少）——
    og:image 多半是主視覺插畫或活動照，插畫的顏色也不多，所以要兩道都過
@@ -45,6 +47,8 @@ MAX_IMAGE_BYTES = 3 * 1024 * 1024
 # 平行找標誌時每個網站的逾時：掛掉的官網不要一個請求卡 30 秒（LK-121）
 SITE_TIMEOUT = 15.0
 MAX_LOGO_IMGS = 3  # 頁面上標成標誌的圖最多試幾張
+# alt 以組織名稱開頭時，後面最多再幾個字（「伊甸基金會 logo」可以；海報的長描述不行）
+ALT_NAME_EXTRA = 8
 # og:image：長寬比在這之間才算方形；縮成 64×64、每色 4 位元後超過這麼多種顏色就當成照片
 SQUARE_RANGE = (0.8, 1.25)
 PHOTO_COLORS = 600
@@ -66,7 +70,7 @@ NOT_LOGO_RE = re.compile(
 @dataclass(frozen=True)
 class Candidate:
     url: str
-    method: str  # logo_img | apple_touch_icon | og_image | favicon
+    method: str  # logo_img | logo_alt（只有 alt 對上組織名稱）| apple_touch_icon | og_image | favicon
 
 
 @dataclass(frozen=True)
@@ -120,10 +124,16 @@ def _short_names(name: str) -> list[str]:
     return [n for n in {name, short} if len(n) >= 2]
 
 
-def logo_imgs(soup: BeautifulSoup, base: str, org_name: str = "") -> list[str]:
-    """頁面上標成標誌的 img（在 header／nav 裡的排前面）；明顯是橫幅、活動照、社群按鈕的不算。"""
+def _alt_is_name(alt: str, names: list[str]) -> bool:
+    """alt 就是組織名稱，或名稱後面只多幾個字；描述圖片內容的長 alt 不算。"""
+    return any(alt.startswith(n) and len(alt) - len(n) <= ALT_NAME_EXTRA for n in names)
+
+
+def logo_imgs(soup: BeautifulSoup, base: str, org_name: str = "") -> list[tuple[str, str]]:
+    """頁面上標成標誌的 img（在 header／nav 裡的排前面）；明顯是橫幅、活動照、社群按鈕的不算。
+    回傳（網址, method）：有 logo 字樣的是 logo_img，只靠 alt 對上組織名稱的是 logo_alt。"""
     names = _short_names(org_name)
-    scored: list[tuple[int, int, str]] = []
+    scored: list[tuple[int, int, str, str]] = []
     for i, img in enumerate(soup.find_all("img")):
         src = _img_src(img)
         if not src:
@@ -135,16 +145,18 @@ def logo_imgs(soup: BeautifulSoup, base: str, org_name: str = "") -> list[str]:
         if NOT_LOGO_RE.search(own) or NOT_LOGO_RE.search(path) or NOT_LOGO_RE.search(wrappers):
             continue
         alt = (img.get("alt") or "").strip()
-        hit = bool(LOGO_RE.search(own) or LOGO_RE.search(path) or LOGO_RE.search(wrappers))
-        hit = hit or any(alt and (alt == n or alt.startswith(n)) for n in names)
-        if not hit:
+        if LOGO_RE.search(own) or LOGO_RE.search(path) or LOGO_RE.search(wrappers):
+            method = "logo_img"
+        elif alt and _alt_is_name(alt, names):
+            method = "logo_alt"
+        else:
             continue
         in_header = any(getattr(p, "name", None) in ("header", "nav") for p in img.parents)
-        scored.append((0 if in_header else 1, i, urljoin(base, src)))
-    out: list[str] = []
-    for _, _, url in sorted(scored):
-        if url not in out:
-            out.append(url)
+        scored.append((0 if in_header else 1, i, urljoin(base, src), method))
+    out: list[tuple[str, str]] = []
+    for _, _, url, method in sorted(scored):
+        if all(url != u for u, _ in out):
+            out.append((url, method))
     return out[:MAX_LOGO_IMGS]
 
 
@@ -164,8 +176,8 @@ def candidates(html: str, page_url: str, org_name: str = "") -> list[Candidate]:
     base_tag = soup.find("base", href=True)
     base = urljoin(page_url, base_tag["href"]) if base_tag else page_url
     out: list[Candidate] = []
-    for url in logo_imgs(soup, base, org_name):
-        out.append(Candidate(url, "logo_img"))
+    for url, method in logo_imgs(soup, base, org_name):
+        out.append(Candidate(url, method))
     for url in _link_hrefs(soup, base, ("apple-touch-icon", "apple-touch-icon-precomposed")):
         out.append(Candidate(url, "apple_touch_icon"))
     for meta in soup.find_all("meta"):
@@ -226,6 +238,8 @@ def rejection(image, method: str, url: str = "") -> str | None:
     ratio = w / h
     if ratio > MAX_RATIO or ratio < 1 / MAX_RATIO:
         return f"太扁或太長（{w}×{h}）"
+    if method == "logo_alt" and looks_like_photo(image):
+        return "只有 alt 寫組織名稱、圖看起來是照片（海報、活動照），不用"
     if method == "og_image":
         if not (SQUARE_RANGE[0] <= ratio <= SQUARE_RANGE[1]):
             return f"og:image 不是方形（{w}×{h}），多半是活動照片或橫幅"
@@ -293,7 +307,8 @@ def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots
             log.info("logo: skip %s %s: %s", cand.method, cand.url, why)
             continue
         data, w, h = thumbnail(image)
-        return Logo(data, w, h, cand.method, cand.url, page_url)
+        method = "logo_img" if cand.method == "logo_alt" else cand.method  # 存檔時兩種都算「首頁標成 logo 的圖」
+        return Logo(data, w, h, method, cand.url, page_url)
     return None
 
 

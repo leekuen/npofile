@@ -104,8 +104,20 @@ class CandidateTests(unittest.TestCase):
 
     def test_alt_with_org_name_counts_as_logo(self):
         html = '<html><body><div><img src="/a.png" alt="伊甸社會福利基金會"></div><img src="/b.png" alt="活動照片"></body></html>'
-        got = [c.url for c in logo.candidates(html, SITE, "財團法人伊甸社會福利基金會") if c.method == "logo_img"]
+        got = [c.url for c in logo.candidates(html, SITE, "財團法人伊甸社會福利基金會") if c.method == "logo_alt"]
         self.assertEqual(got, ["https://npo.example.org/a.png"])
+
+    def test_long_alt_starting_with_org_name_is_not_logo(self):
+        # LK-129：雅文的捐款海報 alt 以全名開頭、後面是一長串圖片描述
+        html = ('<html><body><div><img src="/poster.jpg" alt="財團法人雅文兒童聽語文教基金會「聽損早療助學捐款專案」'
+                '海報：一名佩戴助聽輔具的幼童"></div><img src="/b.png" alt="雅文基金會 logo"></body></html>')
+        got = [(c.method, c.url) for c in logo.candidates(html, SITE, "財團法人雅文兒童聽語文教基金會") if c.method.startswith("logo")]
+        self.assertEqual(got, [("logo_img", "https://npo.example.org/b.png")])
+
+    def test_alt_name_with_short_suffix_still_counts(self):
+        html = '<html><body><img src="/a.png" alt="伊甸社會福利基金會標準字"></body></html>'
+        got = [c.method for c in logo.candidates(html, SITE, "財團法人伊甸社會福利基金會")]
+        self.assertEqual(got[0], "logo_alt")
 
     def test_barcode_named_in_encoded_path_is_not_logo(self):
         html = '<html><body><div class="logo"><img src="/%E6%84%9B%E5%BF%83%E7%A2%BC3344.jpg"></div></body></html>'
@@ -172,6 +184,11 @@ class RejectionTests(unittest.TestCase):
     def test_logo_img_photo_like_is_still_ok(self):
         # 標成 logo 的圖相信它（照片判斷只用在 og:image）
         self.assertIsNone(logo.rejection(self.open(photo(120, 120)), "logo_img"))
+
+    def test_alt_only_match_photo_rejected(self):
+        # 只靠 alt 寫組織名稱對上的圖，看起來是照片就不用（LK-129）
+        self.assertIn("照片", logo.rejection(self.open(photo(120, 120)), "logo_alt"))
+        self.assertIsNone(logo.rejection(self.open(png(120, 120)), "logo_alt"))
 
 
 class ThumbnailTests(unittest.TestCase):
