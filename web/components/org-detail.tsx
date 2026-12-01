@@ -48,15 +48,7 @@ import {
 import { PeerFunders } from "./peer-funders";
 import { SocialLinks } from "./org-updates";
 import { PenaltyLevelTag } from "./penalty-level";
-import {
-  Card,
-  EmptyState,
-  ErrorBox,
-  Skeleton,
-  SourceNote,
-  StatusBadge,
-  TextLink,
-} from "./ui";
+import { Card, EmptyState, ErrorBox, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
 
 // 基本資料改放右側欄（LK-11），分頁只留資料；舊連結 ?tab=basic 會落到預設分頁。
 // LK-77 參照 Candid 組織頁的 Summary：預設分頁改成「總覽」，每一區給一小段、再連到完整的分頁
@@ -1446,19 +1438,7 @@ function PenaltyCard({ p }: { p: Penalty }) {
 }
 
 export function OrgDetailSkeleton() {
-  return (
-    <div className="space-y-6" aria-busy>
-      <Skeleton className="h-4 w-24" />
-      <div className="space-y-4">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-4 w-1/2" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-64 w-full" />
-    </div>
-  );
+  return <PageLoader />;
 }
 
 /** 成果／結案備查一格（LK-43）：有日期寫日期；活動頁看得到已備查寫「已備查」；還沒備查寫期限，過了期限標紅字「逾期未備查」。
