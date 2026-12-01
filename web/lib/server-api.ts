@@ -55,6 +55,9 @@ export interface OrgQuery {
   level?: string;
   /** 揭露層級下限（「金以上」＝3，LK-93） */
   level_min?: string;
+  /** 裁罰篩選（LK-145）：major｜any｜none；ptype 是裁罰類型，只跟 major／any 一起用 */
+  penalty?: string;
+  ptype?: string;
   page?: string;
 }
 

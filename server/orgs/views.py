@@ -1,7 +1,7 @@
 import re
 
 from django.conf import settings
-from django.db.models import OuterRef, Prefetch, Q, Subquery
+from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view
@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from . import badge, category_api, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
-from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Project
+from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Penalty, Project
 from .serializers import (
     DonorDetailSerializer,
     DonorListSerializer,
@@ -26,8 +26,25 @@ ORDERINGS = {
     "level": ("-has_data", "-disclosure_level", "-public_raised_5y", "name"),
     "score": ("-has_data", "-disclosure_level", "-public_raised_5y", "name"),  # 舊網址（揭露指數時代）照樣能用
     "name": ("-has_data", "name"),
+    # 依裁罰筆數（LK-145）：重大多的先、再看顯示中的總筆數（近 5 年一般＋重大）；口徑同 scoring.with_penalty_count
+    "penalties": ("-penalty_major_count", "-penalty_count_5y", "-has_data", "-public_raised_5y", "name"),
 }
 DEFAULT_ORDERING = "raised"
+
+# 裁罰篩選（LK-145）：口徑沿用 LK-57 的 penalty_shown_q——重大不限年份、一般只算近 5 年、輕微不算
+PENALTY_FILTERS = {"major", "any", "none"}
+
+
+def filter_penalties(qs, params):
+    """penalty=major｜any｜none；ptype=裁罰類型（Penalty.Category）只跟 major／any 一起用，條件落在同一筆裁罰上。"""
+    kind = params.get("penalty", "").strip()
+    if kind not in PENALTY_FILTERS:
+        return qs
+    cond = Q(level=Penalty.Level.MAJOR) if kind == "major" else scoring.penalty_shown_q()
+    if kind != "none" and (ptype := params.get("ptype", "").strip()) in Penalty.Category.values:
+        cond &= Q(category=ptype)
+    hit = Exists(Penalty.objects.filter(cond, organization=OuterRef("pk")))
+    return qs.filter(~hit if kind == "none" else hit)
 
 
 class OrganizationList(ListAPIView):
@@ -55,6 +72,7 @@ class OrganizationList(ListAPIView):
         if (level_min := params.get("level_min", "").strip()).isdigit():
             qs = qs.filter(disclosure_level__gte=int(level_min))
         qs = category_api.filter_orgs(qs, params)
+        qs = filter_penalties(qs, params)
         # 卡片上的「總收入（民國 N 年度）」：近 5 年內、有總收入的最近一年（LK-17）
         latest = FinancialYear.objects.filter(
             period.annual_q(), organization=OuterRef("pk"), total_revenue__isnull=False
