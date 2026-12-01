@@ -20,6 +20,7 @@ from bs4 import BeautifulSoup, Tag
 from . import donors
 from .http import PoliteClient
 from .items import Item, money, roc_date
+from .website import clean as clean_website
 
 BASE = "https://sasw.mohw.gov.tw"
 INDEX_URL = BASE + "/app39/fundgroup/fundgroupIndex?offset={offset}&max={size}"
@@ -100,7 +101,7 @@ def parse_group(html: str, url: str, since_roc: int | None = None) -> list[Item]
             continue
         if key == "團體網址":
             a = right.find("a", href=True)
-            website = a["href"].strip() if a else ""
+            website = clean_website(a["href"] if a else _text(right))  # 「http://null」這類不算官網（LK-121）
         elif key == "勸募用途":
             purposes = [_text(lbl) for lbl in right.select(".sg-label")]
         else:

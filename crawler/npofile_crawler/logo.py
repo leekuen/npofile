@@ -21,9 +21,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import itertools
 import logging
 import re
 from collections.abc import Iterable, Iterator
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from dataclasses import dataclass
 from urllib.parse import unquote, urljoin, urlparse
 
@@ -40,6 +42,8 @@ THUMB_MAX = 256
 MIN_SIDE = 64  # 最長邊小於這個看不清楚（favicon 多半是 16、32）
 MAX_RATIO = 6.0  # 官網的標誌多半是橫的（圖案＋名稱，3～5:1）；比 6:1 還扁的多半是整條橫幅
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
+# 平行找標誌時每個網站的逾時：掛掉的官網不要一個請求卡 30 秒（LK-121）
+SITE_TIMEOUT = 15.0
 MAX_LOGO_IMGS = 3  # 頁面上標成標誌的圖最多試幾張
 # og:image：長寬比在這之間才算方形；縮成 64×64、每色 4 位元後超過這麼多種顏色就當成照片
 SQUARE_RANGE = (0.8, 1.25)
@@ -293,19 +297,51 @@ def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots
     return None
 
 
-def fetch(client: PoliteClient, limit: int | None = None, logo_targets: Iterable[tuple[str, str, str]] = ()) -> Iterator[Item]:
-    """logo_targets：（統編, 名稱, 官網）；limit 算組織數。找不到可用的標誌就不送（組織頁不放圖）。"""
-    done = 0
-    for ubn, name, website in logo_targets:
-        if limit is not None and done >= limit:
-            return
-        if not is_crawlable_site(website):
-            continue
-        done += 1
+def _pick_safely(client: PoliteClient, ubn: str, name: str, website: str) -> Logo | None:
+    try:
+        return pick(client, website, name)
+    except Exception as exc:  # 某個網站整個掛掉不影響其他組織
+        log.warning("logo: %s %s failed: %s", ubn, website, exc)
+        return None
+
+
+def _pick_own_client(min_interval: float, ubn: str, name: str, website: str) -> Logo | None:
+    """平行時每個網站一個自己的連線：同一個網站仍是每秒最多一個請求，不同網站同時進行（LK-121）。"""
+    with PoliteClient(min_interval=min_interval, timeout=SITE_TIMEOUT) as client:
+        return _pick_safely(client, ubn, name, website)
+
+
+def fetch(client: PoliteClient, limit: int | None = None, logo_targets: Iterable[tuple[str, str, str]] = (),
+          workers: int = 1) -> Iterator[Item]:
+    """logo_targets：（統編, 名稱, 官網）；limit 算組織數。找不到可用的標誌就不送（組織頁不放圖）。
+
+    workers > 1（而且是真的 PoliteClient）時同時找好幾個網站：每個網站各自每秒一個請求，
+    所以對單一網站的禮貌不變，只是不用排隊等別的網站。名單只在呼叫端的執行緒讀（會寫資料庫）。"""
+    targets = (
+        (ubn, name, website) for ubn, name, website in logo_targets if is_crawlable_site(website)
+    )
+    if limit is not None:
+        targets = itertools.islice(targets, limit)
+    if workers <= 1 or not isinstance(client, PoliteClient):
+        for ubn, name, website in targets:
+            if (logo := _pick_safely(client, ubn, name, website)) is not None:
+                yield logo.item(ubn)
+        return
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="logo") as pool:
+        running: dict = {}
         try:
-            logo = pick(client, website, name)
-        except Exception as exc:  # 某個網站整個掛掉不影響其他組織
-            log.warning("logo: %s %s failed: %s", ubn, website, exc)
-            continue
-        if logo is not None:
-            yield logo.item(ubn)
+            for ubn, name, website in targets:
+                running[pool.submit(_pick_own_client, client.min_interval, ubn, name, website)] = ubn
+                if len(running) < workers:
+                    continue
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                for fut in done:
+                    if (logo := fut.result()) is not None:
+                        yield logo.item(running[fut])
+                    del running[fut]
+            for fut in as_completed(list(running)):
+                if (logo := fut.result()) is not None:
+                    yield logo.item(running[fut])
+        finally:  # 呼叫端時間到先停：還沒開始的取消，跑到一半的等它收尾（每站最多幾十秒）
+            for fut in running:
+                fut.cancel()
