@@ -208,7 +208,7 @@ class FakeClient:
         self.pages = pages
         self.urls = []
 
-    def get(self, url):
+    def get(self, url, **kwargs):
         self.urls.append(url)
         body = self.pages[url]
         req = httpx.Request("GET", url)
@@ -363,6 +363,174 @@ class MoreAgenciesPickTests(unittest.TestCase):
         items = list(grants.fetcher(grants.OAC)(client, since_roc=111, orgs=LK30_ORGS))
         self.assertEqual([(i.ubn, i.data["year"], i.data["quarter"]) for i in items], [("10000005", 115, 3)])
         self.assertEqual(items[0].source_url, "https://data.gov.tw/dataset/139265")
+
+
+LK108_ORGS = [
+    ("88394232", "財團法人富邦人壽美術館基金會"),
+    ("42320785", "財團法人拉縴人文化藝術基金會"),
+    ("95092633", "社團法人台灣MODO關懷動物協會"),  # 站上名稱跟水利署表上寫法不同：靠統編對
+    ("06525720", "台南市國際標準舞發展協會"),
+    ("25821601", "佑青醫療財團法人佑青醫院"),
+]
+
+
+def whole_client(spec, fmt, fixture):
+    url = f"https://example.test/{spec.id}.{fmt.lower()}"
+    return FakeClient({
+        grants.DATASET_API.format(id=spec.id): {"result": {"distribution": [
+            {"resourceDescription": "整份", "resourceFormat": fmt, "resourceDownloadUrl": url}]}},
+        url: (FX / fixture).read_bytes(),
+    })
+
+
+class LK108Tests(unittest.TestCase):
+    """LK-108：文化部、客委會、水利署（整份一張表）、醫療發展基金。每個 fixture 都有一列個人、一列對不到名稱的。"""
+
+    def fetch(self, spec, fmt, fixture):
+        return list(grants.fetcher(spec)(whole_client(spec, fmt, fixture), since_roc=111, orgs=LK108_ORGS))
+
+    def test_moc_xml_skips_individuals_unmatched_and_old_years(self):
+        items = self.fetch(grants.MOC, "XML", "grants_moc_sample.xml")
+        self.assertEqual([(i.ubn, i.data["year"], i.data["amount"]) for i in items], [("88394232", 115, 1980000)])
+        d = items[0].data
+        self.assertEqual(d["agency"], "文化部-藝術發展司")
+        self.assertEqual(d["approved_on"], date(2026, 2, 24))
+        self.assertEqual(items[0].source_url, "https://data.gov.tw/dataset/24171")
+        rows = list(grants.rows_from_table(grants.xml_table((FX / "grants_moc_sample.xml").read_bytes()), grants.MOC.columns))
+        self.assertNotIn("王○明", [r["recipient"] for r in rows])  # 申請者類型「個人」在讀表時就丟掉
+
+    def test_hakka_western_dates_and_trailing_spaces(self):
+        items = self.fetch(grants.HAKKA, "CSV", "grants_hakka_sample.csv")
+        self.assertEqual([(i.ubn, i.data["year"], i.data["amount"], i.data["approved_on"]) for i in items],
+                         [("42320785", 115, 200000, date(2026, 7, 6))])
+        self.assertEqual(items[0].data["agency"], "客家委員會")
+        self.assertEqual(items[0].data["county"], "新北市")
+
+    def test_wra_matches_by_ubn_first(self):
+        items = self.fetch(grants.WRA, "CSV", "grants_wra_sample.csv")
+        self.assertEqual([(i.ubn, i.data["recipient"]) for i in items],
+                         [("95092633", "台灣MO DO關懷動物協會"), ("06525720", "台南市國際標準舞發展協會")])
+        self.assertTrue(all(i.data["year"] == 114 and "ubn" not in i.data for i in items))
+        # 名稱對不到、只有統編對得到：證明是用統編比的
+        self.assertIsNone(grants.OrgMatcher(LK108_ORGS).match("台灣MO DO關懷動物協會"))
+
+    def test_mdf_cumulative_table_with_individual_row(self):
+        f = grants.GrantFile(111, 3, "CSV", "x", grants.MDF.id)
+        rows = grants.rows_from_table(grants.csv_table((FX / "grants_mdf_111q3.csv").read_bytes()))
+        items = list(grants.to_items(f, rows, grants.OrgMatcher(LK108_ORGS), grants.MDF.agency))
+        self.assertEqual([(i.ubn, i.data["amount"]) for i in items], [("25821601", 441940)])
+
+    def test_mdf_title_filter_skips_government_quarterly_report(self):
+        dist = [
+            {"resourceDescription": "醫療發展基金111年度第3季補捐助政府機關或團體季報", "resourceFormat": "ODS",
+             "resourceDownloadUrl": "https://example.test/gov.ods"},
+            {"resourceDescription": "醫療發展基金111年度第3季對民間團體及個人補(捐)助經費彙總表", "resourceFormat": "CSV",
+             "resourceDownloadUrl": "https://example.test/ngo.csv"},
+        ]
+        files = grants.pick_files(dist, since_roc=111, spec=grants.MDF)
+        self.assertEqual([(f.year, f.quarter, f.url) for f in files], [(111, 3, "https://example.test/ngo.csv")])
+
+    def test_html_instead_of_table_is_skipped(self):
+        client = whole_client(grants.HAKKA, "CSV", "grants_hakka_sample.csv")
+        client.pages["https://example.test/162625.csv"] = b"<!DOCTYPE html><html><body>robot check</body></html>"
+        skipped = []
+        self.assertEqual(list(grants.dataset_tables(client, grants.HAKKA, 111, skipped)), [])
+        self.assertEqual(skipped, ["資料集 162625 下載到的是網頁不是表格"])
+
+    def test_quarter_and_date_spellings(self):
+        any_title = grants.DatasetSpec(0, "不限標題")
+        self.assertEqual(grants._date("2026/06/15"), date(2026, 6, 15))
+        self.assertEqual(grants._date("20250402"), date(2025, 4, 2))
+        self.assertEqual(grants._date("1140528"), date(2025, 5, 28))
+        dist = [{"resourceDescription": "臺灣菸酒股份有限公司115年度截至第三季止補(捐)助執行情形", "resourceFormat": "CSV",
+                 "resourceDownloadUrl": "a"},
+                {"resourceDescription": "(115Q2)臺灣銀行對民間團體補(捐)助執行情形", "resourceFormat": "CSV",
+                 "resourceDownloadUrl": "b"}]
+        self.assertEqual([(f.year, f.quarter) for f in grants.pick_files(dist[:1], spec=any_title)], [(115, 3)])
+        self.assertEqual([(f.year, f.quarter) for f in grants.pick_files(dist[1:], spec=any_title)], [(115, 2)])
+
+
+LK117_ORGS = [
+    ("20000001", "社團法人台北市社區大學民間促進會"),
+    ("20000002", "財團法人開拓環境保護基金會"),
+    ("20000003", "台北市兵役協會"),
+    ("20000004", "臺南市文資協會"),
+    ("20000005", "桃園市旅館商業同業公會"),
+    ("20000006", "財團法人天主教白永恩神父社會福利基金會"),
+    ("20000007", "財團法人瑪利亞社會福利基金會"),
+    ("20000008", "財團法人勵馨社會福利事業基金會"),
+]
+
+
+def yearly_client(spec, files):
+    pages = {grants.DATASET_API.format(id=spec.id): {"result": {"distribution": [
+        {"resourceDescription": title, "resourceFormat": "CSV", "resourceDownloadUrl": f"https://example.test/{n}"}
+        for n, (title, _) in enumerate(files)]}}}
+    for n, (_, fixture) in enumerate(files):
+        pages[f"https://example.test/{n}"] = (FX / fixture).read_bytes()
+    return FakeClient(pages)
+
+
+class LK117Tests(unittest.TestCase):
+    """LK-117：地方政府（臺北市、臺南市、桃園市）的補助表與衛福部公彩核定表；個人、對不到的不收。"""
+
+    def fetch(self, spec, files, since_roc=111):
+        return list(grants.fetcher(spec)(yearly_client(spec, files), since_roc=since_roc, orgs=LK117_ORGS))
+
+    def test_taipei_env_fund_big5_and_person_dropped(self):
+        items = self.fetch(grants.TPE_ENV, [("115年臺北市政府環教基金補助情形", "local_tpe_env_115_big5.csv")])
+        self.assertEqual([(i.ubn, i.data["amount"], i.data["approved_on"]) for i in items],
+                         [("20000001", 240000, date(2026, 4, 13)), ("20000002", 209000, date(2026, 4, 13))])
+        self.assertEqual(items[0].data["agency"], "臺北市政府環境保護局")
+
+    def test_taipei_military_whole_table_year_column(self):
+        spec = grants.TPE_MIL
+        client = FakeClient({
+            grants.DATASET_API.format(id=spec.id): {"result": {"distribution": [
+                {"resourceDescription": "", "resourceFormat": "CSV", "resourceDownloadUrl": "https://example.test/mil"}]}},
+            "https://example.test/mil": (FX / "local_tpe_mil_big5.csv").read_bytes(),
+        })
+        items = list(grants.fetcher(spec)(client, since_roc=110, orgs=LK117_ORGS))
+        self.assertEqual([(i.ubn, i.data["year"], i.data["amount"]) for i in items], [("20000003", 110, 30000)])
+        self.assertEqual(list(grants.fetcher(spec)(FakeClient(client.pages), since_roc=111, orgs=LK117_ORGS)), [])
+
+    def test_tainan_tourism_thousands_and_agency_full_name(self):
+        items = self.fetch(grants.TNN_TOUR, [("114年臺南市政府觀光旅遊局對民間團體補(捐)助經費明細表", "local_tnn_tour_114.csv")])
+        self.assertEqual([(i.ubn, i.data["amount"], i.data["agency"]) for i in items],
+                         [("20000004", 30000, "臺南市政府觀光旅遊局")])
+
+    def test_tainan_env_and_taoyuan_tourism(self):
+        self.assertEqual(self.fetch(grants.TNN_ENV, [("112年臺南市政府環境保護局對民間團體補(捐)助經費明細表",
+                                                     "local_tnn_env_112.csv")]), [])  # 社區發展協會不在名冊
+        items = self.fetch(grants.TAO_TOUR, [("桃園市政府觀光旅遊局114年對民間團體補(捐)助經費明細表", "local_tao_tour_114.csv")])
+        self.assertEqual([(i.ubn, i.data["year"], i.data["amount"], i.data["agency"]) for i in items],
+                         [("20000005", 114, 200000, "桃園市政府觀光旅遊局")])
+
+    def test_lottery_pdf_rows(self):
+        rows = grants.lottery_rows((FX / "lottery_mohw_115_p2-3.pdf").read_bytes(), 115)
+        got = {r["plan"]: (r["recipient"], r["amount"]) for r in rows}
+        # 第 2、3 頁序號 14～40：核定 0 元的 14、18、19、27 不收，剩 23 筆；抽 6 筆對原表「合計」
+        self.assertEqual(len(rows), 23)
+        # 跨年度計畫（115、116 年各一列）只取 115 年那列：250,000，不是兩列的數字黏在一起
+        self.assertEqual(got["1151B1056A"], ("社團法人台灣社會工作督導服務協會", 250000))
+        self.assertEqual(got["1151B1265B"], ("財團法人天主教白永恩神父社會福利基金會", 412000))
+        self.assertEqual(got["1151B1083B"], ("財團法人靖娟兒童安全文教基金會", 306000))
+        self.assertEqual(got["1151B1529B"], ("國立臺中科技大學", 165000))
+        self.assertEqual(got["1151B1813B"], ("財團法人基督徒救世會社會福利事業基金會", 204000))
+        self.assertEqual(got["1151B1432A"], ("中華民國醫務社會工作協會", 1000000))
+        self.assertTrue(rows[11]["purpose"].startswith("「守護社工：打造安全和支持職場」"), rows[11])
+
+    def test_fetch_lottery_matches_orgs(self):
+        url = grants.LOTTERY_FILES[-1][1]
+        client = FakeClient({url: (FX / "lottery_mohw_115_p2-3.pdf").read_bytes()})
+        items = list(grants.fetch_lottery(client, since_roc=111, orgs=LK117_ORGS))
+        self.assertEqual(sorted((i.ubn, i.external_id, i.data["amount"]) for i in items), [
+            ("20000006", "115-lottery-1151B1265B", 412000),
+            ("20000007", "115-lottery-1151B1034B", 201000),
+            ("20000008", "115-lottery-1151B1080B", 300000),
+        ])
+        self.assertEqual(items[0].data["agency"], "衛生福利部（公益彩券回饋金）")
+        self.assertEqual(list(grants.fetch_lottery(FakeClient({}), since_roc=116, orgs=LK117_ORGS)), [])
 
 
 if __name__ == "__main__":

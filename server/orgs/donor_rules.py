@@ -4,15 +4,18 @@
 - 個人：清冊只存大額個人；只出現在捐給的那個組織頁，沒有跨組織頁面、不進搜尋。
 - 被隱藏的捐款人：哪裡都不出現，金額併入匿名摘要。
 - 收據編號：不出現在任何公開輸出。
+- 企業與基金會夥伴（LK-115）：只有企業、團體，沒下架、捐款人沒被隱藏、年度在近 5 年（年度不明的算在內）才公開；
+  AI 整理、直接公開並標示（照 LK-61）。有公開捐款人頁（public_donors）的才給連結。
 """
 
 from __future__ import annotations
 
 from django.db.models import Count, F, IntegerField, Max, Min, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce, ExtractYear
+from npofile_crawler import relief
 
 from . import period, scoring
-from .models import Donation, Donor, DonorListSummary, Organization, Penalty
+from .models import DisasterDonation, Donation, Donor, DonorListSummary, Organization, OrgPartner, Penalty
 
 RANKING_SIZE = 20
 
@@ -213,3 +216,90 @@ def donor_by_org(donor: Donor) -> list[dict]:
         }
         for r in rows
     ]
+
+
+def donor_disasters(donor: Donor) -> dict | None:
+    """災害捐款（LK-113）：捐進政府賑災專戶的錢，受款方不是組織，所以跟上面的捐款總額、排名、年度趨勢分開算、分開列。
+    只算近 5 年（有日期的；爬蟲已丟掉沒日期與 5 年以前的）。沒有就回 None。"""
+    qs = DisasterDonation.objects.filter(donor=donor, donated_on__gte=period.window_start())
+    agg = qs.aggregate(total=Sum("amount"), count=Count("id"))
+    if not agg["count"]:
+        return None
+    campaigns = (
+        qs.values("campaign", "recipient")
+        .annotate(total=Sum("amount"), count=Count("id"), last_donated_on=Max("donated_on"))
+        .order_by("-total", "campaign")
+    )
+    sources = [
+        {"name": name, "url": relief.INDEX if name == relief.SOURCE_NAME else ""}
+        for name in sorted(set(qs.values_list("source_name", flat=True)))
+    ]
+    return {"total": agg["total"] or 0, "count": agg["count"], "campaigns": list(campaigns), "sources": sources}
+
+
+PARTNER_LABEL = "AI 從組織公開資料整理"
+
+
+def visible_partners(qs: QuerySet[OrgPartner]) -> QuerySet[OrgPartner]:
+    """企業與基金會夥伴前台看得到的（LK-115）：組織頁與捐款人頁都走這裡。"""
+    return (qs.filter(hidden=False, kind__in=Donor.PUBLIC_KINDS).exclude(donor__hidden=True)
+            .filter(Q(year__isnull=True) | Q(year__gte=period.since_roc_year())))
+
+
+def _partner_rows(qs: QuerySet[OrgPartner]) -> list[OrgPartner]:
+    return list(visible_partners(qs).select_related("organization", "donation")
+                .order_by(F("year").desc(nulls_last=True), "display_name", "id"))
+
+
+def org_partners(org: Organization) -> dict | None:
+    """組織頁「誰捐給他」的「企業與基金會夥伴」：同一位夥伴併成一列（年度、出處合在一起）。
+    counted＝有一筆算進捐款（有金額、有年度）；沒有金額的只是夥伴，不算捐款金額與筆數。"""
+    rows = _partner_rows(org.partners.all())
+    if not rows:
+        return None
+    pages = set(public_donors().filter(id__in={p.donor_id for p in rows if p.donor_id}).values_list("id", flat=True))
+    orgs = set(Organization.objects.filter(ubn__in={p.ubn for p in rows if p.kind == Donor.Kind.GROUP and p.ubn})
+               .values_list("ubn", flat=True))
+    labels, relations = dict(Donor.Kind.choices), dict(OrgPartner.Relation.choices)
+    merged: dict[str, dict] = {}
+    for p in rows:
+        key = p.ubn or p.display_name
+        m = merged.get(key)
+        if m is None:
+            m = merged[key] = {
+                "name": p.display_name, "original_names": [], "kind": p.kind, "kind_label": labels[p.kind],
+                "donor_id": p.donor_id if p.donor_id in pages else None,
+                "org_ubn": p.ubn if p.ubn in orgs and p.ubn != org.ubn else None,
+                "relations": [], "years": [], "amounts": [], "sources": [],
+            }
+        if p.name != p.display_name and p.name not in m["original_names"]:
+            m["original_names"].append(p.name)
+        if relations[p.relation] not in m["relations"]:
+            m["relations"].append(relations[p.relation])
+        if p.year and p.year not in m["years"]:
+            m["years"].append(p.year)
+        if p.amount_text:
+            m["amounts"].append({"year": p.year, "amount": p.amount, "amount_text": p.amount_text,
+                                 "counted": p.donation_id is not None, "same_as_other": p.same_as_other})
+        src = {"url": p.source_url, "kind": p.source_kind, "title": p.source_title}
+        if src not in m["sources"]:
+            m["sources"].append(src)
+    fetched = [p.fetched_on for p in rows if p.fetched_on]
+    return {"label": PARTNER_LABEL, "partners": list(merged.values()),
+            "fetched_on": max(fetched).isoformat() if fetched else None}
+
+
+def donor_partner_orgs(donor: Donor) -> list[dict]:
+    """捐款人頁「它支持的組織」（LK-115）：組織自己寫出的夥伴關係，每個組織一列。"""
+    relations = dict(OrgPartner.Relation.choices)
+    out: dict[int, dict] = {}
+    for p in _partner_rows(donor.partnerships.all()):
+        m = out.setdefault(p.organization_id, {"ubn": p.organization.ubn, "name": p.organization.name,
+                                               "relations": [], "years": [], "sources": []})
+        if relations[p.relation] not in m["relations"]:
+            m["relations"].append(relations[p.relation])
+        if p.year and p.year not in m["years"]:
+            m["years"].append(p.year)
+        if p.source_url not in m["sources"]:
+            m["sources"].append(p.source_url)
+    return [{**m, "label": PARTNER_LABEL} for m in out.values()]

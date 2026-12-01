@@ -30,15 +30,18 @@ from orgs.models import (
     AnnualDonorList,
     AnnualFundraising,
     CompanyESG,
+    DisasterDonation,
     Donation,
     DonationCode,
     Donor,
     DonorListSummary,
+    DonorListUrl,
     FinancialYear,
     Grant,
     OrgDocument,
     Organization,
     OrgMetric,
+    OrgPartner,
     OrgLogo,
     OrgMission,
     OrgProgram,
@@ -49,7 +52,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, progress
+from . import bank_targets, impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, partner_targets, progress
 from .checks import nothing_to_show, record_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
@@ -60,7 +63,7 @@ BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
-              "mission": 13, "impact": 14, "logo": 15, "website": 16}
+              "mission": 13, "impact": 14, "logo": 15, "website": 16, "relief": 17, "partner": 18, "monthly_donations": 19}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -69,7 +72,7 @@ PROJECT_FIELDS = (
 )
 DATE_FIELDS = {"start_date", "end_date", "result_filed_on", "closed_filed_on", "result_due_on", "closed_due_on"}
 # 名冊類（LK-32）：對不到組織也照樣存（前台不顯示、後台可查），不算失敗
-ORGLESS_KINDS = {"registry", "einvoice"}
+ORGLESS_KINDS = {"registry", "einvoice", "relief"}  # relief：政府賑災專戶的法人捐款（LK-113），受款方不是組織
 
 
 def record_source_name(source: CrawlerSource) -> str:
@@ -81,9 +84,10 @@ def record_source_name(source: CrawlerSource) -> str:
 # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）；orgsite：整份官網名單一晚爬不完（約 6 小時），最久沒爬的先、隔天接著爬（LK-60）
 # orgsite_impact：每週日一次，每次 90 分鐘，接著上次最久沒找的組織（LK-59）
 # org_websites：每週一次，下載幾份公開名冊、逐一連上候選官網驗證（LK-121）
+# orgsite_partners：每週日 13:30 一次，每次 90 分鐘，接著上次最久沒找的組織（LK-115；排在理念 07:00、成果 11:00 之後）
 # orgsite_logo：每週六一次，每次 180 分鐘（約兩千家、每家三到五個請求、每秒一個），沒跑完的下週接著（LK-68）
-DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
-                   "orgsite_impact": 90, "orgsite_logo": 180,
+DEFAULT_MINUTES = {"mohw_activities": 120, "moe_donor_lists": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
+                   "orgsite_impact": 90, "orgsite_logo": 180, "orgsite_partners": 90,
                    "org_websites": 60}
 
 
@@ -164,10 +168,17 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values["since_date"] = since_last_success(source)
                     if "listed" in src.options:
                         values["listed"] = [0]
+                    if "skipped" in src.options:  # 讀不到、略過的檔（例：下載到機器人驗證頁），原因寫進執行紀錄（LK-109）
+                        values["skipped"] = []
                     if "seen_regs" in src.options:
                         values.update(court_registration_options())
                     if "labor_docs" in src.options:
                         values["labor_docs"] = labor_docs(source.key)
+                    if "list_urls" in src.options:  # 管理員登記的清冊網址（LK-111）
+                        urls = DonorListUrl.objects.filter(active=True)
+                        if only_ubns:
+                            urls = urls.filter(organization__ubn__in=only_ubns)
+                        values["list_urls"] = list(urls.order_by("id").values_list("organization__ubn", "url"))
                     if source.key == "orgsite":
                         values.update(orgsite_targets.options(source, only_ubns))
                     if source.key == "orgsite_mission":
@@ -179,6 +190,10 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                     if "website_needed" in src.options:  # 補官網（LK-121）：只替還沒有能爬的官網的組織找
                         values["website_needed"] = website_needed(only_ubns)
                         values["workers"] = settings.LOGO_WORKERS
+                    if "bank_pages" in src.options:
+                        values.update(bank_targets.options())
+                    if source.key == "orgsite_partners":
+                        values.update(partner_targets.options(source, only_ubns))
                     items = src.fetch(client, limit, **{k: values[k] for k in src.options})
                 org_ubns = None
                 if source.key in SOURCES and SOURCES[source.key].known_orgs_only:
@@ -208,9 +223,15 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
             store()
             if skipped:
                 run.note = "；".join(x for x in (run.note, f"跳過 {skipped} 筆（提案者不是收錄的組織）") if x)[:300]
+            if values.get("skipped"):
+                run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key == "orgsite" and (note := orgsite_targets.skipped_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "orgsite_impact" and (note := impact_targets.run_note(values)):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if note := bank_targets.run_note(values):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if source.key == "orgsite_partners" and (note := partner_targets.run_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if plan is not None:
                 run.note = "；".join(x for x in (run.note, progress.summary_text()) if x)[:300]
@@ -409,6 +430,8 @@ def _apply_records(records: list[CrawlRecord], status: str, user) -> tuple[int, 
         if rec.kind == "court_reg" or rec.kind in ORGLESS_KINDS:  # 對不到組織也照存（法院公告 LK-31、名冊 LK-32），不算失敗
             if rec.kind == "court_reg":
                 _apply_court_registration(rec, org, record_source_name(sources[rec.source_id]))
+            elif rec.kind == "relief":
+                _apply_relief(rec, record_source_name(sources[rec.source_id]))
             else:
                 _apply_registry(rec, org, record_source_name(sources[rec.source_id]))
             rec.organization = org
@@ -542,6 +565,8 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_annual_donor_list(rec, org, source_name)
     elif rec.kind == "gift":
         _apply_gift(rec, org, source_name)
+    elif rec.kind == "monthly_donations":
+        _apply_monthly_donations(rec, org, source_name)
     elif rec.kind == "mission":
         _apply_mission(rec, org, source_name)
     elif rec.kind == "impact":
@@ -550,6 +575,8 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_logo(rec, org)
     elif rec.kind == "website":
         _apply_website(rec, org)
+    elif rec.kind == "partner":
+        _apply_partner(rec, org, source_name)
 
 
 REPORT_KINDS = (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK)
@@ -606,10 +633,22 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
     # 第一筆不帶序號，才能跟別的來源的同一筆對上
     seq = m.group(1) if (m := re.search(r"-(\d+)$", rec.external_id or "")) else ""
     key = f"{donor.id}|{org.id}|{on.isoformat() if on else ''}|{amount or note}{'#' + seq if seq else ''}"[:60]
+    if d.get("donation_key"):
+        # 沒有逐筆日期、只有期間的（銀行揭露，LK-112）：同一期同一對象＝同一筆，累計數字或「截至」日期更新時蓋掉舊的
+        key = f"p|{donor.id}|{org.id}|{d['donation_key']}"[:60]
+        start, end = _date(d.get("period_start")), _date(d.get("period_end"))
+        if amount and start and end:  # 別的來源（重大訊息）在這段期間收過同捐款者、同組織、同金額的：同一筆，不重複算
+            other = (Donation.objects.filter(organization=org, donor=donor, amount=amount, donated_on__range=(start, end))
+                     .exclude(source_name=source_name).first())
+            if other is not None:
+                rec.review_note = f"同一筆捐款已經從「{other.source_name}」收過，沒有重複記"
+                return
     values = {
         "donor": donor, "donor_name": donor.name[:200], "amount": amount, "amount_note": note, "donated_on": on,
         "purpose": (d.get("purpose") or "")[:200], "source_name": source_name, "source_url": rec.source_url,
     }
+    if d.get("year"):  # 國營事業的表有年度（LK-109）：「近 5 年」看年度
+        values["year"] = d["year"]
     existing = Donation.objects.filter(organization=org, external_id=key).first()
     if existing is None:
         Donation.objects.create(organization=org, external_id=key, **values)
@@ -619,6 +658,56 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         existing.save()
     else:
         rec.review_note = f"同一筆捐款已經從「{existing.source_name}」收過，沒有重複記"
+
+
+_esg_cache: dict[str, tuple[int, dict[str, str]]] = {}
+
+
+def _esg_ubns() -> dict[str, str]:
+    """上市櫃公司名冊（LK-39）：比對用名稱 → 統編。公司數變了才重建。"""
+    n = CompanyESG.objects.count()
+    cached = _esg_cache.get("esg")
+    if cached is None or cached[0] != n:
+        names: dict[str, str] = {}
+        for name, ubn in CompanyESG.objects.exclude(ubn="").order_by("report_year").values_list("name", "ubn"):
+            names[donor_names.identity_key(name)[:200]] = ubn  # 新年度的蓋掉舊的
+        cached = _esg_cache["esg"] = (n, names)
+    return cached[1]
+
+
+def _relief_donor(d: dict) -> Donor:
+    """賑災專戶清冊上的法人（LK-113）→ 捐款人。統編的來源依序：名稱後面寫的統編、上市櫃公司名冊（LK-39）同名的、
+    站上組織（含營業稅籍名冊補進來的財團法人，LK-62）同名的；統編對得到既有捐款人就用那一位，否則用名稱對（台／臺、(股) 不同也算同一位），
+    都沒有才新建（企業或團體）。"""
+    name, ubn = d.get("donor_name") or "", d.get("donor_ubn") or ""
+    key = donor_names.identity_key(name)[:200]
+    kind = Donor.Kind.GROUP if d.get("donor_kind") == "group" else Donor.Kind.COMPANY
+    if not ubn:
+        ubn = _esg_ubns().get(key, "")
+    if not ubn and kind == Donor.Kind.GROUP and (hit := org_matcher(loose_prefix=False).match(name)):
+        ubn = hit[0]
+    if ubn:
+        same = Donor.objects.filter(ubn=ubn, kind__in=Donor.PUBLIC_KINDS).order_by("id").first()
+        if same:
+            return same
+    donor = _donors_for([{"name": name, "kind": kind}])[key]
+    if ubn and not donor.ubn:
+        donor.ubn = ubn
+        donor.save(update_fields=["ubn"])
+    return donor
+
+
+def _apply_relief(rec: CrawlRecord, source_name: str) -> None:
+    """一列賑災專戶的法人捐款＝一筆災害捐款（LK-113）。只進 DisasterDonation：不建 Donation、不掛組織，
+    所以企業捐款總額、排名、組織頁都不受影響。同來源同編號的再抓到就更新。"""
+    d = rec.payload
+    donor = _relief_donor(d)
+    DisasterDonation.objects.update_or_create(
+        source_name=source_name, external_id=rec.external_id,
+        defaults={"donor": donor, "donor_name": (d.get("donor_name") or "")[:200], "campaign": (d.get("campaign") or "")[:100],
+                  "recipient": (d.get("recipient") or "")[:100], "amount": d.get("amount") or 0,
+                  "donated_on": _date(d.get("donated_on")), "source_url": rec.source_url},
+    )
 
 
 MISSION_RANK = {OrgMission.Origin.REGISTRY: 3, OrgMission.Origin.TWNPOS: 2, OrgMission.Origin.WEBSITE: 1}
@@ -748,6 +837,90 @@ def _apply_impact(rec: CrawlRecord, org: Organization, source_name: str) -> None
             OrgMetric.objects.create(organization=org, label=m["label"][:40], as_of=(m.get("as_of") or "")[:7], **values)
     if kept or locked_note:
         rec.review_note = f"管理員改過或隱藏的 {len(kept) + locked_note} 項沒有覆蓋"
+
+
+PARTNER_DONATION_PREFIX = "partner|"
+
+
+def _partner_donor(p: dict) -> Donor | None:
+    """夥伴對到的企業／團體捐款人：有統編先找同統編同類型的那一位，沒有就用名冊名稱建（或對到既有的）。
+    名稱剛好跟個人捐款人同名的不連（個人不會因為這張票出現在新的地方）。"""
+    kind = p.get("matched_kind") if p.get("matched_kind") in Donor.PUBLIC_KINDS else Donor.Kind.COMPANY
+    ubn = (p.get("matched_ubn") or "")[:8]
+    if ubn:
+        same = Donor.objects.filter(ubn=ubn, kind=kind).order_by("id").first()
+        if same:
+            return same
+    name = p.get("matched_name") or p.get("name") or ""
+    donor = _donors_for([{"name": name, "kind": kind}]).get(donor_names.identity_key(name)[:200])
+    if donor is None or donor.kind not in Donor.PUBLIC_KINDS:
+        return None
+    if ubn and not donor.ubn:
+        donor.ubn = ubn
+        donor.save(update_fields=["ubn"])
+    return donor
+
+
+def _partner_donation(org: Organization, donor: Donor, roc_year: int, amount: int, rec: CrawlRecord,
+                      source_name: str, relation_label: str) -> tuple[Donation, bool]:
+    """有金額、有年度的夥伴算一筆捐款。同組織、同捐款者、同年、同金額已經有一筆（別的來源，或同一組織的另一份年報／網頁）
+    就用那一筆、不另建（第二個值＝跟別的來源同一筆）。"""
+    same = (Donation.objects.filter(organization=org, donor=donor, amount=amount, duplicate=False)
+            .filter(Q(year=roc_year) | Q(year__isnull=True, donated_on__year=roc_year + 1911))
+            .exclude(source_name=source_name).order_by("id").first())
+    if same:
+        return same, True
+    key = f"{PARTNER_DONATION_PREFIX}{donor.id}|{roc_year}|{amount}"[:60]
+    donation, created = Donation.objects.get_or_create(
+        organization=org, external_id=key,
+        defaults={"donor": donor, "donor_name": donor.name[:200], "amount": amount, "year": roc_year,
+                  "purpose": f"組織公開資料：{relation_label}"[:200], "source_name": source_name, "source_url": rec.source_url},
+    )
+    return donation, not created and donation.source_url != rec.source_url
+
+
+def _apply_partner(rec: CrawlRecord, org: Organization, source_name: str) -> None:
+    """年報與官網的企業夥伴（LK-115）。同一個來源（網頁或報告）沒鎖、沒隱藏的整批換新；
+    這個來源上次建的捐款，這次沒有再出現、也沒有別的夥伴列用到的，一起刪掉。"""
+    d = rec.payload
+    fetched = rec.created_at.date() if rec.created_at else timezone.now().date()
+    url = rec.source_url[:1000]
+    rows = OrgPartner.objects.filter(organization=org, source_url=url)
+    kept = list(rows.filter(Q(locked=True) | Q(hidden=True)))
+    kept_keys = {(p.display_name, p.year) for p in kept}
+    old_donations = set(rows.filter(locked=False, hidden=False, donation__isnull=False,
+                                    donation__source_name=source_name).values_list("donation_id", flat=True))
+    rows.filter(locked=False, hidden=False).delete()
+    relation_labels = dict(OrgPartner.Relation.choices)
+    used: set[int] = set()
+    for p in d.get("partners") or []:
+        if not p.get("name"):
+            continue
+        roc = p["year"] - 1911 if p.get("year") else None
+        display = (p.get("matched_name") or p["name"])[:200]
+        if (display, roc) in kept_keys:
+            continue
+        donor = _partner_donor(p)
+        relation = p.get("relation") if p.get("relation") in OrgPartner.Relation.values else OrgPartner.Relation.PARTNER
+        donation, same = None, False
+        if donor is not None and p.get("amount") and roc:
+            donation, same = _partner_donation(org, donor, roc, int(p["amount"]), rec, source_name, relation_labels[relation])
+            used.add(donation.id)
+        OrgPartner.objects.create(
+            organization=org, donor=donor, name=p["name"][:200], display_name=display,
+            kind=p.get("matched_kind") if p.get("matched_kind") in Donor.PUBLIC_KINDS else Donor.Kind.COMPANY,
+            ubn=(p.get("matched_ubn") or "")[:8], matched_via=(p.get("matched_via") or "")[:40], relation=relation,
+            year=roc, amount=p.get("amount"), amount_text=(p.get("amount_text") or "")[:60], donation=donation,
+            same_as_other=same, source_kind=d.get("source_kind") if d.get("source_kind") in OrgPartner.SourceKind.values
+            else OrgPartner.SourceKind.PAGE, source_title=(d.get("title") or "")[:200], source_name=source_name,
+            source_url=url, fetched_on=fetched,
+        )
+    stale = old_donations - used
+    if stale:  # 只刪沒有別的夥伴列還指著的
+        still = set(OrgPartner.objects.filter(donation_id__in=stale).values_list("donation_id", flat=True))
+        Donation.objects.filter(id__in=stale - still, external_id__startswith=PARTNER_DONATION_PREFIX).delete()
+    if kept:
+        rec.review_note = f"管理員改過或下架的 {len(kept)} 筆沒有覆蓋"
 
 
 def _apply_registry(rec: CrawlRecord, org: Organization | None, source_name: str) -> None:
@@ -1023,6 +1196,33 @@ def _apply_annual_donor_list(rec: CrawlRecord, org: Organization, source_name: s
     others = Organization.objects.filter(id__in=affected - {org.id}).values_list("ubn", flat=True)
     if others:
         recompute_ubns(set(others))  # 支付清冊的受捐組織：「有資料」可能變了
+
+
+def _apply_monthly_donations(rec: CrawlRecord, org: Organization, source_name: str) -> None:
+    """組織每月公開徵信（LK-118）：一個月整份取代——先刪這個組織這個來源這個月的舊捐款再寫新的，最後重算去重。
+    爬蟲只送來對得到站上組織或企業名冊的法人列（個人在爬蟲端就丟了）；日期是該月最後一天、標成只有月份。"""
+    d = rec.payload
+    on = _date(d.get("donated_on"))
+    rows = [r for r in d.get("rows", []) if r.get("name") and r.get("kind") in (Donor.Kind.COMPANY, Donor.Kind.GROUP)]
+    donors = _donors_for(rows)
+    for r in rows:  # 名冊對到唯一統編的企業：捐款人還沒有統編就補上（LK-39 的 ESG 靠統編連）
+        donor = donors.get(donor_names.identity_key(r["name"])[:200])
+        if donor and not donor.ubn and r.get("ubn") and r.get("matched") == "registry":
+            donor.ubn = r["ubn"]
+            donor.save(update_fields=["ubn"])
+    Donation.objects.filter(organization=org, source_name=source_name, month_only=True, donated_on=on).delete()
+    Donation.objects.bulk_create(
+        [
+            Donation(
+                organization=org, donor=donors.get(donor_names.identity_key(r["name"])[:200]),
+                donor_name=donor_names.normalize(r["name"])[:200], amount=r.get("amount") or 0, donated_on=on,
+                month_only=True, source_name=source_name, source_url=rec.source_url,
+            )
+            for r in rows
+        ],
+        batch_size=500,
+    )
+    annual_lists.mark_duplicates({org.id})
 
 
 REG_FIELDS = ("reg_no", "category", "name", "case_type", "posted_on")

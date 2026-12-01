@@ -455,28 +455,32 @@ def download_url(url: str) -> str:
     return url
 
 
-def download_list(client: PoliteClient, d: DocLink) -> Item | None:
-    """下載一份年度捐贈名單清冊、讀出名稱與金額（LK-48）。下載失敗、格式讀不了回 None；掃描檔照樣回傳（scanned）。"""
+def download_list(client: PoliteClient, d: DocLink) -> list[Item]:
+    """下載一份年度捐贈名單清冊、讀出名稱與金額（LK-48）。下載失敗、格式讀不了回空的；掃描檔照樣回傳（scanned）。
+    一份檔裡接受、支付兩段接著放的，拆成兩份（第二段的網址加上「#方向」，LK-110）。"""
     try:
         resp = client.get(download_url(d.url))
     except Exception as exc:
         log.info("orgsite: list download failed %s (%s)", d.url, exc)
-        return None
+        return []
     body = resp.content
     if len(body) > MAX_PDF_BYTES:
-        return None
+        return []
     parsed = annual_donors.parse(d.url, body, resp.headers.get("content-type", ""))
     if parsed is None:
-        return None
+        return []
     # 以檔案裡的標題為準（連結文字可能寫錯方向，見 annual_donors.Parsed.heading_direction）
-    direction = parsed.heading_direction or d.doc_kind[len(LIST_PREFIX):]
-    result = annual_donors.summarize(direction, parsed.rows)
-    return Item(
-        "annual_list", "",
-        {"year": d.year, "direction": direction, "title": d.title, "url": d.url, "found_on": d.found_on,
-         "format": parsed.format, "scanned": parsed.scanned, **result},
-        source_url=d.url, external_id=url_id(d.url),
-    )
+    groups = annual_donors.by_direction(parsed, d.doc_kind[len(LIST_PREFIX):])
+    items = []
+    for n, (direction, rows) in enumerate(groups):
+        url = d.url if n == 0 else f"{d.url}#{direction}"
+        items.append(Item(
+            "annual_list", "",
+            {"year": d.year, "direction": direction, "title": d.title, "url": url, "found_on": d.found_on,
+             "format": parsed.format, "scanned": parsed.scanned, **annual_donors.summarize(direction, rows)},
+            source_url=url, external_id=url_id(url),
+        ))
+    return items
 
 
 def download_pdf(client: PoliteClient, url: str) -> bytes | None:
@@ -534,8 +538,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             if not d.is_donor_list:
                 yield d.item(ubn)
                 continue
-            item = download_list(client, d)
-            if item is not None:
+            for item in download_list(client, d):
                 item.ubn = ubn
                 yield item
         if extractor is None:

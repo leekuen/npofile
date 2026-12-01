@@ -9,9 +9,11 @@ from . import logo as org_logo
 from .models import (
     CRAWLABLE_FIELDS,
     AnnualDonorList,
+    DonorListUrl,
     AnnualFundraising,
     CompanyESG,
     CourtRegistration,
+    DisasterDonation,
     Donation,
     DonationCode,
     Donor,
@@ -26,6 +28,7 @@ from .models import (
     OrgLogo,
     OrgMetric,
     OrgMission,
+    OrgPartner,
     OrgProgram,
     RegistryEntry,
 )
@@ -133,6 +136,14 @@ class OrgCategoryForm(forms.ModelForm):
         fields = ("code", "excluded")
 
 
+class DonorListUrlInline(admin.TabularInline):
+    """清冊網址（LK-111）：只有管理員在後台看得到、改得到。"""
+
+    model = DonorListUrl
+    extra = 0
+    fields = ("url", "note", "active")
+
+
 class OrgCategoryInline(admin.TabularInline):
     model = OrgCategory
     form = OrgCategoryForm
@@ -149,7 +160,7 @@ class OrganizationAdmin(admin.ModelAdmin):
     search_fields = ("ubn", "name")
     readonly_fields = ("disclosure_level", "created_at", "updated_at")
     inlines = [OrgCategoryInline, AnnualInline, FinancialYearInline, OrgDocumentInline, DonationInline, ProjectInline,
-               PenaltyInline]
+               PenaltyInline, DonorListUrlInline]
     actions = ["unlock_fields"]
     fieldsets = (
         (None, {"fields": ("ubn", "name", "status", "disclosure_level")}),
@@ -505,6 +516,16 @@ class AnnualDonorListAdmin(admin.ModelAdmin):
         return False
 
 
+@admin.register(DonorListUrl)
+class DonorListUrlAdmin(admin.ModelAdmin):
+    """清冊網址（LK-111）：資助型基金會公開年度清冊的那一頁；爬蟲「清冊網址（管理員登記）」每 7 天回去看新年度的檔。"""
+
+    list_display = ("organization", "url", "note", "active", "updated_at")
+    list_filter = ("active",)
+    search_fields = ("organization__name", "organization__ubn", "url", "note")
+    autocomplete_fields = ("organization",)
+
+
 @admin.register(Donation)
 class DonationAdmin(admin.ModelAdmin):
     list_display = ("organization", "donor_display", "amount", "donated_on", "year", "project", "source_name",
@@ -517,6 +538,18 @@ class DonationAdmin(admin.ModelAdmin):
     @admin.display(description="捐款人")
     def donor_display(self, obj):
         return obj.donor.name if obj.donor_id else (obj.donor_name or "匿名")
+
+
+@admin.register(DisasterDonation)
+class DisasterDonationAdmin(admin.ModelAdmin):
+    """政府賑災專戶的法人捐款（LK-113）：只在企業頁「災害捐款」一段顯示，不算進組織與捐款總額。"""
+
+    list_display = ("donor_name", "donor", "campaign", "recipient", "amount", "donated_on", "source_name")
+    list_filter = ("campaign", "recipient", "source_name")
+    search_fields = ("donor_name", "donor__name", "donor__ubn", "campaign")
+    autocomplete_fields = ("donor",)
+    list_select_related = ("donor",)
+    date_hierarchy = "donated_on"
 
 
 @admin.register(Donor)
@@ -628,3 +661,31 @@ class CompanyESGAdmin(admin.ModelAdmin):
     def unlink(self, request, queryset):
         n = company_esg.unlink(queryset)
         self.message_user(request, f"已解除 {n} 筆對應", messages.SUCCESS)
+
+
+@admin.register(OrgPartner)
+class OrgPartnerAdmin(admin.ModelAdmin):
+    """企業與基金會夥伴（LK-115）：AI 整理、直接公開；管理員可改、可下架。在後台改過就鎖住，重抓不覆蓋。"""
+
+    list_display = ("organization", "display_name", "name", "kind", "relation", "year", "amount_text", "counted",
+                    "same_as_other", "source_kind", "hidden", "locked")
+    list_filter = ("hidden", "locked", "kind", "relation", "source_kind", "same_as_other")
+    list_editable = ("hidden",)
+    search_fields = ("organization__name", "organization__ubn", "name", "display_name", "ubn")
+    autocomplete_fields = ("organization",)
+    raw_id_fields = ("donor", "donation")
+    readonly_fields = ("matched_via", "same_as_other", "source_name", "fetched_on", "updated_at")
+    fields = ("organization", "name", "display_name", "kind", "ubn", "donor", "relation", "year", "amount", "amount_text",
+              "donation", "same_as_other", "source_kind", "source_title", "source_url", "hidden", "locked",
+              "matched_via", "source_name", "fetched_on", "updated_at")
+
+    @admin.display(boolean=True, description="算進捐款")
+    def counted(self, obj):
+        return obj.donation_id is not None
+
+    def save_model(self, request, obj, form, change):
+        if not ("locked" in form.changed_data and not obj.locked) and form.changed_data:
+            obj.locked = True
+        if not obj.source_name:
+            obj.source_name = "管理員填寫"
+        super().save_model(request, obj, form, change)
