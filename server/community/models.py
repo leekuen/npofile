@@ -114,6 +114,62 @@ class OrgSubmission(models.Model):
         return f"#{self.pk} {self.url[:60]}"
 
 
+class DonationSubmission(models.Model):
+    """捐款方或受贈方自己提供的一筆捐贈（LK-149）：附公開佐證網址，管理員核對後按「核准並上架」才建立捐款紀錄。"""
+
+    SOURCE_NAME = "當事方提供"
+
+    class Role(models.TextChoices):
+        DONOR = "donor", "捐款方"
+        RECIPIENT = "recipient", "受贈方"
+
+    class Form(models.TextChoices):
+        CASH = "cash", "現金"
+        GOODS = "goods", "物資"
+        OTHER = "other", "服務或其他"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "待審核"
+        APPROVED = "approved", "已上架"
+        REJECTED = "rejected", "退回"
+
+    role = models.CharField("送件身分", max_length=10, choices=Role.choices)
+    donor_name = models.CharField("捐款方名稱", max_length=200)
+    donor_ubn = models.CharField("捐款方統編", max_length=8, blank=True)
+    recipient_name = models.CharField("受贈組織名稱", max_length=200)
+    recipient_ubn = models.CharField("受贈組織統編", max_length=8, blank=True)
+    year = models.PositiveSmallIntegerField("年度（民國）")
+    amount = models.BigIntegerField("金額（元）", null=True, blank=True, help_text="沒填＝金額未公開")
+    form = models.CharField("捐贈形式", max_length=10, choices=Form.choices, default=Form.CASH)
+    evidence_url = models.URLField("佐證網址", max_length=1000)
+    note = models.CharField("補充說明", max_length=1000, blank=True)
+    contact = models.EmailField("聯絡 Email", max_length=200)
+    created_at = models.DateTimeField("送出時間", auto_now_add=True)
+
+    organization = models.ForeignKey(
+        "orgs.Organization", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name="受贈組織（站上）", help_text="送件時統編對得到會自動帶入；沒有就由管理員指定，核准前一定要有。",
+    )
+    donor = models.ForeignKey(
+        "orgs.Donor", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name="捐款人（站上）", help_text="留空：核准時用統編或名稱找同一位，找不到就新建企業捐款人。",
+    )
+    status = models.CharField("狀態", max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reject_reason = models.CharField("退回原因", max_length=300, blank=True)
+    reviewed_at = models.DateTimeField("審核時間", null=True, blank=True)
+    donation = models.ForeignKey(
+        "orgs.Donation", on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="建立的捐款紀錄"
+    )
+
+    class Meta:
+        verbose_name = "當事方提供的捐贈"
+        verbose_name_plural = "當事方提供的捐贈"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"#{self.pk} {self.donor_name} → {self.recipient_name}"
+
+
 class AdminLoginAttempt(models.Model):
     """後台（/admin/）每一次登入嘗試（LK-150）：拿來算失敗鎖定，也讓管理員看得到有沒有人在猜密碼。"""
 
