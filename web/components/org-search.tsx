@@ -10,7 +10,7 @@ import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
 import { Swap } from "./motion";
-import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge } from "./ui";
+import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge, LoadingHint } from "./ui";
 
 const PAGE_SIZE = 20;
 
@@ -362,6 +362,7 @@ export function revenueScale(rev: OrgSummary["latest_revenue"]): string | null {
 export function OrgSearchSkeleton() {
   return (
     <div className="space-y-8">
+      <LoadingHint />
       <div className="surface space-y-5 p-5 sm:p-8">
         <Skeleton className="h-10 w-2/3" />
         <Skeleton className="h-12 w-full max-w-3xl" />

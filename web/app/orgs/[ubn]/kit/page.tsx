@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { BadgeEmbed } from "@/components/badge-embed";
 import { OrgSubmitForm, type SubmitKind } from "@/components/org-submit-form";
-import { ErrorBox, LevelBadge, PageHeader, SectionHeading, Skeleton, TextLink } from "@/components/ui";
+import { ErrorBox, LevelBadge, PageHeader, SectionHeading, TextLink, PageLoader } from "@/components/ui";
 import { CHECK_GUIDE, CORRECTION_SOURCES, LEVEL_SUMMARY } from "@/lib/level-guide";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import type { OrgDetail } from "@/lib/types";
@@ -172,13 +172,5 @@ function NextSteps({ org }: { org: OrgDetail }) {
 }
 
 function KitSkeleton() {
-  return (
-    <div className="space-y-8">
-      <Skeleton className="h-10 w-48" />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Skeleton className="h-72" />
-        <Skeleton className="h-72" />
-      </div>
-    </div>
-  );
+  return <PageLoader />;
 }

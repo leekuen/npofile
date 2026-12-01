@@ -9,7 +9,7 @@ export function AuthStatus() {
   const { user, loading, logout } = useAuth();
   const [busy, setBusy] = useState(false);
 
-  if (loading) return <span className="h-5 w-20 animate-pulse rounded bg-ink-100" aria-hidden />;
+  if (loading) return <span className="skeleton-shine h-5 w-20 rounded bg-ink-100" aria-hidden />;
 
   if (!user) {
     return (

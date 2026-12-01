@@ -5,7 +5,7 @@ import { ApiUnavailableError, listDonors, type DonorQuery } from "@/lib/server-a
 
 import { Swap } from "./motion";
 import { HeroSearch } from "./page-hero";
-import { EmptyState, ErrorBox, Skeleton } from "./ui";
+import { EmptyState, ErrorBox, Skeleton, LoadingHint } from "./ui";
 
 const PAGE_SIZE = 20;
 const KINDS = [
@@ -69,7 +69,7 @@ export async function DonorSearchForm({ searchParams }: { searchParams: Promise<
 }
 
 export function DonorSearchFormSkeleton() {
-  return <div aria-hidden className="h-[7.5rem] max-w-2xl animate-pulse rounded-2xl bg-white/10" />;
+  return <div aria-hidden className="skeleton-shine h-[7.5rem] max-w-2xl rounded-2xl bg-white/10" />;
 }
 
 export async function DonorSearch({ searchParams }: { searchParams: Promise<Search> }) {
@@ -178,17 +178,20 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
 
 export function DonorSearchSkeleton() {
   return (
-    <div className="space-y-px overflow-hidden surface">
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 px-4 py-4 sm:px-6">
-          <Skeleton className="size-8 rounded-full" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-4 w-1/2" />
-            <Skeleton className="h-3 w-1/3" />
+    <div className="space-y-3">
+      <LoadingHint />
+      <div className="space-y-px overflow-hidden surface">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3 px-4 py-4 sm:px-6">
+            <Skeleton className="size-8 rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-3 w-1/3" />
+            </div>
+            <Skeleton className="h-4 w-20" />
           </div>
-          <Skeleton className="h-4 w-20" />
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
