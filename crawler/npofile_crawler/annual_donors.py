@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import zipfile
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
@@ -30,13 +31,15 @@ DIRECTION_LABELS = {RECEIVE: "接受", PAY: "支付"}
 _LIST_WORD = r"(?:清冊|名單|名冊)"
 PAY_RE = re.compile(r"(?:支付|支出|捐出|撥付)\S{0,8}?(?:獎助|捐贈|補助|捐助)\S{0,6}?" + _LIST_WORD)
 RECEIVE_RE = re.compile(r"(?:接受|收受|受贈|獲得)\S{0,8}?(?:捐贈|補助|捐款|捐助)\S{0,6}?" + _LIST_WORD)
+# 「接受本會補助(獎助)、捐贈名單清冊」是拿到本會錢的名單＝支付清冊（上海商銀文教基金會，LK-110）
+FROM_US_RE = re.compile(r"(?:接受|獲得|受)(?:本會|本基金會)\S{0,6}?(?:獎助|捐贈|補助|捐助)")
 # 標題只寫「捐贈名單清冊」沒寫方向：當成接受（法條的第一份）
 GENERIC_RE = re.compile(r"捐贈名單" + _LIST_WORD)
 # 每月徵信、芳名錄、徵信錄不是年度清冊，不收（條件確認第 1 條）
 NOT_ANNUAL_RE = re.compile(r"(?<![年\d])\d{1,2}\s*月(?:份)?|月份|月報|季|徵信錄|芳名|收據")
 
 NAME_HEADER_RE = re.compile(r"受[獎補捐]?助者|受贈|受捐|補助單位|補\(?捐\)?助單位|捐[贈助款]者|捐[贈款]人|捐助單位|名稱|姓名|單位|對象")
-AMOUNT_HEADER_RE = re.compile(r"金額|金\s*額|amount", re.I)
+AMOUNT_HEADER_RE = re.compile(r"金額|金\s*額|補助額度|捐[贈助]額度|amount", re.I)  # 萬海：「補助額度」
 # 表頭之外、看起來不像人名或單位名的字（說明列、合計列、計畫名稱）
 NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法")
 MAX_NAME = 60
@@ -48,12 +51,29 @@ LEADING_NO_DATE_RE = re.compile(r"^\d{1,5}\s+(?:\d{2,4}[/.\-]\d{1,2}(?:[/.\-]\d{
 SCANNED_MIN_TEXT = 40
 
 
+# 部分 PDF 用部首區的字（萬海清冊：「⾦額」「⼈」「⺠」「⻑」，LK-111）：看起來一樣，但比對表頭與名稱會失敗。
+# 康熙部首（U+2F00–）NFKC 就會換回一般字；部首補充區（U+2E80–）NFKC 不換，常見的自己對照
+RADICAL_SUPPLEMENT = str.maketrans({
+    "⺟": "母", "⺠": "民", "⻄": "西", "⻑": "長", "⻘": "青", "⻝": "食", "⻤": "鬼", "⻣": "骨", "⻩": "黃",
+    "⻨": "麥", "⻆": "角", "⻅": "見", "⻋": "車", "⻓": "長", "⻔": "門", "⻢": "馬", "⻥": "魚", "⻦": "鳥", "⻬": "齊",
+    "⻮": "齒", "⻯": "龍", "⻳": "龜", "⺁": "厂", "⺅": "亻", "⺮": "竹", "⺶": "羊", "⺼": "肉", "⻊": "足",
+})
+_COMPAT_RE = re.compile(r"[⺀-⿟豈-﫿\U0002f800-\U0002fa1f]")
+
+
+def fold_compat(text: str) -> str:
+    """部首區、相容區的字換回一般的字（其他字不動：全形英數留給 donors.normalize 處理）。"""
+    if not text or not _COMPAT_RE.search(text):
+        return text
+    return _COMPAT_RE.sub(lambda m: unicodedata.normalize("NFKC", m.group(0).translate(RADICAL_SUPPLEMENT)), text)
+
+
 def direction(text: str) -> str | None:
     """標題（連結文字＋檔名）看得出是年度接受／支付清冊就回傳方向；每月徵信、芳名錄回 None。"""
     t = re.sub(r"[\s()（）]", "", text or "")  # 「補(捐)助」→「補捐助」
     if NOT_ANNUAL_RE.search(t):
         return None
-    if PAY_RE.search(t):
+    if PAY_RE.search(t) or FROM_US_RE.search(t):
         return PAY
     if RECEIVE_RE.search(t) or GENERIC_RE.search(t):
         return RECEIVE
@@ -64,6 +84,8 @@ def direction(text: str) -> str | None:
 class RawRow:
     name: str
     amount: int
+    # 一份檔裡接受、支付兩份清冊接著放（海華、金車：「一、接受補助…」「二、支付獎助…」）：這一列在哪一段（看不出是 None）
+    section: str | None = None
 
 
 @dataclass
@@ -87,8 +109,26 @@ def heading_direction(lines: Iterable[str]) -> str | None:
     return None
 
 
+def section_of(text: str) -> str | None:
+    """表格中間的段落標題（「一、接受補助、捐贈名單清冊」「二、支付獎助、捐贈名單清冊」）看得出是哪一段就回傳；
+    同時寫兩種的總標題（「接受補助…清冊及支付獎助…清冊」）看不出是哪一段，回 None。"""
+    t = re.sub(r"[\s()（）]", "", fold_compat(text or ""))
+    if PAY_RE.search(t) and RECEIVE_RE.search(t):
+        return None
+    return heading_direction([text])
+
+
+def by_direction(parsed: "Parsed", fallback: str) -> list[tuple[str, list[RawRow]]]:
+    """一份檔 → [(方向, 那一段的列)…]。分不出段落的整份用檔案標題的方向，標題也看不出就用 fallback（連結文字）。"""
+    default = parsed.heading_direction or fallback
+    groups: dict[str, list[RawRow]] = {}
+    for r in parsed.rows:
+        groups.setdefault(r.section or default, []).append(r)
+    return list(groups.items()) or [(default, [])]
+
+
 def _clean(text: str) -> str:
-    return re.sub(r"\s+", " ", (text or "").replace("　", " ")).strip()
+    return re.sub(r"\s+", " ", fold_compat(text or "").replace("　", " ")).strip()
 
 
 def _name_ok(name: str) -> bool:
@@ -101,6 +141,7 @@ def rows_from_table(table: Iterable[list[str]]) -> tuple[list[RawRow], str | Non
     out: list[RawRow] = []
     name_i = amount_i = None
     heading: list[str] = []
+    section: str | None = None
     for cells in table:
         cells = [_clean(c) for c in cells]
         ni = next((i for i, c in enumerate(cells) if c and NAME_HEADER_RE.search(c) and len(c) <= 20), None)
@@ -111,11 +152,14 @@ def rows_from_table(table: Iterable[list[str]]) -> tuple[list[RawRow], str | Non
         if name_i is None or amount_i is None:
             if len(heading) < HEADING_LINES:
                 heading.append(" ".join(c for c in cells if c))
+            section = section_of(" ".join(c for c in cells if c)) or section
             continue
         name = cells[name_i] if name_i < len(cells) else ""
         amount = money(cells[amount_i]) if amount_i < len(cells) else None
         if amount and _name_ok(name):
-            out.append(RawRow(name, amount))
+            out.append(RawRow(name, amount, section))
+        elif not amount:
+            section = section_of(" ".join(c for c in cells if c)) or section
     return out, heading_direction(heading)
 
 
@@ -144,7 +188,7 @@ def pdf_page_lines(data: bytes, breaks: Iterable[float] = ()) -> Iterator[tuple[
             # 逐字取座標再自己拼：用「框內文字」(get_text_bounded) 會把左右對齊撐開的字重複抓進來
             # （公視：「文化部捐 部捐贈 捐贈」「5 8 6,2 73」）
             chars: list[tuple[float, float, float, str]] = []
-            text = tp.get_text_range()
+            text = fold_compat(tp.get_text_range())  # 一個字換一個字，長度不變，座標照樣對得上
             for k in range(min(tp.count_chars(), len(text))):
                 ch = text[k]
                 if not ch.strip():
@@ -212,8 +256,12 @@ def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list
     out: list[RawRow] = []
     amount_x: float | None = None  # 金額欄表頭的中心
     carry = ""  # 名稱太長折到上一行、這一列名稱格空著時接回去
+    section: str | None = None  # 目前在接受還是支付那一段（RawRow.section）
     for line in lines:
+        line = [(x0, x1, fold_compat(t)) for x0, x1, t in line]
         texts = [t for _, _, t in line]
+        if not any(MONEY_CELL_RE.match(t) for t in texts):
+            section = section_of(" ".join(texts)) or section
         amount_head = [(x0 + x1) / 2 for x0, x1, t in line if AMOUNT_HEADER_RE.search(t) and len(t) <= 20]
         if amount_head and any(NAME_HEADER_RE.search(t) and len(t) <= 20 for t in texts):
             amount_x = amount_head[0]
@@ -237,7 +285,7 @@ def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list
             name = carry  # 名稱折到上一行，這一列名稱格放的是說明（「補助辦理…計畫乙案」）或空的
         carry = ""
         if _name_ok(name):
-            out.append(RawRow(name, amount))
+            out.append(RawRow(name, amount, section))
     return out
 
 

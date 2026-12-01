@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (corporate_gifts, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, mohw, orgsite, procurement, registries,
-               subsidy_stop, swft, twnpos, violations, wabay, websites)
+from . import (corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission, moe_foundations,
+               mohw, orgsite, procurement, registries, subsidy_stop, swft, twnpos, violations, wabay, websites)
 from .http import PoliteClient
 from .items import Item
 
@@ -217,6 +217,19 @@ SOURCES = {
                "每個網址都會打開首頁，寫著組織名稱才收（名冊常有填錯的）。管理員改過官網的不動。"
                "每週一另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是要驗證的網址數",
                options=("orgs", "website_needed", "moenv_api_key", "workers"), own_schedule=True),
+        # LK-110：教育部主管的財團法人把年度清冊上傳到教育部平台（臺北市教育局平台的檔案主機 robots.txt 全擋，不收）
+        Source("moe_donor_lists", moe_foundations.SOURCE_NAME, moe_foundations.PAGE, True, moe_foundations.fetch,
+               "政府公開資料：教育部「教育基金會資訊網」上教育財團法人依財團法人法第 25 條上傳的年度「接受補助、捐贈名單清冊」"
+               "與「支付獎助、捐贈名單清冊」；只收平台標「公開」「部份公開」的，「不公開」與沒填的不下載。基金會名稱跟組織名稱"
+               "完全相同且唯一才收；讀檔、分類、個人門檻與去重同官網的年度清冊。近 5 年，已收過的不再下載；還沒收到檔的（只寫官網沒上傳檔、或新出現的）"
+               "分成 7 組、每晚查一組，同一份每週查一次；「每次最多抓幾筆」算的是清冊份數",
+               data_name=moe_foundations.SOURCE_NAME, options=("since_roc", "orgs", "have", "listed")),
+        # LK-111：管理員在後台維護的「清冊網址」（資助型基金會的支付清冊所在頁），每週回去看有沒有新年度的檔
+        Source("donor_list_urls", donor_list_urls.SOURCE_NAME, "", False, donor_list_urls.fetch,
+               "管理員在後台「清冊網址」登記的年度捐贈名單清冊所在頁（或檔案）：每 7 天回去看一次，頁上新出現的清冊檔才下載；"
+               "讀檔、分類、個人門檻與去重同官網的年度清冊（同一份檔官網爬蟲已收過的，覆蓋同一份、不重複）；"
+               "停用的網址不看。「每次最多抓幾筆」算的是網址數",
+               data_name=orgsite.SOURCE_NAME, options=("since_roc", "list_urls", "have"), every_days=7),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",

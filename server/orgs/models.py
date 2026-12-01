@@ -328,6 +328,27 @@ class AnnualDonorList(models.Model):
         return self.SOURCE_LABELS[self.direction]
 
 
+class DonorListUrl(models.Model):
+    """清冊網址（LK-111）：管理員確認過的年度捐贈名單清冊所在頁（或檔案），爬蟲定期回去看有沒有新年度的檔。
+    只在後台出現；讀出來的清冊與捐款跟官網找到的一樣（AnnualDonorList）。"""
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="donor_list_urls", verbose_name="組織")
+    url = models.URLField("網址", max_length=1000, help_text="清冊所在的網頁（列出各年度清冊的那一頁）或清冊檔案")
+    note = models.CharField("備註", max_length=300, blank=True)
+    active = models.BooleanField("啟用", default=True, help_text="取消勾選：爬蟲不再去看這個網址（已讀進的清冊保留）")
+    created_at = models.DateTimeField("建立時間", auto_now_add=True)
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "清冊網址"
+        verbose_name_plural = "清冊網址"
+        ordering = ["organization_id", "url"]
+        constraints = [models.UniqueConstraint(fields=["organization", "url"], name="uniq_donor_list_url")]
+
+    def __str__(self):
+        return self.url
+
+
 class Grant(SourceMixin):
     """政府對民間團體的補(捐)助（LK-19）：各機關依規定每季公開的核定案件，一行一筆。
     金額是「含累積金額」的核定金額；同一案件下一季的表金額變了就更新同一筆（以 external_id 認）。"""

@@ -34,6 +34,7 @@ from orgs.models import (
     DonationCode,
     Donor,
     DonorListSummary,
+    DonorListUrl,
     FinancialYear,
     Grant,
     OrgDocument,
@@ -82,7 +83,7 @@ def record_source_name(source: CrawlerSource) -> str:
 # orgsite_impact：每週日一次，每次 90 分鐘，接著上次最久沒找的組織（LK-59）
 # org_websites：每週一次，下載幾份公開名冊、逐一連上候選官網驗證（LK-121）
 # orgsite_logo：每週六一次，每次 180 分鐘（約兩千家、每家三到五個請求、每秒一個），沒跑完的下週接著（LK-68）
-DEFAULT_MINUTES = {"mohw_activities": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
+DEFAULT_MINUTES = {"mohw_activities": 120, "moe_donor_lists": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
                    "orgsite_impact": 90, "orgsite_logo": 180,
                    "org_websites": 60}
 
@@ -170,6 +171,11 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values.update(court_registration_options())
                     if "labor_docs" in src.options:
                         values["labor_docs"] = labor_docs(source.key)
+                    if "list_urls" in src.options:  # 管理員登記的清冊網址（LK-111）
+                        urls = DonorListUrl.objects.filter(active=True)
+                        if only_ubns:
+                            urls = urls.filter(organization__ubn__in=only_ubns)
+                        values["list_urls"] = list(urls.order_by("id").values_list("organization__ubn", "url"))
                     if source.key == "orgsite":
                         values.update(orgsite_targets.options(source, only_ubns))
                     if source.key == "orgsite_mission":
