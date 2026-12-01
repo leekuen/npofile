@@ -1,6 +1,6 @@
 // 各頁給搜尋引擎與 AI 讀的 schema.org 結構化資料（LK-148）。
 // 純函式，不碰 React，方便測試；文字與數字都來自頁面上本來就公開的內容（不藏只給爬蟲看的字）。
-import { orgJsonLd, orgSummarySentence } from "./org-seo.ts";
+import { orgFaq, orgJsonLd, orgSummarySentence } from "./org-seo.ts";
 import { categoryMetaDescription, categoryTitle, donorMetaDescription, donorTitle } from "./page-seo.ts";
 import { SITE_NAME, SITE_URL } from "./site.ts";
 import type { CategoryOverview, DonorDetail, OrgDetail } from "./types.ts";
@@ -48,9 +48,9 @@ function webPageLd(
   };
 }
 
-type PageOrg = Parameters<typeof orgJsonLd>[0] & Pick<OrgDetail, "categories" | "logo">;
+type PageOrg = Parameters<typeof orgFaq>[0] & Pick<OrgDetail, "categories" | "logo">;
 
-/** 組織頁：WebPage＋麵包屑（首頁 › 主要領域 › 組織）＋NGO */
+/** 組織頁：WebPage＋麵包屑（首頁 › 主要領域 › 組織）＋NGO＋常見問答（LK-162，跟頁面下方那一區同一份） */
 export function orgPageJsonLd(org: PageOrg, pageUrl: string, title: string): Record<string, unknown> {
   const field = org.categories?.fields?.[0];
   const ngo = orgJsonLd(org, pageUrl);
@@ -70,6 +70,7 @@ export function orgPageJsonLd(org: PageOrg, pageUrl: string, title: string): Rec
         { name: org.name, path: `/orgs/${org.ubn}` },
       ]),
       ngo,
+      faqNode(pageUrl, orgFaq(org)),
     ],
   };
 }
@@ -138,8 +139,11 @@ export function categoryPageJsonLd(c: PageCategory, pageUrl: string): Record<str
 
 /** 常見問答（畫面上看得到的同一份問答） */
 export function faqPageJsonLd(pageUrl: string, faq: { q: string; a: string }[]): Record<string, unknown> {
+  return { "@context": "https://schema.org", ...faqNode(pageUrl, faq) };
+}
+
+function faqNode(pageUrl: string, faq: { q: string; a: string }[]): Record<string, unknown> {
   return {
-    "@context": "https://schema.org",
     "@type": "FAQPage",
     "@id": `${pageUrl}#faq`,
     url: pageUrl,
