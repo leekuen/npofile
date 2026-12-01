@@ -404,12 +404,38 @@ class ApiTests(TestCase):
         share = r.json()
         detail = self.client.get("/api/orgs/11111111").json()
         self.assertEqual(
-            set(share), {"ubn", "name", "has_data", "disclosure_level", "public_raised_5y", "penalty_count_5y"}
+            set(share),
+            {"ubn", "name", "has_data", "disclosure_level", "public_raised_5y", "penalty_count_5y", "penalty_major_count", "penalty_categories"},
         )
-        for key in ("ubn", "name", "has_data", "disclosure_level", "penalty_count_5y"):
+        for key in ("ubn", "name", "has_data", "disclosure_level", "penalty_count_5y", "penalty_major_count"):
             self.assertEqual(share[key], detail[key], key)
         self.assertEqual(share["penalty_count_5y"], 1)
+        # LK-143：類型只數直接顯示的那幾筆（6 年前的一般不算）
+        shown_categories = {p["category"] for p in detail["penalties"] if p["shown"]}
+        self.assertEqual(set(share["penalty_categories"]), shown_categories)
+        self.assertEqual(len(share["penalty_categories"]), 1)
         self.assertEqual(self.client.get("/api/orgs/99999999/share").status_code, 404)
+
+    def test_share_card_penalty_categories_order(self):
+        """LK-143：類型依筆數多到少；輕微與超過 5 年的一般不算，任何時期的重大算"""
+        today = date.today()
+        org = make_org("44444444", name="丁協會")
+        for cat, level, days in [
+            ("environment", "general", 10),
+            ("environment", "general", 20),
+            ("labor", "general", 30),
+            ("fundraising", "minor", 40),
+            ("labor", "general", 365 * 6),
+            ("procurement", "major", 365 * 9),
+        ]:
+            Penalty.objects.create(
+                organization=org, decided_on=today - timedelta(days=days), content="罰", category=cat, level=level,
+                level_source=Penalty.LevelSource.ADMIN,
+            )
+        share = self.client.get("/api/orgs/44444444/share").json()
+        self.assertEqual(share["penalty_count_5y"], 4)
+        self.assertEqual(share["penalty_major_count"], 1)
+        self.assertEqual(share["penalty_categories"], ["environment", "labor", "procurement"])
 
     def test_achievement_rate(self):
         AnnualFundraising.objects.create(organization=self.c, year=period.since_roc_year() + 1, raised=66358, target=1500000)

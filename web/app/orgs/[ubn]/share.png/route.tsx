@@ -9,6 +9,7 @@ import { ImageResponse } from "next/og";
 
 import { levelMedal, levelName } from "@/components/ui";
 import { nameFontSize, OG_MEDAL_COLORS, raisedText } from "@/lib/og-card";
+import { penaltyCategoryText, penaltyLevelText } from "@/lib/org-highlights";
 import { getOrgShareCard } from "@/lib/server-api";
 import { SITE_URL } from "@/lib/site";
 
@@ -16,7 +17,8 @@ const INK = "#0F3A42";
 const MIST = "#EDF6F4";
 const GLASS = "#56C2B0";
 const MUTED = "#4b5f62";
-const ALERT = "#991b1b"; // 有裁罰時跟組織頁摘要卡一樣用紅色（字本身寫了筆數，顏色只是輔助）
+const ALERT = "#991b1b"; // 有重大裁罰：跟組織頁裁罰卡一樣用深紅（字本身寫了等級與筆數，顏色只是輔助）
+const WARN = "#b45309"; // 只有一般裁罰：警示色琥珀（LK-143，同組織頁裁罰卡）
 
 // 社群平台、瀏覽器與中間的快取都可以留一小時；後端資料一天重算一次，不必更即時
 const CACHE_HEADERS = { "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400" };
@@ -51,9 +53,13 @@ async function renderShareImage(ubn: string): Promise<Uint8Array | null> {
   const url = `${new URL(SITE_URL).host}/orgs/${org.ubn}`;
   const nameSize = nameFontSize(org.name);
   const penalized = org.penalty_count_5y > 0;
+  // 裁罰寫出等級與類型（LK-143）：「一般 1 筆」＋小字「勞動法令」；沒有裁罰維持「0 筆」
+  const penaltyValue = penalized ? penaltyLevelText(org.penalty_count_5y, org.penalty_major_count ?? 0) : "0 筆";
+  const penaltyCategory = penalized ? penaltyCategoryText(org.penalty_categories ?? []) : "";
+  const penaltyColor = !penalized ? INK : (org.penalty_major_count ?? 0) > 0 ? ALERT : WARN;
 
-  const strong = ` ${org.name}${levelMedal(level)}${raised ?? ""}${org.penalty_count_5y}筆`;
-  const regular = ` 揭露層級${levelName(level)}近 5 年公開募款裁罰非營利檔案${url}`;
+  const strong = ` ${org.name}${levelMedal(level)}${raised ?? ""}${penaltyValue}`;
+  const regular = ` 揭露層級${levelName(level)}近 5 年公開募款裁罰非營利檔案${url}${penaltyCategory}`;
   const [black, bold, medium, wordmark] = await Promise.all([
     loadFont(org.name, 900),
     loadFont(strong, 700),
@@ -62,10 +68,11 @@ async function renderShareImage(ubn: string): Promise<Uint8Array | null> {
   ]);
   const wordmarkSrc = `data:image/svg+xml;base64,${wordmark.toString("base64")}`;
 
-  const stat = (label: string, value: string, color = INK) => (
+  const stat = (label: string, value: string, color = INK, note = "") => (
     <div style={{ display: "flex", flexDirection: "column" }}>
       <div style={{ fontSize: 26, fontWeight: 500, color: MUTED }}>{label}</div>
       <div style={{ fontSize: 54, fontWeight: 700, color, marginTop: 4 }}>{value}</div>
+      {note && <div style={{ fontSize: 26, fontWeight: 500, color: MUTED, marginTop: 2 }}>{note}</div>}
     </div>
   );
 
@@ -160,7 +167,7 @@ async function renderShareImage(ubn: string): Promise<Uint8Array | null> {
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ display: "flex", gap: 72 }}>
               {raised && stat("近 5 年公開募款", raised)}
-              {stat("裁罰", `${org.penalty_count_5y} 筆`, penalized ? ALERT : INK)}
+              {stat("裁罰", penaltyValue, penaltyColor, penaltyCategory)}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 40 }}>
               <div style={{ fontSize: 26, fontWeight: 500, color: "#5f7276" }}>{url}</div>

@@ -1,7 +1,8 @@
 // 組織頁首屏的重點（LK-104）：狀態徽章、深色數字帶、總覽卡片的結論句。
 // 只陳述數字、不用評價詞，全部由程式依規則組句（票〈數字口徑〉），不用 AI。
 import { formatCompact, formatMoney, formatNumber } from "./format.ts";
-import type { FinancialYear, OrgDetail, Project } from "./types.ts";
+import { PENALTY_CATEGORIES, type PenaltyCategory } from "./penalty-levels.ts";
+import type { FinancialYear, OrgDetail, Penalty, Project } from "./types.ts";
 
 type Org = Pick<
   OrgDetail,
@@ -178,6 +179,69 @@ export function documentRun(org: Pick<Org, "documents">) {
   return { count: org.documents.length, years, run, runFrom: run ? years[run - 1] : null, runTo: years[0] ?? null };
 }
 
+// ── 裁罰的等級與類型（LK-143）───────────────────────────────────────────
+// 數字帶、紀錄卡、meta 描述、分享圖同一套寫法：寫出是哪一級、什麼類型，不只寫「N 筆」。
+// 筆數口徑不變（LK-57）：直接顯示的＝任何時期的重大＋近 5 年的一般，輕微不算。
+
+/** 「重大 1 筆・一般 2 筆」；只有一級就只寫那一級 */
+export function penaltyLevelText(count: number, major: number): string {
+  const general = Math.max(0, count - major);
+  return [major > 0 ? `重大 ${formatNumber(major)} 筆` : "", general > 0 ? `一般 ${formatNumber(general)} 筆` : ""]
+    .filter(Boolean)
+    .join("・");
+}
+
+/** 直接顯示的裁罰有哪幾類：筆數多的在前，同筆數照 PENALTY_CATEGORIES 的順序（跟後端分享圖資料同一套） */
+export function shownPenaltyCategories(penalties: Pick<Penalty, "category" | "shown">[]): PenaltyCategory[] {
+  const counts = new Map<PenaltyCategory, number>();
+  for (const p of penalties) if (p.shown) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+  const order = Object.keys(PENALTY_CATEGORIES);
+  return [...counts.keys()].sort((a, b) => (counts.get(b) as number) - (counts.get(a) as number) || order.indexOf(a) - order.indexOf(b));
+}
+
+/** 一類寫類型名稱；兩類以上寫「勞動法令等 2 類」（第一個是筆數最多的）；沒有就空字串 */
+export function penaltyCategoryText(categories: PenaltyCategory[]): string {
+  const known = categories.filter((c) => c in PENALTY_CATEGORIES);
+  if (!known.length) return "";
+  const first = PENALTY_CATEGORIES[known[0]];
+  return known.length === 1 ? first : `${first}等 ${known.length} 類`;
+}
+
+const NOTE_MAX = 24;
+
+/** 只有 1 筆時的事由摘要：重大的白話狀況（level_note）優先；否則取處分內容「；」後面那段（前面通常是法條），
+ * 沒有「；」就用整段；超過 24 字截斷加「…」。資料沒有乾淨的「事由」欄位，這是從原文取的近似（票的開發備註） */
+export function penaltyNote(p: Pick<Penalty, "content" | "level_note">): string {
+  let text = p.level_note.trim();
+  if (!text) {
+    const content = p.content.trim();
+    const cut = content.indexOf("；");
+    text = (cut >= 0 ? content.slice(cut + 1) : content).trim();
+  }
+  text = text.replace(/[。．.]+$/, "");
+  return text.length > NOTE_MAX ? `${text.slice(0, NOTE_MAX)}…` : text;
+}
+
+export type PenaltySummary = {
+  /** 有重大就是 major（深紅），只有一般是 general（警示色） */
+  tone: "major" | "general";
+  /** 「一般 1 筆・勞動法令」「重大 1 筆・一般 2 筆・勞動法令等 2 類」 */
+  text: string;
+  /** 只有 1 筆時的事由摘要；其他情況 null */
+  note: string | null;
+};
+
+/** 組織頁用：從組織資料組出裁罰卡的副標與摘要；沒有直接顯示的裁罰回 null */
+export function penaltySummary(org: Pick<Org, "penalty_count_5y" | "penalty_major_count" | "penalties">): PenaltySummary | null {
+  const count = org.penalty_count_5y;
+  if (count <= 0) return null;
+  const major = org.penalty_major_count;
+  const shown = (org.penalties ?? []).filter((p) => p.shown);
+  const text = [penaltyLevelText(count, major), penaltyCategoryText(shownPenaltyCategories(shown))].filter(Boolean).join("・");
+  const note = count === 1 && shown.length === 1 ? penaltyNote(shown[0]) || null : null;
+  return { tone: major > 0 ? "major" : "general", text, note };
+}
+
 // ── 深色數字帶 ─────────────────────────────────────────────────────────
 export type StatCell = {
   key: "penalty" | "raised" | "goals" | "docs" | "grants";
@@ -186,23 +250,27 @@ export type StatCell = {
   value: string;
   unit: string;
   sub: string;
-  alert?: boolean;
+  /** 裁罰格（LK-143）：有重大＝alert（深紅），只有一般＝warn（警示色） */
+  tone?: "alert" | "warn";
+  /** 副標下多一行（裁罰只有 1 筆時的事由摘要） */
+  note?: string;
   spark?: number[];
 };
 
-/** 有資料才出，順序：裁罰（紅）> 募款 > 達成 > 年報 > 補助，最多 4 格 */
+/** 有資料才出，順序：裁罰（有重大紅、只有一般警示色）> 募款 > 達成 > 年報 > 補助，最多 4 格 */
 export function statCells(org: Org, today = todayIso()): StatCell[] {
   const cells: StatCell[] = [];
-  if (org.penalty_count_5y > 0) {
-    const major = org.penalty_major_count;
+  const penalty = penaltySummary(org);
+  if (penalty) {
     cells.push({
       key: "penalty",
       tab: "penalties",
       label: "近 5 年裁罰",
       value: formatNumber(org.penalty_count_5y),
       unit: "筆",
-      sub: major > 0 ? `其中重大 ${formatNumber(major)} 筆` : "重大或一般",
-      alert: true,
+      sub: penalty.text,
+      tone: penalty.tone === "major" ? "alert" : "warn",
+      note: penalty.note ?? undefined,
     });
   }
   const raised = org.public_raised.total;

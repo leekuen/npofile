@@ -50,3 +50,15 @@ export const PENALTY_LEVEL_STYLE: Record<PenaltyLevel, string> = {
   general: "bg-red-50 text-red-800 ring-red-300",
   minor: "bg-ink-100 text-ink-700 ring-ink-300",
 };
+
+/** 裁罰類型的名稱（LK-36、LK-67）：裁罰分頁的標籤、組織頁裁罰卡、分享圖都讀這一份（LK-143 從 org-detail 搬來）。
+ * 物件順序＝同筆數時的排序，跟後端 orgs/scoring.py 的 PENALTY_CATEGORY_ORDER 一致 */
+export const PENALTY_CATEGORIES = {
+  labor: "勞動法令",
+  fundraising: "公益勸募",
+  environment: "環境保護",
+  procurement: "政府採購停權",
+  subsidy_stop: "社福補助停止",
+} as const;
+
+export type PenaltyCategory = keyof typeof PENALTY_CATEGORIES;
