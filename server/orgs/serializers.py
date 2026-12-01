@@ -244,6 +244,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     updates = serializers.SerializerMethodField()
     # 標誌（LK-68）：{url, width, height, page_url, manual}；沒有、下架、不再抓取是 null
     logo = serializers.SerializerMethodField()
+    # 官網無法自動讀取（LK-146）："blocked"（擋自動讀取）、"unreachable"（連不上）、讀得到或沒爬過是空字串。
+    # 只給檢核表多一行提示句；日期與技術細節只在後台。不影響層級。
+    site_unreadable = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
@@ -253,7 +256,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "partners", "news", "news_gifts", "updates", "logo", "updated_at", "has_data",
+            "spending", "mission", "impact", "partners", "news", "news_gifts", "updates", "logo", "site_unreadable", "updated_at", "has_data",
         )
 
     def get_grants(self, obj):
@@ -309,6 +312,13 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_logo(self, obj):
         return org_logo.for_org(obj)
+
+    def get_site_unreadable(self, obj):
+        if not obj.website:
+            return ""
+        from crawling.models import OrgSiteCheck  # crawling 依賴 orgs，這裡晚一點才載入
+
+        return OrgSiteCheck.objects.filter(ubn=obj.ubn).values_list("unreadable", flat=True).first() or ""
 
     def get_mission(self, obj):
         """組織理念（LK-54）：官網抓到的要管理員核准才有；優先順序見 orgs/mission.py。"""

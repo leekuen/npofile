@@ -76,8 +76,15 @@ def seen_docs(source: CrawlerSource) -> set[str]:
     return {p.get("document_url") for p in payloads if p.get("document_url")}
 
 
+def record_site_status(ubn: str, unreadable: str) -> None:
+    """記下官網讀不讀得到（LK-146）：讀不到記原因與日期，讀得到就清掉。"""
+    OrgSiteCheck.objects.filter(ubn=ubn).update(
+        unreadable=unreadable, unreadable_at=timezone.now() if unreadable else None)
+
+
 def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
-    return {"targets": targets(only), "extractor": extractor(), "seen_docs": seen_docs(source), "skipped_docs": [0]}
+    return {"targets": targets(only), "extractor": extractor(), "seen_docs": seen_docs(source), "skipped_docs": [0],
+            "site_status": record_site_status}
 
 
 def skipped_note(values: dict) -> str:

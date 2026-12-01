@@ -23,6 +23,13 @@ const SHORT_LABEL: Record<string, string> = {
   report: "年報或成果報告",
 };
 
+// 官網讀不到時（LK-146），這幾項沒找到要多一行提示：本站沒找到不等於組織沒公開
+const SITE_REPORT_CHECKS = new Set(["financial_recent", "report"]);
+const SITE_NOTE: Record<string, string> = {
+  blocked: "這個組織的官網擋自動讀取，本站讀不到；組織可以到",
+  unreachable: "本站最近連不上這個組織的官網，讀不到報告；組織可以到",
+};
+
 // 沒達到時，點過去看得到相關資料的分頁（跟右欄層級卡同一套）
 const CHECK_TAB: Record<string, string> = {
   results_filed: "projects",
@@ -40,7 +47,7 @@ export function dotCount(met: number, total: number) {
   return 1;
 }
 
-const DOT_WORDS = ["未公開", "少部分", "約一半", "大部分", "齊全"];
+const DOT_WORDS = ["沒找到", "少部分", "約一半", "大部分", "齊全"];
 
 function Dots({ n, className = "" }: { n: number; className?: string }) {
   return (
@@ -66,7 +73,7 @@ function Mark({ met }: { met: boolean }) {
       <span aria-hidden className={`w-4 shrink-0 text-center font-bold ${met ? "text-emerald-700" : "text-ink-400"}`}>
         {met ? "✓" : "○"}
       </span>
-      <span className="sr-only">{met ? "已公開：" : "未公開："}</span>
+      <span className="sr-only">{met ? "已公開：" : "本站沒找到："}</span>
     </>
   );
 }
@@ -75,13 +82,14 @@ const CARD =
   "flex h-full w-full flex-col rounded-xl p-3 text-left text-sm ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
 
 /** 一行檢核：狀態、名稱與值；展開看為什麼重要和來源年度 */
-function CheckRow({ check, ubn }: { check: LevelCheck; ubn: string }) {
+function CheckRow({ check, ubn, siteUnreadable }: { check: LevelCheck; ubn: string; siteUnreadable: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   // 有補充說明（例如「已備查 4／4」）就拿它當值，沒有才寫年度
   const hintAsValue = check.met && Boolean(check.hint);
-  const value = !check.met ? "未公開" : check.hint || (check.year ? `民國 ${check.year} 年度` : "已公開");
+  const value = !check.met ? "本站沒找到" : check.hint || (check.year ? `民國 ${check.year} 年度` : "已公開");
   const tab = !check.met ? CHECK_TAB[check.key] : undefined;
+  const siteNote = !check.met && SITE_REPORT_CHECKS.has(check.key) ? SITE_NOTE[siteUnreadable] : undefined;
   return (
     <li className="border-t border-ink-100 py-3 first:border-t-0">
       <button
@@ -102,6 +110,12 @@ function CheckRow({ check, ubn }: { check: LevelCheck; ubn: string }) {
         </span>
         <span className="sr-only">{open ? "收起說明" : "看說明與來源"}</span>
       </button>
+      {siteNote && (
+        <p className="pl-5.5 text-xs text-ink-600">
+          {siteNote}
+          <TextLink href={`/orgs/${ubn}/kit#submit-report`}>組織工具包</TextLink>貼上報告網址。
+        </p>
+      )}
       <div id={id} hidden={!open} className="mt-1 space-y-1 pl-5.5 text-sm">
         {check.why && <p className="text-ink-700">{check.why}</p>}
         <p className="text-xs text-ink-600">
@@ -224,7 +238,7 @@ export function DisclosureChecklist({ org }: { org: OrgDetail }) {
             </p>
             <ul className="mt-1">
               {layer.checks.map((c) => (
-                <CheckRow key={c.key} check={c} ubn={org.ubn} />
+                <CheckRow key={c.key} check={c} ubn={org.ubn} siteUnreadable={org.site_unreadable ?? ""} />
               ))}
             </ul>
           </>

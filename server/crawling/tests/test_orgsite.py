@@ -270,3 +270,38 @@ class CombinedReportTests(TestCase):
         self.assertEqual((d.kind, d.also_report), ("financial", True))
         run_source(self.source, items=[self.item("financial", f"{self.year}年度財務報告 v2")])  # 下次爬到同一份財報
         self.assertTrue(OrgDocument.objects.get().also_report)
+
+
+class SiteUnreadableTests(TestCase):
+    """官網無法自動讀取的標記（LK-146）：爬蟲回報就記原因與日期、讀得到就清掉；前台只拿到原因代碼，層級不變。"""
+
+    def setUp(self):
+        self.org = Organization.objects.create(ubn="52628812", name="家扶", website="https://www.ccf.org.tw/about/x")
+        OrgSiteCheck.objects.create(ubn="52628812", website=self.org.website, checked_at="2026-01-01T00:00Z")
+
+    def test_record_and_clear(self):
+        orgsite_targets.record_site_status("52628812", "blocked")
+        check = OrgSiteCheck.objects.get(ubn="52628812")
+        self.assertEqual(check.unreadable, "blocked")
+        self.assertIsNotNone(check.unreadable_at)
+        orgsite_targets.record_site_status("52628812", "")
+        check.refresh_from_db()
+        self.assertEqual((check.unreadable, check.unreadable_at), ("", None))
+
+    def test_options_pass_callback(self):
+        source = CrawlerSource.objects.get(key="orgsite")
+        self.assertIs(orgsite_targets.options(source)["site_status"], orgsite_targets.record_site_status)
+
+    def test_api_field_and_levels_unchanged(self):
+        before = self.client.get("/api/orgs/52628812").json()
+        self.assertEqual(before["site_unreadable"], "")
+        orgsite_targets.record_site_status("52628812", "blocked")
+        after = self.client.get("/api/orgs/52628812").json()
+        self.assertEqual(after["site_unreadable"], "blocked")
+        self.assertEqual(after["levels"], before["levels"])
+        self.assertEqual(after["disclosure_level"], before["disclosure_level"])
+
+    def test_no_website_means_no_flag(self):
+        orgsite_targets.record_site_status("52628812", "blocked")
+        Organization.objects.filter(ubn="52628812").update(website="")
+        self.assertEqual(self.client.get("/api/orgs/52628812").json()["site_unreadable"], "")

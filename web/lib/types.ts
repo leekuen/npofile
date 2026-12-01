@@ -359,6 +359,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   purposes: string;
   source_links: SourceLink[];
   levels: DisclosureLevels;
+  /** LK-146：官網無法自動讀取——"blocked"（擋自動讀取）、"unreachable"（連不上），讀得到或沒爬過是空字串 */
+  site_unreadable?: "blocked" | "unreachable" | "";
   annual_records: Annual[];
   financials: FinancialYear[];
   spending: YearSpending[];
