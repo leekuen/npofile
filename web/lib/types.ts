@@ -853,3 +853,27 @@ export type PeerFunderRecords = {
     }[];
   }[];
 };
+
+/** 主題落地頁清單（LK-165）：內容夠厚的領域×縣市、有排行的年度 */
+export interface TopicItem {
+  field: string;
+  field_label: string;
+  city: string;
+  /** 活動可查（第 2 層）以上的組織數 */
+  org_count: number;
+}
+
+export interface Topics {
+  topics: TopicItem[];
+  ranking_years: { year: number; org_count: number }[];
+  since_roc_year: number;
+}
+
+/** 年度公益勸募實募排行（LK-165） */
+export interface YearRanking {
+  year: number;
+  org_count: number;
+  total: number;
+  years: number[];
+  top: { ubn: string; name: string; city: string; disclosure_level: number; raised: number }[];
+}

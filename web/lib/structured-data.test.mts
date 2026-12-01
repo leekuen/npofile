@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { categoryPageJsonLd, donorPageJsonLd, faqPageJsonLd, orgPageJsonLd } from "./structured-data.ts";
+import { categoryPageJsonLd, collectionPageJsonLd, donorPageJsonLd, faqPageJsonLd, orgPageJsonLd } from "./structured-data.ts";
 
 type Node = Record<string, unknown>;
 const graph = (ld: Node) => ld["@graph"] as Node[];
@@ -84,4 +84,25 @@ test("FAQPage 的問答數跟輸入一樣", () => {
   const ld = faqPageJsonLd("https://x/for-orgs", [{ q: "問", a: "答" }]);
   assert.equal((ld.mainEntity as Node[]).length, 1);
   assert.equal(ld["@context"], "https://schema.org");
+});
+
+test("主題落地頁（LK-165）：CollectionPage＋ItemList 順序同畫面＋麵包屑", () => {
+  const ld = collectionPageJsonLd("https://x/categories/welfare/taipei", {
+    name: "臺北市的社會福利非營利組織",
+    description: "描述",
+    crumbs: [
+      { name: "社會福利領域的非營利組織", path: "/categories/welfare" },
+      { name: "臺北市", path: "/categories/welfare/taipei" },
+    ],
+    listName: "近 5 年公開募款較多",
+    orgs: [
+      { ubn: "00969129", name: "甲會" },
+      { ubn: "11111111", name: "乙會" },
+    ],
+  });
+  const list = byType(ld, "CollectionPage").mainEntity as Node;
+  assert.deepEqual((list.itemListElement as Node[]).map((i) => [i.position, i.name]), [[1, "甲會"], [2, "乙會"]]);
+  assert.equal((byType(ld, "BreadcrumbList").itemListElement as Node[]).length, 3);
+  const empty = collectionPageJsonLd("https://x/r", { name: "n", description: "d", crumbs: [], listName: "l", orgs: [] });
+  assert.equal(byType(empty, "CollectionPage").mainEntity, undefined);
 });
