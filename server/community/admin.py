@@ -71,9 +71,10 @@ class CommentAdmin(admin.ModelAdmin):
 
 @admin.register(DonorProfile)
 class DonorProfileAdmin(admin.ModelAdmin):
-    list_display = ("display_name", "email", "is_active", "date_joined")
+    list_display = ("display_name", "email", "is_google", "is_active", "date_joined")
+    list_select_related = ("user__google_account",)
     search_fields = ("display_name", "user__email")
-    readonly_fields = ("user",)
+    readonly_fields = ("user", "is_google")
     actions = ["deactivate", "activate"]
 
     def has_add_permission(self, request):
@@ -82,6 +83,11 @@ class DonorProfileAdmin(admin.ModelAdmin):
     @admin.display(description="Email")
     def email(self, obj):
         return obj.user.email
+
+    @admin.display(description="Google 登入", boolean=True)
+    def is_google(self, obj):
+        # LK-163：只顯示是／否，Google 帳號識別碼（sub）不出現在後台
+        return hasattr(obj.user, "google_account")
 
     @admin.display(description="啟用", boolean=True)
     def is_active(self, obj):

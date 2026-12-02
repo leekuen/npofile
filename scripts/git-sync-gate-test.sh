@@ -122,6 +122,10 @@ expect 0 "人在主目錄、(cd 工作區 && git push) → 放行"      "(cd $W 
 expect 0 "人在主目錄、cd 工作區之後還跑了別的才推 → 放行"  "cd $W; make check && git push origin feature/TK-1" "$M"
 expect 0 "相對路徑：git -C ../wt push → 放行"              'git -C ../wt push' "$M"
 expect 0 "相對路徑：cd ../wt && git push → 放行"           'cd ../wt && git push' "$M"
+# 框架 v5.1.1：Windows 的 Python 3.13 起不把 /c/…、/tmp/… 當絕對路徑，會接到 C:\… 的執行目錄後面而對不到。
+# 執行目錄故意給 Windows 寫法、而且不存在：路徑沒當絕對路徑的話會一路退回主目錄（落後）而被擋。
+expect 0 "執行目錄是 C:/ 寫法、git -C 斜線開頭的絕對路徑 → 照 -C，放行" "git -C $W push" 'C:/nowhere'
+expect 0 "執行目錄是 C:/ 寫法、cd 斜線開頭的絕對路徑 → 照 cd，放行"    "cd $W && git push" 'C:/nowhere'
 expect 0 "路徑有空白、用雙引號包 → 放行"                   "git -C \"$S\" push" "$M"
 expect 0 "路徑有空白、用單引號包 → 放行"                   "cd '$S' && git push" "$M"
 expect 0 "git 的其他全域選項夾在中間 → 放行"               "git --no-pager -C $W push" "$M"

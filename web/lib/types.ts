@@ -430,8 +430,14 @@ export interface OrgImpact {
 
 export interface Me {
   email: string;
+  /** 還沒設定時是空字串（needs_display_name） */
   display_name: string;
   is_staff: boolean;
+  /** 用 Google 帳號登入（LK-163）；舊 Email＋密碼帳號還沒綁時是 false，不能留言 */
+  google: boolean;
+  needs_display_name: boolean;
+  /** 第一次登入時預填的 Google 名字（只在 needs_display_name 時有值） */
+  suggested_name: string;
 }
 
 export interface CommentRow {

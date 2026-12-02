@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, api } from "@/lib/client-api";
@@ -9,6 +7,8 @@ import { formatDateTime } from "@/lib/format";
 import type { CommentRow } from "@/lib/types";
 
 import { useAuth } from "./auth-provider";
+import { DisplayNameForm } from "./display-name-form";
+import { GOOGLE_CLIENT_ID, GoogleSignIn, LegalNotice } from "./google-sign-in";
 
 const MAX = 1000;
 
@@ -20,7 +20,6 @@ const STATUS_STYLE: Record<CommentRow["status"], string> = {
 
 export function Comments({ ubn }: { ubn: string }) {
   const { user, loading: authLoading } = useAuth();
-  const pathname = usePathname();
   const [rows, setRows] = useState<CommentRow[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [body, setBody] = useState("");
@@ -93,7 +92,19 @@ export function Comments({ ubn }: { ubn: string }) {
         留言
       </h2>
 
-      {authLoading ? null : user ? (
+      {authLoading ? null : !GOOGLE_CLIENT_ID && !user?.is_staff ? (
+        <p className="rounded-xl bg-ink-100 px-4 py-3 text-sm text-ink-700">留言功能暫停中。</p>
+      ) : user && user.needs_display_name ? (
+        <div className="space-y-3 rounded-xl bg-ink-100 px-4 py-3">
+          <p className="text-sm font-medium text-ink-800">留言前先設定顯示名稱</p>
+          <DisplayNameForm />
+        </div>
+      ) : user && !user.google && !user.is_staff ? (
+        <div className="space-y-3 rounded-xl bg-ink-100 px-4 py-3">
+          <p className="text-sm text-ink-700">請改用 Google 帳號登入後再留言（同一個 Email 會沿用原本的帳號）。</p>
+          <GoogleSignIn />
+        </div>
+      ) : user ? (
         <form onSubmit={submit} className="space-y-2">
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-ink-700">分享你的捐款經驗或疑問</span>
@@ -131,12 +142,11 @@ export function Comments({ ubn }: { ubn: string }) {
           )}
         </form>
       ) : (
-        <p className="rounded-xl bg-ink-100 px-4 py-3 text-sm text-ink-700">
-          <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="text-brand-800 underline underline-offset-2">
-            登入
-          </Link>
-          後才能留言。
-        </p>
+        <div className="space-y-3 rounded-xl bg-ink-100 px-4 py-3">
+          <p className="text-sm text-ink-700">用 Google 帳號登入後才能留言。</p>
+          <GoogleSignIn />
+          <LegalNotice />
+        </div>
       )}
 
       {loadError ? (
