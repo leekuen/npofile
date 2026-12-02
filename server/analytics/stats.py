@@ -2,13 +2,13 @@
 
 from datetime import timedelta
 
-from django.db.models import Count
+from django.db.models import Avg, Count, Max
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from orgs.models import Organization
 
-from .models import PageView
+from .models import PageView, SearchQuery
 
 PERIODS = (7, 30, 90)
 
@@ -85,6 +85,29 @@ def country_name(code: str) -> str:
     if not code:
         return "未知"
     return COUNTRY_NAMES.get(code, code)
+
+
+def search_terms(start_day, limit: int = 30) -> dict:
+    """搜尋字（LK-182）：熱門（次數、平均結果數）與零結果（次數、最後一次時間），各前 limit 個。
+    一筆＝一位訪客一天搜一次這個字（翻頁、換篩選不重複算）。"""
+    qs = SearchQuery.objects.filter(day__gte=start_day)
+    top = list(
+        qs.values("query").annotate(n=Count("id"), avg=Avg("result_count")).order_by("-n", "query")[:limit]
+    )
+    for r in top:
+        r["avg"] = round(r["avg"] or 0)
+    zero = list(
+        qs.filter(result_count=0)
+        .values("query")
+        .annotate(n=Count("id"), last=Max("created_at"))
+        .order_by("-n", "-last", "query")[:limit]
+    )
+    return {
+        "total": qs.count(),
+        "zero_total": qs.filter(result_count=0).count(),
+        "top": top,
+        "zero": zero,
+    }
 
 
 def summary(days: int) -> dict:
@@ -168,6 +191,7 @@ def summary(days: int) -> dict:
         "views": views,
         "ai": ai,
         "badge": badge,
+        "search": search_terms(start_day),
         "visitors": visitors,
         "per_visitor": round(views / visitors, 1) if visitors else 0,
         "mobile_share": mobile_share,

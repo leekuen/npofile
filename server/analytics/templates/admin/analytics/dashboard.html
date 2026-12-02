@@ -86,6 +86,32 @@
     </div>
 
     <div class="pv-box">
+      <h2>熱門搜尋字（前 30）</h2>
+      {% if s.search.top %}
+      <table class="pv-table">
+        <tr><td class="pv-note">關鍵字</td><td class="num pv-note">次數</td><td class="num pv-note">平均結果數</td></tr>
+        {% for r in s.search.top %}
+        <tr><td class="path"><a href="/?q={{ r.query|urlencode }}" target="_blank" rel="noopener">{{ r.query }}</a></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.avg|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間還沒有人用關鍵字搜尋。</div>{% endif %}
+      <div class="pv-note">首頁與查資料庫的組織搜尋，共 {{ s.search.total|intcomma }} 次。同一位訪客同一天搜同一個字只算一次（翻頁、換篩選不重複算）；平均結果數是每次搜尋找到幾個組織。</div>
+    </div>
+
+    <div class="pv-box">
+      <h2>搜不到的字（前 30）</h2>
+      {% if s.search.zero %}
+      <table class="pv-table">
+        <tr><td class="pv-note">關鍵字</td><td class="num pv-note">次數</td><td class="num pv-note">最後一次</td></tr>
+        {% for r in s.search.zero %}
+        <tr><td class="path"><a href="/?q={{ r.query|urlencode }}" target="_blank" rel="noopener">{{ r.query }}</a></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.last|date:"m/d H:i" }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間沒有找不到結果的搜尋。</div>{% endif %}
+      <div class="pv-note">共 {{ s.search.zero_total|intcomma }} 次搜尋找不到任何組織：可能是缺資料、名稱的別名沒收，或打錯字。</div>
+    </div>
+
+    <div class="pv-box">
       <h2>從哪裡來</h2>
       <table class="pv-table">
         <tr><td>直接開啟／站內（沒有外站來源）</td><td class="num">{{ s.direct|intcomma }}</td></tr>
@@ -156,7 +182,7 @@
 
   <p class="pv-note">
     開始記錄：{% if s.first_at %}{{ s.first_at|date:"Y/m/d H:i" }}，累計 {{ s.total_all_time|intcomma }} 次瀏覽{% else %}還沒有任何紀錄{% endif %}。
-    不存 IP、不設 cookie；機器人與 10 秒內重複的同一頁不算；紀錄保留 400 天。<br>
+    不存 IP、不設 cookie；機器人與 10 秒內重複的同一頁不算；瀏覽與搜尋紀錄都保留 400 天。<br>
     自己人不算：登入後台的管理員看前台不記；任一瀏覽器打開一次 <code>/?notrack=1</code> 之後就不再記（<code>/?notrack=0</code> 恢復）。
   </p>
 </div>
