@@ -226,7 +226,14 @@ async function AboutBody() {
             </li>
           ))}
         </ul>
-        <p>資料以各來源公告為準；發現與來源不符時，以來源為準。</p>
+        <p>
+          政府開放資料依《政府資料開放授權條款－第 1 版》利用，提供機關即上面列的各機關。資料以各來源公告為準；發現與來源不符時，以來源為準。
+          本站的角色與引用方式見
+          <TextLink href="/terms" className="ml-1">
+            服務條款
+          </TextLink>
+          。
+        </p>
       </Section>
 
       <Section id="ai" title="哪些內容是程式或 AI 整理的">
@@ -361,6 +368,13 @@ async function AboutBody() {
           <li>匿名、「善心人士」，以及超商、電商、行動支付平台代收的小額捐款，不列名稱。</li>
           <li>收據編號不公開。</li>
         </ul>
+        <p>
+          公開姓名的依據，以及本人怎麼申請不在本站顯示，見
+          <TextLink href="/privacy#public-names" className="ml-1">
+            隱私權政策
+          </TextLink>
+          。
+        </p>
       </Section>
     </div>
   );
