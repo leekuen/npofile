@@ -21,7 +21,7 @@ def fill_websites(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('orgs', '0046_lk169_website_cleanup'),
+        ('orgs', '0047_lk177_platform_logos'),
     ]
 
     operations = [
