@@ -144,7 +144,7 @@ class DonorListUrlInline(admin.TabularInline):
 
     model = DonorListUrl
     extra = 0
-    fields = ("url", "note", "active")
+    fields = ("url", "reader", "note", "active")
 
 
 class OrgAliasInline(admin.TabularInline):
