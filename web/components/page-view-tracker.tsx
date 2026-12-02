@@ -26,6 +26,18 @@ function readOptOut(): [boolean, "on" | "off" | null] {
   }
 }
 
+/** 這個瀏覽器是不是自己人（開過 ?notrack=1）：只讀，不改設定。搜尋紀錄（LK-182）也照這個不送 */
+export function trackingOff(): boolean {
+  try {
+    const flag = new URLSearchParams(location.search).get("notrack");
+    if (flag === "1") return true;
+    if (flag === "0") return false;
+    return localStorage.getItem(OPT_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function send(path: string, referrer: string, utm = "") {
   const body = JSON.stringify({ path, referrer, utm });
   try {

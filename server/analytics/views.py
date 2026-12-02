@@ -5,9 +5,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from npofile import ratelimit
-from npofile.ratelimit import PageViewThrottle
+from npofile.ratelimit import PageViewThrottle, SearchQueryThrottle
 
-from .tracking import record
+from .tracking import record, record_search
 
 MAX_BODY = 2048
 
@@ -24,4 +24,20 @@ def page_view(request):
             data = None
         if isinstance(data, dict):
             record(request, data)
+    return HttpResponse(status=204)
+
+
+def _json_body(request):
+    try:
+        return json.loads(request.body or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
+@csrf_exempt  # 同 page_view：sendBeacon 帶不了 CSRF token
+@require_POST
+def search_query(request):
+    """前台關鍵字搜尋出結果後送一次（LK-182）：{q, count}。不管記或不記都回 204。"""
+    if len(request.body) <= MAX_BODY and ratelimit.check(SearchQueryThrottle, request) is None:
+        record_search(request, _json_body(request))
     return HttpResponse(status=204)

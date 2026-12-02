@@ -9,6 +9,7 @@ import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
 import { PenaltyFilter } from "./penalty-filter";
+import { SearchTracker } from "./search-tracker";
 import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
@@ -220,6 +221,8 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
       <h2 id="org-list-title" className="sr-only">
         組織列表
       </h2>
+      {/* LK-182：有關鍵字就記一筆搜尋（後台看熱門與搜不到的字），不顯示任何東西 */}
+      {query.q && <SearchTracker q={query.q} count={page.count} />}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="mr-1 text-ink-700">
           共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個組織

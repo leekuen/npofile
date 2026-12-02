@@ -108,6 +108,12 @@ class PageViewThrottle(IPRateThrottle):
     scope = "pv"
 
 
+class SearchQueryThrottle(IPRateThrottle):
+    """前台搜尋紀錄（LK-182）：同一真實 IP 每分鐘最多 30 次，超過靜默不記。"""
+
+    scope = "sq"
+
+
 class CommentCreateThrottle(RealIPMixin, UserRateThrottle):
     scope = "comment_create"
 
