@@ -119,9 +119,11 @@ jobs:
           # 先備好 updater 的映像檔與腳本（上一個 commit 不一定有它們）
           docker compose --profile autoupdate build updater
           cp docker/auto-update.sh /tmp/auto-update.sh
+          # scheduler 一啟動就在背景跑 sync_esg --if-empty 等工作，updater 預設會等它們跑完才更新（LK-44）；
+          # 這裡測的是「抓到新版並重建」，不測等待（那段在 docker/auto-update-test.sh），所以 AUTO_UPDATE_MAX_WAIT=0 不等（LK-181）
           git reset -q --hard HEAD~1
           echo "退回：$(git log -1 --format='%h %s')"
-          docker run --rm -v "$PWD:$PWD" -w "$PWD" -v /var/run/docker.sock:/var/run/docker.sock             -v /tmp/auto-update.sh:/auto-update.sh:ro -e AUTO_UPDATE_BRANCH="$GITHUB_REF_NAME"             --entrypoint sh npofile-updater /auto-update.sh --once
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" -v /var/run/docker.sock:/var/run/docker.sock             -v /tmp/auto-update.sh:/auto-update.sh:ro -e AUTO_UPDATE_BRANCH="$GITHUB_REF_NAME" -e AUTO_UPDATE_MAX_WAIT=0             --entrypoint sh npofile-updater /auto-update.sh --once
           echo "updater 之後：$(git log -1 --format='%h %s')"
           # updater 抓的是分支「現在」最新的：測試跑的這幾分鐘內分支又推了新提交，就會比這次測的還新，那也是對的
           git merge-base --is-ancestor "$new" HEAD
@@ -130,7 +132,7 @@ jobs:
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080$p"); echo "$code $p"; [ "$code" = 200 ]
           done
           echo "已是最新時再跑一次（應該什麼都不做）："
-          docker compose --profile autoupdate run --rm -e AUTO_UPDATE_BRANCH="$GITHUB_REF_NAME" updater --once
+          docker compose --profile autoupdate run --rm -e AUTO_UPDATE_BRANCH="$GITHUB_REF_NAME" -e AUTO_UPDATE_MAX_WAIT=0 updater --once
 
       - name: 失敗時印紀錄
         if: failure()

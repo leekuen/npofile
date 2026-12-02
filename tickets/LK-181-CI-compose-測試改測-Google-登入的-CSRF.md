@@ -30,6 +30,7 @@ LK-163 把前台密碼登入關掉（`/api/auth/login` 回 410 gone）後，`doc
   - 帶 csrftoken＋Origin：不能是 403（CSRF 過關），回應要是 `google_disabled`（CI 沒設 GOOGLE_CLIENT_ID）或 `invalid_token`（有設時假 credential）。
   - 不帶 token：必須 403。
 - 另驗密碼登入 `POST /api/auth/login` 回 410 且 code 為 `gone`（確認沒被加回來）。
+- 「自動更新」步驟：CI 兩次呼叫 updater 都加 `AUTO_UPDATE_MAX_WAIT=0`。原因：scheduler 啟動就背景跑 `sync_esg --if-empty`／`run_crawl_requests`，updater 照 LK-44 設計看到排程工作在跑就延後更新，測試時快時慢地失敗（CSRF 修好後才露出來，x86 與 ARM 都碰過）。等待邏輯本身由 `docker/auto-update-test.sh` 測。
 - 欄位權限：不涉及。
 
 ## 條件確認
@@ -47,7 +48,7 @@ LK-163 把前台密碼登入關掉（`/api/auth/login` 回 410 gone）後，`doc
 
 ## 邊界（明確不做什麼）
 
-- 不把密碼登入加回來；不改後端登入程式。
+- 不把密碼登入加回來；不改後端登入程式；不改 updater 正式站的等待行為（只改 CI 呼叫參數）。
 
 ## 開發備註（/dev 填寫）
 
