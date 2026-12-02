@@ -938,3 +938,24 @@ export interface WatchInfo {
   email: string;
   follows: { ubn: string; name: string; followed_at: string; last_notified_at: string | null }[];
 }
+
+/** 組織認領（LK-193）：只有申請人本人拿得到自己的那筆 */
+export type OrgClaimStatus = "pending_code" | "pending_review" | "approved" | "rejected" | "revoked";
+
+export interface OrgClaimState {
+  /** 組織官網的網域；沒有官網或在共用平台上是空字串（只能走管理員核准） */
+  domain: string;
+  /** 站上有設寄信（沒有就一律管理員核准） */
+  mail_enabled: boolean;
+  claim: {
+    name: string;
+    email: string;
+    method: "domain" | "manual";
+    status: OrgClaimStatus;
+    status_label: string;
+    reason: string;
+    created_at: string;
+    /** 還要幾秒才能重寄驗證碼 */
+    resend_wait: number;
+  } | null;
+}

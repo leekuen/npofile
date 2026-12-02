@@ -179,6 +179,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "api": "120/min",
         "comment_create": "3/min",
+        "claim_send": "5/hour",  # 組織認領送出申請／重寄驗證碼（LK-193）
         "auth": "10/min",
         "report_create": "10/hour",
         "pv": "60/min",
