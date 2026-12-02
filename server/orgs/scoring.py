@@ -70,7 +70,7 @@ def with_penalty_count(qs: QuerySet[Organization]) -> QuerySet[Organization]:
 
 
 # 裁罰類型的排序（LK-143）：筆數多的在前，同筆數照這個順序；跟前台 web/lib/penalty-levels.ts 的 PENALTY_CATEGORIES 同一份順序
-PENALTY_CATEGORY_ORDER = ["labor", "fundraising", "environment", "procurement", "subsidy_stop"]
+PENALTY_CATEGORY_ORDER = ["labor", "fundraising", "environment", "procurement", "subsidy_stop", "child_welfare"]
 
 
 def shown_penalty_categories(org: Organization) -> list[str]:

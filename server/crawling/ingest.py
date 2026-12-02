@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
-from npofile_crawler import judicial, labor, orgsite
+from npofile_crawler import child_welfare, judicial, labor, orgsite
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -1098,6 +1098,8 @@ def _penalty_hit(matcher: OrgMatcher, d: dict):
     hit = matcher.match(name) if name else None
     if hit is None and (op := labor.operator_name(name)):
         hit = matcher.match(op)
+    if hit is None and (parent := child_welfare.parent_name(name)):  # 兒少機構「某某團契附設…」歸母法人（LK-172）
+        hit = matcher.match(parent)
     return hit
 
 
