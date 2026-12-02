@@ -22,7 +22,7 @@ CN 組織頁的「Beacon Report」是整頁最清楚的地方：
 
 ### 參照畫面
 
-使用者 2026-11-30：要求研究 charitynavigator.org 的標籤格式、呈現方式和畫面，接著要「搭配你看到的畫面」開票，並平行開發。截圖放在 `docs/reference/charitynavigator/`（本機原檔：`C:\Users\Leekuen\Projects\donorhelps\reference-cn\`）。開發分支要把本票用到的截圖一起提交。
+使用者 2026-11-30：要求研究 charitynavigator.org 的標籤格式、呈現方式和畫面，接著要「搭配你看到的畫面」開票，並平行開發。截圖只留在本機 `donorhelps/reference-cn/`（第三方網站截圖不放公開 repo，LK-159 移出）。開發分支要把本票用到的截圖一起提交。
 
 - `cn-02-beacon-report-sticky-bar.jpg`：四個面向卡片，每個子項前面有 ●●●● 四點。上方圖例是 Great／Good／Needs Improvement／Poor／Incomplete，虛線代表 Additional Information。
 - `cn-03-metric-rows-source.jpg`、`cn-04-financial-health-metric.jpg`：指標表（SCORE｜METRIC: 值）。展開後有一句說明，加上「Source: Public data from IRS Form 990. Fiscal Year 2025.」。
