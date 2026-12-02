@@ -77,12 +77,17 @@ const junyi = {
   financials: [],
   grants: [],
   since_roc_year: 111,
+  has_data: true,
 };
 
 test("均一：兩顆徽章、數字帶 3 格（募款、達成、年報）", () => {
   assert.deepEqual(
     statusBadges(junyi).map((b) => b.text),
-    ["近 5 年 5 次勸募成果都已備查", "近 5 年沒有重大或一般裁罰"],
+    ["近 5 年 5 次勸募成果都已備查", "本站查的 6 個裁罰來源沒有近 5 年重大或一般紀錄"],
+  );
+  assert.deepEqual(
+    statusBadges(junyi).map((b) => b.tone),
+    ["ok", "ok"],
   );
   const cells = statCells(junyi, TODAY);
   assert.deepEqual(cells.map((c) => c.key), ["raised", "goals", "docs"]);
@@ -130,6 +135,14 @@ test("raisedByYear 從第一個有錢的年度起，中間的 0 年保留", () =
     ],
   });
   assert.deepEqual(rows.map((r) => r.year), [111, 112, 113]);
+});
+
+// LK-183：沒資料的組織（正式站 9 成以上）查不到裁罰，不打綠勾、不寫成「沒有裁罰」
+test("沒資料的組織：裁罰徽章灰色、寫查了幾個來源", () => {
+  const empty = { ...junyi, has_data: false, projects: [], levels: { results_due: 0, results_filed: 0 } as never };
+  assert.deepEqual(statusBadges(empty), [
+    { key: "penalty", text: "本站查的 6 個裁罰來源都沒有找到紀錄", tab: "penalties", tone: "neutral" },
+  ]);
 });
 
 test("有逾期備查：不出備查徽章，紀錄卡寫 N 次中 M 次逾期備查", () => {

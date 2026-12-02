@@ -9,7 +9,7 @@ import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSour
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
-import { GRANT_AGENCIES } from "@/lib/sources";
+import { GRANT_AGENCIES, noPenaltyText, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type {
   CourtRegistration,
   Grant,
@@ -1405,8 +1405,9 @@ function GrantsTab({ grants }: { grants: Grant[] }) {
 function PenaltiesTab({ org }: { org: OrgDetail }) {
   if (org.penalties.length === 0) {
     return (
-      <EmptyState title="目前沒有收錄到受裁罰紀錄">
-        已查過的來源沒有這個組織的裁罰公告；收錄範圍以頁尾列出的資料來源為準。
+      // LK-183：查不到不等於沒有，寫出查了哪些來源
+      <EmptyState title={noPenaltyText(false)}>
+        本站沒有收錄的機關公告不在內。<TextLink href={PENALTY_SOURCES_HREF}>查了哪些來源</TextLink>
       </EmptyState>
     );
   }
@@ -1431,7 +1432,7 @@ function PenaltiesTab({ org }: { org: OrgDetail }) {
           ))}
         </ul>
       ) : (
-        <p className="surface px-4 py-3 font-medium text-ink-900">近 5 年沒有重大或一般的裁罰紀錄</p>
+        <p className="surface px-4 py-3 font-medium text-ink-900">{noPenaltyText(true)}</p>
       )}
       {others.length > 0 && (
         <details className="group/others surface px-4 py-3">

@@ -306,6 +306,7 @@ class OrgDetail(V1View):
             "name": org.name, "ubn": org.ubn, "city": org.city, "status": org.status,
             "status_label": org.get_status_display(), "public_raised": raised,
             "grants": [{"amount": g.amount} for g in grants],
+            "has_data": org.has_data,
             "penalty_count_5y": org.penalty_count_5y, "penalty_major_count": org.penalty_major_count,
             # 只預先載入了直接顯示的那幾筆，全部都是 shown
             "penalties": [{"category": c, "shown": True} for c in penalty_categories],
