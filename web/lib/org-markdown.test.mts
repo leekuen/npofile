@@ -29,6 +29,7 @@ const org = {
   corporate_donors: [{ name: "甲公司", kind_label: "企業", total: 900, count: 2 }] as never,
   categories: { fields: [{ code: "welfare", label: "社會福利", subs: [] }], targets: [] } as never,
   since_roc_year: 111,
+  has_data: true,
 };
 
 test("Markdown 版有標題、摘要、各節表格與引用建議", () => {
@@ -45,5 +46,8 @@ test("Markdown 版有標題、摘要、各節表格與引用建議", () => {
 
 test("沒有裁罰時寫一句話", () => {
   const md = orgMarkdown({ ...org, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
-  assert.match(md, /## 裁罰紀錄\n\n近 5 年沒有重大或一般裁罰紀錄。/);
+  assert.match(md, /## 裁罰紀錄\n\n本站查的 6 個裁罰來源沒有近 5 年重大或一般紀錄（查了哪些來源見\[資料從哪來\]\(https:\/\/x\/about#sources\)）。/);
+  // LK-183：沒資料的組織
+  const empty = orgMarkdown({ ...org, has_data: false, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
+  assert.match(empty, /## 裁罰紀錄\n\n本站查的 6 個裁罰來源都沒有找到紀錄/);
 });

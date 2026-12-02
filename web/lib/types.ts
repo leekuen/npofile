@@ -928,3 +928,13 @@ export interface YearRanking {
   years: number[];
   top: { ubn: string; name: string; city: string; disclosure_level: number; raised: number }[];
 }
+
+/** 我的關注（LK-187）：只有本人拿得到，不含關注人數 */
+export type WatchFrequency = "weekly" | "daily" | "off";
+
+export interface WatchInfo {
+  frequency: WatchFrequency;
+  /** 通知寄到哪（Google 登入的 Email） */
+  email: string;
+  follows: { ubn: string; name: string; followed_at: string; last_notified_at: string | null }[];
+}

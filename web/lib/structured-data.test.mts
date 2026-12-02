@@ -24,6 +24,7 @@ const org = {
   penalty_major_count: 0,
   penalties: [] as never,
   updated_at: "2026-11-30T03:00:00+08:00",
+  has_data: true,
   categories: { fields: [{ code: "welfare", label: "社會福利", subs: [] }], targets: [] } as never,
   logo: { url: "/api/orgs/00969129/logo" } as never,
   since_roc_year: 111,

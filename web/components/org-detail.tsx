@@ -10,7 +10,7 @@ import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { LEVEL_DISCLAIMER } from "@/lib/disclaimers";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
-import { GRANT_AGENCIES } from "@/lib/sources";
+import { GRANT_AGENCIES, noPenaltyText, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type {
   CourtRegistration,
   Grant,
@@ -24,6 +24,7 @@ import type {
 
 import { OrgCategoryTags } from "./categories";
 import { OrgAvatar } from "./org-avatar";
+import { OrgGive } from "./org-give";
 import { Comments } from "./comments";
 import { ReportForm } from "./report-form";
 import { FinancialChart, TrendChart } from "./financial-chart";
@@ -35,6 +36,7 @@ import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { OrgTabs } from "./org-tabs";
+import { FollowButton } from "./follow-button";
 import { RecommendCardButton } from "./recommend-card-modal";
 import { canRecommendOrg } from "@/lib/recommend-card";
 import { financeFigures, latestContributions, raisedByYear } from "@/lib/org-highlights";
@@ -172,11 +174,11 @@ export async function OrgDetailView({
             </div>
             {org.mission && <MissionBlurb mission={org.mission} />}
             <BasicInfo org={org} />
-            {canRecommendOrg(org) && (
-              <div className="pt-0.5">
-                <RecommendCardButton ubn={org.ubn} orgName={org.name} />
-              </div>
-            )}
+            <OrgGive org={org} />
+            <div className="flex flex-wrap items-start gap-2 pt-0.5">
+              <FollowButton ubn={org.ubn} />
+              {canRecommendOrg(org) && <RecommendCardButton ubn={org.ubn} orgName={org.name} />}
+            </div>
             {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
             {org.court_dissolution && (
               <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-red-900">
@@ -1407,8 +1409,9 @@ function GrantsTab({ grants }: { grants: Grant[] }) {
 function PenaltiesTab({ org }: { org: OrgDetail }) {
   if (org.penalties.length === 0) {
     return (
-      <EmptyState title="目前沒有收錄到受裁罰紀錄">
-        已查過的來源沒有這個組織的裁罰公告；收錄範圍以頁尾列出的資料來源為準。
+      // LK-183：查不到不等於沒有，寫出查了哪些來源
+      <EmptyState title={noPenaltyText(false)}>
+        本站沒有收錄的機關公告不在內。<TextLink href={PENALTY_SOURCES_HREF}>查了哪些來源</TextLink>
       </EmptyState>
     );
   }
@@ -1435,7 +1438,7 @@ function PenaltiesTab({ org }: { org: OrgDetail }) {
           ))}
         </ul>
       ) : (
-        <p className="surface px-4 py-3 font-medium text-ink-900">近 5 年沒有重大或一般的裁罰紀錄</p>
+        <p className="surface px-4 py-3 font-medium text-ink-900">{noPenaltyText(true)}</p>
       )}
       {others.length > 0 && (
         <details className="group/others surface px-4 py-3">
