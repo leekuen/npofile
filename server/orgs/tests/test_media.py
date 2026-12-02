@@ -185,3 +185,18 @@ class MediaApiTests(TestCase):
         staff = APIClient()
         staff.force_authenticate(get_user_model().objects.create_user("s", "s@x.com", is_staff=True))
         self.assertEqual(self.upload(client=staff).status_code, 201)
+
+
+class MediaAdminTests(TestCase):
+    def test_admin_lists_consent_record(self):
+        org = Organization.objects.create(ubn="12345678", name="好好基金會")
+        admin = get_user_model().objects.create_superuser("root", "root@x.com", "pw-Strong-123")
+        data, w, h = media.process(png_bytes(), OrgMedia.Kind.PHOTO)
+        from django.utils import timezone
+
+        m = OrgMedia.objects.create(organization=org, kind="photo", image=data, sha256=media.sha(data), width=w, height=h,
+                                    uploaded_by=admin, consent_rights=True, consent_people=True,
+                                    consent_at=timezone.now(), consent_ip="198.51.100.7")
+        self.client.force_login(admin)
+        self.assertEqual(self.client.get("/admin/orgs/orgmedia/").status_code, 200)
+        self.assertContains(self.client.get(f"/admin/orgs/orgmedia/{m.pk}/change/"), "198.51.100.7")
