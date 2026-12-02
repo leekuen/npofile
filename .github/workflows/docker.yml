@@ -76,14 +76,21 @@ jobs:
           B=http://127.0.0.1:8080
           curl -fsS -c cj -b cj -o /dev/null "$B/api/auth/csrf"
           T=$(awk '$6=="csrftoken"{print $7}' cj)
+          # LK-163 起密碼登入關了，改打 Google 登入（/api/auth/google）：帶 token 要過得了 CSRF、走到登入本身
+          # （測試 .env 沒設 GOOGLE_CLIENT_ID → google_disabled；有設 → 假 credential 被當 invalid_token）
           body=$(curl -s -b cj -H 'Content-Type: application/json' -H "X-CSRFToken: $T" -H "Origin: https://npofile.example" \
-            -d '{"email":"nobody@example.invalid","password":"wrong-password-xyz"}' "$B/api/auth/login")
+            -d '{"credential":"not-a-real-token"}' "$B/api/auth/google")
           echo "$body"
-          echo "$body" | grep -q invalid_credentials
+          echo "$body" | grep -qE '"code":"(google_disabled|invalid_token)"'
           code=$(curl -s -o /dev/null -w '%{http_code}' -b cj -H 'Content-Type: application/json' \
-            -d '{"email":"x@example.invalid","password":"y"}' "$B/api/auth/login")
+            -d '{"credential":"not-a-real-token"}' "$B/api/auth/google")
           echo "沒帶 token：$code"
           [ "$code" = 403 ]
+          # 舊的密碼登入端點確實關了
+          code=$(curl -s -o /dev/null -w '%{http_code}' -b cj -H 'Content-Type: application/json' -H "X-CSRFToken: $T" \
+            -H "Origin: https://npofile.example" -d '{"email":"x@example.invalid","password":"y"}' "$B/api/auth/login")
+          echo "密碼登入：$code"
+          [ "$code" = 410 ]
 
       - name: 後端測試（在映像檔裡、連 PostgreSQL）
         run: docker compose exec -T -u app backend python manage.py test --noinput
@@ -108,6 +115,15 @@ jobs:
         run: |
           set -e
           new=$(git rev-parse HEAD)
+          # backend 啟動時在背景先跑一次分類／重算／ESG（sync_esg --if-empty 會連外抓資料，外站慢時要好幾分鐘）；
+          # updater 看到排程工作在跑會「先不更新」（這是對的），所以等它們跑完再測，最多等 10 分鐘
+          for i in $(seq 60); do
+            busy=$(docker compose top scheduler backend 2>/dev/null | grep -E 'run-job\.sh|manage\.py (crawl|run_crawl_requests)' || true)
+            [ -z "$busy" ] && break
+            [ "$i" = 1 ] && { echo "等啟動時的背景工作跑完："; echo "$busy"; }
+            sleep 10
+          done
+          [ -z "$busy" ] || { echo "等了 10 分鐘背景工作還在跑："; echo "$busy"; exit 1; }
           # 先備好 updater 的映像檔與腳本（上一個 commit 不一定有它們）
           docker compose --profile autoupdate build updater
           cp docker/auto-update.sh /tmp/auto-update.sh
