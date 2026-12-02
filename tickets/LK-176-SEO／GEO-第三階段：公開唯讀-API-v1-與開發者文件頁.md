@@ -80,6 +80,13 @@ SEO／GEO 第三階段。現在 `/api/*` 是給本站前台用的，欄位隨改
 - [ ] W1 組織頁、捐款企業頁、查資料庫照常；W2 前台連續瀏覽不被 429
 - [ ] 後端測試鎖住每個 v1 端點的欄位名稱
 
+## 走查
+
+- W1 組織頁、捐款企業頁、查資料庫：各開一頁看數字與摘要照常，打 /api/orgs 照常
+- W2 前台連續瀏覽：同一個 IP 連續開頁不被 429（SSR 不算 v1 限次）
+- W3 robots.txt、頁尾、llms.txt：robots 放行 openapi.json、頁尾有 API、llms.txt 有 API 段
+- W4 /developers：電腦 1280、手機 375 各看一次，展開回應範例，照貼 curl 範例
+
 ## 邊界（明確不做什麼）
 
 - 不做寫入、不做金鑰申請、不做付費方案。
@@ -90,3 +97,29 @@ SEO／GEO 第三階段。現在 `/api/*` 是給本站前台用的，欄位隨改
 ## 開發備註（/dev 填寫）
 
 - 走查級別：**全清單**（新增對外端點＋新頁 `/developers`；跨介面：後端 API＋前台文件頁）。
+- 實作（commit 71359c9、085e70f、見 git log）：
+  - 後端 `server/orgs/api_v1/`：`views.py`（10 個端點＋openapi.json＋其他 /api/v1/* 回 JSON 404）、`openapi.py`（手寫 OpenAPI 3.1 dict，沒加套件）、`summary.py`（一句話摘要，逐字移植前台 `orgSummarySentence`）、`urls.py`。
+    共用口徑：近 5 年實募 `scoring.public_raised`、裁罰 `scoring.penalty_shown_q`（LK-57）、補助 `distinct_grants`、捐款人 `donor_rules.public_donors()`／`corporate_ranking()`／`donor_by_org()`、統計 `views.stats_data()`、分類 `category_api.taxonomy_data()`（後兩支是把原 view 本體抽成函式，原 `/api/stats`、`/api/taxonomy` 輸出不變）。
+  - 端點清單（給 LK-178 MCP）：`GET /api/v1/orgs?q=&county=&category=&level=&page=`、`/api/v1/orgs/{ubn}`（含 `summary`、`markdown_url`、`links`）、`/api/v1/orgs/{ubn}/fundraising`、`/penalties`、`/grants`、`/donors?page=`、`/api/v1/donors?q=&kind=&page=`、`/api/v1/donors/{id}`、`/api/v1/taxonomy`、`/api/v1/stats`、`/api/v1/openapi.json`。
+  - 回應形狀：清單 `{meta, count, page, page_size, total_pages, next, previous, results}`；單筆 `{meta, data}`；組織子資料 `{meta, organization, …}`；錯誤 `{"error": {"code", "message"}}`（code：bad_request／not_found／method_not_allowed／rate_limited／unavailable；捐款人已合併時多 `moved_to`）。超過最後一頁回空 `results`（200）。
+  - `meta`：`data_date`（組織端點＝組織 `updated_at` 台北日期，同組織頁「資料截至」；其他＝最近一次成功抓取日，快取 10 分鐘）、`source_url`、`license`（CC BY 4.0，同 LK-175）、`license_url`、`attribution`。
+  - 限次 `npofile/ratelimit.py` 的 `V1MinuteThrottle`／`V1DayThrottle`（scope `v1_min` 60/min、`v1_day` 5000/day），站內 SSR 不算（同 LK-151 `is_internal`）；跟前台 `api` 那組各算各的。回應帶 `X-RateLimit-Limit/Remaining/Reset`（每分鐘）與 `X-RateLimit-Limit-Day/Remaining-Day`。
+  - CORS 只在 v1 的 view 加（`Access-Control-Allow-Origin: *`、GET/HEAD/OPTIONS、不帶 Allow-Credentials、不認 session cookie）；200 回 `Cache-Control: public, max-age=600`，錯誤回 `no-store`；後端例外一律 503（細節進日誌）＋`Retry-After: 60`。
+  - 前台：`/developers`（`DocPage` 版型；端點、參數、回應範例在 `web/lib/api-docs.json`，回應範例是本機正式資料副本的真實回應裁成一筆），頁尾加「API」、`llms.txt` 加「## API」段、robots 放行 `/api/v1/openapi.json`、sitemap 加 `/developers`。
+- 決定與假設：
+  - 組織基本資料只回登記地址、官網、勸募用途；**負責人姓名、電話、聯絡地址不回**（站上有，但 v1 只加不刪，先保守；要加隨時能加）。
+  - 群眾集資專案不逐筆列（同 LK-175 挖貝條款的考量），只算進 `summary`／`public_raised`。
+  - 詳情頁的揭露層級用組織頁同一個即時算法（`scoring.levels`），列表用存的 `disclosure_level`（同查資料庫）。
+  - curl 範例的中文查詢字先網址編碼：Windows 的 curl 會把指令裡的中文轉成 Big5，`--data-urlencode "q=家扶"` 實測查到 0 筆。
+  - 文件頁「整批資料」連 `/data`（LK-175）。**合流時若 LK-175 還沒上，先拿掉那一段**，不然是死連結。
+  - openapi 範例網域寫 `https://npofile.leekuen.com`；`servers` 跟文件頁網址照 `SITE_URL`。
+- 測試：`server/orgs/tests/test_api_v1.py`（28 條）：每個端點欄位跟 openapi 一致＋欄位清單寫死、v1 數字跟 `/api/orgs/{ubn}`／`/api/stats`／`/api/donors/{id}` 一致、沒有個人捐款人（含 kind=individual 400、個人與隱藏捐款人 404）、第 61 次 429＋Retry-After、每天上限、SSR 不限、CORS 只在 v1、錯誤格式與 503、文件頁 JSON 跟 openapi 一致。摘要寫法兩邊共用案例檔 `server/orgs/tests/fixtures/org_summary_cases.json`（後端與 `web/lib/org-seo.test.mts` 都讀）。破壞版：拿掉 CORS、改欄位名、限次改 61 → 5 條紅。
+- openapi.json 用 openapi-spec-validator（暫存 venv）驗過：`VALID 3.1.0 10`。
+- 走查（2026-12-02，本機：後端 runserver 8176＋前台 next dev 3176，資料是本機正式資料副本）：
+  - 走查（HTTP 腳本）W4 `/developers` 的 curl 範例：從頁面 抓出 10 個 curl 範例照跑，全部 200；`q=家扶` 回 8 筆、第一筆 52628812。
+  - 走查（真人眼看）W4 `/developers` 版面（內建瀏覽器）：電腦 1280 版面正常、「回應範例」可展開；手機 375 原本被程式碼區撐寬到 639px（頁首只剩半邊）→ 改 `contain:inline-size` 後整頁 375、程式碼區與錯誤碼表在框內左右捲。
+  - 驗收第 3 條（HTTP 腳本＋HTML 檢查）：72818419、52628812 的 v1 `summary` 逐字出現在本機組織頁 HTML；近 5 年實募、揭露層級、裁罰筆數與 `/api/orgs/{ubn}` 相同；52628812 的 v1 捐款人 4 位都是企業，等於組織頁企業捐款人數。
+  - 驗收第 5 條（真人眼看，內建瀏覽器 fetch）：從 `http://127.0.0.1:8176` 這個網域 fetch `http://localhost:3176/api/v1/stats` 成功（200），fetch `/api/orgs` 被擋（Failed to fetch）。經 Next 轉發後 `access-control-allow-origin: *`、`cache-control: public, max-age=600` 都在。
+  - 走查（HTTP 腳本）W1 組織頁、捐款企業頁、查資料庫，W3 robots.txt、頁尾、llms.txt：組織頁、捐款企業頁、查資料庫、/donors、/about、llms.txt、robots.txt、sitemap.xml 都 200；llms.txt 有 API 段、robots 有 `Allow: /api/v1/openapi.json`、sitemap 有 /developers、頁尾有「API」連到 /developers。
+  - 走查（HTTP 腳本）W2 原本的 API 限次：本機連打 `/api/orgs` 30 次全 200；SSR 不限次由後端測試鎖（`test_site_ssr_not_limited`、`test_v1_does_not_use_up_site_api_quota`）。
+  - 因此沒有被人眼看過的項目：組織頁、捐款企業頁、查資料庫的版面（只確認 200 與摘要文字）；頁尾「API」連結的位置；正式網址上的 curl（要上 stage／prod 後照貼一次）；Cloudflare 後的真實 IP 限次。
