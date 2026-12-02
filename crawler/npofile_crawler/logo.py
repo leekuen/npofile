@@ -5,12 +5,15 @@
 
 挑選順序（前面的有可用的就停）：
 1. 頁面上明確標成標誌的圖：img 的 class／id／alt／檔名有 logo；外層連結或區塊的 class／id 有 logo 也算。
+   組織頁放在募款平台子網域（xxx.oen.tw）時，先用頁面資料裡的組織頭像（LK-177）。
    alt 是組織名稱（最多再多幾個字）也算，但只靠 alt 對上的要再過照片判斷（LK-129：雅文的捐款海報 alt 是
    「財團法人雅文…基金會「…捐款專案」海報：一名佩戴助聽輔具的幼童…」，被當成標誌，轉貼了受助兒童的照片）
 2. apple-touch-icon
 3. og:image：只在看起來是方形的標誌時（長寬比接近 1、不是照片，而且網址寫明 logo／icon 或顏色極少）——
    og:image 多半是主視覺插畫或活動照，插畫的顏色也不多，所以要兩道都過
 4. favicon：最長邊 ≥ 64px 才用
+
+架站／募款平台自己的圖（平台圖示、預設分享圖、地圖截圖，PLATFORM_ASSET_RE）不收；平台子網域上的網站圖示也不收（LK-177）。
 
 下載後縮成最長邊 THUMB_MAX 的 WebP，只回傳縮圖（不留原尺寸）。SVG 讀不了，跳過換下一張。
 遵守 robots.txt；請求間隔由 PoliteClient 控制（每秒一個）。
@@ -59,6 +62,20 @@ OG_LOGO_URL_RE = re.compile(r"logo|icon|標誌|商標|會徽", re.I)
 LIGHT_LUMA = 235
 
 LOGO_RE = re.compile(r"logo|標誌|商標|會徽|徽章|識別", re.I)
+# 架站／募款平台自己的圖（LK-177）：平台的圖示、預設分享圖、地圖截圖——放在每個用這個平台的組織頁上都一樣，不是組織的標誌
+PLATFORM_ASSET_RE = re.compile(
+    r"gstatic\.com/images/branding/"  # Google 協作平台的圖示
+    r"|//(www\.)?wix\.com/favicon"  # Wix
+    r"|strikinglycdn\.com/images/(ecommerce|fb_images)/"  # Strikingly 商店頁尾標誌、預設分享圖
+    r"|//s\d\.wp\.com/i/blank"  # WordPress.com 預設分享圖
+    r"|framerusercontent\.com/sites/icons/default"  # Framer 預設圖示
+    r"|/views_ugiving/images/"  # 愛心捐款平台 eoffering（ugiving）的圖示、預設分享圖
+    r"|maps\.googleapis\.com/maps/|//maps\.google\.",  # 地圖截圖（alt 寫組織名稱，會被當成標誌）
+    re.I,
+)
+# 組織頁放在這些平台的子網域上（xxx.oen.tw）：網站圖示、og:image 是平台的，組織的標誌在頁面資料的頭像欄位
+PLATFORM_SITE_HOSTS = ("oen.tw",)
+OEN_AVATAR_RE = re.compile(r'avatarUrl\\?"\s*,\s*\\?"(https://static-assets\.oen\.tw/[^"\\\s]+)')
 # 明顯不是標誌的圖：橫幅、輪播、活動照片、社群按鈕、贊助／合作單位
 NOT_LOGO_RE = re.compile(
     r"banner|slide|carousel|swiper|hero|活動|花絮|照片|photo|facebook|fb[-_]|line[-_]|instagram|youtube|"
@@ -70,7 +87,7 @@ NOT_LOGO_RE = re.compile(
 @dataclass(frozen=True)
 class Candidate:
     url: str
-    method: str  # logo_img | logo_alt（只有 alt 對上組織名稱）| apple_touch_icon | og_image | favicon
+    method: str  # logo_img | logo_alt（只有 alt 對上組織名稱）| platform_avatar | apple_touch_icon | og_image | favicon
 
 
 @dataclass(frozen=True)
@@ -108,6 +125,16 @@ def _img_src(img) -> str:
             return value
     srcset = (img.get("srcset") or "").strip()
     return srcset.split(",")[0].strip().split(" ")[0] if srcset else ""
+
+
+def _on_platform_site(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return any(host.endswith("." + h) for h in PLATFORM_SITE_HOSTS)
+
+
+def is_platform_asset(url: str) -> bool:
+    """平台自己的圖（LK-177）：用這個平台的每個組織都是同一張。"""
+    return bool(PLATFORM_ASSET_RE.search(url))
 
 
 def _is_svg(url: str) -> bool:
@@ -176,6 +203,9 @@ def candidates(html: str, page_url: str, org_name: str = "") -> list[Candidate]:
     base_tag = soup.find("base", href=True)
     base = urljoin(page_url, base_tag["href"]) if base_tag else page_url
     out: list[Candidate] = []
+    platform_site = _on_platform_site(page_url)
+    if platform_site and (m := OEN_AVATAR_RE.search(html)):
+        out.append(Candidate(m.group(1), "platform_avatar"))
     for url, method in logo_imgs(soup, base, org_name):
         out.append(Candidate(url, method))
     for url in _link_hrefs(soup, base, ("apple-touch-icon", "apple-touch-icon-precomposed")):
@@ -192,6 +222,10 @@ def candidates(html: str, page_url: str, org_name: str = "") -> list[Candidate]:
     for c in out:
         if c.url in seen or _is_svg(c.url) or not c.url.lower().startswith(("http://", "https://")):
             continue
+        if is_platform_asset(c.url):
+            continue
+        if platform_site and c.method in ("apple_touch_icon", "og_image", "favicon"):
+            continue  # 平台子網域上的網站圖示、分享圖是平台的（oen 應援的閃電圖示）
         seen.add(c.url)
         unique.append(c)
     return unique
@@ -240,6 +274,8 @@ def rejection(image, method: str, url: str = "") -> str | None:
         return f"太扁或太長（{w}×{h}）"
     if method == "logo_alt" and looks_like_photo(image):
         return "只有 alt 寫組織名稱、圖看起來是照片（海報、活動照），不用"
+    if method == "platform_avatar" and looks_like_photo(image):
+        return "平台頁的頭像是照片，不是標誌，不用"
     if method == "og_image":
         if not (SQUARE_RANGE[0] <= ratio <= SQUARE_RANGE[1]):
             return f"og:image 不是方形（{w}×{h}），多半是活動照片或橫幅"
@@ -307,7 +343,7 @@ def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots
             log.info("logo: skip %s %s: %s", cand.method, cand.url, why)
             continue
         data, w, h = thumbnail(image)
-        method = "logo_img" if cand.method == "logo_alt" else cand.method  # 存檔時兩種都算「首頁標成 logo 的圖」
+        method = "logo_img" if cand.method in ("logo_alt", "platform_avatar") else cand.method  # 存檔時兩種都算「首頁標成 logo 的圖」
         return Logo(data, w, h, method, cand.url, page_url)
     return None
 

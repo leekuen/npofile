@@ -2,7 +2,7 @@ from django.core.management.base import BaseCommand
 
 from crawling.ingest import rematch_pending
 
-LABELS = {"gift": "企業捐贈", "penalty": "裁罰"}
+LABELS = {"gift": "企業捐贈", "penalty": "裁罰", "project": "地方勸募活動"}
 
 
 class Command(BaseCommand):

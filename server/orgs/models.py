@@ -262,6 +262,8 @@ class Project(SourceMixin):
     target = models.BigIntegerField("預募金額", null=True, blank=True)
     raised = models.BigIntegerField("實募金額", null=True, blank=True)
     permit_no = models.CharField("許可文號", max_length=100, blank=True)
+    # LK-170：地方政府（社會局）核准的勸募，衛福部系統裡沒有；空白＝衛福部
+    authority = models.CharField("核准機關", max_length=50, blank=True, help_text="空白＝衛生福利部；地方核准的寫社會局名稱")
     region = models.CharField("活動地區", max_length=100, blank=True)
     result_filed_on = models.DateField("成果備查日期", null=True, blank=True)
     closed_filed_on = models.DateField("結案備查日期", null=True, blank=True)

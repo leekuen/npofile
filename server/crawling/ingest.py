@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import re
 import time
@@ -66,7 +67,7 @@ KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
               "mission": 13, "impact": 14, "logo": 15, "website": 16, "relief": 17, "partner": 18, "monthly_donations": 19}
 PROJECT_FIELDS = (
-    "category", "start_date", "end_date", "target", "raised", "permit_no", "region",
+    "category", "start_date", "end_date", "target", "raised", "permit_no", "authority", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
     "result_due_on", "result_done", "result_late", "closed_due_on", "closed_done", "closed_late",
     "expense_total", "expense_service", "expense_necessary", "expense_lines",
@@ -502,6 +503,31 @@ def _date(value) -> date | None:
     return date.fromisoformat(value) if value else None
 
 
+def _same_as_mohw(org: Organization, name: str, values: dict) -> bool:
+    """衛福部系統裡已有的同一檔（核准機關空白）：衛福部也收了一部分地方許可（北市社團字、中市社團字…），
+    許可文號號碼相同就是同一檔；文號對不上時，同起迄日期、名稱相同（去掉空白與引號比）也算。"""
+    mohw = Project.objects.filter(organization=org, authority="", channel=Project.Channel.PERMIT)
+    if (m := re.search(r"\d{9,12}", values.get("permit_no") or "")) and mohw.filter(permit_no__contains=m.group(0)).exists():
+        return True
+    start, end = values.get("start_date"), values.get("end_date")
+    if not (start and end):
+        return False
+    key, raised = _activity_key(name), values.get("raised")
+    for other, other_raised in mohw.filter(start_date=start, end_date=end).values_list("name", "raised"):
+        other_key = _activity_key(other)
+        if key == other_key or (min(len(key), len(other_key)) >= 4 and (key in other_key or other_key in key)):
+            return True
+        if raised and raised == other_raised:  # 同期間、同實募金額：衛福部改過文號或活動名稱的同一檔
+            return True
+    return False
+
+
+def _activity_key(name: str) -> str:
+    """比對活動名稱用：去掉開頭的年度（「114年度」「2025」）、標點與空白，臺→台、英文小寫。"""
+    name = re.sub(r"^\s*(?:\d{2,4}\s*年度?|\d{4})", "", (name or "").replace("臺", "台"))
+    return re.sub(r"[^0-9A-Za-z一-鿿]", "", name).lower()
+
+
 def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
     d = rec.payload
     if rec.kind == "annual":
@@ -513,6 +539,11 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         # 團體頁與活動頁各有一部分欄位：只寫有值的，不拿空值蓋掉另一頁抓到的
         values = {f: (_date(d.get(f)) if f in DATE_FIELDS else d.get(f)) for f in PROJECT_FIELDS}
         values = {f: v for f, v in values.items() if v not in (None, "")}
+        if values.get("authority") and _same_as_mohw(org, d["name"], values):
+            # LK-170：地方核准的活動跟衛福部的同組織、同期間、同名＝同一檔，只留衛福部那筆
+            Project.objects.filter(organization=org, source_name=source_name, external_id=rec.external_id).delete()
+            rec.review_note = "跟衛福部的勸募活動重複（同組織、同期間、同名），只留衛福部那筆"
+            return
         project, created = Project.objects.get_or_create(
             organization=org, source_name=source_name, external_id=rec.external_id,
             defaults={"name": d["name"][:300], "source_url": rec.source_url, **values},
@@ -522,6 +553,9 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
                 setattr(project, f, v)
             project.name = d["name"][:300]
             project.save()
+        if not project.authority and (m := re.search(r"\d{9,12}", project.permit_no or "")):
+            # 衛福部後來才收的地方許可（LK-170）：先存過的地方那筆拿掉，只留衛福部的
+            Project.objects.filter(organization=org, permit_no__contains=m.group(0)).exclude(authority="").delete()
     elif rec.kind == "penalty":
         # 團體頁的裁處卡片欄位少、違規公告的完整：同一筆（同編號）只補有值的欄位，不拿空值蓋掉
         values = {
@@ -795,12 +829,20 @@ def _apply_logo(rec: CrawlRecord, org: Organization) -> None:
         if not data:
             rec.review_note = "沒有圖片資料"
             return
+        page_url = (d.get("page_url") or rec.source_url)[:1000]
+        if dupes := org_logo.same_image_other_sites(hashlib.sha256(data).hexdigest(), org, page_url):
+            # 不同網站的組織抓到同一張圖＝架站／募款平台自己的圖示（LK-177）：這張不收，先前收的也拿掉
+            OrgLogo.objects.filter(pk__in=[x.pk for x in dupes]).delete()
+            if existing and existing.status == OrgLogo.Status.SHOWN:
+                existing.delete()
+            rec.review_note = f"和其他 {len(dupes)} 個網站的組織是同一張圖（多半是架站平台的圖示），不收"
+            return
         logo = existing or OrgLogo(organization=org)
         org_logo.save_thumbnail(logo, data, int(d.get("width") or 0), int(d.get("height") or 0))
         method = d.get("method") if d.get("method") in OrgLogo.Method.values else ""
         logo.method = method
         logo.image_url = (d.get("image_url") or "")[:1000]
-        logo.page_url = (d.get("page_url") or rec.source_url)[:1000]
+        logo.page_url = page_url
         logo.fetched_on = rec.created_at.date() if rec.created_at else timezone.now().date()
         logo.save()
     if "image_b64" in d:
@@ -1135,9 +1177,20 @@ def rematch_pending_penalties(dry_run: bool = False) -> tuple[int, int]:
     return _rematch("penalty", org_matcher(loose_prefix=False), _penalty_hit, dry_run)
 
 
+def _project_hit(matcher: OrgMatcher, d: dict):
+    name = d.get("org_name") or ""
+    return matcher.match(name) if name else None
+
+
+def rematch_pending_projects(dry_run: bool = False) -> tuple[int, int]:
+    """地方核准的勸募活動（LK-170）表上只有名稱、常省略法人類別：規則同企業捐贈（名稱唯一才認）。"""
+    return _rematch("project", org_matcher(loose_prefix=True), _project_hit, dry_run)
+
+
 def rematch_pending(dry_run: bool = False) -> dict[str, tuple[int, int]]:
-    """審核清單裡對不上組織的企業捐贈與裁罰都重新對一次（LK-63）。回傳 {類型: (對到, 上架)}。"""
-    return {"gift": rematch_pending_gifts(dry_run), "penalty": rematch_pending_penalties(dry_run)}
+    """審核清單裡對不上組織的企業捐贈、裁罰（LK-63）與地方勸募活動（LK-170）都重新對一次。回傳 {類型: (對到, 上架)}。"""
+    return {"gift": rematch_pending_gifts(dry_run), "penalty": rematch_pending_penalties(dry_run),
+            "project": rematch_pending_projects(dry_run)}
 
 
 def _apply_annual_donor_list(rec: CrawlRecord, org: Organization, source_name: str) -> None:
