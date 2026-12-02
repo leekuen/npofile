@@ -11,12 +11,7 @@ import { MotionProvider } from "@/components/motion";
 import { PageViewTracker } from "@/components/page-view-tracker";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 import { jsonLdString } from "@/lib/org-seo";
-import {
-  SITE_DESCRIPTION,
-  SITE_NAME,
-  SITE_OG_IMAGE,
-  SITE_URL,
-} from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
@@ -53,25 +48,9 @@ const FOOTER_GROUPS = [
 ] as const;
 
 // 中文字型很大，Google 會切成多段 unicode-range，瀏覽器只下載頁面用到的字；不預載以免拖慢首屏
-const notoSansTC = Noto_Sans_TC({
-  subsets: ["latin"],
-  variable: "--font-noto-sans-tc",
-  preload: false,
-  display: "swap",
-});
-const goRound = Chiron_GoRound_TC({
-  subsets: ["latin"],
-  weight: ["700", "800"],
-  variable: "--font-goround",
-  preload: false,
-  display: "swap",
-  adjustFontFallback: false,
-});
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
+const notoSansTC = Noto_Sans_TC({ subsets: ["latin"], variable: "--font-noto-sans-tc", preload: false, display: "swap" });
+const goRound = Chiron_GoRound_TC({ subsets: ["latin"], weight: ["700", "800"], variable: "--font-goround", preload: false, display: "swap", adjustFontFallback: false });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -86,26 +65,12 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
     images: [SITE_OG_IMAGE],
   },
-  twitter: {
-    card: "summary_large_image",
-    title: SITE_NAME,
-    description: SITE_DESCRIPTION,
-    images: [SITE_OG_IMAGE],
-  },
+  twitter: { card: "summary_large_image", title: SITE_NAME, description: SITE_DESCRIPTION, images: [SITE_OG_IMAGE] },
 };
 
 /** 品牌字標（LK-85）：NPOFile 是轉外框的 SVG，不靠字體載入；寬高比 3174:813 */
 function Wordmark({ className }: { className: string }) {
-  return (
-    <Image
-      src="/brand/npofile-wordmark.svg"
-      alt="NPOFile"
-      width={3174}
-      height={813}
-      priority
-      className={className}
-    />
-  );
+  return <Image src="/brand/npofile-wordmark.svg" alt="NPOFile" width={3174} height={813} priority className={className} />;
 }
 
 // LK-79：全站一份 WebSite（含站內搜尋）與 Organization，讓搜尋引擎與 AI 認得這個網站是誰、怎麼搜
@@ -122,10 +87,7 @@ const SITE_JSON_LD = {
       description: SITE_DESCRIPTION,
       potentialAction: {
         "@type": "SearchAction",
-        target: {
-          "@type": "EntryPoint",
-          urlTemplate: `${SITE_URL}/?mode=db&q={search_term_string}`,
-        },
+        target: { "@type": "EntryPoint", urlTemplate: `${SITE_URL}/?mode=db&q={search_term_string}` },
         "query-input": "required name=search_term_string",
       },
     },
@@ -145,15 +107,9 @@ const SITE_JSON_LD = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="zh-Hant-TW"
-      className={`h-full antialiased ${notoSansTC.variable} ${goRound.variable} ${inter.variable}`}
-    >
+    <html lang="zh-Hant-TW" className={`h-full antialiased ${notoSansTC.variable} ${goRound.variable} ${inter.variable}`}>
       <body className="flex min-h-full flex-col font-sans">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: jsonLdString(SITE_JSON_LD) }}
-        />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(SITE_JSON_LD) }} />
         <AuthProvider>
           <a
             href="#main"
@@ -165,10 +121,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {/* 手機（LK-85）：字標比舊的「檔」字方塊寬，選單換到第二排，第一排只放字標與登入狀態；sm 以上照舊一排 */}
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 px-4 py-2.5 sm:flex-nowrap sm:px-6">
               <div className="contents sm:flex sm:min-w-0 sm:items-center sm:gap-5">
-                <Link
-                  href="/"
-                  className="flex min-h-[44px] shrink-0 items-center gap-3 py-1 text-brand-900 sm:min-h-0"
-                >
+                <Link href="/" className="flex min-h-[44px] shrink-0 items-center gap-3 py-1 text-brand-900 sm:min-h-0">
                   <Wordmark className="h-5 w-auto sm:h-6" />
                   <span className="hidden border-l border-brand-900 pl-3 text-xs leading-tight font-bold tracking-[0.2em] sm:block">
                     非營利
@@ -193,10 +146,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </header>
           <PageViewTracker />
-          <main
-            id="main"
-            className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
-          >
+          <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
             <MotionProvider>{children}</MotionProvider>
           </main>
           <footer className="mt-8 border-t border-ink-200 bg-white">
@@ -211,23 +161,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     檔案
                   </span>
                 </p>
-                <nav
-                  aria-label="頁尾"
-                  className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:gap-x-14"
-                >
+                <nav aria-label="頁尾" className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:gap-x-14">
                   {FOOTER_GROUPS.map((group) => (
                     <div key={group.title}>
-                      <h2 className="text-xs font-semibold tracking-wider text-ink-500">
-                        {group.title}
-                      </h2>
+                      <h2 className="text-xs font-semibold tracking-wider text-ink-500">{group.title}</h2>
                       {/* LK-101：手機上每個頁尾連結至少 44px 高的點擊區，md 以上還原原本行高 */}
                       <ul className="mt-2 text-sm [&_a]:inline-flex [&_a]:min-h-[44px] [&_a]:items-center md:mt-3 md:space-y-2 md:[&_a]:min-h-0">
                         {group.links.map((link) => (
                           <li key={link.href}>
-                            <Link
-                              href={link.href}
-                              className="text-ink-700 hover:text-brand-800 hover:underline"
-                            >
+                            <Link href={link.href} className="text-ink-700 hover:text-brand-800 hover:underline">
                               {link.label}
                             </Link>
                           </li>
@@ -243,11 +185,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <span aria-hidden className="mx-1.5 text-ink-300">
                     |
                   </span>
-                  衛生福利部公益勸募管理系統（含捐贈人清冊）、{GRANT_AGENCIES}
-                  的補(捐)助季報、臺北市政府勞動局違反勞動基準法事業單位公布總表、勞動部違反勞動法令事業單位查詢系統、環境部列管事業污染源裁處資料、行政院公共工程委員會拒絕往來廠商公告、衛生福利部社福人員勞動申訴及溝通平臺違規停止補助名單、財政部非營利事業機關團體資料集與全國營業(稅籍)登記資料集、經濟部商工登記公示資料、證交所與櫃買中心企業
-                  ESG 資訊揭露彙總資料（依政府資料開放授權條款－第 1
-                  版利用）；公開資訊觀測站重大訊息、保險業公開資訊觀測站捐贈情形表；挖貝
-                  WaBay 群眾集資專案頁。資料以各來源公告為準。
+                  衛生福利部公益勸募管理系統（含捐贈人清冊）、{GRANT_AGENCIES}的補(捐)助季報、臺北市政府勞動局違反勞動基準法事業單位公布總表、勞動部違反勞動法令事業單位查詢系統、環境部列管事業污染源裁處資料、行政院公共工程委員會拒絕往來廠商公告、衛生福利部社福人員勞動申訴及溝通平臺違規停止補助名單、財政部非營利事業機關團體資料集與全國營業(稅籍)登記資料集、經濟部商工登記公示資料、證交所與櫃買中心企業 ESG 資訊揭露彙總資料（依政府資料開放授權條款－第 1 版利用）；公開資訊觀測站重大訊息、保險業公開資訊觀測站捐贈情形表；挖貝 WaBay 群眾集資專案頁。資料以各來源公告為準。
                 </p>
               </div>
             </div>
