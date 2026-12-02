@@ -273,7 +273,7 @@ function reportHref(ubn: string, tab: TabKey) {
 function LogoCredit({ logo, reportHref }: { logo: OrgLogo; reportHref: string }) {
   return (
     <p className="text-xs text-ink-500">
-      標誌權利屬於該組織
+      {logo.uploaded ? "標誌由組織提供" : "標誌權利屬於該組織"}
       {logo.page_url && (
         <>
           ｜來源：<TextLink href={logo.page_url}>官網</TextLink>

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { formatRocDate } from "@/lib/format";
 import type { ImpactMetric, OrgDetail, Project } from "@/lib/types";
 
+import { OrgPhotos } from "./org-photos";
 import { OrgUpdatesSection } from "./org-updates";
 import { Card, EmptyState, TextLink } from "./ui";
 
@@ -16,7 +17,9 @@ export function ImpactTab({ org }: { org: OrgDetail }) {
   const reportYears = [...new Set(reports.map((d) => d.year))].sort((a, b) => b - a);
   const updates = org.updates;
 
-  if (!metrics.length && !programs.length && !permits.length && !reports.length && !updates) {
+  const photos = org.photos ?? [];
+
+  if (!photos.length && !metrics.length && !programs.length && !permits.length && !reports.length && !updates) {
     return (
       <EmptyState title="這個組織還沒有公開的服務成果資料">
         是這個組織的人嗎？<TextLink href="/for-orgs">看看怎麼讓捐款人看到你們的成果</TextLink>
@@ -26,6 +29,8 @@ export function ImpactTab({ org }: { org: OrgDetail }) {
 
   return (
     <div className="space-y-8">
+      <OrgPhotos ubn={org.ubn} photos={photos} />
+
       {metrics.length > 0 && (
         <section>
           <Title>成果數字</Title>
