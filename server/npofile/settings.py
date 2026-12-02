@@ -204,6 +204,10 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # 環境部開放資料 API 金鑰（LK-36，crawl moenv_penalties）；不設就不抓環境部裁處
 MOENV_API_KEY = os.environ.get("MOENV_API_KEY", "")
 
+# 捐款人用 Google 帳號登入（LK-163）：Google Cloud 的「網頁應用程式」用戶端 ID（公開值、不是密碼）。
+# 前台 NEXT_PUBLIC_GOOGLE_CLIENT_ID 設同一個值；沒設 → 前台不顯示登入按鈕、留言暫停，/api/auth/google 回 503
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+
 # 新的資料回報寄 Email 給管理員（LK-99）：REPORT_NOTIFY_EMAIL（逗號分隔）與 EMAIL_HOST 都有設才寄
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
 # IndexNow 金鑰（LK-148）：公開的、不是秘密；前台 /indexnow-key.txt 回同一串（web/lib/site.ts 的 INDEXNOW_KEY）

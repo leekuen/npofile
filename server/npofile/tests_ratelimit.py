@@ -3,7 +3,6 @@
 from unittest import mock
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core.cache import caches
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -53,59 +52,26 @@ class ReportByRealIPTests(Base):
         self.assertEqual(self.post(11, HTTP_CF_CONNECTING_IP="198.51.100.7"), 201)
 
 
-class LoginLockTests(Base):
+class GoogleLoginThrottleTests(Base):
+    """LK-163：前台只剩 Google 登入，照真實 IP 每分鐘 10 次（AuthThrottle）；密碼登入的帳號鎖定隨之拿掉。"""
+
     def setUp(self):
         super().setUp()
-        User = get_user_model()
-        User.objects.create_user(username="a@example.org", email="a@example.org", password="correct-horse-1")
-        User.objects.create_user(username="b@example.org", email="b@example.org", password="correct-horse-2")
         self.c, self.token = self.csrf_client()
 
-    def login(self, email, password, ip):
-        r = self.c.post(
-            "/api/auth/login", {"email": email, "password": password}, format="json",
-            HTTP_X_CSRFTOKEN=self.token, HTTP_CF_CONNECTING_IP=ip,
-        )
-        if r.status_code == 200:
-            self.c.post("/api/auth/logout", HTTP_X_CSRFTOKEN=self.c.cookies["csrftoken"].value)
-            self.token = self.c.cookies["csrftoken"].value
-        return r.status_code
+    def attempt(self, ip, xff=""):
+        return self.c.post(
+            "/api/auth/google", {"credential": "bad"}, format="json",
+            HTTP_X_CSRFTOKEN=self.token, HTTP_CF_CONNECTING_IP=ip, HTTP_X_FORWARDED_FOR=xff,
+        ).status_code
 
-    def test_account_locked_after_five_failures_other_account_fine(self):
-        codes = [self.login("a@example.org", "wrong", "203.0.113.1") for _ in range(5)]
-        self.assertEqual(codes, [400] * 5)
-        # 鎖的是帳號：換來源、密碼對也一樣進不去
-        self.assertEqual(self.login("a@example.org", "correct-horse-1", "198.51.100.2"), 429)
-        # 別的帳號不受影響
-        self.assertEqual(self.login("b@example.org", "correct-horse-2", "198.51.100.2"), 200)
-
-    def test_eleventh_login_from_same_ip_in_a_minute(self):
-        codes = [self.login(f"x{i}@example.org", "wrong", "203.0.113.1") for i in range(11)]
+    @override_settings(GOOGLE_CLIENT_ID="x.apps.googleusercontent.com")
+    def test_eleventh_attempt_from_same_ip_in_a_minute(self):
+        codes = [self.attempt("203.0.113.1", f"10.0.0.{i}") for i in range(11)]
         self.assertEqual(codes[:10], [400] * 10)
         self.assertEqual(codes[10], 429)
-        # 換真實 IP 不受影響；只換 X-Forwarded-For 沒用
-        self.assertEqual(self.login("b@example.org", "correct-horse-2", "198.51.100.2"), 200)
-
-    def test_register_limited_per_ip(self):
-        codes = [
-            self.c.post(
-                "/api/auth/register", {"email": "taken@example.org"}, format="json",
-                HTTP_X_CSRFTOKEN=self.token, HTTP_CF_CONNECTING_IP="203.0.113.1",
-                HTTP_X_FORWARDED_FOR=f"10.0.0.{i}",
-            ).status_code
-            for i in range(11)
-        ]
-        self.assertNotIn(429, codes[:10])
-        self.assertEqual(codes[10], 429)
-
-    def test_failure_count_survives_many_pageview_keys(self):
-        for _ in range(3):
-            self.login("a@example.org", "wrong", "203.0.113.1")
-        pv = caches["pageviews"]
-        for i in range(1000):
-            pv.set(f"pv:{i}", 1, 60)
-            caches["default"].set(f"junk:{i}", 1, 60)
-        self.assertEqual(caches["ratelimit"].get("login-fail:a@example.org"), 3)
+        # 換真實 IP 不受影響
+        self.assertEqual(self.attempt("198.51.100.2"), 400)
 
     def test_cache_capacity(self):
         for alias in ("ratelimit", "pageviews"):

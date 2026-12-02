@@ -1,34 +1,45 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useAuth } from "./auth-provider";
 
 export function AuthStatus() {
   const { user, loading, logout } = useAuth();
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // 登入完回到原本那一頁。頁首在 layout、不在 Suspense 裡，不能用 usePathname（cacheComponents 預先產頁會失敗），點的當下才讀網址
+  const goLogin = (e: React.MouseEvent) => {
+    const here = window.location.pathname + window.location.search;
+    if (here === "/" || here.startsWith("/login")) return;
+    e.preventDefault();
+    router.push(`/login?next=${encodeURIComponent(here)}`);
+  };
 
   if (loading) return <span className="skeleton-shine h-5 w-20 rounded bg-ink-100" aria-hidden />;
 
   if (!user) {
+    // LK-163：只剩 Google 登入，登入與註冊同一顆
     return (
-      <nav className="flex items-center gap-1 text-sm whitespace-nowrap sm:gap-2">
-        <Link href="/login" className="rounded-full px-2 py-2 text-ink-700 hover:bg-ink-100 sm:px-3">
-          登入
-        </Link>
-        <Link href="/register" className="rounded-full border border-ink-300 px-2.5 py-2 font-medium text-ink-800 hover:bg-ink-50 sm:px-3">
-          註冊
-        </Link>
-      </nav>
+      <Link href="/login" onClick={goLogin} className="rounded-full border border-ink-300 px-2.5 py-2 text-sm font-medium whitespace-nowrap text-ink-800 hover:bg-ink-50 sm:px-3">
+        登入
+      </Link>
     );
   }
 
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span className="max-w-[6rem] truncate text-ink-700 md:max-w-[10rem]" title={user.display_name}>
-        {user.display_name}
-      </span>
+      {user.needs_display_name ? (
+        <Link href="/login" onClick={goLogin} className="text-brand-800 underline underline-offset-2 whitespace-nowrap">
+          設定名稱
+        </Link>
+      ) : (
+        <span className="max-w-[6rem] truncate text-ink-700 md:max-w-[10rem]" title={user.display_name}>
+          {user.display_name}
+        </span>
+      )}
       <button
         type="button"
         disabled={busy}

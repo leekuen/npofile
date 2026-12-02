@@ -4,3 +4,5 @@ dj-database-url>=3.0
 psycopg[binary]>=3.2
 -e ../crawler[ai]
 gunicorn>=23
+# LK-163：驗證 Google 登入的 ID token（requests 給它抓 Google 公鑰）
+google-auth[requests]>=2.40

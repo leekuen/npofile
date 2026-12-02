@@ -1,4 +1,5 @@
-from django.contrib.auth import authenticate, login, logout
+from django.conf import settings
+from django.contrib.auth import login, logout
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -14,24 +15,22 @@ from npofile.ratelimit import AuthThrottle, CommentCreateThrottle, PublicApiThro
 
 from orgs.models import Organization
 
-from .models import Comment
+from .google_login import GoogleLoginError, login_user_for, verify_credential
+from .models import Comment, DonorProfile
 from .notify import notify_donation_submission, notify_new_report
 from .serializers import (
     CommentSerializer,
+    DISPLAY_NAME_MAX,
     DataReportSerializer,
+    DisplayNameSerializer,
     DonationSubmissionSerializer,
-    LoginSerializer,
     OrgSubmissionSerializer,
-    RegisterSerializer,
     me_payload,
 )
 
-LOGIN_MAX_FAILURES = 5
-LOGIN_LOCK_SECONDS = 15 * 60
-
 
 def _enforce_csrf(request):
-    """登入／註冊時還沒登入，DRF 不會自動檢查 CSRF；這兩支手動檢查，防止被別的網站代為登入。"""
+    """登入時還沒登入，DRF 不會自動檢查 CSRF；免登入的 POST 手動檢查，防止被別的網站代為送出。"""
     SessionAuthentication().enforce_csrf(request)
 
 
@@ -40,10 +39,8 @@ def _throttle(throttle_class, request, detail):
         raise Throttled(wait=hit.wait(), detail=detail)
 
 
-def _login_fail_key(email: str) -> str:
-    # 鎖帳號、不看來源（LK-151）：經過代理後來源都一樣，看來源會讓一人錯 5 次就鎖住所有人；
-    # 同一來源對很多帳號亂試由 AuthThrottle（每 IP 每分鐘 10 次）擋
-    return f"login-fail:{email}"
+def _error(code: str, message: str, http_status: int, fields=None) -> Response:
+    return Response({"error": {"code": code, "message": message, "fields": fields or {}}}, status=http_status)
 
 
 @api_view(["GET"])
@@ -54,45 +51,47 @@ def csrf(request):
 
 @api_view(["GET"])
 def me(request):
-    return Response({"user": me_payload(request.user) if request.user.is_authenticated else None})
+    return Response({"user": me_payload(request.user, request) if request.user.is_authenticated else None})
+
+
+@api_view(["POST"])
+def gone(request):
+    """LK-163：前台不再開放 Email＋密碼註冊與登入（管理員後台 /admin/ 的密碼登入不受影響）。"""
+    return _error("gone", "請改用 Google 帳號登入", status.HTTP_410_GONE)
 
 
 @api_view(["POST"])
 @throttle_classes([AuthThrottle])
-def register(request):
+def google_auth(request):
+    """用 Google 帳號登入（LK-163）：收 Google ID token，驗過後找／綁／建帳號並登入（Django session）。"""
     _enforce_csrf(request)
-    ser = RegisterSerializer(data=request.data)
-    ser.is_valid(raise_exception=True)
-    user = ser.save()
+    if not settings.GOOGLE_CLIENT_ID:
+        return _error("google_disabled", "登入功能暫停中", status.HTTP_503_SERVICE_UNAVAILABLE)
+    try:
+        identity = verify_credential(request.data.get("credential"))
+        user = login_user_for(identity)
+    except GoogleLoginError as exc:
+        return _error(exc.code, exc.message, exc.status)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    return Response({"user": me_payload(user)}, status=status.HTTP_201_CREATED)
+    if not hasattr(user, "donor_profile") and identity.name:
+        request.session["google_name"] = identity.name[:DISPLAY_NAME_MAX]
+    return Response({"user": me_payload(user, request)})
 
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 @throttle_classes([AuthThrottle])
-def login_view(request):
-    _enforce_csrf(request)
-    ser = LoginSerializer(data=request.data)
+def profile(request):
+    """設定／修改自己的顯示名稱（1～30 字，會公開在留言上）。"""
+    if request.user.is_staff:
+        raise PermissionDenied("管理員不用設定顯示名稱")
+    ser = DisplayNameSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
-    email = ser.validated_data["email"].strip().lower()
-    cache = ratelimit.ratelimit_cache()
-    key = _login_fail_key(email)
-    if cache.get(key, 0) >= LOGIN_MAX_FAILURES:
-        raise Throttled(wait=LOGIN_LOCK_SECONDS, detail="登入失敗太多次，請 15 分鐘後再試")
-    user = authenticate(request, username=email, password=ser.validated_data["password"])
-    if user is None:
-        if cache.add(key, 1, LOGIN_LOCK_SECONDS) is False:
-            try:
-                cache.incr(key)
-            except ValueError:  # 剛好過期
-                cache.set(key, 1, LOGIN_LOCK_SECONDS)
-        return Response(
-            {"error": {"code": "invalid_credentials", "message": "Email 或密碼不正確", "fields": {}}},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    cache.delete(key)
-    login(request, user)
-    return Response({"user": me_payload(user)})
+    name = ser.validated_data["display_name"]
+    DonorProfile.objects.update_or_create(user=request.user, defaults={"display_name": name})
+    request.session.pop("google_name", None)
+    request.user.refresh_from_db()
+    return Response({"user": me_payload(request.user, request)})
 
 
 @api_view(["POST"])
@@ -118,6 +117,12 @@ def org_comments(request, ubn):
 
     if not request.user.is_authenticated:
         raise NotAuthenticated("登入後才能留言")
+    if not request.user.is_staff:
+        # LK-163：只收 Google 登入的帳號（舊 Email＋密碼帳號要先用同 Email 的 Google 帳號登入綁定）
+        if not hasattr(request.user, "google_account"):
+            raise PermissionDenied("請用 Google 帳號登入後再留言")
+        if not hasattr(request.user, "donor_profile"):
+            raise PermissionDenied("請先設定顯示名稱")
     _throttle(CommentCreateThrottle, request, "留言太頻繁，請稍後再試（每分鐘最多 3 則）")
     ser = CommentSerializer(data=request.data, context={"request": request})
     ser.is_valid(raise_exception=True)

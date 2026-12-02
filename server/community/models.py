@@ -14,6 +14,25 @@ class DonorProfile(models.Model):
         return self.display_name
 
 
+class GoogleAccount(models.Model):
+    """捐款人的 Google 帳號（LK-163）：只存 Google 的帳號識別碼（sub）與登入當下的 Email。
+
+    sub 任何 API 都不回傳，後台只顯示「Google 登入：是／否」；不存大頭貼、真名或 Google 的 access token。
+    """
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="google_account")
+    sub = models.CharField("Google 帳號識別碼", max_length=255, unique=True)
+    email = models.EmailField("Google Email", max_length=254)
+    created_at = models.DateTimeField("綁定時間", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Google 帳號"
+        verbose_name_plural = "Google 帳號"
+
+    def __str__(self):
+        return self.email
+
+
 class Comment(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "審核中"
