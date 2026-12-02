@@ -37,6 +37,17 @@ json.dump(d, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 ' "$R/.claude/settings.json" "$1"
 }
 
+# Windows（Git Bash／MSYS）沒有真的執行權限：`#!` 開頭的檔案一律算可執行，chmod -x 不生效。
+# 做不出「沒有執行權限」的檔案，那幾條就略過並講出來，不假裝有測到（框架 v5.1.1）。
+# 這種機器上執行權限只看版控裡記的模式，那一條（100755）照測。
+check_noexec() {  # check_noexec <檔案> <說明> <訊息裡要有的字>
+  if [ -x "$1" ]; then
+    ok "$2（略過：這台機器的檔案系統沒有執行權限，chmod -x 不生效）"
+  else
+    check 1 "$2" "$3"
+  fi
+}
+
 check() {  # check <期望 exit> <說明> [訊息裡要有的字]
   local out code
   out="$(bash "$R/scripts/hooks-wiring-lint.sh" 2>&1)"
@@ -72,7 +83,7 @@ check 1 "新 hook 掛了、但沒登記該掛哪 → 點名" "scripts/brand-new-
 # ── 掛了但叫不動 ───────────────────────────────────────────
 build
 chmod -x "$R/scripts/ticket-gate-hook.sh"
-check 1 "hook 沒有執行權限 → 點名" "scripts/ticket-gate-hook.sh 沒有執行權限"
+check_noexec "$R/scripts/ticket-gate-hook.sh" "hook 沒有執行權限 → 點名" "scripts/ticket-gate-hook.sh 沒有執行權限"
 
 build
 rm -f "$R/scripts/ticket-gate-hook.sh"
@@ -150,7 +161,8 @@ check 1 "沒有 settings → 講出找不到" "找不到"
 # ── 版控裡記的模式（這台機器上可執行，不代表別人 clone 下來也是）──
 build
 git -C "$R" init -q > /dev/null 2>&1
-git -C "$R" add scripts/ticket-gate-hook.sh > /dev/null 2>&1
+# 明講記成可執行：core.filemode=false 的機器（Windows）上，git add 不看檔案的執行權限、一律記 100644
+git -C "$R" add --chmod=+x scripts/ticket-gate-hook.sh > /dev/null 2>&1
 check 0 "版控裡記的是可執行 → 通過"
 git -C "$R" update-index --chmod=-x scripts/ticket-gate-hook.sh > /dev/null 2>&1
 check 1 "這台機器上可執行、版控裡記的卻不是 → 點名" "scripts/ticket-gate-hook.sh 在版控裡記的不是可執行"
@@ -159,7 +171,7 @@ check 1 "這台機器上可執行、版控裡記的卻不是 → 點名" "script
 build
 mkdir -p "$R/.githooks"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$R/.githooks/sample-hook"
-check 1 "git hook 沒有執行權限 → 點名" ".githooks/sample-hook 沒有執行權限"
+check_noexec "$R/.githooks/sample-hook" "git hook 沒有執行權限 → 點名" ".githooks/sample-hook 沒有執行權限"
 chmod +x "$R/.githooks/sample-hook"
 check 0 "git hook 補上執行權限 → 通過"
 printf '#!/usr/bin/env bash\nif then\n' > "$R/.githooks/sample-hook"

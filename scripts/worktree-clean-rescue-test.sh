@@ -30,6 +30,12 @@ TMP="$(mktemp -d)"
 trap 'chmod -R u+w "$TMP" 2>/dev/null; rm -rf "$TMP"' EXIT
 # git worktree list 回傳的是實體路徑（macOS 的暫存目錄是符號連結），比對前先換成一樣的
 TMP="$(cd "$TMP" && pwd -P)"
+# 這台機器做不做得出測試要的狀態（框架 v5.1.1）：Windows 的 Git Bash 上 ln -s 預設是複製、
+# chmod 拿掉寫入權限也擋不住寫入。做不出來的那幾條就略過並講出來，不假裝有測到。
+mkdir -p "$TMP/probe/ro"; echo x > "$TMP/probe/f"
+ln -s f "$TMP/probe/l" 2>/dev/null; CAN_SYMLINK=0; [ -L "$TMP/probe/l" ] && CAN_SYMLINK=1
+chmod 555 "$TMP/probe/ro"; CAN_READONLY=1; touch "$TMP/probe/ro/z" 2>/dev/null && CAN_READONLY=0
+chmod 755 "$TMP/probe/ro"; rm -rf "$TMP/probe"
 
 # 沙盒不吃使用者的 git 設定；從 git hook 裡跑時前三個變數會指向真的 repo，也要拿掉
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
@@ -102,7 +108,7 @@ echo tree-old > "$C/discussions/older.md"; echo main-new > "$R/cache/discussions
 touch -t 202001010000 "$C/discussions/older.md"
 echo x > "$C/.ui-design-ok.abc"; echo x > "$C/.mockup-text-ok.abc"
 echo x > "$C/ui-design-override"; echo x > "$C/hotfix-override"; echo x > "$C/git-scope-override"
-ln -s demos/a.html "$C/link-to-a"
+[ "$CAN_SYMLINK" = 1 ] && ln -s demos/a.html "$C/link-to-a"
 out=$(clean T1)
 [ ! -d "$WT/T1" ] && ok "有 cache/ 的工作區照樣收得掉" || err "T1 沒被收：$out"
 D=$(rescued_of T1)
@@ -120,7 +126,11 @@ fi
 [ "$(cat "$R/cache/discussions/只在工作區.md" 2>/dev/null)" = new ] && ok "discussions 只在工作區裡的檔複製回主目錄" || err "主目錄沒有 discussions/只在工作區.md"
 [ "$(cat "$R/cache/discussions/conf.md")" = main ] && ok "同名不同內容不覆蓋主目錄那份" || err "conf.md 被覆蓋了"
 has "$out" 'conf.md' && has "$out" '工作區裡那份比較新' && ok "摘要列出衝突並註明工作區裡比較新" || err "摘要沒列 conf.md 或沒註明新舊：$out"
-has "$out" '1 個符號連結' && ok "符號連結沒搶救、摘要有列數量" || err "摘要沒列符號連結：$out"
+if [ "$CAN_SYMLINK" = 1 ]; then
+  has "$out" '1 個符號連結' && ok "符號連結沒搶救、摘要有列數量" || err "摘要沒列符號連結：$out"
+else
+  ok "符號連結沒搶救、摘要有列數量（略過：這台機器做不出符號連結）"
+fi
 has "$out" '工作區裡那份比較舊' && ok "工作區裡比較舊的同名檔也註明比較舊" || err "沒註明比較舊：$out"
 [ -z "$(ls -A "$R/cache/rescued" | grep '^\.mark-')" ] && ok "標記檔用完就刪" || err "標記檔殘留"
 
@@ -137,8 +147,12 @@ newwt T4; mkdir -p "$WT/T4/cache"; echo precious > "$WT/T4/cache/p.html"
 mkdir -p "$R/cache/rescued"; chmod 555 "$R/cache/rescued"
 out=$(clean T4)
 chmod 755 "$R/cache/rescued"
-{ [ -d "$WT/T4" ] && [ "$(cat "$WT/T4/cache/p.html")" = precious ]; } && ok "搶救失敗（目的地不可寫）時工作區與 cache/ 都留著" || err "搶救失敗卻收了工作區：$out"
-has "$out" '搶救 cache/ 失敗' && ok "失敗原因有印" || err "沒印失敗原因：$out"
+if [ "$CAN_READONLY" = 1 ]; then
+  { [ -d "$WT/T4" ] && [ "$(cat "$WT/T4/cache/p.html")" = precious ]; } && ok "搶救失敗（目的地不可寫）時工作區與 cache/ 都留著" || err "搶救失敗卻收了工作區：$out"
+  has "$out" '搶救 cache/ 失敗' && ok "失敗原因有印" || err "沒印失敗原因：$out"
+else
+  ok "搶救失敗時工作區與 cache/ 都留著、失敗原因有印（略過：這台機器拿掉寫入權限擋不住寫入）"
+fi
 
 # ── 4. 搶救期間檔案被動 → 工作區不能收 ─────────────────────────────
 newwt T5; mkdir -p "$WT/T5/cache"; echo v1 > "$WT/T5/cache/f.html"

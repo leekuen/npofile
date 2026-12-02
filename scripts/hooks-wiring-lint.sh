@@ -66,7 +66,8 @@ if [ ! -f "$SETTINGS" ]; then
   err "找不到 ${SETTINGS}——hook 都掛在這個檔，沒有它就一支都不會被呼叫"
   exit 1
 fi
-if ! python3 -c "$PY" "$SETTINGS" > "$WIRED" 2> "$TMP/py.err"; then
+# Windows 的 Python 在管線裡印的是 \r\n：不去掉的話最後一欄會讀成 "abs\r"，每一筆都被當成沒錨定（框架 v5.1.1）
+if ! python3 -c "$PY" "$SETTINGS" 2> "$TMP/py.err" | tr -d '\r' > "$WIRED"; then
   err "${SETTINGS} 讀不懂（$(cat "$TMP/py.err")）——先修好，裡面掛的 hook 才接得上"
   exit 1
 fi
