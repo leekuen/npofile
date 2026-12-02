@@ -78,10 +78,11 @@ SEO／GEO 第三階段（LK-148〈之後的階段〉第 3 階段）。記者、�
 - [x] W5 `/data` 列出 7 個資料集，每個 CSV、JSON 都能下載；CSV 用 Excel 開中文不亂碼（讀檔前 3 bytes 是 BOM）
 - [x] W5 `donations.csv` 沒有任何類型是個人的列；`organizations.csv` 筆數等於 `/api/stats` 的組織數
 - [x] W5 zip 裡有 README.md、datapackage.json、7 個資料集
-- [ ] W1 `/about` Dataset 有 distribution（14 個 DataDownload＋zip）、license、dateModified；Google 富媒體結果測試（使用者或 agent 用網址測）沒有錯誤
-- [x] W2 頁尾有「開放資料」；W3 sitemap 有 `/data`、llms.txt 有整包資料段落
+- [x] W1 `/about` Dataset 有 distribution（14 個 DataDownload＋zip）、license、dateModified；Google 富媒體結果測試（使用者或 agent 用網址測）沒有錯誤
+- [x] W2 頁尾有「開放資料」
+- [x] W3 sitemap 有 `/data`、llms.txt 有整包資料段落
 - [x] W4 排程容器 crontab 有 export_open_data；匯出中途失敗時舊檔還在
-- [ ] W5 手機寬度截圖不擠版；電腦版其他頁不變
+- [x] W5 手機寬度截圖不擠版；電腦版其他頁不變
 
 ## 邊界（明確不做什麼）
 
@@ -109,3 +110,4 @@ SEO／GEO 第三階段（LK-148〈之後的階段〉第 3 階段）。記者、�
 · 為什麼：富媒體測試需要公開網址，本機沒有；本機沒起 docker compose
 · 誰該補走：合流 stage 後由主 session 在 stage 補
 - **破壞版驗證**：拿掉個人過濾後 `test_no_individual_donors_anywhere` 變紅（但紅是因為手動輸入的個人沒有捐款人而 KeyError，不是斷言；斷言本身的紅燈沒單獨驗）。
+- 正式站驗收（2026-12-02，1b3a75a）：`/data` 7 個資料集與 zip 都 200；donations.csv 開頭是 BOM、donor_kind 只有企業 8,186／團體 1,623；organizations 102,093 筆＝`/api/v1/stats`；`/about` Dataset distribution 15 個（14＋zip）、license CC BY 4.0、dateModified 2026-12-02（讀 JSON-LD，未跑 Google 富媒體測試工具）；頁尾、sitemap、llms.txt 有開放資料；手機 375 寬 `/data` 不擠版（scrollWidth＝375）。

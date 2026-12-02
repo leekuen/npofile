@@ -72,13 +72,13 @@ SEO／GEO 第三階段。現在 `/api/*` 是給本站前台用的，欄位隨改
 
 ## 驗收標準
 
-- [ ] W4 `/developers` 每個端點的 curl 範例在正式網址照貼都回 200
-- [ ] `openapi.json` 用 OpenAPI 驗證工具驗過沒錯；端點與文件頁一致
-- [ ] `/api/v1/orgs/72818419` 的摘要、近 5 年實募跟組織頁一樣；`/donors` 端點沒有個人
-- [ ] 第 61 次請求回 429 並有 Retry-After（後端測試）
-- [ ] 別的網域的網頁 fetch `/api/v1/stats` 成功（CORS），fetch `/api/orgs` 照舊被擋
-- [ ] W1 組織頁、捐款企業頁、查資料庫照常；W2 前台連續瀏覽不被 429
-- [ ] 後端測試鎖住每個 v1 端點的欄位名稱
+- [x] W4 `/developers` 每個端點的 curl 範例在正式網址照貼都回 200
+- [x] `openapi.json` 用 OpenAPI 驗證工具驗過沒錯；端點與文件頁一致
+- [x] `/api/v1/orgs/72818419` 的摘要、近 5 年實募跟組織頁一樣；`/donors` 端點沒有個人
+- [x] 第 61 次請求回 429 並有 Retry-After（後端測試）
+- [x] 別的網域的網頁 fetch `/api/v1/stats` 成功（CORS），fetch `/api/orgs` 照舊被擋
+- [x] W1 組織頁、捐款企業頁、查資料庫照常；W2 前台連續瀏覽不被 429
+- [x] 後端測試鎖住每個 v1 端點的欄位名稱
 
 ## 走查
 
@@ -123,3 +123,4 @@ SEO／GEO 第三階段。現在 `/api/*` 是給本站前台用的，欄位隨改
   - 走查（HTTP 腳本）W1 組織頁、捐款企業頁、查資料庫，W3 robots.txt、頁尾、llms.txt：組織頁、捐款企業頁、查資料庫、/donors、/about、llms.txt、robots.txt、sitemap.xml 都 200；llms.txt 有 API 段、robots 有 `Allow: /api/v1/openapi.json`、sitemap 有 /developers、頁尾有「API」連到 /developers。
   - 走查（HTTP 腳本）W2 原本的 API 限次：本機連打 `/api/orgs` 30 次全 200；SSR 不限次由後端測試鎖（`test_site_ssr_not_limited`、`test_v1_does_not_use_up_site_api_quota`）。
   - 因此沒有被人眼看過的項目：組織頁、捐款企業頁、查資料庫的版面（只確認 200 與摘要文字）；頁尾「API」連結的位置；正式網址上的 curl（要上 stage／prod 後照貼一次）；Cloudflare 後的真實 IP 限次。
+- 正式站驗收（2026-12-02，1b3a75a）：`/developers` 每個範例網址照打都 200；`openapi.json` 用 openapi-spec-validator 驗過（3.1.0，10 個端點與文件頁一致）；72818419 近 5 年公開募款 161,303,200 元與組織頁相同；`/donors` 只有 company／group；連打 65 次第 61 次起回 429、帶 Retry-After；別網域 Origin 打 `/api/v1/stats` 有 `Access-Control-Allow-Origin: *`、`/api/orgs` 沒有；手機 375 寬 `/developers` 不擠版。
