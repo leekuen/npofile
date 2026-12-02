@@ -160,3 +160,34 @@ class ClaimApiTests(TestCase):
         self.assertEqual(r.status_code, 400)
         r = self.apply(name="名" * 31)
         self.assertEqual(r.status_code, 400)
+
+
+class ClaimAdminTests(TestCase):
+    def setUp(self):
+        self.org = Organization.objects.create(ubn="12345678", name="好好基金會", phone="02-1234-5678")
+        self.admin = get_user_model().objects.create_superuser("root", "root@x.com", "pw-Strong-123")
+        self.client.force_login(self.admin)
+        applicant = get_user_model().objects.create_user("u1", "u1@gmail.com")
+        self.claim = OrgClaim.objects.create(user=applicant, organization=self.org, name="王小明", email="a@gmail.com",
+                                             method="manual", status="pending_review")
+        self.change = f"/admin/community/orgclaim/{self.claim.pk}/change/"
+
+    def test_changelist_and_change_page_show_contact(self):
+        self.assertEqual(self.client.get("/admin/community/orgclaim/").status_code, 200)
+        r = self.client.get(self.change)
+        self.assertContains(r, "02-1234-5678")
+
+    def test_reject_requires_reason_and_records_admin(self):
+        r = self.client.post(self.change, {"status": "rejected", "reason": ""})
+        self.assertEqual(r.status_code, 200)  # 表單錯誤，留在原頁
+        self.claim.refresh_from_db()
+        self.assertEqual(self.claim.status, "pending_review")
+        self.client.post(self.change, {"status": "rejected", "reason": "電話確認不是承辦人"})
+        self.claim.refresh_from_db()
+        self.assertEqual((self.claim.status, self.claim.decided_by), ("rejected", self.admin))
+
+    def test_bulk_approve(self):
+        self.client.post("/admin/community/orgclaim/", {"action": "approve_selected", "_selected_action": [self.claim.pk]})
+        self.claim.refresh_from_db()
+        self.assertEqual(self.claim.status, "approved")
+        self.assertTrue(claims.can_manage(self.claim.user, self.org))
