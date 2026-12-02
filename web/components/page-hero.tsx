@@ -76,7 +76,7 @@ export function HeroSearch({
           name={name}
           defaultValue={defaultValue}
           placeholder={placeholder}
-          className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base text-white placeholder:text-white/60 focus:outline-none sm:text-lg"
+          className="w-0 min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base text-white placeholder:text-white/60 focus:outline-none sm:text-lg"
         />
         <button type="submit" className="shrink-0 rounded-xl bg-brand-400 px-5 text-base font-bold text-brand-900 transition-colors hover:bg-brand-300 sm:px-7">
           {submit}

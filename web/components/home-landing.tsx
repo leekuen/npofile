@@ -19,7 +19,7 @@ export function LandingHero() {
       aria-labelledby="landing-title"
       className="bleed landing-hero -mt-8 pt-10 pb-24 text-white [--bleed:var(--color-brand-900)] sm:-mt-10 md:pt-16 md:pb-28"
     >
-      <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-12">
         <div className="animate-rise">
           <p className="flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-brand-400">
             <span aria-hidden className="h-0.5 w-6 bg-brand-400" />
@@ -61,7 +61,7 @@ export function LandingHero() {
                 type="search"
                 name="q"
                 placeholder="組織名稱或統一編號"
-                className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base text-white placeholder:text-white/60 focus:outline-none"
+                className="w-0 min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base text-white placeholder:text-white/60 focus:outline-none"
               />
               <button
                 type="submit"
