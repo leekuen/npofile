@@ -229,8 +229,13 @@ def sitemap_donors(request):
 
 @api_view(["GET"])
 def stats(request):
+    return Response(stats_data())
+
+
+def stats_data() -> dict:
+    """首頁與資料說明頁的統計；公開 API v1 的 /api/v1/stats 也讀這支（LK-176），數字同一套。"""
     orgs = Organization.objects.all()
-    return Response(
+    return (
         {
             "organizations": orgs.count(),
             "with_data": orgs.filter(has_data=True).count(),

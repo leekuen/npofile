@@ -171,6 +171,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                       給組織
                     </Link>
                   </li>
+                  <li>
+                    <Link href="/developers" className="text-ink-700 hover:text-brand-800 hover:underline">
+                      API
+                    </Link>
+                  </li>
                   {/* LK-157：網址固定，Google 登入的 OAuth 品牌頁引用這兩個連結 */}
                   <li>
                     <Link href="/privacy" className="text-ink-700 hover:text-brand-800 hover:underline">

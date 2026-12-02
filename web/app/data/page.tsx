@@ -130,6 +130,13 @@ async function DataBody() {
             公開募款不是全部捐款（<TextLink href="/about#public-raised">說明</TextLink>），裁罰以原機關公告為準（
             <TextLink href="/penalty-levels">分級</TextLink>）。個人捐款人、群眾集資、官網文件、AI 整理的介紹與留言不在檔案裡。
           </p>
+          <p>
+            只要查幾家組織，用 <TextLink href="/developers">API</TextLink> 比較方便；其他引用格式見
+            <TextLink href="/cite" className="ml-1">
+              引用與媒體
+            </TextLink>
+            。
+          </p>
         </div>
       </section>
     </div>

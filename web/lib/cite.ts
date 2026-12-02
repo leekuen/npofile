@@ -67,6 +67,6 @@ export const LEVEL_NOTE = "揭露層級只代表組織在公開來源上留下�
  *  LK-175（開放資料 /data）、LK-176（API /developers）、LK-178（MCP）合流後，把 href 與 what 填上、live 改 true。 */
 export const CITE_DATA_LINKS: { key: "data" | "api" | "mcp"; label: string; what: string; href: string; live: boolean }[] = [
   { key: "data", label: "開放資料", what: "整包 CSV／JSON 下載，每天更新，CC BY 4.0", href: "/data", live: true },
-  { key: "api", label: "API", what: "", href: "", live: false },
+  { key: "api", label: "API", what: "唯讀 API v1 與 OpenAPI 規格，不用申請金鑰", href: "/developers", live: true },
   { key: "mcp", label: "MCP", what: "", href: "", live: false },
 ];

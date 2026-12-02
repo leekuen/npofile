@@ -1,0 +1,45 @@
+[
+  {
+    "name": "營運中、有募款與補助、沒有裁罰",
+    "org": {
+      "ubn": "00969129", "name": "財團法人測試基金會", "city": "臺北市", "status": "active", "status_label": "營運中",
+      "public_raised": {"total": 1234567}, "grants": [{"amount": 1000}, {"amount": 2000}],
+      "penalty_count_5y": 0, "penalty_major_count": 0, "penalties": [], "updated_at": "2026-11-30T03:00:00+08:00"
+    },
+    "expected": "財團法人測試基金會（統一編號 00969129，臺北市）：近 5 年公開募款 1,234,567 元，政府補助 3,000 元，近 5 年沒有重大或一般裁罰紀錄。資料截至民國 115/11/30，來源為衛福部公益勸募管理系統、財政部等政府公開資料。"
+  },
+  {
+    "name": "已解散、沒資料、重大加一般兩類裁罰",
+    "org": {
+      "ubn": "00969129", "name": "財團法人測試基金會", "city": "", "status": "closed", "status_label": "已解散",
+      "public_raised": {"total": 0}, "grants": [],
+      "penalty_count_5y": 3, "penalty_major_count": 1,
+      "penalties": [
+        {"category": "fundraising", "shown": true}, {"category": "labor", "shown": true},
+        {"category": "labor", "shown": true}, {"category": "environment", "shown": false}
+      ],
+      "updated_at": "2026-11-30T03:00:00+08:00"
+    },
+    "expected": "財團法人測試基金會（統一編號 00969129）：目前狀態為「已解散」；近 5 年沒有公開募款紀錄，裁罰紀錄重大 1 筆・一般 2 筆（勞動法令等 2 類）。資料截至民國 115/11/30，來源為衛福部公益勸募管理系統、財政部等政府公開資料。"
+  },
+  {
+    "name": "只有一般裁罰寫近 5 年",
+    "org": {
+      "ubn": "72818419", "name": "財團法人乙基金會", "city": "臺中市", "status": "active", "status_label": "營運中",
+      "public_raised": {"total": 12000000}, "grants": [],
+      "penalty_count_5y": 1, "penalty_major_count": 0, "penalties": [{"category": "labor", "shown": true}],
+      "updated_at": "2026-01-05T23:59:00+08:00"
+    },
+    "expected": "財團法人乙基金會（統一編號 72818419，臺中市）：近 5 年公開募款 12,000,000 元，近 5 年裁罰紀錄一般 1 筆（勞動法令）。資料截至民國 115/01/05，來源為衛福部公益勸募管理系統、財政部等政府公開資料。"
+  },
+  {
+    "name": "只有重大、沒有類型資料",
+    "org": {
+      "ubn": "72818419", "name": "財團法人乙基金會", "city": "臺中市", "status": "active", "status_label": "營運中",
+      "public_raised": {"total": 0}, "grants": [{"amount": 5000}],
+      "penalty_count_5y": 2, "penalty_major_count": 2, "penalties": [],
+      "updated_at": "2026-01-05T23:59:00+08:00"
+    },
+    "expected": "財團法人乙基金會（統一編號 72818419，臺中市）：近 5 年沒有公開募款紀錄，政府補助 5,000 元，裁罰紀錄重大 2 筆。資料截至民國 115/01/05，來源為衛福部公益勸募管理系統、財政部等政府公開資料。"
+  }
+]
