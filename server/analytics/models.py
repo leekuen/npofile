@@ -41,3 +41,29 @@ class PageView(models.Model):
 
     def __str__(self):
         return f"{self.created_at:%Y-%m-%d %H:%M} {self.path}"
+
+
+class SearchQuery(models.Model):
+    """前台的一次關鍵字搜尋（LK-182）：拿來看大家搜什麼、哪些搜不到。
+
+    同 PageView 不存 IP、不設 cookie，`visitor` 沿用當天雜湊。同一位訪客同一天同一關鍵字只記一次
+    （翻頁、換篩選、重新整理都不重複），結果筆數是當天第一次搜的那一次。只有管理員在後台流量統計頁看得到。
+    """
+
+    created_at = models.DateTimeField("時間", auto_now_add=True, db_index=True)
+    day = models.DateField("日期")
+    query = models.CharField("關鍵字", max_length=100)
+    result_count = models.PositiveIntegerField("結果筆數")
+    device = models.CharField("裝置", max_length=10, choices=PageView.Device.choices, default=PageView.Device.DESKTOP)
+    visitor = models.CharField("當天訪客代號", max_length=16)
+
+    class Meta:
+        verbose_name = "搜尋紀錄"
+        verbose_name_plural = "搜尋紀錄"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["day", "visitor", "query"], name="uniq_search_per_visitor_day"),
+        ]
+
+    def __str__(self):
+        return f"{self.day} {self.query}（{self.result_count}）"

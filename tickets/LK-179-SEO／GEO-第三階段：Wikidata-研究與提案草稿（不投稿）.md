@@ -1,7 +1,7 @@
 ---
 id: LK-179
 title: SEO／GEO 第三階段：Wikidata 研究與提案草稿（不投稿）
-status: 開發中
+status: 完成
 roles: [公眾/捐款人, AI 助理]
 owner: claude-cc-LK-179
 depends: []
