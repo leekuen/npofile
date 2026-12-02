@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/client-api";
+import { useTurnstile } from "./turnstile";
 
 /**
  * 捐款方或受贈方提供一筆捐贈（LK-149）。不用登入；送出後進後台待審核，管理員對照佐證核對後才上架。
@@ -80,6 +81,7 @@ export function DonationSubmitForm() {
   const [contact, setContact] = useState("");
   const [consent, setConsent] = useState(false);
   const [website, setWebsite] = useState(""); // 給機器人填的陷阱，畫面上藏起來
+  const human = useTurnstile(); // LK-152
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [serverFields, setServerFields] = useState<Record<string, string[]>>({});
@@ -102,7 +104,7 @@ export function DonationSubmitForm() {
     !contact.trim() && "聯絡 Email",
     !consent && "確認勾選",
   ].filter(Boolean) as string[];
-  const canSend = missing.length === 0 && Object.keys(local).length === 0 && !sending;
+  const canSend = missing.length === 0 && Object.keys(local).length === 0 && !sending && human.ready;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -127,6 +129,7 @@ export function DonationSubmitForm() {
           contact: contact.trim(),
           consent,
           website,
+          turnstile: human.token,
         },
       });
       setSent(true);
@@ -135,6 +138,7 @@ export function DonationSubmitForm() {
       setError((e as Error).message);
     } finally {
       setSending(false);
+      human.reset(); // token 只能用一次
     }
   }
 
@@ -251,6 +255,8 @@ export function DonationSubmitForm() {
         網站
         <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
       </label>
+
+      {human.widget}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-ink-500">{missing.length ? `還沒填：${missing.join("、")}` : "管理員核對後才會上架"}</span>

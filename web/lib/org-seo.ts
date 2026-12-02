@@ -88,7 +88,7 @@ export function orgFaq(org: FaqOrg): FaqItem[] {
         ? `${n}目前狀態為「${org.status_label}」，不分揭露層級。`
         : lv.level > 0
           ? `${n}的揭露層級是${lv.medal}級（${lv.name}），${lv.layers.length} 層已達 ${met} 層。層級只代表公開了多少資料，不代表本站背書或評價。`
-          : `${n}目前未分級（${lv.name}）。層級只代表公開了多少資料，不代表本站背書或評價。`,
+          : `${n}的揭露層級目前是資料不足（還沒到銅級）。層級只代表公開了多少資料，不代表本站背書或評價。`,
     },
     {
       q: `${n}的統一編號是多少？`,

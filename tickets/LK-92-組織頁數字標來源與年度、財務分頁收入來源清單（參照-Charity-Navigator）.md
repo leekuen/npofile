@@ -18,7 +18,7 @@ CN 每個數字下面固定有一行「Source: Public data from IRS Form 990. Fi
 
 ### 參照畫面
 
-使用者 2026-11-30：要求研究 charitynavigator.org 的標籤格式、呈現方式和畫面，接著要「搭配你看到的畫面」開票，並平行開發。截圖放在 `docs/reference/charitynavigator/`（本機原檔：`C:\Users\Leekuen\Projects\donorhelps\reference-cn\`）。開發分支要把本票用到的截圖一起提交。
+使用者 2026-11-30：要求研究 charitynavigator.org 的標籤格式、呈現方式和畫面，接著要「搭配你看到的畫面」開票，並平行開發。截圖只留在本機 `donorhelps/reference-cn/`（第三方網站截圖不放公開 repo，LK-159 移出）。開發分支要把本票用到的截圖一起提交。
 
 - `cn-03-metric-rows-source.jpg`、`cn-04-financial-health-metric.jpg`：數值、一句說明、來源年度行。
 - `cn-05-revenue-expense-chart.jpg`：近 3 年收入和支出並排的長條圖（本站已有 TrendChart，參考就好）。

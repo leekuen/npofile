@@ -70,7 +70,7 @@ class LevelTests(TestCase):
     def test_empty_org_has_no_level(self):
         org = make_org()
         lv = scoring.levels(org)
-        self.assertEqual((lv["level"], lv["medal"], lv["name"]), (0, "未分級", "資料不足"))
+        self.assertEqual((lv["level"], lv["medal"], lv["name"]), (0, "資料不足", "資料不足"))
         self.assertEqual([l["medal"] for l in lv["layers"]], ["銅", "銀", "金", "鑽石"])
         self.assertEqual(self.level(org), 0)
         missing = [c["key"] for c in lv["layers"][0]["checks"] if not c["met"]]
@@ -360,7 +360,7 @@ class ApiTests(TestCase):
         self.assertEqual(names, sorted(names))
 
     def test_level_min_and_unrated_filter(self):
-        # LK-93：查資料庫的層級下拉（金以上＝level_min=3；未分級＝level=0）
+        # LK-93：查資料庫的層級下拉（金以上＝level_min=3；資料不足＝level=0）
         Organization.objects.filter(pk=self.a.pk).update(disclosure_level=4)
         Organization.objects.filter(pk=self.b.pk).update(disclosure_level=3)
         Organization.objects.filter(pk=self.c.pk).update(disclosure_level=0)

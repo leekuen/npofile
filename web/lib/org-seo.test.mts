@@ -115,7 +115,7 @@ test("常見問答：四題，答案口徑同摘要句", () => {
   ]);
 });
 
-test("常見問答：有裁罰、沒募款、未分級、已解散", () => {
+test("常見問答：有裁罰、沒募款、資料不足、已解散", () => {
   const [penalty, raised] = answers({
     ...faqBase,
     public_raised: { ...base.public_raised, total: 0 },
@@ -131,7 +131,7 @@ test("常見問答：有裁罰、沒募款、未分級、已解散", () => {
   assert.equal(empty, "財團法人測試基金會：本站查的 6 個裁罰來源都沒有找到紀錄。本站沒有收錄的機關公告不在內，查了哪些來源見本站「資料從哪來」。");
 
   const unrated = answers({ ...faqBase, levels: { ...silver, level: 0, medal: "未分級", name: "資料不足" } as never });
-  assert.match(unrated[2], /^財團法人測試基金會目前未分級（資料不足）。/);
+  assert.match(unrated[2], /^財團法人測試基金會的揭露層級目前是資料不足（還沒到銅級）。/);
 
   const closed = answers({
     ...faqBase,
