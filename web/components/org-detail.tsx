@@ -23,6 +23,7 @@ import type {
 
 import { OrgCategoryTags } from "./categories";
 import { OrgAvatar } from "./org-avatar";
+import { OrgGive } from "./org-give";
 import { Comments } from "./comments";
 import { ReportForm } from "./report-form";
 import { FinancialChart, TrendChart } from "./financial-chart";
@@ -170,6 +171,7 @@ export async function OrgDetailView({
             </div>
             {org.mission && <MissionBlurb mission={org.mission} />}
             <BasicInfo org={org} />
+            <OrgGive org={org} />
             {canRecommendOrg(org) && (
               <div className="pt-0.5">
                 <RecommendCardButton ubn={org.ubn} orgName={org.name} />
