@@ -1,7 +1,7 @@
 ---
 id: LK-181
 title: CI compose 測試改測 Google 登入的 CSRF
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 作廢        # 待開發 | 開發中 | 完成 | 作廢
 roles: [dev]
 owner: claude-lk181
 depends: [LK-163]
@@ -53,3 +53,4 @@ LK-163 把前台密碼登入關掉（`/api/auth/login` 回 410 gone）後，`doc
 ## 開發備註（/dev 填寫）
 
 - 選 `/api/auth/google`：它在 `_enforce_csrf` 之後才檢查 GOOGLE_CLIENT_ID，所以 CI 不需 Google 金鑰也能驗 CSRF。
+- 作廢（2026-12-02）：與 feature/LK-163-ci 撞工，協調由它收，已合進 stage（3d5a939）。本分支的 MAX_WAIT=0 版本（499ad8b）兩架構也全綠（run 46847765766），未合 stage，留作備案。
