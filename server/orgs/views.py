@@ -120,6 +120,15 @@ def organization_detail(request, ubn):
 
 
 @api_view(["GET"])
+def organization_exists(request, ubn):
+    """前台 proxy 送出組織頁前先問這個統編有沒有收錄（LK-188）：有 204、沒有 404。
+    只查一個索引欄位，不拉整頁資料；查無時前台才回得出真正的 HTTP 404（頁面一開始串流狀態碼就定在 200）。"""
+    if not Organization.objects.filter(ubn=ubn).exists():
+        raise Http404
+    return Response(status=204)
+
+
+@api_view(["GET"])
 def organization_share(request, ubn):
     """組織分享圖的資料（LK-95 預覽圖＋AGY-01 社群推薦小卡共用）：只回圖上要用的幾個欄位，前台產圖時不必拉整頁的組織資料。
     數字口徑同組織頁與列表：近 5 年公開勸募用 public_raised_5y、裁罰用 penalty_count_5y（LK-57）；
@@ -311,6 +320,15 @@ def donor_detail(request, pk):
             return Response({"moved_to": moved})
         raise Http404
     return Response(DonorDetailSerializer(donor).data)
+
+
+@api_view(["GET"])
+def donor_exists(request, pk):
+    """同 organization_exists（LK-188）：捐款企業頁 /donors/<pk> 有頁面（或是合併掉、要轉走的舊編號）回 204，沒有回 404。
+    「有頁面」的口徑跟 donor_detail 一樣用 public_donors(with_pages=True)。"""
+    if donor_rules.public_donors(with_pages=True).filter(pk=pk).exists() or donor_merge.merged_into(pk) is not None:
+        return Response(status=204)
+    raise Http404
 
 
 @api_view(["GET"])
