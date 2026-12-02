@@ -1,54 +1,36 @@
-from django.contrib.auth import get_user_model, password_validation
-from django.db import transaction
 from rest_framework import serializers
 
 from orgs.models import Organization
 
-from .models import Comment, DataReport, DonationSubmission, DonorProfile, OrgSubmission
+from .models import Comment, DataReport, DonationSubmission, OrgSubmission
 from .page_path import safe_page_path
 
-User = get_user_model()
 BODY_MAX = 1000
 
 
-class RegisterSerializer(serializers.Serializer):
-    email = serializers.EmailField(max_length=150)
-    display_name = serializers.CharField(max_length=50, trim_whitespace=True)
-    password = serializers.CharField(write_only=True, trim_whitespace=False)
-
-    def validate_email(self, value):
-        value = value.strip().lower()
-        if User.objects.filter(username=value).exists():
-            raise serializers.ValidationError("這個 Email 已經註冊過了")
-        return value
-
-    def validate(self, attrs):
-        user = User(username=attrs["email"], email=attrs["email"])
-        try:
-            password_validation.validate_password(attrs["password"], user)
-        except Exception as exc:  # django ValidationError → 欄位錯誤
-            raise serializers.ValidationError({"password": list(getattr(exc, "messages", [str(exc)]))})
-        return attrs
-
-    @transaction.atomic
-    def create(self, data):
-        user = User.objects.create_user(username=data["email"], email=data["email"], password=data["password"])
-        DonorProfile.objects.create(user=user, display_name=data["display_name"])
-        return user
+DISPLAY_NAME_MAX = 30
 
 
-class LoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
-    password = serializers.CharField(trim_whitespace=False)
-
-
-def me_payload(user) -> dict:
+def me_payload(user, request=None) -> dict:
+    """只給本人看的帳號資料（auth/me 與登入回應）；Google sub 永遠不出現。"""
     profile = getattr(user, "donor_profile", None)
-    return {
+    payload = {
         "email": user.email,
-        "display_name": profile.display_name if profile else user.get_username(),
+        # 管理員沒有捐款人資料：頁首照舊顯示帳號名稱；捐款人還沒設名字時是空字串（needs_display_name）
+        "display_name": profile.display_name if profile else (user.get_username() if user.is_staff else ""),
         "is_staff": user.is_staff,
+        "google": hasattr(user, "google_account"),
+        "needs_display_name": profile is None and not user.is_staff,
+        "suggested_name": "",
     }
+    if payload["needs_display_name"] and request is not None:
+        # 第一次登入時預填 Google 名字：只放在 session，不存進資料庫
+        payload["suggested_name"] = request.session.get("google_name", "")[:DISPLAY_NAME_MAX]
+    return payload
+
+
+class DisplayNameSerializer(serializers.Serializer):
+    display_name = serializers.CharField(max_length=DISPLAY_NAME_MAX, trim_whitespace=True)
 
 
 class CommentSerializer(serializers.ModelSerializer):

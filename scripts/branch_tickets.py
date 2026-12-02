@@ -28,6 +28,11 @@ import os
 import re
 import subprocess
 import sys
+
+# 中文輸出一律 UTF-8：python3 -I 會忽略 PYTHONUTF8，Windows 上預設是 cp950（框架 v5.1.1）
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8")
 from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,7 +44,7 @@ RANGE_MAX = 20
 
 def git(*args, check=True):
     r = subprocess.run(["git", "-C", ROOT, "-c", "core.quotePath=false", *args],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8")
     if check and r.returncode != 0:
         sys.exit(f"[branch-tickets] git {' '.join(args)} 失敗：{r.stderr.strip()}")
     return r.stdout
@@ -51,7 +56,7 @@ def stage_base():
     if env:
         return env
     for ref, name in (("refs/remotes/origin/stage", "origin/stage"), ("refs/heads/stage", "stage")):
-        r = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "-q", ref], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "-q", ref], capture_output=True, text=True, encoding="utf-8")
         if r.returncode == 0:
             return name
     return "origin/stage"   # 兩個都沒有：照原樣比下去，讓 git 的錯誤訊息講清楚缺哪一個

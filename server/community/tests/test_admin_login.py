@@ -97,8 +97,8 @@ class AdminLoginLockoutTests(TestCase):
         self.assertNotEqual(AdminLoginAttempt.objects.get(pk=pk).username, "changed")
         self.assertEqual(c.get("/admin/community/adminloginattempt/add/").status_code, 403)
 
-    def test_front_login_not_affected_by_admin_lock(self):
-        """W2：後台被鎖，不影響前台 API 登入（各自計算）。"""
+    def test_front_password_login_gone(self):
+        """LK-163：前台密碼登入關掉（410），管理員只能從後台登入，不能拿前台 API 繞過後台鎖定。"""
         self.fail_logins("boss@example.com", 5)
         r = APIClient().post("/api/auth/login", {"email": "boss@example.com", "password": PW}, format="json")
-        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.status_code, 410)

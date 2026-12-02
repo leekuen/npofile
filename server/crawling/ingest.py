@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import re
 import time
@@ -828,12 +829,20 @@ def _apply_logo(rec: CrawlRecord, org: Organization) -> None:
         if not data:
             rec.review_note = "沒有圖片資料"
             return
+        page_url = (d.get("page_url") or rec.source_url)[:1000]
+        if dupes := org_logo.same_image_other_sites(hashlib.sha256(data).hexdigest(), org, page_url):
+            # 不同網站的組織抓到同一張圖＝架站／募款平台自己的圖示（LK-177）：這張不收，先前收的也拿掉
+            OrgLogo.objects.filter(pk__in=[x.pk for x in dupes]).delete()
+            if existing and existing.status == OrgLogo.Status.SHOWN:
+                existing.delete()
+            rec.review_note = f"和其他 {len(dupes)} 個網站的組織是同一張圖（多半是架站平台的圖示），不收"
+            return
         logo = existing or OrgLogo(organization=org)
         org_logo.save_thumbnail(logo, data, int(d.get("width") or 0), int(d.get("height") or 0))
         method = d.get("method") if d.get("method") in OrgLogo.Method.values else ""
         logo.method = method
         logo.image_url = (d.get("image_url") or "")[:1000]
-        logo.page_url = (d.get("page_url") or rec.source_url)[:1000]
+        logo.page_url = page_url
         logo.fetched_on = rec.created_at.date() if rec.created_at else timezone.now().date()
         logo.save()
     if "image_b64" in d:

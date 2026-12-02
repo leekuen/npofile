@@ -642,9 +642,10 @@ said "setup-hooks：已經指到別的、存在的資料夾 → 印出目前的�
 said "setup-hooks：已經指到別的、存在的資料夾 → 印出要換過來的那條指令" "git config core.hooksPath .githooks"
 unsaid "setup-hooks：已經指到別的、存在的資料夾 → 不說成已啟用" "已啟用"
 must git -C "$OT" config core.hooksPath "$TMP/elsewhere-hooks"
+was="$(hp "$OT")"   # Windows 的 Git Bash 傳給 git 時會把 /tmp/… 轉成 C:/… 存進去：拿實際存進去的值比（框架 v5.1.1）
 code=$(setup "$OT")
 check "setup-hooks：已經指到別的、存在的資料夾（固定路徑）→ 結束碼 1" 1 "$code"
-same "setup-hooks：已經指到別的、存在的資料夾（固定路徑）→ 原本的值沒被蓋掉" "$TMP/elsewhere-hooks" "$(hp "$OT")"
+same "setup-hooks：已經指到別的、存在的資料夾（固定路徑）→ 原本的值沒被蓋掉" "$was" "$(hp "$OT")"
 # 指到不存在的資料夾（例：指進一個已經收掉的工作區）→ 等於所有 hook 都沒在跑，改回來
 must git -C "$OT" config core.hooksPath .claude/worktrees/gone/.githooks
 code=$(setup "$OT")
@@ -662,11 +663,15 @@ code=$(setup "$OT")
 check "setup-hooks：寫成固定路徑的同一個 .githooks → 結束碼 0" 0 "$code"
 same "setup-hooks：寫成固定路徑的同一個 .githooks → 改成相對路徑" ".githooks" "$(hp "$OT")"
 said "setup-hooks：寫成固定路徑的同一個 .githooks → 講明改成相對路徑" "已改成相對路徑"
-ln -s "$OT" "$TMP/taken-link"
-must git -C "$OT" config core.hooksPath "$TMP/taken-link/.githooks"
-code=$(setup "$OT")
-check "setup-hooks：經過符號連結指到同一個 .githooks → 結束碼 0" 0 "$code"
-same "setup-hooks：經過符號連結指到同一個 .githooks → 改成相對路徑" ".githooks" "$(hp "$OT")"
+ln -s "$OT" "$TMP/taken-link" 2>/dev/null
+if [ -L "$TMP/taken-link" ]; then
+  must git -C "$OT" config core.hooksPath "$TMP/taken-link/.githooks"
+  code=$(setup "$OT")
+  check "setup-hooks：經過符號連結指到同一個 .githooks → 結束碼 0" 0 "$code"
+  same "setup-hooks：經過符號連結指到同一個 .githooks → 改成相對路徑" ".githooks" "$(hp "$OT")"
+else  # Windows 的 Git Bash 上 ln -s 預設是複製（框架 v5.1.1）
+  ok "setup-hooks：經過符號連結指到同一個 .githooks（略過：這台機器做不出符號連結）"
+fi
 must git -C "$OT" config core.hooksPath ./.githooks
 code=$(setup "$OT")
 check "setup-hooks：寫成 ./.githooks → 結束碼 0" 0 "$code"
@@ -726,7 +731,11 @@ same "setup-hooks：找不到 .githooks/ → 沒有設定" "" "$(hp "$NH")"
 said "setup-hooks：找不到 .githooks/ → 講明找不到" "找不到 .githooks/"
 
 # git 設定寫不進去 → 不能說成已啟用（root 什麼都寫得進去，這一條就不跑）
-if [ "$(id -u)" != 0 ]; then
+# Windows（Git Bash）上 chmod 555 擋不住寫入，做不出「寫不進去」的狀態，也略過並講明（框架 v5.1.1）
+mkdir -p "$TMP/ro-probe"; chmod 555 "$TMP/ro-probe"; CAN_READONLY=1
+touch "$TMP/ro-probe/z" 2>/dev/null && CAN_READONLY=0; chmod 755 "$TMP/ro-probe"
+[ "$CAN_READONLY" = 1 ] || ok "setup-hooks：git 設定寫不進去（略過：這台機器拿掉寫入權限擋不住寫入）"
+if [ "$(id -u)" != 0 ] && [ "$CAN_READONLY" = 1 ]; then
   LK="$TMP/locked"
   mk_tpl "$LK"
   must git -C "$LK" init -q .
