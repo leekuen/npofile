@@ -261,6 +261,7 @@ export function MoneyCard({ org, index }: { org: OrgDetail; index?: number }) {
   const latest = latestRaised(rows);
   if (!latest) return null;
   const max = Math.max(...rows.map((r) => r.amount), 1);
+  const hasPartial = rows.some((r) => r.partial);
   const big = bigMoney(latest.amount);
   const fin = latestContributions(org.financials ?? []);
   const src = [org.public_raised.permit > 0 && "衛福部公益勸募管理系統", org.public_raised.crowdfunding > 0 && "群眾集資平台"]
@@ -293,25 +294,31 @@ export function MoneyCard({ org, index }: { org: OrgDetail; index?: number }) {
             {rows.map((r, i) => {
               const isLast = r.year === latest.year;
               return (
-                <li key={r.year} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-                  <span className={`mb-1 font-num text-xs font-bold whitespace-nowrap tabular-nums ${isLast ? "text-brand-700" : "text-ink-800"}`}>
-                    <span className="sr-only">民國 {r.year} 年 </span>
-                    {r.amount > 0 ? formatCompact(r.amount) : "0"}
-                  </span>
-                  <span
-                    aria-hidden
-                    style={{
-                      height: `${Math.max(2, (r.amount / max) * 100)}%`,
-                      opacity: isLast ? 1 : r.partial ? 0.3 : 0.5 + (0.35 * i) / rows.length,
-                      animationDelay: `${0.15 + i * 0.08}s`,
-                    }}
-                    className="animate-grow-y block w-full origin-bottom rounded-t-lg rounded-b-sm bg-gradient-to-b from-brand-400 to-brand-700"
-                  />
-                  <span aria-hidden className="mt-1 text-xs text-ink-500 tabular-nums">
+                <li key={r.year} className="flex h-full min-w-0 flex-1 flex-col items-center">
+                  {/* LK-192：柱子只在「扣掉金額那行」的區域裡算比例；以前用整格百分比，
+                      加上上下標籤會超出格子，高的柱子全被壓成一樣高 */}
+                  <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-end">
+                    <span className={`mb-1 shrink-0 font-num text-xs leading-4 font-bold whitespace-nowrap tabular-nums ${isLast ? "text-brand-700" : "text-ink-800"}`}>
+                      <span className="sr-only">民國 {r.year} 年 </span>
+                      {r.amount > 0 ? formatCompact(r.amount) : "0"}
+                    </span>
+                    <span
+                      aria-hidden
+                      style={{
+                        height: `calc((100% - 1.25rem) * ${Math.max(0.02, r.amount / max)})`,
+                        opacity: isLast ? 1 : r.partial ? 0.3 : 0.5 + (0.35 * i) / rows.length,
+                        animationDelay: `${0.15 + i * 0.08}s`,
+                      }}
+                      className="animate-grow-y block w-full shrink-0 origin-bottom rounded-t-lg rounded-b-sm bg-gradient-to-b from-brand-400 to-brand-700"
+                    />
+                  </div>
+                  <span aria-hidden className="mt-1 shrink-0 text-xs text-ink-500 tabular-nums">
                     {r.year}
                     <span className="max-sm:hidden"> 年</span>
-                    {/* 今年還沒過完，數字會再長 */}
-                    {r.partial && <span className="block text-center text-[0.7rem]">至今</span>}
+                    {/* 今年還沒過完，數字會再長。其他年留同高的隱形一行，柱子底線才對齊（LK-192） */}
+                    {hasPartial && (
+                      <span className={`block text-center text-[0.7rem] ${r.partial ? "" : "invisible"}`}>至今</span>
+                    )}
                   </span>
                 </li>
               );
