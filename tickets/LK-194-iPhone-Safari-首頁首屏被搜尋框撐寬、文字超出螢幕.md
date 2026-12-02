@@ -1,7 +1,7 @@
 ---
 id: LK-194
 title: iPhone Safari 首頁首屏被搜尋框撐寬、文字超出螢幕
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成        # 待開發 | 開發中 | 完成 | 作廢
 roles: [捐款人]
 owner: claude
 depends: []
@@ -57,5 +57,5 @@ updated: 2026-12-02
 - 重現：Chrome 不會重現 Safari 的算法，改在正式站 375px 把搜尋框 `size` 調成 40 模擬 Safari 的預設寬 → 首屏欄寬 343→468px、說明文字右緣 484px，與使用者截圖同款超出；套格線一欄或 `w-0` 任一個就回到 343px，搜尋框仍寬 258px。
 - 走查（HTML 檢查）W1 正式站 1280px 套 `width:0` 前後：兩欄 570／416px、搜尋框 442px 完全相同；格線新 class 只在 <768px 生效（md: 覆蓋）。
 - 走查（HTML 檢查）W2 `PageHeroSearch` 與首頁搜尋框同結構同改法，手機欄寬不再被撐開、電腦版 flex-1 寬度不變。
-- 未在真 iPhone 驗：要上線後請使用者用手機再開一次首頁確認。
+- 走查（真人眼看）W1 2026-12-02 上線後使用者用 iPhone Safari 開首頁：顯示正常（prod aad5bf0）。
 
