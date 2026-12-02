@@ -531,7 +531,7 @@ export function LandingSources() {
 
 export function LandingForOrgs() {
   return (
-    // LK-195：頁面最後一塊、對象是組織（次要讀者），用淺底卡片降低視覺重量，不跟上方內容搶；按鈕改實心主色讓動作清楚
+    // LK-195：頁面最後一塊、對象是組織（次要讀者），用淺底卡片降低視覺重量，不跟上方內容搶；按鈕沿用全站主要按鈕（玻璃青底＋深青墨字）
     <section
       aria-labelledby="landing-orgs"
       className="reveal mt-14 flex flex-col gap-4 rounded-2xl border border-brand-100 bg-brand-50 px-6 py-6 md:mt-20 md:flex-row md:items-center md:gap-8 md:px-8 md:py-7"
@@ -549,7 +549,7 @@ export function LandingForOrgs() {
       </div>
       <Link
         href="/for-orgs"
-        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-brand-700 px-6 font-bold whitespace-nowrap text-white transition-colors hover:bg-brand-800"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-brand-400 px-6 font-bold whitespace-nowrap text-brand-900 transition-colors hover:bg-brand-300"
       >
         給組織的說明 →
       </Link>
