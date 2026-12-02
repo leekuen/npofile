@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { ClaimPanel } from "@/components/org-claim";
+import { OrgMediaManager } from "@/components/org-media-manager";
 import { ErrorBox, PageHeader, PageLoader } from "@/components/ui";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import type { OrgDetail } from "@/lib/types";
@@ -43,7 +44,9 @@ async function ManageView({ params }: { params: Promise<{ ubn: string }> }) {
         title="組織管理"
         description={`${org.name}的承辦人認領這個組織頁後，可以自己上傳標誌與活動照片。`}
       />
-      <ClaimPanel ubn={org.ubn} website={org.website} />
+      <ClaimPanel ubn={org.ubn} website={org.website}>
+        <OrgMediaManager ubn={org.ubn} />
+      </ClaimPanel>
     </div>
   );
 }

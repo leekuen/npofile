@@ -329,6 +329,26 @@ export interface OrgLogo {
   page_url: string;
   /** 管理員換過圖 */
   manual: boolean;
+  /** 組織自己上傳的（LK-70），優先於官網抓的 */
+  uploaded: boolean;
+}
+
+/** 組織自己上傳的圖（LK-70）：公開欄位只有圖、說明、攝影者 */
+export interface OrgMediaItem {
+  id: number;
+  kind: "logo" | "photo";
+  url: string;
+  width: number;
+  height: number;
+  caption: string;
+  photographer: string;
+}
+
+export interface OrgMediaListing {
+  logo: OrgMediaItem | null;
+  photos: OrgMediaItem[];
+  max_photos: number;
+  can_manage: boolean;
 }
 
 /** 組織理念（LK-54）：一句話介紹＋宗旨原文。優先順序：管理員改過 > 主管機關名冊 > 組織官網（核准後） */
@@ -434,6 +454,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   updates: OrgUpdates | null;
   /** 標誌（LK-68）；沒有、下架、不再抓取是 null */
   logo: OrgLogo | null;
+  /** 組織自己上傳的活動照片（LK-70），新的在前 */
+  photos: OrgMediaItem[];
   updated_at: string;
   /** 組織頁上有任一種紀錄（LK-46 口徑）；有的才產生專屬分享預覽圖（LK-95） */
   has_data: boolean;

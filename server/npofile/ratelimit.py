@@ -118,6 +118,12 @@ class CommentCreateThrottle(RealIPMixin, UserRateThrottle):
     scope = "comment_create"
 
 
+class MediaUploadThrottle(RealIPMixin, UserRateThrottle):
+    """組織上傳圖片（LK-70）：每個帳號每小時 30 張。"""
+
+    scope = "media_upload"
+
+
 class ClaimSendThrottle(RealIPMixin, UserRateThrottle):
     """組織認領送出申請／重寄驗證碼（LK-193）：每個帳號每小時 5 次。"""
 

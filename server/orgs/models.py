@@ -1,5 +1,6 @@
 import re
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
@@ -819,6 +820,46 @@ class OrgLogo(models.Model):
     @property
     def visible(self) -> bool:
         return self.status == self.Status.SHOWN and bool(self.sha256)
+
+
+
+class OrgMedia(models.Model):
+    """組織自己上傳的標誌與活動照片（LK-70）。只有該組織已核准的管理者（LK-193）與管理員能上傳、刪除。
+
+    圖一律在伺服器重新編碼成 WebP（依 EXIF 轉正後丟掉 EXIF，GPS 定位、機型、時間都不留），原檔不存。
+    上傳時必勾兩個授權聲明；勾選人、時間、IP 只有管理員在後台看得到，任何 API 都不回傳。"""
+
+    class Kind(models.TextChoices):
+        LOGO = "logo", "標誌"
+        PHOTO = "photo", "活動照片"
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="media", verbose_name="組織")
+    kind = models.CharField("種類", max_length=10, choices=Kind.choices)
+    image = models.BinaryField("圖（WebP）", editable=False)
+    sha256 = models.CharField("圖雜湊", max_length=64, editable=False)
+    width = models.PositiveSmallIntegerField("寬", default=0, editable=False)
+    height = models.PositiveSmallIntegerField("高", default=0, editable=False)
+    caption = models.CharField("說明", max_length=100, blank=True)
+    photographer = models.CharField("攝影者", max_length=50, blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="上傳（勾選聲明）的帳號"
+    )
+    consent_rights = models.BooleanField("聲明：本單位有權授權本站使用", default=False, editable=False)
+    consent_people = models.BooleanField("聲明：可辨識的人已同意公開（未成年人已取得法定代理人同意）", default=False, editable=False)
+    consent_at = models.DateTimeField("勾選聲明時間", editable=False)
+    consent_ip = models.GenericIPAddressField("勾選聲明的 IP", null=True, blank=True, editable=False)
+    created_at = models.DateTimeField("上傳時間", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "組織上傳的圖"
+        verbose_name_plural = "組織上傳的圖"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization"], condition=models.Q(kind="logo"), name="uniq_org_media_logo"),
+        ]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.get_kind_display()} #{self.pk}"
 
 
 class DonationCode(SourceMixin):
