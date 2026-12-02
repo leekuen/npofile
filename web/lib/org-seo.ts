@@ -78,7 +78,7 @@ export function orgFaq(org: FaqOrg): FaqItem[] {
       q: `${n}近 5 年募了多少錢？`,
       a:
         (raised > 0 ? `${since}公開募款實募 ${formatMoney(raised)}${grantText}。` : `${since}沒有公開募款紀錄${grantText}。`) +
-        "這裡只算衛福部公益勸募等公開紀錄的實募金額，不是組織的全部收入。",
+        "這裡只算衛福部公益勸募與群眾集資等公開募款紀錄；定期定額、會員、企業等不必申請勸募許可的捐款不在內，實際捐款可能更多，可參考財報的捐款收入。",
     },
     {
       q: `${n}的揭露層級是幾級？`,
@@ -102,6 +102,11 @@ export function orgMetaDescription(org: SeoOrg): string {
   const mission = summary ? `${summary}。` : "";
   const text = `${mission}${orgSummarySentence(org)}`;
   return text.length > 160 ? `${text.slice(0, 159)}…` : text;
+}
+
+/** 引用本頁的建議寫法（LK-164）：組織頁「複製引用」按鈕與 Markdown 版共用同一句 */
+export function orgCitation(org: Pick<OrgDetail, "name" | "updated_at">, pageUrl: string): string {
+  return `${org.name}，非營利檔案 NPOFile，資料截至民國 ${formatRocDate(org.updated_at)}，${pageUrl}`;
 }
 
 export function orgTitle(org: Pick<OrgDetail, "name" | "ubn">): string {

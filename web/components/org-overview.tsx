@@ -10,6 +10,7 @@ import {
   filingLine,
   financeFigures,
   growthSentence,
+  latestContributions,
   latestRaised,
   penaltySummary,
   projectGoals,
@@ -19,10 +20,11 @@ import {
   statusBadges,
   type StatCell,
 } from "@/lib/org-highlights";
+import { PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
 import type { OrgDetail } from "@/lib/types";
 
 import { CountUp } from "./count-up";
-import { LevelBadge, LevelProgress, order } from "./ui";
+import { LevelBadge, LevelProgress, order, TextLink } from "./ui";
 
 // 組織頁首屏（LK-104，參考圖 docs/reference/lk-104/org-page-v2.png）：
 // 三種視覺重量由上往下一層比一層輕——淡底身分帶 → 深色數字帶（全頁唯一深底）→ 白卡（主卡＋小卡）。
@@ -249,6 +251,7 @@ export function MoneyCard({ org, index }: { org: OrgDetail; index?: number }) {
   if (!latest) return null;
   const max = Math.max(...rows.map((r) => r.amount), 1);
   const big = bigMoney(latest.amount);
+  const fin = latestContributions(org.financials ?? []);
   const src = [org.public_raised.permit > 0 && "衛福部公益勸募管理系統", org.public_raised.crowdfunding > 0 && "群眾集資平台"]
     .filter(Boolean)
     .join("、");
@@ -256,7 +259,7 @@ export function MoneyCard({ org, index }: { org: OrgDetail; index?: number }) {
     <HighlightCard
       tone="money"
       icon="$"
-      tag="錢從哪來"
+      tag="公開募款"
       wide
       index={index}
       title={growthSentence(rows)}
@@ -303,6 +306,33 @@ export function MoneyCard({ org, index }: { org: OrgDetail; index?: number }) {
               );
             })}
           </ol>
+        )}
+      </div>
+      {/* LK-167／LK-168：說明與財報捐款收入放卡片底部整列，左欄太窄會擠成好幾行 */}
+      <div className="mt-4 space-y-1.5 border-t border-ink-100 pt-3">
+        {/* LK-167：這個數字不是全部捐款，一句話＋完整說明連結 */}
+        <p className="text-xs leading-relaxed text-ink-600">
+          {PUBLIC_RAISED_NOTE}
+          <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+            為什麼
+          </TextLink>
+        </p>
+        {/* LK-168：有財報捐款收入就並列（不相加），讓人看到實際捐款的量級 */}
+        {fin && (
+          <p className="text-xs leading-relaxed text-ink-700">
+            財報：民國 {fin.year} 年捐款收入{" "}
+            <span className="font-num font-semibold whitespace-nowrap text-ink-900 tabular-nums">
+              {formatCompact(fin.contributions as number)}
+              {(fin.contributions as number) >= 1e4 ? "" : " "}元
+            </span>
+            （含不必申請勸募的捐款）
+            {(fin.method === "ai" || fin.method === "ocr") && (
+              <span className="ml-1 inline-block rounded bg-ink-100 px-1.5 whitespace-nowrap text-ink-700">機器讀取、可能有誤</span>
+            )}
+            <TextLink href={tabHref(org.ubn, "finance")} scroll={false} className="ml-1 whitespace-nowrap">
+              看財務
+            </TextLink>
+          </p>
         )}
       </div>
     </HighlightCard>

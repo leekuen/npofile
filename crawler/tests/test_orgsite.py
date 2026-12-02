@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 
 from npofile_crawler import financials, orgsite
@@ -453,6 +454,24 @@ class ClaudeCodeExtractorTests(unittest.TestCase):
         self.assertIn("--strict-mcp-config", args)
         self.assertEqual(json.loads(args[args.index("--json-schema") + 1]), financials.SCHEMA)
         self.assertIn("113年度財務報告", call["input"])
+
+    def test_cli_env_and_read_scope(self):
+        """LK-155：子行程只帶必要的環境變數（不帶 Django 金鑰、資料庫與寄信密碼），Read 只准讀 report.pdf。"""
+        seen = {}
+
+        def run(args, cwd, input, env=None, **kw):
+            seen.update(args=args, env=env)
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"is_error": False, "structured_output": RAW}), stderr="")
+
+        fake_env = {"PATH": "/usr/bin", "HOME": "/home/app", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+                    "CLAUDE_CODE_OAUTH_TOKEN": "tok", "ANTHROPIC_API_KEY": "key",
+                    "DJANGO_SECRET_KEY": "s", "DATABASE_URL": "postgres://u:p@db/x", "EMAIL_HOST_PASSWORD": "pw",
+                    "MOENV_API_KEY": "m", "INTERNAL_API_TOKEN": "i", "POSTGRES_PASSWORD": "p"}
+        with mock.patch.dict(os.environ, fake_env, clear=True):
+            financials.ClaudeCodeExtractor(run=run)(b"%PDF", 113, "t")
+        self.assertEqual(set(seen["env"]), {"PATH", "HOME", "LANG", "LC_ALL", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"})
+        args = seen["args"]
+        self.assertEqual(args[args.index("--allowedTools") + 1], "Read(./report.pdf)")
 
     def test_falls_back_to_result_text(self):
         run = FakeRun({"is_error": False, "result": json.dumps(RAW)})

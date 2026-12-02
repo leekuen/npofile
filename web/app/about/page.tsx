@@ -10,6 +10,7 @@ import { ReportForm } from "@/components/report-form";
 import { jsonLdString } from "@/lib/org-seo";
 import { absoluteUrl } from "@/lib/site";
 import { siteDatasetJsonLd } from "@/lib/structured-data";
+import { ScrollToHash } from "@/components/hash-highlight";
 
 // LK-148：每頁自己的描述與 canonical（帶 ?page=、?q= 的都指回這一頁）
 export const metadata: Metadata = {
@@ -145,6 +146,7 @@ const TOC = [
   ["sources", "資料從哪來"],
   ["ai", "程式或 AI 整理的內容"],
   ["report", "資料有誤怎麼辦"],
+  ["public-raised", "公開募款不是全部捐款"],
   ["period", "收哪些期間"],
   ["score", "揭露層級怎麼算"],
   ["categories", "分類怎麼來"],
@@ -154,7 +156,7 @@ const TOC = [
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="scroll-mt-24 space-y-3">
-      <h2 id={id} className="font-display text-2xl leading-tight font-extrabold text-ink-900 md:text-[1.75rem]">
+      <h2 id={id} className="scroll-mt-32 font-display text-2xl leading-tight font-extrabold text-ink-900 md:text-[1.75rem]">
         {title}
       </h2>
       <div className="space-y-3 text-sm leading-relaxed text-ink-800 sm:text-base">{children}</div>
@@ -212,6 +214,7 @@ async function AboutBody() {
 
   return (
     <div className="space-y-12 md:space-y-14">
+      <ScrollToHash />
       <Section id="sources" title="資料從哪來">
         <ul className="surface divide-y divide-ink-100">
           {SOURCES.map((s) => (
@@ -257,6 +260,27 @@ async function AboutBody() {
         <div className="surface px-4 py-4 sm:px-5">
           <ReportForm />
         </div>
+      </Section>
+
+      {/* LK-167：站上「公開募款」的唯一完整定義，組織頁、列表、問答的短說明都連到這裡 */}
+      <Section id="public-raised" title="公開募款不是全部捐款">
+        <p>
+          站上的「公開募款」，是組織申請公益勸募許可、向大眾募款後，在衛福部公益勸募管理系統申報的
+          <strong className="font-semibold">實募金額</strong>；組織在群眾集資平台的專案也一起算（同一年已申報勸募的，不再重複加）。
+        </p>
+        <p>
+          依公益勸募條例，<strong className="font-semibold">向不特定的大眾募款</strong>才需要先申請許可、事後申報。下面這些捐款不必申請，就不會出現在這裡：
+        </p>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>捐款人主動捐的錢，例如自己上官網設定定期定額</li>
+          <li>向會員或組織內部人員募的錢</li>
+          <li>企業指定捐贈</li>
+          <li>邀請特定對象參加的募款餐會、義賣</li>
+        </ul>
+        <p>
+          所以組織實際收到的捐款，通常比「公開募款」多。想看全部，請看組織頁「財務」分頁裡財報的
+          <strong className="font-semibold">捐款收入</strong>。也因此，沒有公開募款紀錄不代表沒有人捐款；用這個數字比較組織規模時也要小心。
+        </p>
       </Section>
 
       <Section id="period" title="收哪些期間">

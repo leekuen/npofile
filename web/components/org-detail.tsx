@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { jsonLdString, orgFaq, orgSummarySentence, orgTitle } from "@/lib/org-seo";
+import { jsonLdString, orgCitation, orgFaq, orgSummarySentence, orgTitle } from "@/lib/org-seo";
 import { orgPageJsonLd } from "@/lib/structured-data";
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
@@ -34,7 +34,7 @@ import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { OrgTabs } from "./org-tabs";
-import { financeFigures, raisedByYear } from "@/lib/org-highlights";
+import { financeFigures, latestContributions, raisedByYear } from "@/lib/org-highlights";
 import {
   FinanceCard,
   GrantsCard,
@@ -48,6 +48,7 @@ import {
 } from "./org-overview";
 import { PeerFunders } from "./peer-funders";
 import { SocialLinks } from "./org-updates";
+import { CiteCopy } from "./cite-copy";
 import { PenaltyLevelTag } from "./penalty-level";
 import { Card, EmptyState, ErrorBox, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
 
@@ -665,8 +666,26 @@ function DonationsTab({ org }: { org: OrgDetail }) {
   const years = fundedYears(org);
   const maxRaised = Math.max(0, ...years.map((a) => a.raised));
   const pr = org.public_raised;
+  const hasContributions = latestContributions(org.financials ?? []) !== null;
   return (
     <div className="space-y-6">
+      {/* LK-167：這一頁的金額都是公開募款，不是全部捐款；有財報捐款收入就指過去 */}
+      {pr.total > 0 && (
+        <p className="text-sm leading-relaxed text-ink-700">
+          這裡的金額是「公開募款」：{PUBLIC_RAISED_NOTE}
+          <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+            為什麼
+          </TextLink>
+          {hasContributions && (
+            <>
+              ・
+              <TextLink href={`/orgs/${org.ubn}?tab=finance`} scroll={false}>
+                看財報捐款收入
+              </TextLink>
+            </>
+          )}
+        </p>
+      )}
       <DonationTrend org={org} />
       {pr.crowdfunding > 0 && (
         <section>
@@ -1601,6 +1620,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
           </p>
           {/* 一句話講完這頁的重點（LK-79）：搜尋引擎與 AI 直接引用，文字要留在頁面裡 */}
           <p className="text-xs leading-relaxed text-pretty text-ink-600">{orgSummarySentence(org)}</p>
+          <CiteCopy text={orgCitation(org, absoluteUrl(`/orgs/${org.ubn}`))} />
         </div>
       </div>
       <CourtRegistrationsCard regs={org.court_registrations} />

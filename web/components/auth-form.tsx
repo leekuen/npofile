@@ -5,16 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { ApiError, api } from "@/lib/client-api";
+import { safeNext } from "@/lib/safe-url";
 import type { Me } from "@/lib/types";
 
 import { useAuth } from "./auth-provider";
 
 const inputCls =
   "w-full rounded-xl border border-ink-300 bg-white px-3 py-2 text-sm text-ink-900 focus:border-brand-600 focus:outline-none aria-invalid:border-red-600";
-
-function safeNext(next: string | null) {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
-}
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();

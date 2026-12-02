@@ -7,8 +7,41 @@ const API_BASE = process.env.API_BASE ?? "http://127.0.0.1:8000";
 const HTML_LIMITED_BOTS =
   /[\w-]+-Google|Google-[\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-SearchBot|Claude-User|anthropic-ai|PerplexityBot|Perplexity-User|CCBot|Bytespider|Amazonbot|meta-externalagent|DuckAssistBot|MistralAI-User|cohere-ai/i;
 
+// LK-153：全站安全標頭。HTTPS 由 Cloudflare 終結，HSTS 先不加 preload（進了名單撤不掉，見票的〈邊界〉）。
+// 被別人用 iframe 包起來（點擊劫持）：X-Frame-Options 給舊瀏覽器，新瀏覽器看 CSP 的 frame-ancestors。
+const SECURITY_HEADERS = [
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+];
+
+// 其餘 CSP 先只回報不擋（Report-Only），確認沒有誤擋再改成正式（LK-153 驗收第 3 條）。
+// - script：Next 的頁面資料（RSC）是內嵌 <script>，又開了 cacheComponents（頁面先產好、不能每次換 nonce），只能 'unsafe-inline'；
+//   開發模式的熱更新要 eval，只在 next dev 加。
+// - frame：組織動態的 YouTube 最新影片（org-updates.tsx，youtube-nocookie）；Cloudflare Turnstile（LK-152）也是 iframe＋script。
+// - 字型：next/font 自己代管，同源；圖片：Logo、徽章都在同源 /api，data:／blob: 給內嵌小圖與預覽。
+const isDev = process.env.NODE_ENV === "development";
+const TURNSTILE = "https://challenges.cloudflare.com";
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self' ${TURNSTILE}`,
+  `frame-src https://www.youtube-nocookie.com ${TURNSTILE}`,
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  poweredByHeader: false,
   htmlLimitedBots: HTML_LIMITED_BOTS,
   partialPrefetching: true,
   turbopack: {
@@ -18,6 +51,14 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [...SECURITY_HEADERS, { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY }],
+      },
+    ];
   },
   // LK-93：/orgs 沒有頁面（組織頁在 /orgs/<統編>），轉到查資料庫；Next 會把原本的查詢參數一起帶過去
   redirects() {

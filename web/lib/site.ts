@@ -24,3 +24,7 @@ export const INDEXNOW_KEY = "223e6f2745d8b53cfc55bfd50eca254b";
 export function absoluteUrl(path: string): string {
   return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 }
+
+/** 「公開募款」的一句話說明與完整定義的位置（LK-167）：組織頁、列表、問答的短說明都用這兩個，口徑只有一份 */
+export const PUBLIC_RAISED_NOTE = "只算申請勸募許可的公開募款與群眾集資，定期定額、會員、企業等其他捐款不在內。";
+export const PUBLIC_RAISED_HREF = "/about#public-raised";

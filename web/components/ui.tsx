@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 
+import { isExternalHref, isSafeHref } from "@/lib/safe-url";
 import type { OrgStatus } from "@/lib/types";
 
 /** LK-50：一組東西依序出現時，第 i 個晚一點（搭配 className="stagger animate-rise"） */
@@ -8,9 +9,11 @@ export function order(i: number): CSSProperties {
   return { "--i": i } as CSSProperties;
 }
 
-/** 全站唯一的文字連結長相：連結色＋底線。外部網址自動開新分頁。 */
+/** 全站唯一的文字連結長相：連結色＋底線。外部網址自動開新分頁。
+ *  不是 http(s)、mailto、tel 或站內路徑的網址（例：javascript:）只顯示文字、不給連結（LK-154）。 */
 export function TextLink({ href, children, className = "", ...rest }: ComponentProps<typeof Link>) {
-  const external = typeof href === "string" && /^https?:\/\//.test(href);
+  if (typeof href === "string" && !isSafeHref(href)) return <span className={className}>{children}</span>;
+  const external = typeof href === "string" && isExternalHref(href);
   const cls = `text-brand-800 underline underline-offset-2 hover:text-brand-950 ${className}`;
   if (external) {
     return (
