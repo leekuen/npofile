@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { ImageResponse } from "next/og";
 
-import { levelMedal, levelName } from "@/components/ui";
+import { levelCaption, levelMedal } from "@/components/ui";
 import { OG_MEDAL_COLORS, raisedText } from "@/lib/og-card";
 import { avatarColor, avatarLetter } from "@/lib/org-avatar";
 import { penaltyCategoryText, penaltyLevelText } from "@/lib/org-highlights";
@@ -79,7 +79,7 @@ async function renderRecommendCard(ubn: string, sloganKey: RecommendSloganKey): 
 
   const blackChars = ` ${slogan.text}${org.name}`;
   const boldChars = ` 捐款人推薦分享掃描查看完整公開檔案${levelMedal(level)}${raised ?? ""}${penaltyValue}${letter}`;
-  const mediumChars = ` 揭露層級${levelName(level)}近 5 年公開募款裁罰紀錄非營利檔案${summary ?? ""}${penaltyCategory}${shortUrl}${disclaimer}`;
+  const mediumChars = ` 揭露層級${levelCaption(level)}近 5 年公開募款裁罰紀錄非營利檔案${summary ?? ""}${penaltyCategory}${shortUrl}${disclaimer}`;
 
   const [black, bold, medium, wordmark, logoSrc] = await Promise.all([
     loadFont(blackChars, 900),
@@ -265,7 +265,7 @@ async function renderRecommendCard(ubn: string, sloganKey: RecommendSloganKey): 
                 >
                   {levelMedal(level)}
                 </span>
-                <span style={{ fontSize: 23, fontWeight: 500, color: MUTED }}>{levelName(level)}</span>
+                <span style={{ fontSize: 23, fontWeight: 500, color: MUTED }}>{levelCaption(level)}</span>
               </div>
             </div>
 

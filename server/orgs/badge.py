@@ -13,7 +13,7 @@ LABEL = "NPOFile 揭露層級"
 HEIGHT = 20
 # 右半邊底色，跟前台 LevelBadge 同色系（web/components/ui.tsx MEDAL_STYLES），選深一階讓白字對比夠
 LEVEL_COLORS = {
-    0: "#6b7280",  # 未分級：灰
+    0: "#6b7280",  # 資料不足（沒到銅級，LK-158 前叫「未分級」）：灰
     1: "#b45309",  # 銅
     2: "#52525b",  # 銀
     3: "#a16207",  # 金

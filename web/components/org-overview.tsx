@@ -25,7 +25,7 @@ import { noPenaltyText, PENALTY_SOURCE_COUNT, PENALTY_SOURCES_HREF } from "@/lib
 import type { OrgDetail } from "@/lib/types";
 
 import { CountUp } from "./count-up";
-import { LevelBadge, LevelProgress, order, TextLink } from "./ui";
+import { LevelBadge, levelCaption, LevelProgress, order, TextLink } from "./ui";
 
 // 組織頁首屏（LK-104，參考圖 docs/reference/lk-104/org-page-v2.png）：
 // 三種視覺重量由上往下一層比一層輕——淡底身分帶 → 深色數字帶（全頁唯一深底）→ 白卡（主卡＋小卡）。
@@ -82,8 +82,8 @@ export function LevelCard({ org }: { org: OrgDetail }) {
       <div className="min-w-0 flex-1 lg:w-full">
         {lv.active ? (
           <>
-            {/* 獎牌本身已寫層級（銅～鑽石），這裡只寫層名，不重複 */}
-            <p className="font-display text-base font-bold text-ink-900 lg:mt-1.5 lg:text-lg">{lv.name}</p>
+            {/* 獎牌本身已寫層級（資料不足、銅～鑽石），這裡只寫層名，不重複（沒到銅級寫「還沒到銅級」，LK-158） */}
+            <p className="font-display text-base font-bold text-ink-900 lg:mt-1.5 lg:text-lg">{levelCaption(lv.level)}</p>
             <p className="text-xs text-ink-600">
               <span className="lg:hidden">揭露層級 </span>
               {lv.layers.length} 層已達 <span className="font-semibold tabular-nums">{met}</span> 層

@@ -74,8 +74,8 @@ export function PenaltyBadge({ count, major = 0, short = false }: { count: numbe
 }
 
 /** 揭露層級（LK-35；跟後端 orgs/scoring.py 的 LEVEL_MEDALS／LEVEL_NAMES 同一套）：
- * 給人看的是獎牌名稱，副標是這一級代表什麼 */
-export const LEVEL_MEDALS = ["未分級", "銅", "銀", "金", "鑽石"] as const;
+ * 給人看的是獎牌名稱，副標是這一級代表什麼。沒到銅級的獎牌寫「資料不足」（LK-158：原本「未分級」配獎牌容易被讀成負評） */
+export const LEVEL_MEDALS = ["資料不足", "銅", "銀", "金", "鑽石"] as const;
 export const LEVEL_NAMES = ["資料不足", "身分可查", "活動可查", "財務可查", "長期可查"] as const;
 export const MAX_LEVEL = 4;
 
@@ -99,6 +99,17 @@ export function levelName(level: number) {
   return LEVEL_NAMES[clampLevel(level)];
 }
 
+/** 獎牌旁的副標：沒到銅級時獎牌本身已寫「資料不足」，副標改寫「還沒到銅級」，不重複同一個詞（LK-158） */
+export function levelCaption(level: number) {
+  const n = clampLevel(level);
+  return n === 0 ? "還沒到銅級" : LEVEL_NAMES[n];
+}
+
+/** 滑過徽章的提示 */
+function levelTitle(n: number) {
+  return `揭露層級：${levelMedal(n)}（${levelCaption(n)}）`;
+}
+
 /** 揭露層級徽章：獎牌名稱（顏色只是輔助，一定有字）；大尺寸再寫這一級代表什麼。只代表公開了多少，不做好壞評等 */
 export function LevelBadge({ level, size = "sm" }: { level: number; size?: "sm" | "lg" | "xl" }) {
   const lg = size === "lg";
@@ -108,17 +119,26 @@ export function LevelBadge({ level, size = "sm" }: { level: number; size?: "sm" 
     return (
       <span
         className={`inline-flex size-20 shrink-0 items-center justify-center rounded-full font-display font-extrabold ring-2 ${MEDAL_STYLES[n]} ${n >= 3 ? "medal-sheen" : ""} ${
-          n === 0 ? "text-xl" : "text-4xl"
+          n === 0 ? "text-center text-xl leading-tight" : "text-4xl"
         }`}
-        title={`揭露層級：${levelMedal(n)}（${levelName(n)}）`}
+        title={levelTitle(n)}
       >
         <span className="sr-only">揭露層級 </span>
-        {levelMedal(n)}
+        {/* 「資料不足」四個字一行放不進圓牌，拆兩行維持原本字級（手機層級卡縮 0.6 倍時才讀得到） */}
+        {n === 0 ? (
+          <span>
+            資料
+            <br />
+            不足
+          </span>
+        ) : (
+          levelMedal(n)
+        )}
       </span>
     );
   }
   return (
-    <span className={`inline-flex shrink-0 items-center ${lg ? "gap-2" : ""}`} title={`揭露層級：${levelMedal(n)}（${levelName(n)}）`}>
+    <span className={`inline-flex shrink-0 items-center ${lg ? "gap-2" : ""}`} title={levelTitle(n)}>
       <span
         className={`inline-flex items-center justify-center whitespace-nowrap rounded-full font-semibold ring-1 ${MEDAL_STYLES[n]} ${n >= 3 ? "medal-sheen" : ""} ${
           lg ? "px-3 py-1 text-base" : "min-w-10 px-1.5 py-0.5 text-xs"
@@ -127,7 +147,7 @@ export function LevelBadge({ level, size = "sm" }: { level: number; size?: "sm" 
         <span className="sr-only">揭露層級 </span>
         {levelMedal(n)}
       </span>
-      {lg && <span className="text-sm text-ink-700">{levelName(n)}</span>}
+      {lg && <span className="text-sm text-ink-700">{levelCaption(n)}</span>}
     </span>
   );
 }
