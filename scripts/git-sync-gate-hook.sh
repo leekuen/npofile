@@ -78,7 +78,8 @@ PYEOF
 
 # 先把 stdin 讀完再做任何判斷：還沒讀就結束，送資料進來的那一端會收到 broken pipe
 PAYLOAD=$(cat)
-OUT=$(printf '%s' "$PAYLOAD" | python3 -c "$PY" 2>/dev/null || true)
+# Windows 的 Python 在管線裡印的是 \r\n：去掉，路徑才不會多一個 \r（框架 v5.1.1）
+OUT=$(printf '%s' "$PAYLOAD" | python3 -c "$PY" 2>/dev/null | tr -d '\r' || true)
 
 # 不是 git push（或讀不懂的輸入）→ 放行
 case "$OUT" in PUSH*) ;; *) exit 0 ;; esac

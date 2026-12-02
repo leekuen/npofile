@@ -63,8 +63,9 @@ else
   # 相對路徑是相對於工作樹最上層；--type=path 會把開頭的 ~ 展開
   expanded="$(git config --type=path --get core.hooksPath 2>/dev/null || true)"
   [ -n "${expanded}" ] || expanded="${current}"
+  # Windows（Git for Windows）的 --type=path 會把 /tmp/… 展開成 C:/…：磁碟代號開頭也是絕對路徑（框架 v5.1.1）
   case "${expanded}" in
-    /*) target="${expanded}" ;;
+    /*|[A-Za-z]:/*) target="${expanded}" ;;
     *) target="${ROOT}/${expanded}" ;;
   esac
   if [ ! -d "${target}" ]; then
@@ -73,7 +74,7 @@ else
   elif [ "$(cd "${target}" 2>/dev/null && pwd -P)" = "${ROOT}/${WANT}" ]; then
     enable
     case "${expanded}" in
-      /*) echo "[hooks] core.hooksPath 原本是「${current}」——就是這一棵的 ${WANT}，但寫成固定路徑，別的工作區會全部跑這一棵的版本；已改成相對路徑 ${WANT}。" ;;
+      /*|[A-Za-z]:/*) echo "[hooks] core.hooksPath 原本是「${current}」——就是這一棵的 ${WANT}，但寫成固定路徑，別的工作區會全部跑這一棵的版本；已改成相對路徑 ${WANT}。" ;;
       *) echo "[hooks] core.hooksPath 原本是「${current}」——跟 ${WANT} 是同一個資料夾，已統一寫成 ${WANT}。" ;;
     esac
   else
