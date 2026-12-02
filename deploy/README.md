@@ -277,10 +277,13 @@ ls -lh ~npofile/backups
    chmod 600 ~/.config/rclone/rclone.conf
    ```
 
-5. `~/app/server/.env` 加上 `BACKUP_RCLONE_REMOTE=spaces:npofile-backups/db`，再手動跑一次 `backup-db.sh`，
-   最後一段應該印「複製到機器外」，`rclone ls spaces:npofile-backups/db` 看得到檔案。
+5. `~/app/server/.env` 加上 `BACKUP_RCLONE_REMOTE=spaces:npofile-backups/db`，以及兩段加密密碼
+   `BACKUP_CRYPT_PASSWORD`、`BACKUP_CRYPT_SALT`（各用 `openssl rand -base64 32` 產生，另存在密碼管理器）。
+   **沒設密碼不會上傳**：備份含會員 Email 與密碼雜湊，一律用 rclone crypt 加密後才出機器（LK-161）。
+   再手動跑一次 `backup-db.sh`，最後一段應該印「已加密上傳」，`~/app/deploy/backup-db.sh list` 看得到檔案。
 
-保留天數要改的話，在 `.env` 設 `BACKUP_KEEP_DAYS`（本機）、`BACKUP_REMOTE_KEEP_DAYS`（機器外）。
+保留天數要改的話，在 `.env` 設 `BACKUP_KEEP_DAYS`（本機）、`BACKUP_REMOTE_KEEP_DAYS`（機器外，預設 30）。
+改用 Cloudflare R2、拿回與解開異地備份的步驟見 `docker/README.md`〈異地備份〉（Docker 模式；主機直裝同樣的設定寫在 `server/.env`）。
 
 ### 12. 排程（root）
 
@@ -336,7 +339,7 @@ sudo -iu npofile ~/app/deploy/backup-db.sh
 ```bash
 sudo systemctl stop npofile-api                       # root
 sudo -iu npofile
-ls -lh ~/backups                                      # 挑一份；機器外的用 rclone copy spaces:npofile-backups/db/檔名 ~/backups/ 拿回來
+ls -lh ~/backups                                      # 挑一份；機器外的用 ~/app/deploy/backup-db.sh fetch <檔名|latest> ~/backups 拿回來（會解密）
 DB=$(sed -n 's/^DATABASE_URL=//p' ~/app/server/.env)
 pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$DB" ~/backups/npofile-2026-12-01.dump
 exit

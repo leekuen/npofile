@@ -126,7 +126,7 @@ docker compose up -d --build
 
 | 時間 | 工作 |
 |---|---|
-| 02:00 | 備份資料庫到 `BACKUP_DIR_HOST`，留 14 天（`BACKUP_KEEP_DAYS`） |
+| 02:00 | 備份資料庫到 `BACKUP_DIR_HOST`，留 14 天（`BACKUP_KEEP_DAYS`）；有設異地就加密上傳 R2、留 30 天（見〈異地備份〉） |
 | 02:30 | 爬所有啟用中的來源 |
 | 05:30 | 清掉近 5 年以外的資料、重算揭露指數 |
 | 每分鐘 | 看有沒有後台按的「排入完整爬取」，有就在背景跑完（紀錄在 `crawl-requests.log`；進度看後台「完整爬取請求」） |
@@ -170,6 +170,72 @@ docker compose logs -f web              # Next.js
 docker compose logs -f scheduler        # 排程（每個工作的完整輸出在 LOG_DIR_HOST）
 docker compose logs -f cloudflared
 ```
+
+## 異地備份（LK-161）
+
+本機備份跟資料庫在同一台機器上：硬碟壞、VM 毀損、被入侵勒索時會一起不見。設好之後，每晚 02:00 本機備份完，
+會用 rclone crypt **加密**再上傳一份到 Cloudflare R2（備份含會員 Email 與密碼雜湊），留 30 天。
+
+- 邊讀邊加密直接上傳，主機上不另存加密檔（磁碟不會多佔）；上傳超過 20 分鐘就放棄，不拖到 02:30 的爬蟲。
+- 上傳後核對雲端檔案大小；30 天以上的雲端舊檔在上傳成功後才刪。
+- 每次結果（成功或失敗在哪一步）記在後台 → **爬蟲執行紀錄**，來源篩「資料庫備份」。
+  有設 `HEALTHCHECKS_PING_KEY` 的話失敗另外寄信（`npofile-backup`）。
+- 雲端上的檔名是 `db/npofile-日期.dump.bin`（日期看得到，內容加密）；**沒有兩段加密密碼就解不開**。
+- 費用：每份約 50MB × 30 份 ≈ 1.5GB，在 R2 每月免費的 10GB 內；下載不收流量費。
+
+### 第一次設定（使用者本人做，約 15 分鐘）
+
+1. Cloudflare 後台 → **R2 Object Storage**（第一次用要啟用 R2，可能要先綁付款方式；10GB 內不收費）。
+2. **Create bucket**：名稱 `npofile-backups`，位置選 Automatic。
+3. （建議）bucket → Settings → **Bucket lock rules** → Add rule：prefix `db/`、保留 **29 天**。
+   萬一主機被入侵、金鑰被偷，對方也刪不掉 29 天內的備份（同一天手動重跑第二次會上傳失敗，屬正常）。
+4. R2 首頁 → **Manage API tokens** → Create API token：權限 **Object Read & Write**、
+   **只限 `npofile-backups` 這個 bucket**、不設到期。建好畫面上會顯示 Access Key ID、Secret Access Key
+   （只顯示一次），R2 首頁右側有 Account ID。
+5. 在主機產生兩段加密密碼（各跑一次）：`openssl rand -base64 32`。
+6. **把 R2 的三個值與兩段密碼一起存進你的密碼管理器**：主機整台壞掉時，只有它們能把備份拿回來、解開。
+7. 編輯主機的 `.env`（`~/npofile/.env`）填上：
+   ```
+   BACKUP_R2_ACCOUNT_ID=…
+   BACKUP_R2_ACCESS_KEY_ID=…
+   BACKUP_R2_SECRET_ACCESS_KEY=…
+   BACKUP_CRYPT_PASSWORD=…（第 5 步第一段）
+   BACKUP_CRYPT_SALT=…（第 5 步第二段）
+   ```
+   存檔後 `docker compose up -d`（新版映像檔才有 rclone：要等這版上 prod、自動更新換好之後）。
+8. 手動跑一次確認：
+   `docker compose exec -u app scheduler /app/deploy/run-job.sh backup /app/deploy/backup-db.sh`
+   → 最後印「已加密上傳」；後台爬蟲執行紀錄「資料庫備份」多一筆成功；Cloudflare 的 bucket 裡看得到 `db/npofile-今天.dump.bin`。
+
+只設了位置、沒設兩段密碼：**不上傳、記成失敗**（不會把沒加密的備份傳出去），本機備份照常。
+不用 R2 時可以改設 `BACKUP_RCLONE_REMOTE`（自己用 rclone 設好的位置），一樣會先加密。
+
+### 從異地拿回備份
+
+```bash
+docker compose exec -u app scheduler /app/deploy/backup-db.sh list                         # 雲端有哪幾天
+docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /backups/restore  # 或指定檔名 npofile-2026-12-02.dump
+# 檔案在 $BACKUP_DIR_HOST/restore/ 底下，已解密並確認讀得出組織資料；接著照下面〈從備份還原〉
+```
+
+**整台機器沒了**：在新機器照本文件裝好 repo，`.env` 填回密碼管理器裡的 R2 三個值與兩段密碼，然後
+`docker compose up -d db`、`docker compose run --rm --no-deps -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh fetch latest /backups/restore`，
+再照〈從備份還原〉把那份還原進去。
+
+### 還原演練（每季一次，還原到另一個空資料庫，不碰正式的）
+
+```bash
+docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /backups/restore
+docker compose exec db createdb -U npofile npofile_restore_test
+docker compose exec -T db pg_restore -U npofile -d npofile_restore_test --no-owner --no-privileges < "$BACKUP_DIR_HOST"/restore/npofile-*.dump
+docker compose exec db psql -U npofile -d npofile_restore_test -tAc "select count(*) from orgs_organization"   # 跟正式站比
+docker compose exec db psql -U npofile -d npofile -tAc "select count(*) from orgs_organization"
+docker compose exec db dropdb -U npofile npofile_restore_test && rm -rf "$BACKUP_DIR_HOST"/restore
+```
+
+2026-12-02 演練紀錄（LK-161，本機）：43MB 的備份加密上傳到假的雲端位置（rclone local）→ 刪掉本機那份 →
+`fetch latest` 下載解密 → 還原到新資料庫，組織 102,079、捐款紀錄 7,750、捐款人 1,894、審核佇列 216,739、帳號 3，
+與原資料庫完全相同；錯的密碼解不開；雲端上的檔案開頭是 `RCLONE`（加密），不是 PostgreSQL 的 `PGDMP`。
 
 ## 從備份還原
 

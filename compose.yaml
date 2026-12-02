@@ -53,6 +53,19 @@ x-ai-env: &ai-env
   CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
   FINANCIAL_EXTRACT_MAX_PER_RUN: ${FINANCIAL_EXTRACT_MAX_PER_RUN:-10}
 
+# 異地備份（LK-161）：只給 scheduler（備份在那裡跑）。R2 金鑰與加密密碼都在 .env，沒設就只留本機備份。
+# 每晚 02:00 備份完用 rclone crypt 邊讀邊加密上傳（不在主機另存加密檔），結果寫進後台「爬蟲執行紀錄」來源「資料庫備份」。
+x-backup-env: &backup-env
+  BACKUP_R2_ACCOUNT_ID: ${BACKUP_R2_ACCOUNT_ID:-}
+  BACKUP_R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:-}
+  BACKUP_R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:-}
+  BACKUP_R2_BUCKET: ${BACKUP_R2_BUCKET:-npofile-backups}
+  BACKUP_RCLONE_REMOTE: ${BACKUP_RCLONE_REMOTE:-}
+  BACKUP_CRYPT_PASSWORD: ${BACKUP_CRYPT_PASSWORD:-}
+  BACKUP_CRYPT_SALT: ${BACKUP_CRYPT_SALT:-}
+  BACKUP_REMOTE_KEEP_DAYS: ${BACKUP_REMOTE_KEEP_DAYS:-30}
+  BACKUP_RECORD_CMD: python /app/server/manage.py record_backup
+
 services:
   db:
     image: postgres:16-alpine
@@ -143,7 +156,7 @@ services:
     image: npofile-backend
     restart: unless-stopped
     environment:
-      <<: [*app-env, *ai-env]
+      <<: [*app-env, *ai-env, *backup-env]
       RUN_CLASSIFY: "1"
     # 記憶體上限（LK-155）：夜間爬蟲要讀 PDF、跑 OCR、叫 claude -p（node），是最吃記憶體的；
     # 單一下載另有上限（官網報告 20MB、其他 128MB，npofile_crawler.http），3g 是給尖峰的寬鬆值（夜間爬蟲被砍的代價大，寧可寬）。
