@@ -113,6 +113,13 @@ export default function CitePage() {
       <section aria-labelledby="contact" className="space-y-3">
         <SectionHeading id="contact">聯絡</SectionHeading>
         <p className="text-ink-700">
+          本站發布的新聞稿、Logo 與標準簡介在
+          <TextLink href="/press" className="mx-1">
+            新聞室
+          </TextLink>
+          。
+        </p>
+        <p className="text-ink-700">
           採訪或其他問題，請用
           <TextLink href="/about#report" className="mx-1">
             資料說明的回報表單

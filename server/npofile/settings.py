@@ -74,6 +74,7 @@ INSTALLED_APPS = [
     "news",
     "updates",
     "analytics",
+    "press",
 ]
 
 MIDDLEWARE = [
@@ -181,6 +182,7 @@ REST_FRAMEWORK = {
         "auth": "10/min",
         "report_create": "10/hour",
         "pv": "60/min",
+        "sq": "30/min",
         # 公開唯讀 API v1（LK-176）：每個 IP 每分鐘 60、每天 5,000
         "v1_min": "60/min",
         "v1_day": "5000/day",
@@ -226,6 +228,10 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "") or EMAIL_HOST_USER or "webmaster@localhost"
+# 關注組織通知信（LK-187）：同一個 SMTP，一次排程最多寄幾封（Gmail 個人帳號每天約 500 封，留額度給資料回報信）；
+# 每週彙整在星期幾寄（0＝週一）
+WATCH_NOTIFY_MAX_PER_RUN = int(os.environ.get("WATCH_NOTIFY_MAX_PER_RUN", "200"))
+WATCH_WEEKLY_WEEKDAY = int(os.environ.get("WATCH_WEEKLY_WEEKDAY", "0"))
 FINANCIAL_EXTRACT_MODEL = os.environ.get("FINANCIAL_EXTRACT_MODEL", "claude-opus-5-5")
 # 不用 API 金鑰、改用訂閱帳號讀：在裝了 Claude Code 的機器上跑 `claude setup-token`，把拿到的權杖設在這裡。
 # 每次爬取最多讀幾份（訂閱額度有上限，讀太多會卡住自己用 Claude）

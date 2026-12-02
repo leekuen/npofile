@@ -3,7 +3,15 @@ export const GRANT_AGENCIES =
   "衛生福利部、勞動部（勞動力發展署、就業安定基金）、教育部國民及學前教育署、新住民發展基金、海洋委員會";
 
 /** 資料來源清單（LK-148；LK-175 起 /about 與 /data 的 Dataset 結構化資料共用） */
-export const DATA_SOURCES = [
+export type DataSource = {
+  name: string;
+  url: string;
+  what: string;
+  /** 本站的裁罰紀錄從這裡來（LK-183：組織頁「本站查的 N 個裁罰來源」的 N 就是這幾個） */
+  penalty?: true;
+};
+
+export const DATA_SOURCES: DataSource[] = [
   {
     name: "財政部非營利事業機關團體資料集",
     url: "https://eip.fia.gov.tw/data/BGMOPEN99.csv",
@@ -16,6 +24,7 @@ export const DATA_SOURCES = [
   },
   {
     name: "衛生福利部公益勸募管理系統",
+    penalty: true,
     url: "https://sasw.mohw.gov.tw/app39/",
     what: "勸募團體的基本資料與年度募款、每一個勸募活動、活動公開的捐贈人清冊、違規公告（裁罰）",
   },
@@ -71,26 +80,31 @@ export const DATA_SOURCES = [
   },
   {
     name: "臺北市政府勞動局違反勞動基準法事業單位公布總表",
+    penalty: true,
     url: "https://data.gov.tw/dataset/121435",
     what: "勞動局依勞基法公布的處分（處分日期、文號、違反條款、罰鍰），只收非營利組織的，標示為「勞動法令」；負責人姓名不收",
   },
   {
     name: "勞動部違反勞動法令事業單位（雇主）查詢系統",
+    penalty: true,
     url: "https://announcement.mol.gov.tw/",
     what: "全國各縣市勞動局、勞保局、職安署依勞基法、職安法、就服法、勞退條例等公布的處分，只收非營利組織的，標示為「勞動法令」；負責人姓名不收",
   },
   {
     name: "環境部列管事業污染源裁處資料",
+    penalty: true,
     url: "https://data.gov.tw/dataset/34101",
     what: "各縣市環保局與環境部對列管事業的裁處（處分日期、裁處書字號、違反法條、罰鍰、違規事實），用統一編號對到站上的組織，標示為「環境保護」；違規人名稱與地址不收",
   },
   {
     name: "行政院公共工程委員會拒絕往來廠商公告",
+    penalty: true,
     url: "https://data.gov.tw/dataset/5988",
     what: "機關依政府採購法第 101 條公告停權的廠商（停權期間、公告機關、違反款次、案名），用統一編號對到站上的組織，標示為「政府採購停權」；負責人、身分證、聯絡人與地址不收",
   },
   {
     name: "衛生福利部社福人員勞動申訴及溝通平臺 違規停止補助名單",
+    penalty: true,
     url: "https://socialcom.mohw.gov.tw/swalPublic/front/taIndex",
     what: "受衛福部補助的單位薪資未全額給付或要員工回捐薪資，查到屬實後停止補助並公布名稱（公告單位、查獲屬實日、事由、停止補助期間），停補期間已過的也收，標示為「社福補助停止」",
   },
@@ -100,3 +114,19 @@ export const DATA_SOURCES = [
     what: "非營利組織提的集資專案（非政府資料，另外標示，不算進揭露層級與任何加總）",
   },
 ];
+
+/** 裁罰來源（LK-183）：沒有裁罰時寫「本站查的 N 個裁罰來源」，N 與清單都從 DATA_SOURCES 數，加來源只改上面那份。
+ * 後端 API 的一句話摘要（server/orgs/api_v1/summary.py 的 PENALTY_SOURCE_COUNT）要跟著改，共用案例檔會擋 */
+export const PENALTY_SOURCES = DATA_SOURCES.filter((s) => s.penalty);
+export const PENALTY_SOURCE_COUNT = PENALTY_SOURCES.length;
+/** 來源清單在資料說明頁的位置 */
+export const PENALTY_SOURCES_HREF = "/about#sources";
+
+/** 沒有直接顯示的裁罰時的說法（LK-183）：查不到不等於沒有，所以寫查了幾個來源、不寫成斷言。
+ * hasData＝組織頁有任何紀錄（後端 has_data；有任何一筆裁罰也算）：
+ * 沒資料的組織一筆裁罰都沒有，寫「都沒有找到紀錄」；有資料的可能有輕微或更早的一般，只說沒有近 5 年重大或一般 */
+export function noPenaltyText(hasData: boolean): string {
+  return hasData
+    ? `本站查的 ${PENALTY_SOURCE_COUNT} 個裁罰來源沒有近 5 年重大或一般紀錄`
+    : `本站查的 ${PENALTY_SOURCE_COUNT} 個裁罰來源都沒有找到紀錄`;
+}

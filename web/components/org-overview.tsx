@@ -21,6 +21,7 @@ import {
   type StatCell,
 } from "@/lib/org-highlights";
 import { PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
+import { noPenaltyText, PENALTY_SOURCE_COUNT, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type { OrgDetail } from "@/lib/types";
 
 import { CountUp } from "./count-up";
@@ -32,7 +33,8 @@ import { LevelBadge, LevelProgress, order, TextLink } from "./ui";
 
 const tabHref = (ubn: string, tab: string) => (tab === "overview" ? `/orgs/${ubn}` : `/orgs/${ubn}?tab=${tab}`);
 
-/** 名稱正下方的 ✓ 徽章：只放可驗證、全部準時這類事實；點了到對應分頁 */
+/** 名稱正下方的徽章：只放可驗證、全部準時這類事實；點了到對應分頁。
+ * 綠色 ✓＝有資料可比對的事實；灰色 i＝沒資料的組織查不到裁罰（LK-183，不當成好消息） */
 export function StatusBadges({ org }: { org: OrgDetail }) {
   const badges = statusBadges(org);
   if (!badges.length) return null;
@@ -42,9 +44,18 @@ export function StatusBadges({ org }: { org: OrgDetail }) {
         <li key={b.key}>
           {/* 手機點擊區 44px（LK-101），膠囊本身維持小尺寸 */}
           <Link href={tabHref(org.ubn, b.tab)} scroll={false} className="group/badge inline-flex min-h-11 items-center sm:min-h-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white py-1 pr-3 pl-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-300 ring-inset group-hover/badge:bg-emerald-50 sm:text-sm">
-              <span aria-hidden className="grid size-4 place-items-center rounded-full bg-emerald-700 text-[0.65rem] text-white">
-                ✓
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full bg-white py-1 pr-3 pl-1.5 text-xs font-semibold ring-1 ring-inset sm:text-sm ${
+                b.tone === "ok"
+                  ? "text-emerald-800 ring-emerald-300 group-hover/badge:bg-emerald-50"
+                  : "text-ink-700 ring-ink-300 group-hover/badge:bg-ink-50"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`grid size-4 shrink-0 place-items-center rounded-full text-[0.65rem] text-white ${b.tone === "ok" ? "bg-emerald-700" : "bg-ink-500 font-bold"}`}
+              >
+                {b.tone === "ok" ? "✓" : "i"}
               </span>
               {b.text}
             </span>
@@ -250,6 +261,7 @@ export function MoneyCard({ org, index }: { org: OrgDetail; index?: number }) {
   const latest = latestRaised(rows);
   if (!latest) return null;
   const max = Math.max(...rows.map((r) => r.amount), 1);
+  const hasPartial = rows.some((r) => r.partial);
   const big = bigMoney(latest.amount);
   const fin = latestContributions(org.financials ?? []);
   const src = [org.public_raised.permit > 0 && "衛福部公益勸募管理系統", org.public_raised.crowdfunding > 0 && "群眾集資平台"]
@@ -282,25 +294,31 @@ export function MoneyCard({ org, index }: { org: OrgDetail; index?: number }) {
             {rows.map((r, i) => {
               const isLast = r.year === latest.year;
               return (
-                <li key={r.year} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-                  <span className={`mb-1 font-num text-xs font-bold whitespace-nowrap tabular-nums ${isLast ? "text-brand-700" : "text-ink-800"}`}>
-                    <span className="sr-only">民國 {r.year} 年 </span>
-                    {r.amount > 0 ? formatCompact(r.amount) : "0"}
-                  </span>
-                  <span
-                    aria-hidden
-                    style={{
-                      height: `${Math.max(2, (r.amount / max) * 100)}%`,
-                      opacity: isLast ? 1 : r.partial ? 0.3 : 0.5 + (0.35 * i) / rows.length,
-                      animationDelay: `${0.15 + i * 0.08}s`,
-                    }}
-                    className="animate-grow-y block w-full origin-bottom rounded-t-lg rounded-b-sm bg-gradient-to-b from-brand-400 to-brand-700"
-                  />
-                  <span aria-hidden className="mt-1 text-xs text-ink-500 tabular-nums">
+                <li key={r.year} className="flex h-full min-w-0 flex-1 flex-col items-center">
+                  {/* LK-192：柱子只在「扣掉金額那行」的區域裡算比例；以前用整格百分比，
+                      加上上下標籤會超出格子，高的柱子全被壓成一樣高 */}
+                  <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-end">
+                    <span className={`mb-1 shrink-0 font-num text-xs leading-4 font-bold whitespace-nowrap tabular-nums ${isLast ? "text-brand-700" : "text-ink-800"}`}>
+                      <span className="sr-only">民國 {r.year} 年 </span>
+                      {r.amount > 0 ? formatCompact(r.amount) : "0"}
+                    </span>
+                    <span
+                      aria-hidden
+                      style={{
+                        height: `calc((100% - 1.25rem) * ${Math.max(0.02, r.amount / max)})`,
+                        opacity: isLast ? 1 : r.partial ? 0.3 : 0.5 + (0.35 * i) / rows.length,
+                        animationDelay: `${0.15 + i * 0.08}s`,
+                      }}
+                      className="animate-grow-y block w-full shrink-0 origin-bottom rounded-t-lg rounded-b-sm bg-gradient-to-b from-brand-400 to-brand-700"
+                    />
+                  </div>
+                  <span aria-hidden className="mt-1 shrink-0 text-xs text-ink-500 tabular-nums">
                     {r.year}
                     <span className="max-sm:hidden"> 年</span>
-                    {/* 今年還沒過完，數字會再長 */}
-                    {r.partial && <span className="block text-center text-[0.7rem]">至今</span>}
+                    {/* 今年還沒過完，數字會再長。其他年留同高的隱形一行，柱子底線才對齊（LK-192） */}
+                    {hasPartial && (
+                      <span className={`block text-center text-[0.7rem] ${r.partial ? "" : "invisible"}`}>至今</span>
+                    )}
                   </span>
                 </li>
               );
@@ -446,14 +464,27 @@ export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolea
       ? { ok: false, text: `已向法院辦理解散（${org.court_dissolution.court}）` }
       : { ok: true, text: "沒有法院解散公告" },
   );
+  // 沒有裁罰（LK-183）：寫查了幾個來源、來源數連到資料說明；沒資料的組織用灰色，不打勾
+  const sourceCount = `${PENALTY_SOURCE_COUNT} 個裁罰來源`;
+  const [before, after] = noPenaltyText(org.has_data).split(sourceCount);
   return (
     <HighlightCard
-      tone={penalty ? (penalty.tone === "major" ? "alert" : "warn") : "rec"}
-      icon={penalty ? "!" : "✓"}
+      tone={penalty ? (penalty.tone === "major" ? "alert" : "warn") : org.has_data ? "rec" : "plain"}
+      icon={penalty ? "!" : org.has_data ? "✓" : "i"}
       tag="紀錄"
       wide={wide}
       index={index}
-      title={penalty ? `近 5 年裁罰：${penalty.text}` : "近 5 年沒有重大或一般裁罰"}
+      title={
+        penalty ? (
+          `近 5 年裁罰：${penalty.text}`
+        ) : (
+          <>
+            {before}
+            <TextLink href={PENALTY_SOURCES_HREF}>{sourceCount}</TextLink>
+            {after}
+          </>
+        )
+      }
       more={{ href: tabHref(org.ubn, "penalties"), label: "看裁罰紀錄" }}
     >
       <ul className="space-y-1.5 text-sm">

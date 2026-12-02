@@ -19,11 +19,13 @@ urlpatterns = [
     path("orgs/<str:ubn>/logo", views.organization_logo, name="org-logo"),
     path("orgs/<str:ubn>/peer-funders", views.organization_peer_funders, name="org-peer-funders"),
     path("orgs/<str:ubn>/peer-funders/records", views.organization_peer_funder_records, name="org-peer-funder-records"),
+    path("orgs/<str:ubn>/exists", views.organization_exists, name="org-exists"),
     path("orgs/<str:ubn>", views.organization_detail, name="org-detail"),
     path("donors", views.DonorList.as_view(), name="donor-list"),
     path("taxonomy", category_api.taxonomy_tree, name="taxonomy"),
     path("topics", topics_api.topics, name="topics"),
     path("rankings/<int:year>", topics_api.year_ranking, name="year-ranking"),
     path("categories/<str:code>", category_api.category_overview, name="category-overview"),
+    path("donors/<int:pk>/exists", views.donor_exists, name="donor-exists"),
     path("donors/<int:pk>", views.donor_detail, name="donor-detail"),
 ]
