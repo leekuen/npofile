@@ -47,7 +47,8 @@ x-app-env: &app-env
 # AI 金鑰只給 scheduler（LK-155）：用到 AI 的都是排程裡的爬蟲（財報數字、組織介紹、成果、夥伴、新聞捐贈）；
 # backend 對外接網路請求，不帶金鑰，萬一被打穿也拿不到。後台「立即試跑」在 backend 跑，所以試跑不讀 AI（照「沒設定金鑰」跳過）。
 x-ai-env: &ai-env
-  # 組織官網財報讀數字（LK-17）：二選一。API 金鑰按用量付費；Claude Code 權杖走訂閱帳號（`claude setup-token` 拿），每次最多讀幾份
+  # LK-160：正式站用 API 金鑰（Console 專用 workspace＋每月上限）；`claude -p` 也吃這把。
+  # CLAUDE_CODE_OAUTH_TOKEN 只留給還沒換金鑰的過渡期，換好就從 .env 拿掉（兩個都有時 Claude Code 用 API 金鑰）
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
   FINANCIAL_EXTRACT_MAX_PER_RUN: ${FINANCIAL_EXTRACT_MAX_PER_RUN:-10}

@@ -32,8 +32,8 @@ RUN set -eu; \
 
 RUN useradd --create-home --uid 1000 app
 
-# Claude Code（LK-17）：沒有 API 金鑰時，用訂閱帳號讀財報 PDF 的數字（`claude -p`）。
-# 要在 .env 設 CLAUDE_CODE_OAUTH_TOKEN（在任何一台登入過的電腦跑 `claude setup-token` 拿）才會用到。
+# Claude Code（LK-17、LK-160）：企業夥伴、新聞捐贈、銀行捐贈頁用 `claude -p` 整理；用 .env 的 ANTHROPIC_API_KEY 登入
+# （照用量付費）。沒設金鑰就不會用到。
 USER app
 RUN curl -fsSL https://claude.ai/install.sh | bash
 USER root

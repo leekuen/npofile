@@ -141,11 +141,22 @@ docker compose up -d --build
 
 環境部裁處（`moenv_penalties`）：`.env` 設 `MOENV_API_KEY`（到 data.moenv.gov.tw 免費申請），改完 `docker compose up -d` 讓容器吃到。
 
-組織官網財報讀數字（`orgsite`，LK-17）：映像檔裡已經裝了 Claude Code。在任何一台登入過 Claude Code 的電腦跑 `claude setup-token`，
-把權杖貼到 `.env` 的 `CLAUDE_CODE_OAUTH_TOKEN`，改完 `docker compose up -d`。之後每次爬取最多讀 `FINANCIAL_EXTRACT_MAX_PER_RUN` 份（預設 10），
-用的是訂閱額度、不另外付費；讀出的數字一律進待審核。確認讀得到：
-`docker compose exec -u app scheduler claude -p "回答 OK" --tools ""`（印出 OK 就通了）。
-AI 金鑰（`ANTHROPIC_API_KEY`、`CLAUDE_CODE_OAUTH_TOKEN`）只給 scheduler、不給對外的 backend（LK-155），
+AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞捐贈、銀行捐贈頁；LK-160）：用 **Anthropic API 金鑰**，照用量付費。
+不要用個人 Claude 訂閱的權杖（`CLAUDE_CODE_OAUTH_TOKEN`）跑正式站：消費者條款不允許拿訂閱做自動化服務，
+被限制會連你自己日常用的 Claude 一起停。
+
+1. 到 https://platform.claude.com → Settings → Workspaces 開一個 `npofile` workspace。
+2. https://platform.claude.com/settings/spend-limits → Workspace limits 選 `npofile`，設 **Monthly spend limit**（建議 50 美元）並開 Email 通知。
+   到上限後 API 會拒絕，爬蟲照「沒讀到」處理、隔月或調高上限後接著讀，不會中斷其他抓取。
+3. Billing 先儲值（最低 5 美元，可開自動儲值）。
+4. 在 `npofile` workspace 裡建 API key（名稱例：`npofile-prod`），貼到主機 `.env` 的 `ANTHROPIC_API_KEY`，
+   **同時把 `CLAUDE_CODE_OAUTH_TOKEN=` 那一行刪掉或清空**，然後 `docker compose up -d`。
+5. 確認通了：`docker compose exec -u app scheduler claude -p "回答 OK" --tools ""`（印出 OK 就通了）；
+   `docker compose exec -u app scheduler claude auth status` 應顯示用 API key。隔天到 Console 的 Usage 看得到 `npofile` 的用量。
+
+費用上限靠兩層：Console 的每月上限，以及每次最多處理幾筆（`FINANCIAL_EXTRACT_MAX_PER_RUN` 預設 10 份財報、
+`MISSION_SUMMARY_MAX_PER_RUN`、`IMPACT_EXTRACT_MAX_PER_RUN`、`PARTNER_EXTRACT_MAX_PER_RUN`、`NEWS_GIFTS_MAX_PER_RUN`）。
+讀出的數字一律進待審核。AI 金鑰只給 scheduler、不給對外的 backend（LK-155），
 所以要在 scheduler 裡試；後台「立即試跑」在 backend 跑，不會讀 AI。
 
 記憶體上限（LK-155）：backend、web 各 1g，scheduler 2g（`compose.yaml` 的 `mem_limit`）。
