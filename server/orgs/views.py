@@ -84,10 +84,16 @@ class OrganizationList(ListAPIView):
         qs = qs.annotate(
             fin_year=Subquery(latest.values("year")[:1]), fin_revenue=Subquery(latest.values("total_revenue")[:1])
         )
-        ordering = ORDERINGS.get(params.get("ordering", DEFAULT_ORDERING), ORDERINGS[DEFAULT_ORDERING])
+        key = params.get("ordering", DEFAULT_ORDERING)
+        ordering = ORDERINGS.get(key, ORDERINGS[DEFAULT_ORDERING])
         if q:
             # 別名跟關鍵字完全相同的排最前面：搜「家扶」第一筆是家扶基金會，不是名稱含「家扶」的扶輪社（LK-142）
             ordering = ("-alias_exact", *ordering)
+            # 預設排序再加一層符合程度：完全符合＞名稱開頭符合＞只是中間包含（LK-185）；
+            # 使用者選了依名稱、依裁罰筆數等排序就照他選的，不套用
+            if key not in ORDERINGS or key == DEFAULT_ORDERING:
+                qs = name_search.match_rank(qs, q)
+                ordering = ("match_rank", *ordering)
             # 結果卡的「又稱」要用；沒搜尋就不必多查一次
             qs = qs.prefetch_related("aliases")
         return org_logo.with_logo(scoring.with_penalty_count(qs)).prefetch_related("categories").order_by(*ordering)
