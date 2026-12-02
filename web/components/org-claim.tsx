@@ -26,9 +26,11 @@ export function ClaimPanel({ ubn, website, children }: { ubn: string; website: s
   const url = `/api/orgs/${ubn}/claim`;
 
   const load = useCallback(() => {
-    setLoadError("");
     api<OrgClaimState>(url)
-      .then(setState)
+      .then((s) => {
+        setState(s);
+        setLoadError("");
+      })
       .catch((e) => setLoadError((e as Error).message));
   }, [url]);
 
