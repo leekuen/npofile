@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from . import badge, category_api, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
-from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Penalty, Project
+from .models import AnnualFundraising, CareEvaluation, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Penalty, Project
 from .serializers import (
     DonorDetailSerializer,
     DonorListSerializer,
@@ -102,6 +102,8 @@ def organization_detail(request, ubn):
             Prefetch("grants", queryset=Grant.objects.filter(period.grant_q())),
             # 法院登記公告全部保留（組織歷史，跟裁罰一樣不篩年度）；新到舊，第一筆決定頁首的解散標示
             Prefetch("court_registrations", queryset=CourtRegistration.objects.order_by("-posted_on", "-id")),
+            # 兒少安置機構評鑑（LK-174）全部年度、新到舊；同一年度附設好幾家的照名單序號
+            Prefetch("care_evaluations", queryset=CareEvaluation.objects.order_by("-year", "seq")),
             "categories",
             "registry_entries",
         ).select_related("mission")

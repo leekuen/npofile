@@ -670,6 +670,51 @@ class CourtRegistration(models.Model):
         return f"{self.posted_on or '日期不明'} {self.court} {self.name} {self.get_case_type_display()}"
 
 
+class CareEvaluation(models.Model):
+    """兒少安置及教養機構評鑑結果（LK-174）：主管機關依兒少權益法第 84 條定期評鑑、公布的等第，一個年度一家一筆（年度＋機構名稱）。
+
+    只當參考資訊顯示在組織頁：丙、丁等不是裁罰、不進揭露指數（不寫進 Penalty，scoring 不讀這張表）。
+    名單沒有統編：機構名稱或「某某附設」的某某跟組織名稱完全相同才自動對到；附設機構對到母法人。
+    對不到的也存（organization 空白、前台不顯示），後台可手動指定；指定過的重新匯入不會改掉。"""
+
+    class Grade(models.TextChoices):
+        EXCELLENT = "優", "優等"
+        A = "甲", "甲等"
+        B = "乙", "乙等"
+        C = "丙", "丙等"
+        D = "丁", "丁等"
+
+    organization = models.ForeignKey(
+        Organization, on_delete=models.SET_NULL, null=True, blank=True, related_name="care_evaluations",
+        verbose_name="組織",
+    )
+    org_manual = models.BooleanField(
+        "組織由管理員指定", default=False, help_text="管理員指定（或清掉）過組織就會勾起；重新匯入不會改掉。"
+    )
+    year = models.PositiveSmallIntegerField("評鑑年度（民國）", db_index=True)
+    seq = models.PositiveSmallIntegerField("來源上的序號")
+    name = models.CharField("機構名稱", max_length=200, db_index=True)
+    grade = models.CharField("等第", max_length=1, choices=Grade.choices)
+    recheck = models.BooleanField("有複評", null=True, blank=True, help_text="來源沒寫是空白。")
+    recheck_passed = models.BooleanField("複評通過", null=True, blank=True)
+    note = models.CharField("等第說明", max_length=100, blank=True, help_text="來源等第後面括號裡的說明，例：106年臺北市自行辦理。")
+    city = models.CharField("所在縣市", max_length=10, blank=True)
+    authority = models.CharField("主管機關", max_length=50, blank=True)
+    source_name = models.CharField("來源名稱", max_length=100, blank=True)
+    source_url = HttpURLField("公告網址", max_length=500, blank=True)
+    file_url = HttpURLField("結果檔案網址", max_length=500, blank=True)
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "兒少安置機構評鑑"
+        verbose_name_plural = "兒少安置機構評鑑"
+        ordering = ["-year", "seq"]
+        constraints = [models.UniqueConstraint(fields=["year", "name"], name="uniq_care_evaluation")]
+
+    def __str__(self):
+        return f"{self.year} 年度 {self.name} {self.grade}"
+
+
 class RegistryEntry(SourceMixin):
     """主管機關名冊上的一家（LK-32；目前只有教育部主管的教育財團法人）。
 
