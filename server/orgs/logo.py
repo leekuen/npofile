@@ -6,6 +6,7 @@ Logo 是公開欄位（同官網連結），所有訪客看得到；只有「顯
 from __future__ import annotations
 
 import hashlib
+from urllib.parse import urlparse
 
 from django.db.models import OuterRef, QuerySet, Subquery
 from npofile_crawler import logo as crawler_logo
@@ -38,6 +39,21 @@ def with_logo(qs: QuerySet) -> QuerySet:
 def list_url(org: Organization) -> str | None:
     sha = getattr(org, "logo_sha", None)
     return url(org.ubn, sha) if sha else None
+
+
+def site_host(page_url: str) -> str:
+    """比對「是不是同一個網站」用：主機名稱去掉 www.（同一個官網的兩個組織，例如基金會和附設機構，可以共用標誌）。"""
+    host = (urlparse(page_url or "").hostname or "").lower()
+    return host.removeprefix("www.")
+
+
+def same_image_other_sites(sha256: str, org: Organization, page_url: str) -> list[OrgLogo]:
+    """別的網站的組織顯示著同一張官網抓的圖（LK-177）：多半是架站／募款平台自己的圖示（oen 應援的閃電、
+    Wix、Google 協作平台…），不是哪個組織的標誌。管理員上傳的不算。"""
+    host = site_host(page_url)
+    others = (OrgLogo.objects.filter(sha256=sha256, manual=False, status=OrgLogo.Status.SHOWN)
+              .exclude(organization=org).only("pk", "page_url"))
+    return [o for o in others if site_host(o.page_url) != host]
 
 
 def make_thumbnail(data: bytes) -> tuple[bytes, int, int]:
