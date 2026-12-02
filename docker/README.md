@@ -41,6 +41,7 @@ cp .env.example .env
 | `POSTGRES_PASSWORD` | 只用英數與 `-` `_`（會放進連線網址）：`python3 -c "import secrets;print(secrets.token_urlsafe(24))"` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | 見下方〈Cloudflare Tunnel〉 |
 | `INTERNAL_API_TOKEN` | 建議填：前台伺服器端打 API 帶這串，不算進公開 API 限次。`python3 -c "import secrets;print(secrets.token_urlsafe(32))"`；留空時沒有 `CF-Connecting-IP` 的請求當站內（LK-151） |
+| `GOOGLE_CLIENT_ID` | 選填：捐款人用 Google 帳號登入留言（LK-163）的用戶端 ID（公開值）。後端驗證與前台按鈕共用；前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝登入按鈕不顯示、留言暫停 |
 | `PG_DATA_DIR` | PostgreSQL 資料夾，例 `/Volumes/外接硬碟/npofile/postgres` |
 | `BACKUP_DIR_HOST` | 每天備份放哪，例 `/Volumes/外接硬碟/npofile/backups` |
 | `LOG_DIR_HOST` | 排程紀錄放哪，例 `/Volumes/外接硬碟/npofile/logs` |

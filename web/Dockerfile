@@ -9,7 +9,9 @@ COPY . .
 ARG API_BASE=http://backend:8000
 # 對外網址（LK-79）：canonical、sitemap、robots、llms.txt 用；compose 依 .env 的 DOMAIN 帶進來
 ARG SITE_URL=http://localhost:3000
-ENV API_BASE=$API_BASE SITE_URL=$SITE_URL NEXT_TELEMETRY_DISABLED=1
+# LK-163：Google 登入按鈕的用戶端 ID（公開值）；NEXT_PUBLIC_* 在 build 時寫進瀏覽器端程式，沒給＝不顯示登入按鈕
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID=
+ENV API_BASE=$API_BASE SITE_URL=$SITE_URL NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM node:22-slim

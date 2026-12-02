@@ -128,3 +128,4 @@ LK-04 做的留言用「Email＋密碼」註冊，沒有寄信驗證，任何人
 - 走查（真人眼看）W3 後台 `/admin/`：本機測試管理員密碼登入成功；捐款人清單有「Google 登入」欄（測試帳號是、兩個舊帳號否）；留言「核准」動作成功（「已核准 1 則留言」）。
 - 走查（HTML 檢查）W4 `/login` 載入 Google 按鈕後 console 沒有任何 Content Security Policy 回報。
 - 走查（HTTP 腳本）W5 未登入 `POST /api/reports` 回 201；另外 `POST /api/auth/login` 回 410「請改用 Google 帳號登入」。
+- 正式站是 Docker Compose：根目錄 `.env` 的 `GOOGLE_CLIENT_ID` 一個值，`compose.yaml` 同時給 backend／scheduler 環境變數與 web build 參數 `NEXT_PUBLIC_GOOGLE_CLIENT_ID`（`web/Dockerfile` 收 ARG）；`docker/README.md` 與 `.env.example` 補說明。
