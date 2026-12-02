@@ -16,7 +16,8 @@ def me_payload(user, request=None) -> dict:
     profile = getattr(user, "donor_profile", None)
     payload = {
         "email": user.email,
-        "display_name": profile.display_name if profile else "",
+        # 管理員沒有捐款人資料：頁首照舊顯示帳號名稱；捐款人還沒設名字時是空字串（needs_display_name）
+        "display_name": profile.display_name if profile else (user.get_username() if user.is_staff else ""),
         "is_staff": user.is_staff,
         "google": hasattr(user, "google_account"),
         "needs_display_name": profile is None and not user.is_staff,
