@@ -11,6 +11,7 @@
 #     2) 這條指令的執行目錄（hook 收到的 cwd）
 #     3) 主目錄（最後的退路）
 #   找到的地方不是 git 工作樹（路徑裡有變數或 ~、打錯）就往下一個退。
+#   斜線開頭的路徑一律當絕對路徑（Git Bash 的 /c/…、/tmp/…；Windows 的 Python 3.13 起不認，框架 v5.1.1）。
 #   第 1 項是模板內補的，源專案只看執行目錄：人在主目錄下 `cd 工作區 && git push`，執行目錄還是主目錄，
 #   主目錄落後就誤擋；`git -C 工作區 push` 則是整條認不出來、不檢查。
 #   `cd` 只算還管得到 push 的：包在括號裡、括號已經收尾的不算（`(cd 別處 && make check); git push`）。
@@ -67,7 +68,9 @@ steps += re.findall(r'\s-C\s+(' + VAL + r')', m.group(1))
 where = None
 for p in steps:
     p = unquote(p)
-    where = p if os.path.isabs(p) else os.path.join(where or cwd, p)
+    # 斜線開頭就是絕對路徑。Windows 的 Python 3.13 起 isabs('/c/Users/…') 是 False，
+    # 會被接到執行目錄（C:\…）後面變成不存在的 C:/c/Users/…，然後退回執行目錄量錯棵。
+    where = p if p.startswith(("/", "\\")) or os.path.isabs(p) else os.path.join(where or cwd, p)
 print("PUSH")
 print((where or "").replace("\n", " "))
 print(cwd.replace("\n", " "))
