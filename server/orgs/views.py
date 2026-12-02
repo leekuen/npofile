@@ -1,3 +1,4 @@
+import io
 import re
 
 from django.conf import settings
@@ -11,6 +12,7 @@ from rest_framework.response import Response
 
 from . import badge, category_api, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
+from . import mission as org_mission
 from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Penalty, Project
 from .serializers import (
     DonorDetailSerializer,
@@ -112,22 +114,31 @@ def organization_detail(request, ubn):
 
 @api_view(["GET"])
 def organization_share(request, ubn):
-    """組織分享預覽圖的資料（LK-95）：只回圖上要用的幾個欄位，前台產圖時不必拉整頁的組織資料。
+    """組織分享圖的資料（LK-95 預覽圖＋AGY-01 社群推薦小卡共用）：只回圖上要用的幾個欄位，前台產圖時不必拉整頁的組織資料。
     數字口徑同組織頁與列表：近 5 年公開勸募用 public_raised_5y、裁罰用 penalty_count_5y（LK-57）；
-    圖上寫裁罰等級與類型（LK-143）另給其中重大的筆數與類型（筆數多的在前）。"""
-    org = get_object_or_404(
-        scoring.with_penalty_count(Organization.objects.only("ubn", "name", "has_data", "disclosure_level", "public_raised_5y")),
-        ubn=ubn,
+    圖上寫裁罰等級與類型（LK-143）另給其中重大的筆數與類型（筆數多的在前）；
+    AGY-01 補上營運狀態、已公開的一句話介紹（同 orgs/mission.py 規則，LK-97）、標誌網址與主領域代號。"""
+    qs = org_logo.with_logo(
+        scoring.with_penalty_count(
+            Organization.objects.select_related("mission").prefetch_related("categories")
+        )
     )
+    org = get_object_or_404(qs, ubn=ubn)
+    mission = org_mission.for_org(org)
+    fields = category_api.org_categories(org)["fields"]
     resp = Response({
         "ubn": org.ubn,
         "name": org.name,
+        "status": org.status,
         "has_data": org.has_data,
         "disclosure_level": org.disclosure_level,
         "public_raised_5y": org.public_raised_5y,
         "penalty_count_5y": org.penalty_count_5y,
         "penalty_major_count": org.penalty_major_count,
         "penalty_categories": scoring.shown_penalty_categories(org) if org.penalty_count_5y else [],
+        "mission_summary": mission["summary"] if mission else "",
+        "logo_url": org_logo.list_url(org),
+        "primary_field": fields[0]["code"] if fields else None,
     })
     resp["Cache-Control"] = "public, max-age=3600"
     return resp
@@ -167,13 +178,22 @@ def organization_badge(request, ubn):
 
 
 def organization_logo(request, ubn):
-    """組織標誌縮圖（LK-68）：只有「顯示」的才給，其餘 404。網址帶 ?v=縮圖雜湊，換圖就換網址，可以快取一週。"""
+    """組織標誌縮圖（LK-68）：只有「顯示」的才給，其餘 404。網址帶 ?v=縮圖雜湊，換圖就換網址，可以快取一週。
+    帶 ?format=png 時即時轉 PNG 供前台產圖引擎（Next ImageResponse／Satori，不吃 WebP）嵌入（AGY-01）。"""
     logo = OrgLogo.objects.filter(organization__ubn=ubn, status=OrgLogo.Status.SHOWN).exclude(sha256="").first()
     if logo is None:
         raise Http404
-    etag = f'"{logo.sha256[:32]}"'
+    as_png = request.GET.get("format") == "png"
+    etag = f'"{logo.sha256[:32]}-png"' if as_png else f'"{logo.sha256[:32]}"'
     if request.headers.get("If-None-Match") == etag:
         resp = HttpResponse(status=304)
+    elif as_png:
+        from PIL import Image
+
+        buf = io.BytesIO()
+        with Image.open(io.BytesIO(bytes(logo.image))) as img:
+            img.convert("RGBA").save(buf, format="PNG")
+        resp = HttpResponse(buf.getvalue(), content_type="image/png")
     else:
         resp = HttpResponse(bytes(logo.image), content_type=logo.content_type)
     resp["ETag"] = etag
