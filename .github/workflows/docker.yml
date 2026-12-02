@@ -70,20 +70,28 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8080/api/stats; echo
 
-      - name: 登入流程的 CSRF
+      - name: 登入流程的 CSRF（Google 登入，LK-163 之後密碼登入已關）
         run: |
           set -e
           B=http://127.0.0.1:8080
           curl -fsS -c cj -b cj -o /dev/null "$B/api/auth/csrf"
           T=$(awk '$6=="csrftoken"{print $7}' cj)
+          # 帶 token：CSRF 過關後才看 Google 設定——沒設 GOOGLE_CLIENT_ID 回 google_disabled，有設則假 credential 回 invalid_token
           body=$(curl -s -b cj -H 'Content-Type: application/json' -H "X-CSRFToken: $T" -H "Origin: https://npofile.example" \
-            -d '{"email":"nobody@example.invalid","password":"wrong-password-xyz"}' "$B/api/auth/login")
+            -d '{"credential":"not-a-real-google-token"}' "$B/api/auth/google")
           echo "$body"
-          echo "$body" | grep -q invalid_credentials
+          echo "$body" | grep -Eq '"code": ?"(google_disabled|invalid_token)"'
+          # 沒帶 token：一定要被 CSRF 擋下
           code=$(curl -s -o /dev/null -w '%{http_code}' -b cj -H 'Content-Type: application/json' \
-            -d '{"email":"x@example.invalid","password":"y"}' "$B/api/auth/login")
+            -d '{"credential":"x"}' "$B/api/auth/google")
           echo "沒帶 token：$code"
           [ "$code" = 403 ]
+          # 密碼登入維持關閉（LK-163）
+          body=$(curl -s -w ' %{http_code}' -b cj -H 'Content-Type: application/json' -H "X-CSRFToken: $T" -H "Origin: https://npofile.example" \
+            -d '{"email":"x@example.invalid","password":"y"}' "$B/api/auth/login")
+          echo "密碼登入：$body"
+          echo "$body" | grep -q '"gone"'
+          echo "$body" | grep -q ' 410$'
 
       - name: 後端測試（在映像檔裡、連 PostgreSQL）
         run: docker compose exec -T -u app backend python manage.py test --noinput
