@@ -15,7 +15,7 @@ from npofile.ratelimit import AuthThrottle, CommentCreateThrottle, PublicApiThro
 
 from orgs.models import Organization
 
-from . import watch
+from . import turnstile, watch
 from .google_login import GoogleLoginError, login_user_for, verify_credential
 from .models import Comment, DonorProfile, Follow, FollowSetting
 from .notify import notify_donation_submission, notify_new_report
@@ -42,6 +42,17 @@ def _throttle(throttle_class, request, detail):
 
 def _error(code: str, message: str, http_status: int, fields=None) -> Response:
     return Response({"error": {"code": code, "message": message, "fields": fields or {}}}, status=http_status)
+
+
+def _human_check_failed(request) -> Response | None:
+    """免登入表單的真人驗證（LK-152）：欄位都檢查過、真的要存之前才驗（token 只能用一次，欄位填錯不浪費）。
+    沒設金鑰時一律通過。沒通過回 400、Cloudflare 連不上回 503；通過回 None。"""
+    try:
+        if turnstile.verify(request):
+            return None
+    except turnstile.Unavailable:
+        return _error("turnstile_unavailable", "驗證服務暫時連不上，請稍後再試", status.HTTP_503_SERVICE_UNAVAILABLE)
+    return _error("turnstile", "請再按一次驗證", status.HTTP_400_BAD_REQUEST)
 
 
 @api_view(["GET"])
@@ -149,6 +160,8 @@ def data_report(request):
     _throttle(ReportCreateThrottle, request, "回報太頻繁，請稍後再試")
     ser = DataReportSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
+    if not ser.validated_data.get("website") and (failed := _human_check_failed(request)):
+        return failed
     if not ser.validated_data.pop("website", ""):
         notify_new_report(ser.save())
     return Response({"ok": True}, status=status.HTTP_201_CREATED)
@@ -165,6 +178,8 @@ def org_submission(request, ubn):
     _throttle(ReportCreateThrottle, request, "送出太頻繁，請稍後再試")
     ser = OrgSubmissionSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
+    if not ser.validated_data.get("website") and (failed := _human_check_failed(request)):
+        return failed
     if not ser.validated_data.pop("website", ""):
         ser.save(organization=org)
     return Response({"ok": True}, status=status.HTTP_201_CREATED)
@@ -178,6 +193,8 @@ def donation_submission(request):
     _throttle(ReportCreateThrottle, request, "送出太頻繁，請稍後再試")
     ser = DonationSubmissionSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
+    if not ser.validated_data.get("website") and (failed := _human_check_failed(request)):
+        return failed
     if not ser.validated_data.pop("website", ""):
         notify_donation_submission(ser.save())
     return Response({"ok": True}, status=status.HTTP_201_CREATED)

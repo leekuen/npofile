@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
 import { api } from "@/lib/client-api";
+import { useTurnstile } from "./turnstile";
 
 /** 資料有誤回報（LK-61）：資料直接上架、沒有人工逐筆核對，靠看到的人告訴我們。不用登入。 */
 const KINDS = [
@@ -39,6 +40,7 @@ export function ReportForm({
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
   const [website, setWebsite] = useState(""); // 給機器人填的陷阱，畫面上藏起來
+  const human = useTurnstile(); // LK-152
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState<"" | "with-contact" | "anonymous">("");
@@ -74,7 +76,7 @@ export function ReportForm({
     return () => window.removeEventListener(REPORT_EVENT, prefill);
   }, []);
   const trimmed = message.trim();
-  const canSend = trimmed.length >= 5 && !sending;
+  const canSend = trimmed.length >= 5 && !sending && human.ready;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -84,7 +86,7 @@ export function ReportForm({
     try {
       await api("/api/reports", {
         method: "POST",
-        body: { ubn, page_url: pathname, kind, message: trimmed, contact: contact.trim(), website },
+        body: { ubn, page_url: pathname, kind, message: trimmed, contact: contact.trim(), website, turnstile: human.token },
       });
       setSent(contact.trim() ? "with-contact" : "anonymous");
       setMessage("");
@@ -93,6 +95,7 @@ export function ReportForm({
       setError((err as Error).message);
     } finally {
       setSending(false);
+      human.reset(); // token 只能用一次
     }
   }
 
@@ -146,6 +149,7 @@ export function ReportForm({
         網站
         <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
       </label>
+      {human.widget}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-ink-500 tabular-nums">
           {trimmed.length < 5 ? "至少寫 5 個字，讓我們找得到是哪一筆" : `${trimmed.length} / ${MAX}`}
