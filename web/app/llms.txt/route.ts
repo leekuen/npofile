@@ -1,8 +1,8 @@
 import { connection } from "next/server";
 
-import { getTaxonomy } from "@/lib/server-api";
+import { getOpenData, getTaxonomy } from "@/lib/server-api";
 import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
-import type { Taxonomy } from "@/lib/types";
+import type { OpenData, Taxonomy } from "@/lib/types";
 
 // LK-79：llms.txt（llmstxt.org 的格式）——給 AI 助理一頁看懂這個網站是什麼、資料從哪來、該看哪幾頁。
 // LK-148：加組織頁 Markdown 版、領域頁清單（讀後端，讀不到就不列）、怎麼回答常見問題、怎麼引用。
@@ -21,6 +21,21 @@ ${[...fields, ...targets].join("\n")}
 `;
 }
 
+// LK-175：整包資料（zip 與各資料集 CSV 的固定網址、授權、資料日期）；還沒產生過就不列
+function openDataSection(d: Extract<OpenData, { available: true }> | null): string {
+  if (!d) return "";
+  const files = d.datasets.map((s) => `- [${s.title}](${absoluteUrl(`/data/${s.csv.name}`)})：${s.rows.toLocaleString("zh-TW")} 筆，另有 JSON 版`);
+  return `
+## 整包資料下載
+
+要大量分析時不必一頁一頁讀：每天更新的 CSV 與 JSON，網址固定、永遠是最新一版（資料日期 ${d.data_date}）。授權：${d.license.name}（要註明出處）；原始政府資料依《${d.gov_license.name}》。
+說明與欄位定義見 [開放資料](${absoluteUrl("/data")})。
+
+- [全部資料集（zip）](${absoluteUrl(`/data/${d.zip.alias}`)})：含 README.md、datapackage.json 與下面 7 份資料
+${files.join("\n")}
+`;
+}
+
 export async function GET() {
   await connection();
   let taxonomy: Taxonomy | null = null;
@@ -28,6 +43,12 @@ export async function GET() {
     taxonomy = await getTaxonomy();
   } catch {
     taxonomy = null;
+  }
+  let openData: Extract<OpenData, { available: true }> | null = null;
+  try {
+    openData = await getOpenData();
+  } catch {
+    openData = null;
   }
   const body = `# ${SITE_NAME}
 
@@ -66,8 +87,7 @@ export async function GET() {
 ## 引用方式
 
 「<組織名稱>，非營利檔案 NPOFile，資料截至民國 <年/月/日>，${absoluteUrl("/orgs/<統一編號>")}」——組織頁與 Markdown 版都寫了資料日期。
-${categorySection(taxonomy)}
-## 其他
+${categorySection(taxonomy)}${openDataSection(openData)}## 其他
 
 - [Sitemap](${absoluteUrl("/sitemap.xml")})：所有有資料的組織頁、領域頁、捐款企業頁
 - [捐款企業頁](${absoluteUrl("/donors")})：每家企業一頁（${absoluteUrl("/donors/<編號>")}），列出近 5 年捐給哪些組織、金額與年度

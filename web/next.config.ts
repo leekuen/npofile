@@ -72,7 +72,11 @@ const nextConfig: NextConfig = {
   },
   // 瀏覽器端的 /api/* 轉給 Django：同源，登入 cookie 與 CSRF 才會生效
   rewrites() {
-    return [{ source: "/api/:path*", destination: `${API_BASE}/api/:path*` }];
+    return [
+      { source: "/api/:path*", destination: `${API_BASE}/api/:path*` },
+      // LK-175：開放資料下載檔（永遠是最新一版）；後端只認清單上的檔名，不受 API 限次
+      { source: "/data/:file([\\w.-]+\\.(?:csv|json|md|zip))", destination: `${API_BASE}/api/open-data/files/:file` },
+    ];
   },
 };
 

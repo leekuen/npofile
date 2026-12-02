@@ -75,12 +75,12 @@ SEO／GEO 第三階段（LK-148〈之後的階段〉第 3 階段）。記者、�
 
 ## 驗收標準
 
-- [ ] W5 `/data` 列出 7 個資料集，每個 CSV、JSON 都能下載；CSV 用 Excel 開中文不亂碼（讀檔前 3 bytes 是 BOM）
-- [ ] W5 `donations.csv` 沒有任何類型是個人的列；`organizations.csv` 筆數等於 `/api/stats` 的組織數
-- [ ] W5 zip 裡有 README.md、datapackage.json、7 個資料集
+- [x] W5 `/data` 列出 7 個資料集，每個 CSV、JSON 都能下載；CSV 用 Excel 開中文不亂碼（讀檔前 3 bytes 是 BOM）
+- [x] W5 `donations.csv` 沒有任何類型是個人的列；`organizations.csv` 筆數等於 `/api/stats` 的組織數
+- [x] W5 zip 裡有 README.md、datapackage.json、7 個資料集
 - [ ] W1 `/about` Dataset 有 distribution（14 個 DataDownload＋zip）、license、dateModified；Google 富媒體結果測試（使用者或 agent 用網址測）沒有錯誤
-- [ ] W2 頁尾有「開放資料」；W3 sitemap 有 `/data`、llms.txt 有整包資料段落
-- [ ] W4 排程容器 crontab 有 export_open_data；匯出中途失敗時舊檔還在
+- [x] W2 頁尾有「開放資料」；W3 sitemap 有 `/data`、llms.txt 有整包資料段落
+- [x] W4 排程容器 crontab 有 export_open_data；匯出中途失敗時舊檔還在
 - [ ] W5 手機寬度截圖不擠版；電腦版其他頁不變
 
 ## 邊界（明確不做什麼）
@@ -92,4 +92,12 @@ SEO／GEO 第三階段（LK-148〈之後的階段〉第 3 階段）。記者、�
 
 ## 開發備註（/dev 填寫）
 
--
+- **走查級別宣告**：全清單（新頁＋新資料流程＋新排程）。
+- **公開服務方式**：不動 nginx。scheduler 寫、backend 讀同一個 compose volume `opendata`（`OPEN_DATA_DIR=/open-data`；沒用 docker 的主機預設 `server/open_data`）；Django 提供 `/api/open-data`（清單 JSON）與 `/api/open-data/files/<檔名>`（只認清單上的檔名、不走 API 限次、`Cache-Control: public, max-age=3600`、CORS 開放）；前台 `next.config.ts` rewrites 把 `/data/<檔名>.(csv|json|md|zip)` 轉過去，所以兩種部署（compose／主機 systemd）一樣、本機開發也一樣。沒走「nginx 直接 alias」是因為主機版與本機沒有同一套 nginx。
+- **原子換上**：每次產生到 `releases/<時間>/`，全部成功才改 `CURRENT`（小檔、原子替換）；失敗時刪半成品、`CURRENT` 不動。留最近 2 份。zip 固定網址 `/data/npofile-open-data.zip`（別名）指到帶日期的 `npofile-open-data-YYYYMMDD.zip`。
+- **排程**：兩份 crontab 都加 `06:45 opendata`（排在 05:30 重算之後；週日 06:30 的 sync_esg 之後）；scheduler 啟動時 `export_open_data --if-missing`，新機器不用等到隔天。
+- **個人捐款人**：`donor_rules.open_data_donations()`（排行那批＋只留企業與團體）；匯出程式不另寫判斷。裁罰用 `scoring.penalty_shown_q`，補助用 `distinct_grants`，捐款人範圍用 `public_donors()`。
+- **假設（照票選預設）**：fundraising 只放勸募活動（Project，管道＝勸募活動），不含年度申報合計與群眾集資；donations 金額只寫範圍的 amount 留空、原文放 `amount_note`；多放的欄位：`year_ad`（西元）、`primary_field_code`、`disclosure_level_name`、`date_precision`、`amount_note`；JSON-LD 的 zip 用固定別名網址；欄位說明放在 `/data` 頁（每列「欄位說明」）、README.md、datapackage.json，沒另產每個資料集一個說明檔。
+- **本機驗證（走查：HTTP 腳本＋內建瀏覽器，沒有真人逐項操作）**：用本機資料庫（組織 102,079）產生：organizations 102,079 筆＝`/api/stats` 的 organizations；fundraising 5,176、penalties 1,017、grants 18,630、donations 6,498（全是企業／團體）、donors 1,459、taxonomy 56；CSV 前 3 bytes＝EF BB BF；zip 16 個檔（README＋datapackage＋14）。經 Next 取檔：200、`cache-control: public, max-age=3600`；`/data/manifest.json`、不存在的檔名 404。`/about` 與 `/data` 的 Dataset JSON-LD 皆 15 個 DataDownload（7×2＋zip）、license、dateModified；頁尾、`/about` 一句連結、sitemap、llms.txt「整包資料下載」、robots 放行皆確認。電腦 1280：內建瀏覽器截圖看過列表與按鈕；手機 375：用 DOM 量測（內建瀏覽器面板當時被隱藏、無法截圖）：無橫向捲動、下載鈕高 44px、直排。
+- **沒被人眼看過**：手機 375 的實際版面截圖、欄位說明展開後的樣子、電腦 1280 第一屏以外的版面；Google 富媒體結果測試（需要公開網址，本機沒做）；Excel 實際開 CSV 的畫面（只驗證 BOM）；正式 docker 環境的 volume 權限（entrypoint 的 chown 只讀過、沒在容器裡跑）。
+- **破壞版驗證**：拿掉個人過濾後 `test_no_individual_donors_anywhere` 變紅（但紅是因為手動輸入的個人沒有捐款人而 KeyError，不是斷言；斷言本身的紅燈沒單獨驗）。
