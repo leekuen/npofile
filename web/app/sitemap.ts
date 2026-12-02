@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 
-import { getSitemapDonors, getSitemapOrgs, getTaxonomy, getTopics } from "@/lib/server-api";
+import { getPressIndex, getSitemapDonors, getSitemapOrgs, getTaxonomy, getTopics } from "@/lib/server-api";
 import { absoluteUrl } from "@/lib/site";
 import { topicPath } from "@/lib/topics";
 
@@ -21,11 +21,12 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<T> {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
-  const [orgs, donors, taxonomy, topics] = await Promise.all([
+  const [orgs, donors, taxonomy, topics, press] = await Promise.all([
     safe(getSitemapOrgs, []),
     safe(getSitemapDonors, []),
     safe(getTaxonomy, null),
     safe(getTopics, null),
+    safe(getPressIndex, null),
   ]);
   const topicPaths = (topics?.topics ?? []).map((t) => topicPath(t.field, t.city)).filter((p): p is string => p !== null);
   const categoryCodes = taxonomy
@@ -39,6 +40,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...STATIC_PAGES.map((path) => ({ url: absoluteUrl(path) })),
     { url: absoluteUrl("/cite") }, // LK-180
+    // LK-189：新聞室與已發布的新聞稿（草稿後端就不給）
+    { url: absoluteUrl("/press"), ...(press?.releases[0] ? { lastModified: press.releases[0].published_at } : {}) },
+    ...(press?.releases ?? []).map((r) => ({ url: absoluteUrl(`/press/${r.slug}`), lastModified: r.updated_at })),
     ...categoryCodes.map((code) => ({ url: absoluteUrl(`/categories/${code}`) })),
     ...topicPaths.map((path) => ({ url: absoluteUrl(path) })),
     ...(topics?.ranking_years ?? []).map((y) => ({ url: absoluteUrl(`/rankings/${y.year}`) })),

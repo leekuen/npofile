@@ -8,4 +8,5 @@ urlpatterns = [
     path("api/", include("orgs.urls")),
     path("api/", include("community.urls")),
     path("api/", include("analytics.urls")),
+    path("api/", include("press.urls")),  # LK-189 新聞室
 ]

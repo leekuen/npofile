@@ -93,6 +93,7 @@ export async function GET() {
 
 「<組織名稱>，非營利檔案 NPOFile，資料截至民國 <年/月/日>，${absoluteUrl("/orgs/<統一編號>")}」——組織頁與 Markdown 版都寫了資料日期。
 其他格式（APA、捐款企業頁、整個資料庫）與引用前要注意的限制：[引用與媒體](${absoluteUrl("/cite")})
+本站自己發布的新聞稿、Logo 與標準簡介：[新聞室](${absoluteUrl("/press")})（RSS：${absoluteUrl("/press/feed.xml")}）
 ${categorySection(taxonomy)}${openDataSection(openData)}## 其他
 
 - [Sitemap](${absoluteUrl("/sitemap.xml")})：所有有資料的組織頁、領域頁、捐款企業頁

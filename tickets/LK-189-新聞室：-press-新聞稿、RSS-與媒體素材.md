@@ -62,15 +62,15 @@ updated: 2026-12-02
 
 ## 驗收標準
 
-- [ ] W6 後台新增一篇草稿 → 前台 /press、單篇網址、RSS、sitemap 都看不到；按發布後四處都出現；撤回草稿又消失
-- [ ] W5 /press 列表、媒體素材（Logo 三個檔下載得到、簡介複製按鈕）、聯絡方式空白時連到回報表單；單篇頁內文的小標、條列、網址連結正確，貼 `<script>` 只顯示成文字
-- [ ] W5 單篇頁有 NewsArticle 結構化資料（headline、datePublished 對）；RSS 能被解析（標題、連結、日期）
-- [ ] W5 手機 375 不擠版、無橫向捲動
-- [ ] W1 頁尾多「新聞室」，其他連結不變
-- [ ] W2 sitemap 有 /press 與已發布的單篇；llms.txt 有新聞室
-- [ ] W3 /cite 照常，多一句連到新聞室
-- [ ] W4 indexnow_ping --dry-run 數量含新聞稿；沒有新聞稿時照舊
-- [ ] 後台有第一篇草稿（年底捐款季），使用者看得到、改得了
+- [x] W6 後台新增一篇草稿 → 前台 /press、單篇網址、RSS、sitemap 都看不到；按發布後四處都出現；撤回草稿又消失
+- [x] W5 /press 列表、媒體素材（Logo 三個檔下載得到、簡介複製按鈕）、聯絡方式空白時連到回報表單；單篇頁內文的小標、條列、網址連結正確，貼 `<script>` 只顯示成文字
+- [x] W5 單篇頁有 NewsArticle 結構化資料（headline、datePublished 對）；RSS 能被解析（標題、連結、日期）
+- [x] W5 手機 375 不擠版、無橫向捲動
+- [x] W1 頁尾多「新聞室」，其他連結不變
+- [x] W2 sitemap 有 /press 與已發布的單篇；llms.txt 有新聞室
+- [x] W3 /cite 照常，多一句連到新聞室
+- [x] W4 indexnow_ping --dry-run 數量含新聞稿；沒有新聞稿時照舊
+- [x] 後台有第一篇草稿（年底捐款季），使用者看得到、改得了
 
 ## 邊界（明確不做什麼）
 
@@ -81,4 +81,18 @@ updated: 2026-12-02
 
 ## 開發備註（/dev 填寫）
 
-- 實作決策、風險、對應 commit / PR。
+- **走查級別（動工宣告）**：完整走查草稿／發布／撤回三個狀態（新資料模型、新的公開與不公開流程）；權限只有管理員後台、前台無編輯入口。
+- 後端新 app `server/press/`：`PressRelease`（標題、網址代稱、摘要、內文、狀態、發布時間）與 `PressKit`（只有一筆：標準簡介、媒體聯絡）。公開判斷只有一處 `PressRelease.objects.published()`＝狀態已發布且發布時間已到；API、RSS、sitemap、IndexNow 都經過它。改成已發布沒填時間自動填現在；網址代稱空白自動用發布日期（撞名加 -2）。
+- API：`GET /api/press`（已發布最多 50 篇＋kit）、`GET /api/press/<代稱>`（草稿或不存在 404）。標準簡介空白時用 `press/views.py` 的 `DEFAULT_ABOUT`。
+- 後台：新聞稿列表可依狀態篩選、搜尋；動作「發布選取的新聞稿」「撤回成草稿」；已發布的顯示前台網址。新聞室設定不能刪、只能有一筆。
+- 第一篇：`press/migrations/0002_first_draft.py` 放草稿（代稱 `2026-year-end-giving`，數字是 2026-12-02 首頁的數字）。內文不寫「關於 NPOFile」與聯絡：每篇文末自動接新聞室設定。
+- 前台：`web/app/press/page.tsx`、`web/app/press/[slug]/page.tsx`、`web/app/press/feed.xml/route.ts`、`web/components/press.tsx`（列表、單篇、內文排版、媒體素材）、`web/components/press-copy.tsx`（複製簡介，做法同 CiteCopy）、`web/lib/press.ts`（內文解析、RSS、台灣時間日期，`press.test.mts`）。內文全部當文字輸出（React 跳脫），只有 http(s) 網址與信箱變連結。
+- 結構化資料：單篇 `NewsArticle`＋`BreadcrumbList`、列表 `CollectionPage`（`lib/structured-data.ts` 的 `pressArticleJsonLd`、`pressIndexJsonLd`）；兩頁 `<link rel="alternate" type="application/rss+xml">`。
+- sitemap 加 `/press`＋已發布單篇；IndexNow（`indexnow_ping`）每天送最近 26 小時改過的已發布新聞稿，有的話加送 `/press`；`--all` 的固定頁面加 `/press`。llms.txt「引用方式」下加新聞室一行；頁尾加「新聞室」；/cite「聯絡」段落加一句連到新聞室。
+- 已知限制：草稿或不存在的單篇頁畫面是「找不到這個頁面」＋noindex，但 HTTP 狀態碼是 200（跟現有動態頁一樣是串流後才判斷 404，LK-188 處理同一件事）。
+- 走查（真人眼看）W6 草稿／發布／撤回：本機資料庫第一篇是草稿時 /press 顯示「還沒有新聞稿」、單篇顯示找不到、RSS 0 篇、sitemap 只有 /press；改成已發布後列表、單篇、RSS（瀏覽器 XML 解析無錯、標題連結日期對）、sitemap 都出現；改回草稿四處都消失。發布與撤回在本機是用 Django shell 改狀態，後台的「發布」動作由測試 `test_publish_action` 驗證，後台畫面沒有被人眼看過。
+- 走查（真人眼看）W5 /press 與單篇：Logo 三個檔都 200、複製簡介按下顯示「✓ 已複製」且內容是標準簡介（攔截 clipboard 取值）、聯絡空白時連到回報表單；單篇小標 5 個、條列 7 條、貼 `<script>` 只顯示成文字、網址變連結；NewsArticle 的 headline、datePublished 對。手機 375 兩頁 scrollWidth＝375。
+- 走查（真人眼看）W1 頁尾：「引用與媒體」後面多「新聞室」，其他連結順序不變。
+- 走查（HTTP 腳本）W2 sitemap 與 llms.txt：sitemap 有 /press（已發布時多單篇）、llms.txt 多一行新聞室與 RSS 網址；因此 llms.txt 在 AI 端怎麼被讀沒有驗。
+- 走查（HTTP 腳本）W3 /cite：頁面多 href="/press" 的新聞室連結；/cite 其他段落沒改，畫面沒有截圖比對。
+- 走查（HTTP 腳本）W4 IndexNow：collect_paths 在已發布時含 /press 與單篇、草稿時沒有；測試 `IndexNowTests` 與原本 `test_indexnow` 都過。沒有真的送 IndexNow（本機不是正式網址）。

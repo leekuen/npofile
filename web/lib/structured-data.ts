@@ -237,3 +237,46 @@ export function citePageJsonLd(pageUrl: string, opts: { name: string; descriptio
     "@graph": [webPageLd(pageUrl, opts), breadcrumbLd(pageUrl, [{ name: opts.name, path: "/cite" }])],
   };
 }
+
+/** 新聞室列表（LK-189）：CollectionPage＋麵包屑 */
+export function pressIndexJsonLd(pageUrl: string, opts: { name: string; description: string }): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      webPageLd(pageUrl, { ...opts, type: "CollectionPage" }),
+      breadcrumbLd(pageUrl, [{ name: opts.name, path: "/press" }]),
+    ],
+  };
+}
+
+/** 單篇新聞稿（LK-189）：NewsArticle＋麵包屑（首頁 › 新聞室 › 這一篇）；文字都是頁面上看得到的那些 */
+export function pressArticleJsonLd(
+  pageUrl: string,
+  r: { title: string; summary: string; published_at: string; updated_at: string; body: string; slug: string },
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "NewsArticle",
+        "@id": `${pageUrl}#article`,
+        url: pageUrl,
+        mainEntityOfPage: pageUrl,
+        headline: r.title,
+        description: r.summary,
+        articleBody: r.body,
+        datePublished: r.published_at,
+        dateModified: r.updated_at,
+        inLanguage: "zh-Hant-TW",
+        image: [abs("/brand/og-default.png")],
+        author: { "@id": PUBLISHER_ID },
+        publisher: { "@id": PUBLISHER_ID },
+        isPartOf: { "@id": WEBSITE_ID },
+      },
+      breadcrumbLd(pageUrl, [
+        { name: "新聞室", path: "/press" },
+        { name: r.title, path: `/press/${r.slug}` },
+      ]),
+    ],
+  };
+}
