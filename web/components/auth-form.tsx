@@ -124,6 +124,19 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       >
         {busy ? "處理中…" : isRegister ? "註冊並登入" : "登入"}
       </button>
+      {/* LK-157：告知，不是勾選框，不擋註冊 */}
+      {isRegister && (
+        <p className="text-center text-xs leading-relaxed text-ink-600">
+          註冊即表示同意
+          <Link href="/terms" className="mx-0.5 text-brand-800 underline underline-offset-2">
+            服務條款
+          </Link>
+          與
+          <Link href="/privacy" className="mx-0.5 text-brand-800 underline underline-offset-2">
+            隱私權政策
+          </Link>
+        </p>
+      )}
       <p className="text-center text-sm text-ink-600">
         {isRegister ? "已經有帳號？" : "還沒有帳號？"}
         <Link
