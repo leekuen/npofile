@@ -244,7 +244,9 @@ class OrgList(V1View):
         # 跟查資料庫預設同一個排序：有資料的先，再看近 5 年公開募款（LK-20／LK-46）；搜尋時別名完全相同的排最前（LK-142）
         ordering = ORDERINGS[DEFAULT_ORDERING]
         if q:
-            ordering = ("-alias_exact", *ordering)
+            # 再加一層符合程度：完全符合＞名稱開頭符合＞只是中間包含（LK-185，同查資料庫預設排序）
+            qs = name_search.match_rank(qs, q)
+            ordering = ("match_rank", "-alias_exact", *ordering)
         count = qs.count()
         rows = qs.prefetch_related("categories").order_by(*ordering)[slice_of(page)]
         results = [
