@@ -13,6 +13,7 @@ import type {
   Filters,
   Guide,
   GuidePool,
+  OpenData,
   OrgDetail,
   OrgShareCard,
   OrgSummary,
@@ -46,6 +47,12 @@ async function get<T>(path: string): Promise<T | null> {
 
 export async function getStats() {
   return (await get<Stats>("/api/stats"))!;
+}
+
+/** 開放資料目前這一版（LK-175）；還沒產生過回 null */
+export async function getOpenData() {
+  const d = await get<OpenData>("/api/open-data");
+  return d && d.available ? d : null;
 }
 
 export async function getFilters() {

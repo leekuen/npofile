@@ -4,8 +4,8 @@
 # RUN_CLASSIFY=1（scheduler）：啟動後在背景重算一次組織分類（規則寫在程式裡，換版要重算）。
 set -euo pipefail
 
-mkdir -p "${BACKUP_DIR:-/backups}" "${LOG_DIR:-/logs}"
-chown app:app "${BACKUP_DIR:-/backups}" "${LOG_DIR:-/logs}" /app/server/staticfiles 2>/dev/null || true
+mkdir -p "${BACKUP_DIR:-/backups}" "${LOG_DIR:-/logs}" "${OPEN_DATA_DIR:-/open-data}"
+chown app:app "${BACKUP_DIR:-/backups}" "${LOG_DIR:-/logs}" "${OPEN_DATA_DIR:-/open-data}" /app/server/staticfiles 2>/dev/null || true
 
 as_app() { setpriv --reuid=app --regid=app --init-groups "$@"; }
 
@@ -24,6 +24,8 @@ if [ "${RUN_CLASSIFY:-0}" = "1" ]; then
   as_app /app/deploy/run-job.sh scores python manage.py recompute_scores &
   # 上市櫃公司 ESG（LK-39）：資料表還是空的就先抓一次，不用等週日的排程；有資料就馬上結束
   as_app /app/deploy/run-job.sh esg python manage.py sync_esg --if-empty &
+  # 開放資料下載檔（LK-175）：還沒有任何一份就先產生一次，不用等 06:45 的排程；已經有就馬上結束
+  as_app /app/deploy/run-job.sh opendata python manage.py export_open_data --if-missing &
 fi
 
 exec setpriv --reuid=app --regid=app --init-groups "$@"

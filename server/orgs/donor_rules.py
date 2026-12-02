@@ -45,6 +45,12 @@ def ranked_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
     return visible_donations(qs).filter(is_anonymous=False)
 
 
+def open_data_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
+    """開放資料下載（LK-175）能放的逐筆：排行那一批（近 5 年、具名、捐款人沒隱藏）再只留企業與團體。
+    個人（清冊大額個人、手動輸入沒連到捐款人的具名捐款）一律不進整包下載。"""
+    return ranked_donations(qs).filter(donor__kind__in=Donor.PUBLIC_KINDS)
+
+
 def recent_first(qs: QuerySet[Donation]) -> QuerySet[Donation]:
     """逐筆明細的順序：年度新的在前（年度清冊沒有日期，用清冊年度），同年度再依日期、金額。
     日期空值一律排最後：PostgreSQL 與 SQLite 預設不同（LK-48）。"""

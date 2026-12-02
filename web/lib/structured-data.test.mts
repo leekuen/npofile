@@ -116,3 +116,24 @@ test("引用與媒體頁：WebPage＋麵包屑（LK-180）", async () => {
   const crumbs = byType(ld, "BreadcrumbList").itemListElement as { name: string; position: number }[];
   assert.deepEqual(crumbs.map((c) => [c.position, c.name]), [[1, "首頁"], [2, "引用與媒體"]]);
 });
+
+test("資料集：有開放資料時 distribution 是 14 個檔加 zip，附授權與資料日期；沒有時維持原樣", async () => {
+  const { siteDatasetJsonLd } = await import("./structured-data.ts");
+  const file = (name: string) => ({ name, bytes: 10 });
+  const datasets = ["organizations", "fundraising", "penalties", "grants", "donations", "donors", "taxonomy"].map((n) => ({
+    name: n,
+    title: n,
+    csv: file(`${n}.csv`),
+    json: file(`${n}.json`),
+  }));
+  const od = { data_date: "2026-12-02", license: { url: "https://creativecommons.org/licenses/by/4.0/" }, zip: { alias: "npofile-open-data.zip", bytes: 5 }, datasets };
+  const ld = siteDatasetJsonLd("https://x/about", [], undefined, od) as Node;
+  const dist = ld.distribution as Node[];
+  assert.equal(dist.length, 15);
+  assert.ok(dist.every((d) => d["@type"] === "DataDownload" && typeof d.contentUrl === "string" && d.encodingFormat));
+  assert.equal(dist.filter((d) => d.encodingFormat === "text/csv").length, 7);
+  assert.ok(dist.some((d) => String(d.contentUrl).endsWith("/data/npofile-open-data.zip")));
+  assert.equal(ld.dateModified, "2026-12-02");
+  assert.match(String(ld.license), /creativecommons/);
+  assert.equal(siteDatasetJsonLd("https://x/about", []).distribution, undefined);
+});

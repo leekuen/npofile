@@ -3,14 +3,15 @@ import re
 
 from django.conf import settings
 from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.views.decorators.http import require_safe
 from rest_framework.decorators import api_view
 from rest_framework.generics import ListAPIView
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
+from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
 from . import mission as org_mission
 from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Penalty, Project
@@ -323,3 +324,37 @@ def home_guide(request):
 def home_guide_pool(request):
     """引導模式「再推薦三個」（LK-80）：一個領域第 round 輪的三個推薦；不認得的領域回 {"pool": null}。"""
     return Response({"pool": home.pool(request.query_params)})
+
+
+_OPEN_DATA_TYPES = {
+    ".csv": "text/csv; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".md": "text/markdown; charset=utf-8",
+    ".zip": "application/zip",
+}
+
+
+@api_view(["GET"])
+def open_data_index(request):
+    """開放資料頁（LK-175）：目前這一版的檔案清單、筆數、大小、資料日期；還沒產生過回 available=false。"""
+    return Response(open_data.current_manifest() or {"available": False})
+
+
+@require_safe
+def open_data_file(request, name):
+    """開放資料檔（前台 /data/<檔名> 轉過來）：靜態檔，不算進 API 限次；只有清單上的檔名才給，永遠是最新一版。"""
+    manifest = open_data.current_manifest()
+    real = open_data.public_names(manifest).get(name) if manifest else None
+    if real is None:
+        raise Http404
+    path = open_data.current_dir() / real
+    if not path.is_file():
+        raise Http404
+    ext = path.suffix
+    resp = FileResponse(
+        open(path, "rb"), content_type=_OPEN_DATA_TYPES.get(ext, "application/octet-stream"),
+        as_attachment=ext in (".csv", ".zip"), filename=real,
+    )
+    resp["Cache-Control"] = "public, max-age=3600"
+    resp["Access-Control-Allow-Origin"] = "*"
+    return resp

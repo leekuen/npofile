@@ -15,17 +15,16 @@ export function zhDate({ y, m, d }: { y: number; m: number; d: number }): string
 }
 
 export type CiteTemplate = {
-  key: "org" | "donor" | "site";
+  key: "org" | "donor" | "site" | "dataset";
   title: string;
   /** 範本裡 <尖括號> 的部分，引用的人自己換成實際的名稱與日期 */
   zh: string;
   apa: string;
 };
 
-/** 三種範本：組織頁、捐款企業頁、整個資料庫。siteUrl 不含結尾斜線；today 是擷取日期（引用的人按複製的那天）。
+/** 四種範本：組織頁、捐款企業頁、整個資料庫、開放資料集（LK-175）。siteUrl 不含結尾斜線；today 是擷取日期（引用的人按複製的那天）。
  *
- * 開放資料集的範本（LK-175）還沒上線，先不放；LK-175 合流後在這裡補一筆 key: "dataset"，
- * 並在 CITE_DATA_LINKS 把開放資料的 live 改 true。 */
+ * 開放資料集範本與 CITE_DATA_LINKS 的開放資料在 LK-175 合流時接上。 */
 export function citeTemplates(siteUrl: string, today: { y: number; m: number; d: number }): CiteTemplate[] {
   const got = zhDate(today);
   const org = `${siteUrl}/orgs/<統一編號>`;
@@ -49,6 +48,12 @@ export function citeTemplates(siteUrl: string, today: { y: number; m: number; d:
       zh: `非營利檔案 NPOFile：台灣非營利組織公開資訊彙整，${siteUrl}（擷取日期：${got}）`,
       apa: `非營利檔案 NPOFile. (n.d.). 台灣非營利組織公開資訊彙整. 擷取日期：${got}，取自 ${siteUrl}`,
     },
+    {
+      key: "dataset",
+      title: "開放資料集",
+      zh: `非營利檔案 NPOFile 開放資料集，資料日期 <年/月/日>，CC BY 4.0，${siteUrl}/data（擷取日期：${got}）`,
+      apa: `非營利檔案 NPOFile. (<西元年>). 非營利檔案 NPOFile 開放資料集 [Data set]. 擷取日期：${got}，取自 ${siteUrl}/data`,
+    },
   ];
 }
 
@@ -61,7 +66,7 @@ export const LEVEL_NOTE = "揭露層級只代表組織在公開來源上留下�
 /** 「拿資料」段落的連結。還沒上線的不放連結：live 為 false 的整列不顯示（現在三列都沒上線，所以只剩 Markdown 版那句）。
  *  LK-175（開放資料 /data）、LK-176（API /developers）、LK-178（MCP）合流後，把 href 與 what 填上、live 改 true。 */
 export const CITE_DATA_LINKS: { key: "data" | "api" | "mcp"; label: string; what: string; href: string; live: boolean }[] = [
-  { key: "data", label: "開放資料", what: "", href: "", live: false },
+  { key: "data", label: "開放資料", what: "整包 CSV／JSON 下載，每天更新，CC BY 4.0", href: "/data", live: true },
   { key: "api", label: "API", what: "", href: "", live: false },
   { key: "mcp", label: "MCP", what: "", href: "", live: false },
 ];

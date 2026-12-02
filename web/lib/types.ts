@@ -31,6 +31,42 @@ export interface Page<T> {
   results: T[];
 }
 
+/** 開放資料下載（LK-175）：/api/open-data 回的目前這一版；還沒產生過是 { available: false } */
+export interface OpenDataFile {
+  name: string;
+  bytes: number;
+  sha256: string;
+}
+export interface OpenDataField {
+  key: string;
+  title: string;
+  type: string;
+  desc: string;
+}
+export interface OpenDataset {
+  name: string;
+  title: string;
+  about: string;
+  anchor: string;
+  rows: number;
+  csv: OpenDataFile;
+  json: OpenDataFile;
+  fields: OpenDataField[];
+}
+export type OpenData =
+  | { available: false }
+  | {
+      available: true;
+      data_date: string;
+      generated_at: string;
+      license: { name: string; url: string };
+      gov_license: { name: string; url: string };
+      zip: OpenDataFile & { alias: string };
+      readme: OpenDataFile;
+      datapackage: OpenDataFile;
+      datasets: OpenDataset[];
+    };
+
 export interface Stats {
   organizations: number;
   /** 組織頁上有任一種紀錄（勸募、集資、補助、財報、年報、捐款、裁罰）的組織數（LK-46） */
