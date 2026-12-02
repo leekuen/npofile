@@ -19,7 +19,7 @@ export function LandingHero() {
       aria-labelledby="landing-title"
       className="bleed landing-hero -mt-8 pt-10 pb-24 text-white [--bleed:var(--color-brand-900)] sm:-mt-10 md:pt-16 md:pb-28"
     >
-      <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-12">
         <div className="animate-rise">
           <p className="flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-brand-400">
             <span aria-hidden className="h-0.5 w-6 bg-brand-400" />
@@ -33,13 +33,17 @@ export function LandingHero() {
             <br />
             先翻翻它的
             <span className="relative isolate inline-block text-brand-400">
-              <span aria-hidden className="animate-grow-x absolute inset-x-0 bottom-[0.06em] -z-10 h-[0.32em] origin-left rounded-sm bg-brand-400/25 [animation-delay:0.5s]" />
+              <span
+                aria-hidden
+                className="animate-grow-x absolute inset-x-0 bottom-[0.06em] -z-10 h-[0.32em] origin-left rounded-sm bg-brand-400/25 [animation-delay:0.5s]"
+              />
               檔案
             </span>
             。
           </h1>
           <p className="mt-4 max-w-[33rem] text-[1.0625rem] leading-[1.8] text-white/85 md:text-lg md:leading-[1.8]">
-            NPOFile 把政府公開的資料，整理成每個公益組織的一份檔案：收到多少捐款、錢花到哪裡、有沒有被裁罰。
+            NPOFile
+            把政府公開的資料，整理成每個公益組織的一份檔案：收到多少捐款、錢花到哪裡、有沒有被裁罰。
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
             <a
@@ -49,10 +53,20 @@ export function LandingHero() {
               幫我挑
               <span aria-hidden>↓</span>
             </a>
-            <span className="text-sm text-white/75">不知道捐給誰？從關心的領域開始。</span>
+            <span className="text-sm text-white/75">
+              不知道捐給誰？從關心的領域開始。
+            </span>
           </div>
-          <form action="/" method="get" role="search" className="mt-6 max-w-[33rem]">
-            <label htmlFor="landing-q" className="text-sm font-medium text-white/85">
+          <form
+            action="/"
+            method="get"
+            role="search"
+            className="mt-6 max-w-[33rem]"
+          >
+            <label
+              htmlFor="landing-q"
+              className="text-sm font-medium text-white/85"
+            >
               已經有想查的組織
             </label>
             <div className="mt-2 flex rounded-2xl border border-white/25 bg-white/10 p-1.5 backdrop-blur focus-within:border-brand-400">
@@ -61,7 +75,7 @@ export function LandingHero() {
                 type="search"
                 name="q"
                 placeholder="組織名稱或統一編號"
-                className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base text-white placeholder:text-white/60 focus:outline-none"
+                className="w-0 min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base text-white placeholder:text-white/60 focus:outline-none"
               />
               <button
                 type="submit"
@@ -81,27 +95,56 @@ export function LandingHero() {
 /** 範例檔案：品牌的半透明資料夾。組織是虛構的（寫「範例」），不放真實組織，免得首頁像在替某一家背書 */
 function SampleFile() {
   return (
-    <div aria-hidden className="stagger animate-rise relative mx-auto hidden w-full max-w-[26rem] md:block" style={order(2)}>
+    <div
+      aria-hidden
+      className="stagger animate-rise relative mx-auto hidden w-full max-w-[26rem] md:block"
+      style={order(2)}
+    >
       <div className="folder file-sway absolute -top-5 -right-4 -bottom-4 left-6 rotate-[4deg] bg-brand-400/70" />
       <div className="folder file-float relative bg-white px-5 pt-5 pb-6 text-ink-900 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.6)]">
-        <span className="absolute bottom-[calc(100%+0.25rem)] left-4 text-xs font-bold tracking-[0.12em] text-ink-600">FILE</span>
-        <span className="absolute top-3.5 right-3.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-ink-600">範例</span>
+        <span className="absolute bottom-[calc(100%+0.25rem)] left-4 text-xs font-bold tracking-[0.12em] text-ink-600">
+          FILE
+        </span>
+        <span className="absolute top-3.5 right-3.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-ink-600">
+          範例
+        </span>
         <div className="flex items-center gap-3 border-b border-ink-200 pb-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-[0.85rem] bg-[#be123c] font-bold text-white">○</span>
+          <span className="grid size-11 shrink-0 place-items-center rounded-[0.85rem] bg-[#be123c] font-bold text-white">
+            ○
+          </span>
           <div>
-            <div className="leading-snug font-bold">財團法人○○社會福利基金會</div>
+            <div className="leading-snug font-bold">
+              財團法人○○社會福利基金會
+            </div>
             <div className="text-xs text-ink-600">臺北市・營運中</div>
           </div>
         </div>
         <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-50 py-1 pr-3 pl-1 text-xs font-bold text-brand-900">
-          <span className="rounded-full bg-brand-900 px-2.5 py-0.5 text-white">鑽石</span>
+          <span className="rounded-full bg-brand-900 px-2.5 py-0.5 text-white">
+            鑽石
+          </span>
           長期可查
         </p>
         <dl className="mt-1">
           <SampleRow label="近 5 年公開募款" value="3.2" unit="億元">
             <svg viewBox="0 0 88 32" fill="none" className="h-8 w-[5.5rem]">
-              <path pathLength={1} className="draw-line" d="M2 26 L23 20 L44 22 L65 10 L86 6" stroke="var(--color-brand-500)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              <circle className="animate-pop [animation-delay:1.7s]" cx="86" cy="6" r="3" fill="var(--color-brand-500)" style={{ transformBox: "fill-box", transformOrigin: "center" }} />
+              <path
+                pathLength={1}
+                className="draw-line"
+                d="M2 26 L23 20 L44 22 L65 10 L86 6"
+                stroke="var(--color-brand-500)"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle
+                className="animate-pop [animation-delay:1.7s]"
+                cx="86"
+                cy="6"
+                r="3"
+                fill="var(--color-brand-500)"
+                style={{ transformBox: "fill-box", transformOrigin: "center" }}
+              />
             </svg>
           </SampleRow>
           <SampleRow label="每 100 元用在服務" value="71" unit="元">
@@ -112,7 +155,9 @@ function SampleFile() {
             </span>
           </SampleRow>
           <SampleRow label="近 5 年裁罰" value="0" unit="件" last>
-            <span className="animate-pop grid size-7 place-items-center rounded-full bg-emerald-100 font-extrabold text-emerald-700 [animation-delay:1.3s]">✓</span>
+            <span className="animate-pop grid size-7 place-items-center rounded-full bg-emerald-100 font-extrabold text-emerald-700 [animation-delay:1.3s]">
+              ✓
+            </span>
           </SampleRow>
         </dl>
       </div>
@@ -120,13 +165,30 @@ function SampleFile() {
   );
 }
 
-function SampleRow({ label, value, unit, last, children }: { label: string; value: string; unit: string; last?: boolean; children: ReactNode }) {
+function SampleRow({
+  label,
+  value,
+  unit,
+  last,
+  children,
+}: {
+  label: string;
+  value: string;
+  unit: string;
+  last?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className={`flex items-center justify-between gap-4 pt-3 ${last ? "" : "border-b border-dashed border-ink-200 pb-3"}`}>
+    <div
+      className={`flex items-center justify-between gap-4 pt-3 ${last ? "" : "border-b border-dashed border-ink-200 pb-3"}`}
+    >
       <div>
         <dt className="text-xs text-ink-600">{label}</dt>
         <dd className="font-num text-xl leading-tight font-extrabold tabular-nums">
-          {value} <span className="font-sans text-xs font-medium text-ink-600">{unit}</span>
+          {value}{" "}
+          <span className="font-sans text-xs font-medium text-ink-600">
+            {unit}
+          </span>
         </dd>
       </div>
       {children}
@@ -135,9 +197,24 @@ function SampleRow({ label, value, unit, last, children }: { label: string; valu
 }
 
 const ENTRIES = [
-  { href: "/?mode=db", title: "查資料庫", text: "用縣市、領域、揭露層級篩選，從十萬多個組織裡找。", go: "開始查" },
-  { href: "/diamond", title: "鑽石級組織", text: "資料公開得最齊、連續幾年都查得到財報與成果的組織。", go: "看名單" },
-  { href: "/donors", title: "捐款企業", text: "上市櫃公司與保險業公開的捐贈：捐給誰、捐了多少。", go: "看企業" },
+  {
+    href: "/?mode=db",
+    title: "查資料庫",
+    text: "用縣市、領域、揭露層級篩選，從十萬多個組織裡找。",
+    go: "開始查",
+  },
+  {
+    href: "/diamond",
+    title: "鑽石級組織",
+    text: "資料公開得最齊、連續幾年都查得到財報與成果的組織。",
+    go: "看名單",
+  },
+  {
+    href: "/donors",
+    title: "捐款企業",
+    text: "上市櫃公司與保險業公開的捐贈：捐給誰、捐了多少。",
+    go: "看企業",
+  },
 ] as const;
 
 /** 三張入口卡：壓在主視覺色帶的下緣，通往站上既有的三個地方 */
@@ -146,16 +223,27 @@ export function LandingEntries() {
     <nav aria-label="其他入口" className="relative z-10 -mt-16 md:-mt-[4.5rem]">
       <ul className="grid gap-3 md:grid-cols-3 md:gap-4">
         {ENTRIES.map((e, i) => (
-          <li key={e.href} style={order(i + 1)} className="stagger animate-rise">
+          <li
+            key={e.href}
+            style={order(i + 1)}
+            className="stagger animate-rise"
+          >
             <Link
               href={e.href}
               className="group flex h-full flex-col rounded-[1.25rem] border border-ink-200 bg-white px-5 py-4 shadow-[0_1px_2px_rgb(15_35_40/0.05),0_18px_40px_-22px_rgb(15_35_40/0.35)] transition duration-200 hover:-translate-y-1 hover:border-brand-300 hover:shadow-[var(--shadow-card-hover)] motion-reduce:hover:translate-y-0 md:px-6 md:py-6"
             >
-              <span className="font-display text-xl font-extrabold text-ink-900 md:text-[1.4rem]">{e.title}</span>
-              <span className="mt-1 text-[0.9375rem] leading-relaxed text-ink-600">{e.text}</span>
+              <span className="font-display text-xl font-extrabold text-ink-900 md:text-[1.4rem]">
+                {e.title}
+              </span>
+              <span className="mt-1 text-[0.9375rem] leading-relaxed text-ink-600">
+                {e.text}
+              </span>
               <span className="mt-auto pt-3 text-[0.9375rem] font-bold text-brand-700">
                 {e.go}{" "}
-                <span aria-hidden className="inline-block transition-transform group-hover:translate-x-1">
+                <span
+                  aria-hidden
+                  className="inline-block transition-transform group-hover:translate-x-1"
+                >
                   →
                 </span>
               </span>
@@ -177,9 +265,16 @@ const LADDER = [
 /** 揭露層級四階：一階比一階高（首頁與資料說明共用，LK-126） */
 export function LevelLadder() {
   return (
-    <ol aria-label="揭露層級由低到高" className="grid grid-cols-4 items-end gap-2">
+    <ol
+      aria-label="揭露層級由低到高"
+      className="grid grid-cols-4 items-end gap-2"
+    >
       {LADDER.map((l, i) => (
-        <li key={l.medal} style={order(i)} className={`reveal-bar flex flex-col justify-end rounded-t-[0.9rem] rounded-b-lg px-1.5 py-3 text-brand-900 md:px-2.5 ${l.cls}`}>
+        <li
+          key={l.medal}
+          style={order(i)}
+          className={`reveal-bar flex flex-col justify-end rounded-t-[0.9rem] rounded-b-lg px-1.5 py-3 text-brand-900 md:px-2.5 ${l.cls}`}
+        >
           <b className="text-[1.05rem]">{l.medal}</b>
           <span className="text-xs break-keep opacity-85">{l.name}</span>
         </li>
@@ -190,8 +285,13 @@ export function LevelLadder() {
 
 function Viz({ children }: { children: ReactNode }) {
   return (
-    <div aria-hidden className="relative mt-4 flex min-h-[6.5rem] flex-col justify-center rounded-[0.9rem] bg-ink-50 p-4">
-      <span className="absolute top-2 right-2.5 text-xs font-bold text-ink-500">範例</span>
+    <div
+      aria-hidden
+      className="relative mt-4 flex min-h-[6.5rem] flex-col justify-center rounded-[0.9rem] bg-ink-50 p-4"
+    >
+      <span className="absolute top-2 right-2.5 text-xs font-bold text-ink-500">
+        範例
+      </span>
       {children}
     </div>
   );
@@ -210,21 +310,30 @@ function Legend({ items }: { items: readonly (readonly [string, string])[] }) {
   );
 }
 
-const cell = "reveal rounded-[1.25rem] border border-ink-200 bg-white p-5 md:p-7";
+const cell =
+  "reveal rounded-[1.25rem] border border-ink-200 bg-white p-5 md:p-7";
 const cellTitle = "font-display text-xl font-extrabold text-ink-900";
 const cellText = "mt-1.5 text-[0.9375rem] leading-relaxed text-ink-600";
 
 /** 一份檔案看得到什麼：揭露層級一大格＋捐款、經費、裁罰三小格；小圖都是示意 */
 export function LandingWhat() {
   return (
-    <section aria-labelledby="landing-what" className="bleed py-14 [--bleed:var(--color-brand-50)] md:py-20">
-      <h2 id="landing-what" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
+    <section
+      aria-labelledby="landing-what"
+      className="bleed py-14 [--bleed:var(--color-brand-50)] md:py-20"
+    >
+      <h2
+        id="landing-what"
+        className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl"
+      >
         一份檔案，看得到這些
       </h2>
       <div className="mt-7 grid gap-3.5 md:grid-cols-3 md:gap-4">
         <div className="reveal grid items-center gap-5 rounded-[1.25rem] bg-brand-900 p-5 md:col-span-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-10 md:p-7">
           <div>
-            <h3 className="font-display text-2xl font-extrabold text-white">揭露層級</h3>
+            <h3 className="font-display text-2xl font-extrabold text-white">
+              揭露層級
+            </h3>
             <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-white/80">
               資料公開到哪一級：從查得到身分，到連續幾年都有財報與成果可查，分成銅、銀、金、鑽石四級。
             </p>
@@ -233,13 +342,35 @@ export function LandingWhat() {
         </div>
         <div className={cell}>
           <h3 className={cellTitle}>收到多少捐款</h3>
-          <p className={cellText}>公開募款、群眾集資、政府補助，近 5 年逐年列出。</p>
+          <p className={cellText}>
+            公開募款、群眾集資、政府補助，近 5 年逐年列出。
+          </p>
           <Viz>
             <svg viewBox="0 0 240 70" fill="none" className="h-[4.5rem] w-full">
-              <path pathLength={1} className="reveal-draw" d="M4 56 L62 40 L120 30 L178 36 L236 14" stroke="var(--color-brand-500)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M4 62 L62 58 L120 60 L178 52 L236 50" stroke="var(--color-ink-400)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 7" />
+              <path
+                pathLength={1}
+                className="reveal-draw"
+                d="M4 56 L62 40 L120 30 L178 36 L236 14"
+                stroke="var(--color-brand-500)"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M4 62 L62 58 L120 60 L178 52 L236 50"
+                stroke="var(--color-ink-400)"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray="1 7"
+              />
             </svg>
-            <Legend items={[["bg-brand-500", "公開募款"], ["bg-ink-400", "政府補助"]]} />
+            <Legend
+              items={[
+                ["bg-brand-500", "公開募款"],
+                ["bg-ink-400", "政府補助"],
+              ]}
+            />
           </Viz>
         </div>
         <div className={cell}>
@@ -251,12 +382,20 @@ export function LandingWhat() {
               <span className="w-[12%] bg-brand-300" />
               <span className="w-[17%] bg-ink-300" />
             </span>
-            <Legend items={[["bg-brand-500", "服務 71"], ["bg-brand-300", "行政 12"], ["bg-ink-300", "募款 17"]]} />
+            <Legend
+              items={[
+                ["bg-brand-500", "服務 71"],
+                ["bg-brand-300", "行政 12"],
+                ["bg-ink-300", "募款 17"],
+              ]}
+            />
           </Viz>
         </div>
         <div className={cell}>
           <h3 className={cellTitle}>有沒有被裁罰</h3>
-          <p className={cellText}>勞動、環境、勸募等公開的裁罰紀錄，依輕重分三級。</p>
+          <p className={cellText}>
+            勞動、環境、勸募等公開的裁罰紀錄，依輕重分三級。
+          </p>
           <Viz>
             {(
               [
@@ -265,8 +404,15 @@ export function LandingWhat() {
                 ["bg-ink-100 text-ink-700", "輕微", "勞退金滯納金"],
               ] as const
             ).map(([color, level, text]) => (
-              <div key={level} className="reveal-row flex items-center gap-2.5 py-1 text-sm text-ink-900">
-                <span className={`rounded-full px-2 text-xs font-bold ${color}`}>{level}</span>
+              <div
+                key={level}
+                className="reveal-row flex items-center gap-2.5 py-1 text-sm text-ink-900"
+              >
+                <span
+                  className={`rounded-full px-2 text-xs font-bold ${color}`}
+                >
+                  {level}
+                </span>
                 {text}
               </div>
             ))}
@@ -283,7 +429,8 @@ const STATS = [
   { key: "diamond", label: "鑽石級組織", href: "/diamond" },
 ] as const;
 
-const statsBand = "bleed py-11 text-brand-900 [--bleed:var(--color-brand-400)] md:py-14";
+const statsBand =
+  "bleed py-11 text-brand-900 [--bleed:var(--color-brand-400)] md:py-14";
 
 /** 數字帶：收錄規模三個數字（和查資料庫那一行同一份 /api/stats）。讀不到就整條不出現——它只是背景資訊 */
 export async function LandingStats() {
@@ -298,10 +445,16 @@ export async function LandingStats() {
     <section aria-label="收錄規模" className={statsBand}>
       <dl className="grid gap-7 sm:grid-cols-3 sm:gap-0">
         {STATS.map(({ key, label, href }) => (
-          <div key={key} className="flex flex-col-reverse justify-end sm:border-l sm:border-brand-900/25 sm:pl-7 sm:first:border-l-0 sm:first:pl-0">
+          <div
+            key={key}
+            className="flex flex-col-reverse justify-end sm:border-l sm:border-brand-900/25 sm:pl-7 sm:first:border-l-0 sm:first:pl-0"
+          >
             <dt className="mt-1.5 text-[0.9375rem] font-medium">
               {href ? (
-                <Link href={href} className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-brand-950 sm:min-h-0">
+                <Link
+                  href={href}
+                  className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-brand-950 sm:min-h-0"
+                >
                   {label} ›
                 </Link>
               ) : (
@@ -340,19 +493,33 @@ const SOURCES = [
 
 export function LandingSources() {
   return (
-    <section aria-labelledby="landing-sources" className="grid items-start gap-6 pt-14 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-12 md:pt-20">
+    <section
+      aria-labelledby="landing-sources"
+      className="grid items-start gap-6 pt-14 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-12 md:pt-20"
+    >
       <div>
-        <h2 id="landing-sources" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
+        <h2
+          id="landing-sources"
+          className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl"
+        >
           每一筆都有出處
         </h2>
-        <p className="mt-2.5 text-base leading-relaxed text-ink-600">資料來自政府與公開揭露的來源，檔案裡每個數字都附連結，可以點回原始公告。</p>
-        <Link href="/about" className="mt-2 inline-flex min-h-11 items-center font-bold text-brand-800 underline underline-offset-4 hover:text-brand-950">
+        <p className="mt-2.5 text-base leading-relaxed text-ink-600">
+          資料來自政府與公開揭露的來源，檔案裡每個數字都附連結，可以點回原始公告。
+        </p>
+        <Link
+          href="/about"
+          className="mt-2 inline-flex min-h-11 items-center font-bold text-brand-800 underline underline-offset-4 hover:text-brand-950"
+        >
           資料怎麼來、怎麼算 →
         </Link>
       </div>
       <ul className="grid gap-x-8 border-t border-ink-200 sm:grid-cols-2">
         {SOURCES.map(([agency, name]) => (
-          <li key={name} className="reveal-row border-b border-ink-200 py-3 text-[0.9375rem] text-ink-900">
+          <li
+            key={name}
+            className="reveal-row border-b border-ink-200 py-3 text-[0.9375rem] text-ink-900"
+          >
             <span className="block text-xs text-ink-500">{agency}</span>
             {name}
           </li>
@@ -364,20 +531,25 @@ export function LandingSources() {
 
 export function LandingForOrgs() {
   return (
+    // LK-195：頁面最後一塊、對象是組織（次要讀者），用淺底卡片降低視覺重量，不跟上方內容搶；按鈕改實心主色讓動作清楚
     <section
       aria-labelledby="landing-orgs"
-      className="reveal relative mt-14 grid items-center gap-5 overflow-hidden rounded-3xl bg-brand-900 px-6 py-7 text-white md:mt-20 md:grid-cols-[1fr_auto] md:px-12 md:py-10"
+      className="reveal mt-14 flex flex-col gap-4 rounded-2xl border border-brand-100 bg-brand-50 px-6 py-6 md:mt-20 md:flex-row md:items-center md:gap-8 md:px-8 md:py-7"
     >
-      <span aria-hidden className="folder-plain file-sway absolute -top-16 -right-12 size-64 rotate-[14deg] bg-brand-400/25" />
-      <div className="relative">
-        <h2 id="landing-orgs" className="font-display text-2xl font-extrabold">
+      <div className="flex-1">
+        <h2
+          id="landing-orgs"
+          className="font-display text-xl font-bold text-ink-900"
+        >
           你是公益組織？
         </h2>
-        <p className="mt-1.5 max-w-xl leading-relaxed text-white/80">看看自己的資料公開到哪一級、還差哪幾項，並把層級徽章放上官網。</p>
+        <p className="mt-1 max-w-xl leading-relaxed text-ink-600">
+          看看自己的資料公開到哪一級、還差哪幾項，並把層級徽章放上官網。
+        </p>
       </div>
       <Link
         href="/for-orgs"
-        className="relative inline-flex min-h-11 items-center justify-center rounded-full bg-brand-400 px-6 font-bold whitespace-nowrap text-brand-900 transition-colors hover:bg-brand-300"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-brand-700 px-6 font-bold whitespace-nowrap text-white transition-colors hover:bg-brand-800"
       >
         給組織的說明 →
       </Link>
