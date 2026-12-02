@@ -38,6 +38,8 @@ x-app-env: &app-env
   APP_ENV: /nonexistent
   # LK-151：web 伺服器端打 API 帶的站內密鑰（跟 web 同一個值）；帶對的不算進公開 API 限次
   INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+  # LK-163：捐款人用 Google 帳號登入；Google 用戶端 ID（公開值）。前台同一個值在 build 時帶進去（web 的 args）
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
   TZ: Asia/Taipei
 
 # AI 金鑰只給 scheduler（LK-155）：用到 AI 的都是排程裡的爬蟲（財報數字、組織介紹、成果、夥伴、新聞捐贈）；
@@ -99,6 +101,8 @@ services:
         API_BASE: http://backend:8000
         # LK-79：canonical、sitemap、robots 用的對外網址
         SITE_URL: https://${DOMAIN:?請在 .env 設 DOMAIN}
+        # LK-163：Google 登入按鈕的用戶端 ID，build 時寫進前台程式；改了要重新 build web
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     image: npofile-web
     restart: unless-stopped
     environment:
