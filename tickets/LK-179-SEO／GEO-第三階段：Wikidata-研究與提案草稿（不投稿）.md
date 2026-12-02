@@ -57,10 +57,10 @@ SEO／GEO 第三階段。Google 知識圖譜與各家 AI 大量參考 Wikidata�
 
 ## 驗收標準
 
-- [ ] `docs/research/wikidata.md` 回答 1–6 每一題，每個規則說法都附 Wikidata 原頁連結
-- [ ] 覆蓋率數字附上用的 SPARQL 查詢，別人能重跑
-- [ ] 草稿可直接貼上（使用者看過、決定要不要投）
-- [ ] 這張票期間沒有任何對 Wikidata 的寫入
+- [x] `docs/research/wikidata.md` 回答 1–6 每一題，每個規則說法都附 Wikidata 原頁連結
+- [x] 覆蓋率數字附上用的 SPARQL 查詢，別人能重跑
+- [x] 草稿可直接貼上（使用者看過、決定要不要投）
+- [x] 這張票期間沒有任何對 Wikidata 的寫入
 
 ## 邊界（明確不做什麼）
 
@@ -70,4 +70,6 @@ SEO／GEO 第三階段。Google 知識圖譜與各家 AI 大量參考 Wikidata�
 
 ## 開發備註（/dev 填寫）
 
--
+新增 `docs/research/wikidata.md`，回答 1–6 題。重點：台灣統編屬性已存在（P7729，約 1,412 筆，且已有 5 筆第三方 formatter 先例）；Wikidata 台灣 NPO 類項目約 189 個，與本站 6,726 個有資料組織對上 81 個（名稱 74、僅統編 7）；建議先 C（P973 小批次試點、先揭露）→ B（P3303）→ A 暫緩。查不到的項目（用量門檻、P3303 是否在項目頁顯示、半自動工具門檻）文件中明寫「查不到」。SPARQL 與比對邏輯附在文件 §8。對 Wikidata 零寫入。
+- 走查：不適用，沒動程式。
+- 後續（需另開票）：組織頁 `sameAs` 加 Wikidata、統編→QID 對照表。
