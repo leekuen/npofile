@@ -84,10 +84,28 @@ export const getOrg = cache(async (ubn: string) => {
   return get<OrgDetail>(`/api/orgs/${ubn}`);
 });
 
-/** 分享預覽圖（LK-95）：只拿圖上要用的幾個欄位 */
+/** 分享預覽圖（LK-95）與推薦小卡（AGY-01）：只拿圖上要用的幾個欄位 */
 export async function getOrgShareCard(ubn: string) {
   if (!/^\d{8}$/.test(ubn)) return null;
   return get<OrgShareCard>(`/api/orgs/${ubn}/share`);
+}
+
+/** 組織標誌 PNG（AGY-01 產圖用）：向後端要 ?format=png 轉好的 PNG，轉成 data URI；拿不到回 null 讓小卡退回字母章 */
+export async function getOrgLogoPngDataUri(logoUrl: string | null | undefined): Promise<string | null> {
+  if (!logoUrl || !logoUrl.startsWith("/api/orgs/")) return null;
+  const sep = logoUrl.includes("?") ? "&" : "?";
+  try {
+    const res = await fetch(`${API_BASE}${logoUrl}${sep}format=png`, {
+      headers: INTERNAL_API_TOKEN ? { "X-Internal-Token": INTERNAL_API_TOKEN } : undefined,
+    });
+    if (!res.ok) return null;
+    const ct = res.headers.get("content-type") ?? "";
+    if (!ct.includes("image/png")) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return `data:image/png;base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
 }
 
 /** sitemap.xml 用（LK-79）：有資料的組織統編與更新時間 */
