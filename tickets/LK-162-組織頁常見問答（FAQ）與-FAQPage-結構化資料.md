@@ -1,7 +1,7 @@
 ---
 id: LK-162
 title: 組織頁常見問答（FAQ）與 FAQPage 結構化資料
-status: 開發中
+status: 完成
 roles: [捐款人、AI 助理]
 owner: claude-cc-LK-162
 depends: []
@@ -72,3 +72,5 @@ SEO／GEO 第二階段（接 LK-79、LK-148）：一般人與 AI 助理最常問
 - 畫面走 ui-design：照 07 克制（不加說明字）、沿用站上 `surface`＋details＋`›` 旋轉的既有樣式；ui-design skill 在這條 session 以讀檔方式套用（Skill 工具找不到這個 skill 名稱，閘門標記沒有寫入）。
 - 走查（真人眼看）W1 組織頁 00969129（grants 與總覽分頁）：問答在分頁內容下、「資料有誤？」上，點第一題展開正常，375px 無橫向溢出、問題列高 43～55px；93090097（無資料）四題答案正確。本機 `API_BASE=https://npofile.leekuen.com` 正式建置。
 - 走查（HTML 檢查）W2 組織頁 JSON-LD：預覽頁上 FAQPage 四題與畫面逐字相同；單元測試 structured-data.test.mts 確認 ProfilePage／麵包屑／NGO 仍在。
+
+**正式站驗收（2026-12-02，prod 5f2eadc）**：慈濟（94800552）組織頁有「常見問答」區塊，FAQPage 結構化資料 4 題（acceptedAnswer ×4），題目與頁面一致。
