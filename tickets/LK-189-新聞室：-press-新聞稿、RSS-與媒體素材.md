@@ -1,7 +1,7 @@
 ---
 id: LK-189
 title: 新聞室：/press 新聞稿、RSS 與媒體素材
-status: 開發中
+status: 完成
 roles: [記者與研究者, 管理員]
 owner: claude-cc-LK-189
 depends: []
@@ -96,3 +96,4 @@ updated: 2026-12-02
 - 走查（HTTP 腳本）W2 sitemap 與 llms.txt：sitemap 有 /press（已發布時多單篇）、llms.txt 多一行新聞室與 RSS 網址；因此 llms.txt 在 AI 端怎麼被讀沒有驗。
 - 走查（HTTP 腳本）W3 /cite：頁面多 href="/press" 的新聞室連結；/cite 其他段落沒改，畫面沒有截圖比對。
 - 走查（HTTP 腳本）W4 IndexNow：collect_paths 在已發布時含 /press 與單篇、草稿時沒有；測試 `IndexNowTests` 與原本 `test_indexnow` 都過。沒有真的送 IndexNow（本機不是正式網址）。
+- 2026-12-02 使用者在正式站後台發布第一篇（23:26），正式站驗收：/press 列表 1 篇、單篇 200 且有 NewsArticle、RSS 1 篇、sitemap 有單篇。票標完成。

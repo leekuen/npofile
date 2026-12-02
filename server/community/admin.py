@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin, messages
 from django.utils import timezone
 from django.utils.html import format_html
@@ -12,6 +13,7 @@ from .models import (
     DonorProfile,
     Follow,
     FollowSetting,
+    OrgClaim,
     OrgSubmission,
     WatchEvent,
 )
@@ -303,3 +305,53 @@ class WatchEventAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+class OrgClaimForm(forms.ModelForm):
+    class Meta:
+        model = OrgClaim
+        fields = ("status", "reason")
+
+    def clean(self):
+        data = super().clean()
+        if data.get("status") in (OrgClaim.Status.REJECTED, OrgClaim.Status.REVOKED) and not (data.get("reason") or "").strip():
+            self.add_error("reason", "退回或撤銷要寫原因（申請人看得到）")
+        return data
+
+
+@admin.register(OrgClaim)
+class OrgClaimAdmin(admin.ModelAdmin):
+    """組織認領（LK-193）：人工核准前，先用衛福部登記電話或官網公開的聯絡方式確認申請人。
+    退回、撤銷在單筆頁改狀態並寫原因；撤銷後這個帳號立即不能再管理這個組織頁。"""
+
+    form = OrgClaimForm
+    list_display = ("organization", "name", "email", "method", "status", "created_at", "decided_at")
+    list_filter = ("status", "method")
+    search_fields = ("name", "email", "organization__name", "organization__ubn")
+    readonly_fields = ("organization", "user", "name", "email", "method", "org_contact", "created_at",
+                       "decided_at", "decided_by")
+    fields = ("organization", "org_contact", "user", "name", "email", "method", "created_at", "status", "reason",
+              "decided_at", "decided_by")
+    actions = ["approve_selected"]
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="組織登記的聯絡方式（確認用）")
+    def org_contact(self, obj):
+        org = obj.organization
+        return format_html("電話：{}<br>官網：{}", org.phone or "（沒有）", org.website or "（沒有）")
+
+    def save_model(self, request, obj, form, change):
+        if "status" in form.changed_data:
+            obj.decided_at = timezone.now()
+            obj.decided_by = request.user
+            obj.code_hash = ""
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description="核准選取的認領")
+    def approve_selected(self, request, queryset):
+        n = queryset.exclude(status=OrgClaim.Status.APPROVED).update(
+            status=OrgClaim.Status.APPROVED, reason="", code_hash="", decided_at=timezone.now(), decided_by=request.user
+        )
+        self.message_user(request, f"核准了 {n} 筆", messages.SUCCESS)

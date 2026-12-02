@@ -206,7 +206,7 @@ class PartnerTargetTests(TestCase):
         run_source(self.source, items=[item([partner()]), item([], url=REPORT, kind="document", text_hash="")])
         self.assertEqual(partner_targets.seen(self.source), {UBN: {PAGE: "h1", REPORT: ""}})
 
-    @override_settings(CLAUDE_CODE_OAUTH_TOKEN="")
+    @override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="")
     def test_no_token_only_counts_skipped(self):
         Organization.objects.create(ubn=UBN, name="甲", website=SITE)
         Organization.objects.filter(ubn=UBN).update(has_data=True)  # 沒有資料時存檔會被重算成 False

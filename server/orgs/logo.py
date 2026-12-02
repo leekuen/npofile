@@ -9,9 +9,10 @@ import hashlib
 from urllib.parse import urlparse
 
 from django.db.models import OuterRef, QuerySet, Subquery
+from django.db.models.functions import Coalesce
 from npofile_crawler import logo as crawler_logo
 
-from .models import Organization, OrgLogo
+from .models import Organization, OrgLogo, OrgMedia
 
 
 def url(ubn: str, sha256: str) -> str:
@@ -19,7 +20,13 @@ def url(ubn: str, sha256: str) -> str:
 
 
 def for_org(org: Organization) -> dict | None:
-    """組織頁用：{url, width, height, page_url}；沒有、下架、不再抓取都是 None。"""
+    """組織頁用：{url, width, height, page_url}；沒有、下架、不再抓取都是 None。
+    組織自己上傳的（LK-70）優先，官網抓的被下架或不再抓取也照樣顯示上傳的；uploaded=True。"""
+    from .media import uploaded_logo
+
+    if (mine := uploaded_logo(org)) is not None:
+        return {"url": url(org.ubn, mine.sha256), "width": mine.width, "height": mine.height,
+                "page_url": "", "manual": True, "uploaded": True}
     try:
         logo = org.logo
     except OrgLogo.DoesNotExist:
@@ -27,13 +34,14 @@ def for_org(org: Organization) -> dict | None:
     if not logo.visible:
         return None
     return {"url": url(org.ubn, logo.sha256), "width": logo.width, "height": logo.height,
-            "page_url": logo.page_url, "manual": logo.manual}
+            "page_url": logo.page_url, "manual": logo.manual, "uploaded": False}
 
 
 def with_logo(qs: QuerySet) -> QuerySet:
-    """列表用：一次帶出顯示中的縮圖雜湊（logo_sha），不逐筆查。"""
+    """列表用：一次帶出顯示中的縮圖雜湊（logo_sha），不逐筆查。組織上傳的（LK-70）優先。"""
     shown = OrgLogo.objects.filter(organization=OuterRef("pk"), status=OrgLogo.Status.SHOWN).exclude(sha256="")
-    return qs.annotate(logo_sha=Subquery(shown.values("sha256")[:1]))
+    mine = OrgMedia.objects.filter(organization=OuterRef("pk"), kind=OrgMedia.Kind.LOGO)
+    return qs.annotate(logo_sha=Coalesce(Subquery(mine.values("sha256")[:1]), Subquery(shown.values("sha256")[:1])))
 
 
 def list_url(org: Organization) -> str | None:

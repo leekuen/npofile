@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from collections.abc import Iterator
 
 from django.conf import settings
 from django.db.models import F, OuterRef, Subquery
 from django.utils import timezone
 from npofile_crawler import orgsite
+
+from npofile import ai
 
 from orgs.models import Organization
 
@@ -40,9 +41,9 @@ def targets(only: list[str] | None = None) -> Iterator[tuple[str, str]]:
 
 def extractor():
     """用什麼讀報告數字：
-    1. 有 ANTHROPIC_API_KEY → 走 API（按用量付費）。
-    2. 有 CLAUDE_CODE_OAUTH_TOKEN 而且裝了 Claude Code → 走訂閱帳號（`claude -p`，不另外付費，每次最多讀
-       FINANCIAL_EXTRACT_MAX_PER_RUN 份）。
+    1. 有 ANTHROPIC_API_KEY → 走 API（按用量付費；正式站用這個，LK-160）。
+    2. 有 CLAUDE_CODE_OAUTH_TOKEN 而且裝了 Claude Code → 走訂閱帳號（`claude -p`，只給本機開發用）。
+    兩種每次都最多讀 FINANCIAL_EXTRACT_MAX_PER_RUN 份（0＝不限），沒讀的下次再讀。
     3. 都沒有 → 只收報告清單，數字由管理員在後台補。
     """
     if not settings.ANTHROPIC_API_KEY:
@@ -54,20 +55,18 @@ def extractor():
     except ImportError:
         log.warning("orgsite: 設了 ANTHROPIC_API_KEY 但沒裝 anthropic 套件，這次只收報告清單")
         return None
-    return ClaudeExtractor(anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY), model=settings.FINANCIAL_EXTRACT_MODEL)
+    return ClaudeExtractor(anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY), model=settings.FINANCIAL_EXTRACT_MODEL,
+                           max_calls=settings.FINANCIAL_EXTRACT_MAX_PER_RUN or None)
 
 
 def claude_code_extractor():
-    if not settings.CLAUDE_CODE_OAUTH_TOKEN:
-        return None
-    command = shutil.which(settings.FINANCIAL_EXTRACT_CLI)
+    command = ai.claude_cli("orgsite")
     if command is None:
-        log.warning("orgsite: 設了 CLAUDE_CODE_OAUTH_TOKEN 但找不到 %s 指令，這次只收報告清單", settings.FINANCIAL_EXTRACT_CLI)
         return None
     from npofile_crawler.financials import ClaudeCodeExtractor
 
     return ClaudeCodeExtractor(command, model=settings.FINANCIAL_EXTRACT_MODEL,
-                               max_calls=settings.FINANCIAL_EXTRACT_MAX_PER_RUN)
+                               max_calls=settings.FINANCIAL_EXTRACT_MAX_PER_RUN or None)
 
 
 def seen_docs(source: CrawlerSource) -> set[str]:
