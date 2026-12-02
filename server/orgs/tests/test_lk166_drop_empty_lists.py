@@ -7,7 +7,7 @@ from django.test import TestCase
 
 from orgs.models import AnnualDonorList, Donation, Donor, Organization
 
-migration = importlib.import_module("orgs.migrations.0044_lk166_drop_empty_lists")
+migration = importlib.import_module("orgs.migrations.0045_lk166_drop_empty_lists")
 
 
 class DropEmptyListsTest(TestCase):

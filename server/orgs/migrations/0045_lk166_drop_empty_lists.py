@@ -26,6 +26,6 @@ def drop_empty(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("orgs", "0043_lk151_cache_tables")]
+    dependencies = [("orgs", "0044_lk154_http_only_urls")]
 
     operations = [migrations.RunPython(drop_empty, migrations.RunPython.noop)]
