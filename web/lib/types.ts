@@ -74,6 +74,8 @@ export interface Project {
   target: number | null;
   raised: number | null;
   permit_no: string;
+  /** 核准機關（LK-170）：空字串＝衛福部；地方核准的是社會局名稱 */
+  authority: string;
   region: string;
   result_filed_on: string | null;
   closed_filed_on: string | null;
