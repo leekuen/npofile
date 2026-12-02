@@ -36,9 +36,28 @@ FROM_US_RE = re.compile(r"(?:接受|獲得|受)(?:本會|本基金會)\S{0,6}?(?
 # 標題只寫「捐贈名單清冊」沒寫方向：當成接受（法條的第一份）
 GENERIC_RE = re.compile(r"捐贈名單" + _LIST_WORD)
 # 每月徵信、芳名錄、徵信錄不是年度清冊，不收（條件確認第 1 條）
-NOT_ANNUAL_RE = re.compile(r"(?<![年\d])\d{1,2}\s*月(?:份)?|月份|月報|季|徵信錄|芳名|收據")
+NOT_ANNUAL_RE = re.compile(r"月份|月報|季|徵信錄|芳名|收據")
+# 寫了月份的（「2026年3月」「10-12月」「1-5月」）是一段期間的名單，除非是整年（「1月至12月」「1-12月」，LK-166：雅文、司改、菩提）；
+# 「1月1日」這種日期不算月份
+MONTH_RE = re.compile(r"\d{1,2}\s*月(?!\s*\d{1,2}\s*日)")
+FULL_YEAR_RE = re.compile(r"(?<!\d)0?1\s*月?\s*[-~～至到]\s*12\s*月")
+# 「20230321-20230630」這種寫在標題裡的起訖日期：不到一整年的徵信名單（紅絲帶）
+DATE_RANGE_RE = re.compile(r"(?<!\d)(20\d{2})(\d{4})\s*[-~～至到]\s*(20\d{2})(\d{4})(?!\d)")
 
-NAME_HEADER_RE = re.compile(r"受[獎補捐]?助者|受贈|受捐|補助單位|補\(?捐\)?助單位|捐[贈助款]者|捐[贈款]人|捐助單位|名稱|姓名|單位|對象")
+
+def not_annual(text: str) -> bool:
+    """標題看得出不是年度清冊：每月、每季、一段期間（不是整年）、芳名錄、徵信錄、收據。"""
+    t = re.sub(r"\s", "", text or "")
+    if NOT_ANNUAL_RE.search(t):
+        return True
+    if MONTH_RE.search(t) and not FULL_YEAR_RE.search(t):
+        return True
+    m = DATE_RANGE_RE.search(t)
+    return bool(m) and not (m.group(2) == "0101" and m.group(4) == "1231")
+
+
+# 「捐款公司/個人」（許願，LK-166）
+NAME_HEADER_RE = re.compile(r"受[獎補捐]?助者|受贈|受捐|補助單位|補\(?捐\)?助單位|捐[贈助款]者|捐[贈款]人|捐助單位|捐[贈款]公司|名稱|姓名|單位|對象")
 AMOUNT_HEADER_RE = re.compile(r"金額|金\s*額|補助額度|捐[贈助]額度|amount", re.I)  # 萬海：「補助額度」
 # 表頭之外、看起來不像人名或單位名的字（說明列、合計列、計畫名稱）
 NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法|明細表|清冊|^\S{0,4}收入$")  # 「捐款收入」彙總列、表名（LK-133）
@@ -63,6 +82,14 @@ LEADING_NO_DATE_RE = re.compile(
     r"|^(?:\d{1,5}\s+)?(?:\d{2,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日\s*"
 )
 SCANNED_MIN_TEXT = 40
+# 連結與檔案標題都看不出接受還是支付時，看表頭（LK-166）：表頭寫受贈者、受補助單位、補助對象＝支付；
+# 寫捐贈者、捐款人、捐款公司＝接受。「補助單位」兩種清冊都用（接受清冊是補助我們的機關），不算。兩種都有或都沒有＝看不出
+PAY_HEADER_RE = re.compile(
+    r"受[獎補捐]?助(?:者|人|單位|對象|機構|團體)|受贈(?:者|人|單位|對象|機構|團體)|受捐(?:者|人|單位)|受獎(?:者|人)|"
+    r"(?:支出|給付|補助|獎助|捐贈)對象"
+)
+RECEIVE_HEADER_RE = re.compile(r"捐[贈款助](?:者|人|單位|公司|機構|團體)|捐款(?:芳名|來源)|捐贈來源")
+UNKNOWN = "unknown"  # 連結字看不出方向（DocLink.doc_kind = donor_unknown）：要看檔案裡的標題或表頭
 
 
 # 部分 PDF 用部首區的字（萬海清冊：「⾦額」「⼈」「⺠」「⻑」，LK-111）：看起來一樣，但比對表頭與名稱會失敗。
@@ -85,7 +112,7 @@ def fold_compat(text: str) -> str:
 def direction(text: str) -> str | None:
     """標題（連結文字＋檔名）看得出是年度接受／支付清冊就回傳方向；每月徵信、芳名錄回 None。"""
     t = re.sub(r"[\s()（）]", "", text or "")  # 「補(捐)助」→「補捐助」
-    if NOT_ANNUAL_RE.search(t):
+    if not_annual(t):
         return None
     if PAY_RE.search(t) or FROM_US_RE.search(t):
         return PAY
@@ -110,6 +137,8 @@ class Parsed:
     # 檔案裡表格上面的標題看得出的方向（接受／支付）：連結文字常跟檔案內容不一致
     # （萬海官網連結寫「補助及捐贈清冊」，檔案其實是支付清冊，LK-47 的發現），以檔案裡的為準
     heading_direction: str | None = None
+    # 標題看不出、連結字也看不出時才用：第一個表頭看得出的方向（LK-166）
+    header_direction: str | None = None
 
 
 def heading_direction(lines: Iterable[str]) -> str | None:
@@ -120,6 +149,17 @@ def heading_direction(lines: Iterable[str]) -> str | None:
             continue
         if d := direction(text):
             return d
+    return None
+
+
+def header_direction(cells: Iterable[str]) -> str | None:
+    """表頭那一列看得出接受或支付就回傳（LK-166）；兩種都有或都沒有回 None。"""
+    t = re.sub(r"[\s()（）]", "", fold_compat(" ".join(c for c in cells if c)))
+    pay, receive = PAY_HEADER_RE.search(t), RECEIVE_HEADER_RE.search(t)
+    if pay and not receive:
+        return PAY
+    if receive and not pay:
+        return RECEIVE
     return None
 
 
@@ -135,6 +175,8 @@ def section_of(text: str) -> str | None:
 def by_direction(parsed: "Parsed", fallback: str) -> list[tuple[str, list[RawRow]]]:
     """一份檔 → [(方向, 那一段的列)…]。分不出段落的整份用檔案標題的方向，標題也看不出就用 fallback（連結文字）。"""
     default = parsed.heading_direction or fallback
+    if default == UNKNOWN and parsed.header_direction:
+        default = parsed.header_direction
     groups: dict[str, list[RawRow]] = {}
     for r in parsed.rows:
         groups.setdefault(r.section or default, []).append(r)
@@ -149,9 +191,9 @@ def _name_ok(name: str) -> bool:
     return bool(name) and len(name) <= MAX_NAME and not NOT_A_NAME_RE.search(name) and not name.isdigit()
 
 
-def rows_from_table(table: Iterable[list[str]]) -> tuple[list[RawRow], str | None]:
+def rows_from_table(table: Iterable[list[str]], headers: list[str] | None = None) -> tuple[list[RawRow], str | None]:
     """表格（每列一串格子）→（名稱與金額, 表頭上面的標題看得出的方向）。表頭要同時有名稱欄與金額欄；
-    同一份檔可以有好幾段表頭（分頁、分表）。"""
+    同一份檔可以有好幾段表頭（分頁、分表）。headers：給了就把每個表頭列看得出的方向（header_direction）加進去。"""
     out: list[RawRow] = []
     name_i = amount_i = None
     heading: list[str] = []
@@ -162,6 +204,8 @@ def rows_from_table(table: Iterable[list[str]]) -> tuple[list[RawRow], str | Non
         ai = next((i for i, c in enumerate(cells) if c and AMOUNT_HEADER_RE.search(c) and len(c) <= 20), None)
         if ni is not None and ai is not None and ni != ai:
             name_i, amount_i = ni, ai
+            if headers is not None and (hd := header_direction(cells)):
+                headers.append(hd)
             continue
         if name_i is None or amount_i is None:
             if len(heading) < HEADING_LINES:
@@ -257,12 +301,16 @@ def parse_pdf(data: bytes) -> Parsed:
     if sum(len(t) for line in lines for _, _, t in line) < SCANNED_MIN_TEXT:
         return Parsed("pdf", [], scanned=True)
     heading: list[str] = []
-    for line in lines:  # 第一個表頭以上的幾列是標題
+    header: str | None = None
+    for n, line in enumerate(lines):  # 第一個表頭以上的幾列是標題
         texts = [t for _, _, t in line]
         if any(AMOUNT_HEADER_RE.search(t) and len(t) <= 20 for t in texts):
+            # 表頭常折成兩列（「金額」一列、「受獎助/受贈人名稱」下一列）：連下一列一起看
+            header = header_direction(texts + [t for _, _, t in (lines[n + 1] if n + 1 < len(lines) else [])])
             break
         heading.append(" ".join(texts))
-    return Parsed("pdf", rows_from_pdf_lines(lines), heading_direction=heading_direction(heading[:HEADING_LINES]))
+    return Parsed("pdf", rows_from_pdf_lines(lines), heading_direction=heading_direction(heading[:HEADING_LINES]),
+                  header_direction=header)
 
 
 def _split_money_name(line: list[tuple[float, float, str]]) -> list[tuple[float, float, str]]:
@@ -386,11 +434,13 @@ def parse_xlsx(data: bytes) -> Parsed:
     wb = load_workbook(BytesIO(data), read_only=True, data_only=True)
     rows: list[RawRow] = []
     found: str | None = None
+    headers: list[str] = []
     for ws in wb.worksheets:
-        got, heading = rows_from_table(["" if v is None else str(v) for v in r] for r in ws.iter_rows(values_only=True))
+        got, heading = rows_from_table(
+            (["" if v is None else str(v) for v in r] for r in ws.iter_rows(values_only=True)), headers)
         rows.extend(got)
         found = found or heading
-    return Parsed("xlsx", rows, heading_direction=found)
+    return Parsed("xlsx", rows, heading_direction=found, header_direction=next(iter(headers), None))
 
 
 _NS_TABLE = "urn:oasis:names:tc:opendocument:xmlns:table:1.0"
@@ -405,21 +455,24 @@ def parse_ods(data: bytes) -> Parsed:
                     yield donors._cells(elem)
                     elem.clear()
 
-    rows, heading = rows_from_table(table())
-    return Parsed("ods", rows, heading_direction=heading)
+    headers: list[str] = []
+    rows, heading = rows_from_table(table(), headers)
+    return Parsed("ods", rows, heading_direction=heading, header_direction=next(iter(headers), None))
 
 
 def parse_html(html: str) -> Parsed:
     soup = BeautifulSoup(html, "html.parser")
     rows: list[RawRow] = []
     found: str | None = None
+    headers: list[str] = []
     for t in soup.find_all("table"):
-        got, heading = rows_from_table([c.get_text(" ") for c in tr.find_all(["td", "th"])] for tr in t.find_all("tr"))
+        got, heading = rows_from_table(
+            ([c.get_text(" ") for c in tr.find_all(["td", "th"])] for tr in t.find_all("tr")), headers)
         rows.extend(got)
         found = found or heading
     if found is None:  # 網頁的標題常在表格外面（h1～h3、caption）
         found = heading_direction(h.get_text(" ") for h in soup.find_all(["h1", "h2", "h3", "caption"])[:HEADING_LINES])
-    return Parsed("html", rows, heading_direction=found)
+    return Parsed("html", rows, heading_direction=found, header_direction=next(iter(headers), None))
 
 
 def file_format(url: str, content: bytes, content_type: str = "") -> str | None:

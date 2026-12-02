@@ -26,6 +26,16 @@ class DirectionTests(unittest.TestCase):
             "113 年徵信 /files/113捐款徵信名單.pdf": None,
             "113年度財務報告": None,
             "114年度接受本會補助(獎助)、捐贈名單清冊": ad.PAY,  # 拿到本會錢的名單（上海商銀文教）
+            # 年後面直接接月份的是每月的（雅文 2026年3月…清冊，LK-166）；日期與整年範圍照樣算年度清冊
+            "2026年3月受贈/捐贈/政府補助清冊": None,
+            "2025年12月受贈/捐贈/政府補助清冊": None,
+            "113年1月1日至12月31日接受捐贈名單清冊": ad.RECEIVE,
+            "113年1月至12月支付獎助、捐贈名單清冊": ad.PAY,
+            "112年1-12月接受捐贈名單清冊": ad.RECEIVE,
+            "2025 10-12月《財團法人法》接受捐贈名單清冊": None,  # 一季（司改）
+            "115年度1-5月接受捐贈清冊": None,  # 不到一整年（菩提）
+            "20230321-20230630財團法人範例基金會捐贈名單清冊": None,  # 起訖日期不到一整年（紅絲帶）
+            "20230101-20231231財團法人範例基金會捐贈名單清冊": ad.RECEIVE,
         }
         for text, want in cases.items():
             self.assertEqual(ad.direction(text), want, text)
@@ -215,6 +225,46 @@ class CompatAndSectionTests(unittest.TestCase):
         self.assertEqual([d for d, _ in ad.by_direction(parsed, ad.PAY)], [ad.RECEIVE])
 
 
+class HeaderDirectionTests(unittest.TestCase):
+    """連結與標題都看不出方向時看表頭（LK-166）。"""
+
+    def test_header_words(self):
+        cases = {
+            ("序號", "受補助單位", "金額"): ad.PAY,
+            ("日期", "受獎助/受贈人名稱或姓名", "金額"): ad.PAY,
+            ("期間/日期", "支出對象", "給付總額"): ad.PAY,
+            ("捐款日期", "收據編號", "捐款公司/個人", "捐款金額"): ad.RECEIVE,
+            ("捐贈者", "金額"): ad.RECEIVE,
+            ("補助單位", "補助金額"): None,  # 接受清冊也寫「補助單位」（補助我們的機關）
+            ("姓名", "金額"): None,
+            ("捐贈者", "受贈單位", "金額"): None,  # 兩種都有：看不出
+        }
+        for cells, want in cases.items():
+            self.assertEqual(ad.header_direction(cells), want, cells)
+
+    def test_header_used_only_when_link_and_heading_say_nothing(self):
+        headers: list[str] = []
+        rows, heading = ad.rows_from_table([["序號", "受贈單位", "金額"], ["1", "社團法人範例協會", "5,000"]], headers)
+        parsed = ad.Parsed("xlsx", rows, heading_direction=heading, header_direction=headers[0])
+        self.assertEqual([d for d, _ in ad.by_direction(parsed, ad.UNKNOWN)], [ad.PAY])
+        self.assertEqual([d for d, _ in ad.by_direction(parsed, ad.RECEIVE)], [ad.RECEIVE])  # 連結字看得出就照連結字（同 LK-48）
+        parsed.heading_direction = ad.RECEIVE
+        self.assertEqual([d for d, _ in ad.by_direction(parsed, ad.UNKNOWN)], [ad.RECEIVE])  # 檔案標題優先
+
+    def test_pdf_header_split_over_two_lines(self):
+        pdf_lines = [
+            line((100, "財團法人範例基金會")), line((100, "一百一十三年度清冊（依財團法人法公開）")),
+            line((300, "金額")), line((60, "序號"), (100, "受獎助/受贈人名稱或姓名")), line((60, "1"), (100, "甲協會"), (300, "5,000")),
+        ]
+        original = ad._pdf_lines
+        ad._pdf_lines = lambda data: iter(pdf_lines)
+        try:
+            parsed = ad.parse_pdf(b"%PDF fake" + b"x" * 100)
+        finally:
+            ad._pdf_lines = original
+        self.assertEqual(parsed.header_direction, ad.PAY)
+
+
 class HeadingTests(unittest.TestCase):
     def test_heading_beats_link_and_ignores_law_note(self):
         rows, heading = ad.rows_from_table([
@@ -339,6 +389,62 @@ class OrgSiteListTests(unittest.TestCase):
         # 連結寫「支付」、檔案裡的標題是「接受…清冊」：以檔案為準（萬海的連結與檔案就不一致）
         self.assertEqual(lists["113年創世支付獎助捐贈名單清冊.pdf"].data["direction"], "receive")
         self.assertEqual({i.kind for i in items} - {"annual_list"}, {"document"})
+
+
+
+class OrgSiteListPageTests(unittest.TestCase):
+    """LK-166：清冊總表頁要走進去、看不出方向的清冊檔看檔案內容、沒有表格的網頁不記成清冊。"""
+
+    LIST_INDEX = """<html><body><h2>財團法人法公開資訊</h2>
+<a href="/files/113donors.xlsx">113年度捐贈名冊清單</a>
+<a href="/files/112unknown.xlsx">112年度補助名冊</a>
+<a href="/files/113得獎名單.pdf">113年獎助學金得獎名單</a>
+<a href="/files/2026年3月受贈清冊.pdf">2026年3月受贈清冊</a>
+<a href="/donor/114">114年度接受補助、捐贈名單清冊</a>
+</body></html>"""
+
+    def test_parse_links_list_nav_and_unknown(self):
+        nav: list[str] = []
+        docs, _ = orgsite.parse_links(
+            '<a href="/donor-lists">捐贈清冊</a><a href="/files/113年度捐贈名冊清單.pdf">113年度捐贈名冊清單</a>'
+            '<a href="/news/1">最新消息</a><a href="/files/113年度捐贈名冊清單.doc">113年度捐贈名冊清單</a>'
+            '<a href="/page?id=89">政府指定應公開事項</a>'
+            '<a href="/files/a.pdf">2025年「萬點繁星」捐款人名冊1-9月</a><a href="/files/b.pdf">2025年捐款人名冊10-12月</a>',
+            SITE, nav)
+        self.assertEqual(nav, [SITE + "donor-lists", SITE + "page?id=89"])
+        self.assertEqual({(d.year, d.doc_kind) for d in docs}, {(113, "donor_unknown")})
+        # 沒給 list_nav（清冊網址來源 LK-111 自己找）：照舊不收看不出方向的
+        docs, _ = orgsite.parse_links('<a href="/files/113年度捐贈名冊清單.pdf">113年度捐贈名冊清單</a>', SITE)
+        self.assertEqual(docs, [])
+
+    def test_walks_into_list_index_and_reads_direction_from_file(self):
+        receive = xlsx_bytes([["編號", "捐款公司/個人", "捐款金額"], ["1", "範例科技股份有限公司", "1,000"]])
+        unclear = xlsx_bytes([["編號", "名稱", "金額"], ["1", "範例科技股份有限公司", "1,000"]])
+        client = FakeClient({
+            SITE: '<a href="/accountability">捐贈清冊</a>',  # 沒有年度、也不在原本的導覽字裡
+            SITE + "accountability": self.LIST_INDEX,
+            SITE + "donor/114": '<p>114年度清冊請下載：</p><a href="/files/114.pdf">114年度接受補助、捐贈名單清冊</a>',
+        })
+        original = client.get
+
+        def get(url, **kw):
+            if url.endswith("113donors.xlsx"):
+                return FakeResponse(url, content=receive, ctype="application/vnd.openxmlformats")
+            if url.endswith("112unknown.xlsx"):
+                return FakeResponse(url, content=unclear, ctype="application/vnd.openxmlformats")
+            if url.endswith("114.pdf"):
+                return FakeResponse(url, content=(FX / "annual_list_pts_114.pdf").read_bytes(), ctype="application/pdf")
+            resp = original(url, **kw)
+            resp.content = resp.text.encode("utf-8")
+            return resp
+
+        client.get = get
+        items = [i for i in orgsite.fetch(client, targets=[("12345678", SITE)], since_roc=111) if i.kind == "annual_list"]
+        got = {i.data["url"].rsplit("/", 1)[-1]: i.data["direction"] for i in items}
+        # 113donors：連結看不出方向、表頭「捐款公司/個人」＝接受；112unknown：表頭也看不出，不收；
+        # donor/114：網頁沒有表格不記成清冊，改收頁裡的檔；得獎名單、每月的不收
+        self.assertEqual(got, {"113donors.xlsx": "receive", "114.pdf": got.get("114.pdf")})
+        self.assertIn("114.pdf", got)
 
 
 if __name__ == "__main__":
