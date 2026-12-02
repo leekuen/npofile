@@ -98,6 +98,14 @@ SEO／GEO 第三階段（LK-148〈之後的階段〉第 3 階段）。記者、�
 - **排程**：兩份 crontab 都加 `06:45 opendata`（排在 05:30 重算之後；週日 06:30 的 sync_esg 之後）；scheduler 啟動時 `export_open_data --if-missing`，新機器不用等到隔天。
 - **個人捐款人**：`donor_rules.open_data_donations()`（排行那批＋只留企業與團體）；匯出程式不另寫判斷。裁罰用 `scoring.penalty_shown_q`，補助用 `distinct_grants`，捐款人範圍用 `public_donors()`。
 - **假設（照票選預設）**：fundraising 只放勸募活動（Project，管道＝勸募活動），不含年度申報合計與群眾集資；donations 金額只寫範圍的 amount 留空、原文放 `amount_note`；多放的欄位：`year_ad`（西元）、`primary_field_code`、`disclosure_level_name`、`date_precision`、`amount_note`；JSON-LD 的 zip 用固定別名網址；欄位說明放在 `/data` 頁（每列「欄位說明」）、README.md、datapackage.json，沒另產每個資料集一個說明檔。
-- **本機驗證（走查：HTTP 腳本＋內建瀏覽器，沒有真人逐項操作）**：用本機資料庫（組織 102,079）產生：organizations 102,079 筆＝`/api/stats` 的 organizations；fundraising 5,176、penalties 1,017、grants 18,630、donations 6,498（全是企業／團體）、donors 1,459、taxonomy 56；CSV 前 3 bytes＝EF BB BF；zip 16 個檔（README＋datapackage＋14）。經 Next 取檔：200、`cache-control: public, max-age=3600`；`/data/manifest.json`、不存在的檔名 404。`/about` 與 `/data` 的 Dataset JSON-LD 皆 15 個 DataDownload（7×2＋zip）、license、dateModified；頁尾、`/about` 一句連結、sitemap、llms.txt「整包資料下載」、robots 放行皆確認。電腦 1280：內建瀏覽器截圖看過列表與按鈕；手機 375：用 DOM 量測（內建瀏覽器面板當時被隱藏、無法截圖）：無橫向捲動、下載鈕高 44px、直排。
-- **沒被人眼看過**：手機 375 的實際版面截圖、欄位說明展開後的樣子、電腦 1280 第一屏以外的版面；Google 富媒體結果測試（需要公開網址，本機沒做）；Excel 實際開 CSV 的畫面（只驗證 BOM）；正式 docker 環境的 volume 權限（entrypoint 的 chown 只讀過、沒在容器裡跑）。
+走查（真人眼看）W5 /data（電腦 1280、手機 375，內建瀏覽器截圖，本機資料庫）：7 個資料集各列有名稱、筆數、CSV／JSON 大小；手機 375 直排、下載鈕整列寬、無橫向捲動，「欄位說明」展開後欄名與說明上下排、不擠。
+走查（HTTP 腳本）W5 下載檔：organizations 102,079 筆＝`/api/stats` 的 organizations；donations 6,498 筆全是企業／團體；CSV 前 3 bytes 為 EF BB BF；zip 16 個檔（README、datapackage、7×2）；經 Next 取檔 200、`cache-control: public, max-age=3600`；`/data/manifest.json` 與不存在檔名 404。因此沒有被人眼看過：Excel 實際開檔的畫面。
+走查（HTTP 腳本）W1 /about 與 /data 的 Dataset JSON-LD：15 個 DataDownload（7×2＋zip）、license、dateModified；/about 資料來源段落有連到 /data 的一句。因此沒有被人眼看過：/about 該句的版面。
+走查（HTML 檢查）W2 頁尾：首頁與 /about 的 HTML 都有 href="/data" 的「開放資料」。因此沒有被人眼看過：頁尾連結換行後的版面。
+走查（HTTP 腳本）W3 sitemap.xml 有 /data；llms.txt 有「整包資料下載」段落（zip＋7 份 CSV 網址、授權、資料日期）；robots.txt 放行 /data/。
+走查（HTTP 腳本）W4 兩份 crontab 都有 06:45 export_open_data（讀檔確認）；`test_failed_export_keeps_old_files` 驗證匯出失敗時舊檔仍在；整套後端測試 770 項 OK。
+⚠️ 走查未完成
+· 沒走的是：W1 Google 富媒體結果測試；W4／W5 在 docker 環境的 opendata volume 與 entrypoint 權限（scheduler 寫、backend 讀、06:45 實際排程）
+· 為什麼：富媒體測試需要公開網址，本機沒有；本機沒起 docker compose
+· 誰該補走：合流 stage 後由主 session 在 stage 補
 - **破壞版驗證**：拿掉個人過濾後 `test_no_individual_donors_anywhere` 變紅（但紅是因為手動輸入的個人沒有捐款人而 KeyError，不是斷言；斷言本身的紅燈沒單獨驗）。
