@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from collections.abc import Iterator
 
 from django.conf import settings
 from django.db.models import F, OuterRef, Subquery
 from django.utils import timezone
 from npofile_crawler import impact, orgsite
+
+from npofile import ai
 
 from orgs.models import Organization, Project
 
@@ -52,11 +53,8 @@ def extractor():
             return None
         return impact.ClaudeImpactExtractor(anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY),
                                             model=settings.IMPACT_EXTRACT_MODEL, max_calls=max_calls)
-    if not settings.CLAUDE_CODE_OAUTH_TOKEN:
-        return None
-    command = shutil.which(settings.FINANCIAL_EXTRACT_CLI)
+    command = ai.claude_cli("orgsite_impact")
     if command is None:
-        log.warning("orgsite_impact: 設了 CLAUDE_CODE_OAUTH_TOKEN 但找不到 %s 指令，這次不整理", settings.FINANCIAL_EXTRACT_CLI)
         return None
     return impact.ClaudeCodeImpactExtractor(command, model=settings.IMPACT_EXTRACT_MODEL, max_calls=max_calls)
 
