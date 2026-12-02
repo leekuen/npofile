@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
 from . import mission as org_mission
-from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Penalty, Project
+from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
 from .serializers import (
     DonorDetailSerializer,
     DonorListSerializer,
@@ -196,7 +196,9 @@ def organization_badge(request, ubn):
 def organization_logo(request, ubn):
     """組織標誌縮圖（LK-68）：只有「顯示」的才給，其餘 404。網址帶 ?v=縮圖雜湊，換圖就換網址，可以快取一週。
     帶 ?format=png 時即時轉 PNG 供前台產圖引擎（Next ImageResponse／Satori，不吃 WebP）嵌入（AGY-01）。"""
-    logo = OrgLogo.objects.filter(organization__ubn=ubn, status=OrgLogo.Status.SHOWN).exclude(sha256="").first()
+    # 組織自己上傳的（LK-70）優先；兩種都有 image／sha256／content_type
+    logo = (OrgMedia.objects.filter(organization__ubn=ubn, kind=OrgMedia.Kind.LOGO).first()
+            or OrgLogo.objects.filter(organization__ubn=ubn, status=OrgLogo.Status.SHOWN).exclude(sha256="").first())
     if logo is None:
         raise Http404
     as_png = request.GET.get("format") == "png"
@@ -211,7 +213,7 @@ def organization_logo(request, ubn):
             img.convert("RGBA").save(buf, format="PNG")
         resp = HttpResponse(buf.getvalue(), content_type="image/png")
     else:
-        resp = HttpResponse(bytes(logo.image), content_type=logo.content_type)
+        resp = HttpResponse(bytes(logo.image), content_type=getattr(logo, "content_type", "image/webp"))
     resp["ETag"] = etag
     resp["Cache-Control"] = "public, max-age=604800"
     resp["X-Content-Type-Options"] = "nosniff"

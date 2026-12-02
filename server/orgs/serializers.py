@@ -253,6 +253,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     updates = serializers.SerializerMethodField()
     # 標誌（LK-68）：{url, width, height, page_url, manual}；沒有、下架、不再抓取是 null
     logo = serializers.SerializerMethodField()
+    # 組織自己上傳的活動照片（LK-70）：只有圖、說明、攝影者；誰上傳與授權聲明紀錄不出現
+    photos = serializers.SerializerMethodField()
     # 官網無法自動讀取（LK-146）："blocked"（擋自動讀取）、"unreachable"（連不上）、讀得到或沒爬過是空字串。
     # 只給檢核表多一行提示句；日期與技術細節只在後台。不影響層級。
     site_unreadable = serializers.SerializerMethodField()
@@ -265,7 +267,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "partners", "news", "news_gifts", "updates", "logo", "site_unreadable", "updated_at", "has_data",
+            "spending", "mission", "impact", "partners", "news", "news_gifts", "updates", "logo", "photos", "site_unreadable", "updated_at", "has_data",
         )
 
     def get_grants(self, obj):
@@ -321,6 +323,11 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_logo(self, obj):
         return org_logo.for_org(obj)
+
+    def get_photos(self, obj):
+        from .media import photos_for
+
+        return photos_for(obj)
 
     def get_site_unreadable(self, obj):
         if not obj.website:
