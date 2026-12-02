@@ -59,7 +59,7 @@ export default function TermsPage() {
       <DocSection id="levels" title="揭露層級與裁罰紀錄">
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <strong className="font-semibold">揭露層級（銅、銀、金、鑽石）只代表組織在公開來源上留下多少看得到的資料</strong>，不是好壞評等，不代表組織的財務健全或服務成效，也不代表本站背書。未分級多半只是公開資料少，不代表有問題。
+            <strong className="font-semibold">揭露層級（銅、銀、金、鑽石）只代表組織在公開來源上留下多少看得到的資料</strong>，不是好壞評等，不代表組織的財務健全或服務成效，也不代表本站背書。沒到銅級的「資料不足」多半只是本站還沒找到公開資料，不代表有問題。
           </li>
           <li>
             裁罰紀錄照主管機關公告的內容呈現，重大、一般、輕微的分級是本站為了方便閱讀所做的歸類（

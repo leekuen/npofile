@@ -16,7 +16,7 @@ from .models import AnnualFundraising, Donation, FinancialYear, Grant, OrgDocume
 # 揭露層級（口徑見 tickets/LK-35）：四層依序達成，每一層的條件全部達到才算
 LEVEL_NAMES = {0: "資料不足", 1: "身分可查", 2: "活動可查", 3: "財務可查", 4: "長期可查"}
 # 給人看的等級名稱（使用者 2026-11-28 定案：銅銀金鑽石，最高一級參考台灣綠建築標章的「鑽石級」）
-LEVEL_MEDALS = {0: "未分級", 1: "銅", 2: "銀", 3: "金", 4: "鑽石"}
+LEVEL_MEDALS = {0: "資料不足", 1: "銅", 2: "銀", 3: "金", 4: "鑽石"}
 MAX_LEVEL = 4
 FINANCIAL_RECENT_YEARS = 2  # 第 3 層：年度 ≥ 今年 − 2
 CONSECUTIVE_YEARS = 3  # 第 4 層：連續 3 個年度

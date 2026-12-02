@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { PenaltyLevelTag } from "@/components/penalty-level";
 import { PageHeader, SectionHeading, TextLink } from "@/components/ui";
+import { PENALTY_DISCLAIMER, PENALTY_REPORT_TEXT } from "@/lib/disclaimers";
 import { PENALTY_LEVELS, type PenaltyLevel } from "@/lib/penalty-levels";
 
 // LK-148：每頁自己的描述與 canonical（帶 ?page=、?q= 的都指回這一頁）
@@ -89,6 +90,16 @@ export default function PenaltyLevelsPage() {
         <p>
           資料來源是衛生福利部（公益勸募）、勞動部（勞動法令）、環境部（環境保護）、行政院公共工程委員會（政府採購停權）、衛生福利部社福人員勞動申訴及溝通平臺（社福補助停止）的公開資料，
           詳見<TextLink href="/about#sources">資料說明</TextLink>。
+        </p>
+      </Section>
+
+      {/* LK-158：撤銷或更正後本站多久跟著改。內容更正靠夜間抓取（隔天）；整筆撤下抓取分不出是撤銷還是讀不到，不自動刪，要靠回報 */}
+      <Section id="revoked" title="處分被撤銷或更正了怎麼辦">
+        <p>本站的裁罰紀錄{PENALTY_DISCLAIMER}。</p>
+        <p>原機關更正公告內容（例如處分日期、罰款、理由）時，本站每天晚上重新抓取，隔天就會跟著更新。</p>
+        <p>
+          處分被撤銷、或公告從原機關網站撤下時，本站不會自動刪除這筆紀錄：抓取時分不出是撤銷了，還是那天剛好讀不到。
+          請到該組織頁「受裁罰紀錄」分頁的「{PENALTY_REPORT_TEXT}」，附上撤銷的公文或公告連結，管理員確認後會修正或下架。
         </p>
       </Section>
     </article>

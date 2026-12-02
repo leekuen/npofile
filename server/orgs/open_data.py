@@ -224,7 +224,7 @@ DATASETS: tuple[Dataset, ...] = (
             F("primary_field_code", "主要領域代碼", "string", "對應 taxonomy 的 code；沒有分類的留空。"),
             F("primary_field", "主要領域", "string", "同組織頁標示的第一個領域；部分是依名稱推測，見「分類怎麼來」。"),
             F("service_targets", "服務對象", "string", "多個以「、」分隔；沒有的留空。"),
-            F("disclosure_level", "揭露層級", "integer", "0～4：0 未分級、1 銅、2 銀、3 金、4 鑽石；只代表公開了多少資料，不是好壞評價。"),
+            F("disclosure_level", "揭露層級", "integer", "0～4：0 資料不足（沒到銅級）、1 銅、2 銀、3 金、4 鑽石；只代表公開了多少資料，不是好壞評價。"),
             F("disclosure_level_name", "揭露層級名稱", "string", "資料不足、身分可查、活動可查、財務可查、長期可查。"),
             F("website", "官網", "string", "沒有的留空。"),
             F("url", "本站網址", "string", "NPOFile 的組織頁。"),
