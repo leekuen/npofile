@@ -273,7 +273,8 @@ async function AboutBody() {
       <Section id="public-raised" title="公開募款不是全部捐款">
         <p>
           站上的「公開募款」，是組織申請公益勸募許可、向大眾募款後，在衛福部公益勸募管理系統申報的
-          <strong className="font-semibold">實募金額</strong>；組織在群眾集資平台的專案也一起算（同一年已申報勸募的，不再重複加）。
+          <strong className="font-semibold">實募金額</strong>；只在臺北市辦、由臺北市政府社會局許可的勸募，加上社會局許可案件表上的實籌款（表上沒寫的不算）。
+          組織在群眾集資平台的專案也一起算（同一年已申報勸募的，不再重複加）。
         </p>
         <p>
           依公益勸募條例，<strong className="font-semibold">向不特定的大眾募款</strong>才需要先申請許可、事後申報。下面這些捐款不必申請，就不會出現在這裡：

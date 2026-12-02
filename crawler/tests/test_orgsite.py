@@ -617,3 +617,25 @@ class UnreadableSiteTests(unittest.TestCase):
         list(orgsite.fetch(client, targets=[("11111111", SITE), ("52628812", DEEP)], since_roc=111,
                            site_status=lambda ubn, r: calls.append((ubn, r))))
         self.assertEqual(calls, [("11111111", ""), ("52628812", orgsite.BLOCKED)])
+
+
+class CampaignPostTests(unittest.TestCase):
+    """LK-170：勸募活動結案文章（WordPress 日期網址＋「勸募」）裡的收支表只算那一檔活動；「影響力」頁要往下走。"""
+
+    POST = "https://taiwanreyhanlicentre.com/2025/11/13/%E3%80%8C%E7%84%A1%E7%9B%A1%E4%B9%8B%E6%84%9B%E5%8B%B8%E5%8B%9F%E8%A8%88%E7%95%AB%E3%80%8D/"
+
+    def test_statement_in_campaign_post_is_a_work_report(self):
+        html = ('<div><p>113年12月10日至114年4月30日 <a href="https://drive.google.com/file/d/AAA/view">收支表</a></p></div>'
+                '<div><p>113年12月10日至114年4月30日 <a href="https://drive.google.com/file/d/BBB/view">成果報告</a></p></div>')
+        docs, _ = orgsite.parse_links(html, self.POST)
+        kinds = {d.url.split("/")[5]: d.doc_kind for d in docs}
+        self.assertEqual(kinds, {"AAA": "work", "BBB": "work"})
+
+    def test_statement_elsewhere_is_still_financial(self):
+        html = '<div><p>113年 <a href="https://drive.google.com/file/d/AAA/view">收支表</a></p></div>'
+        docs, _ = orgsite.parse_links(html, "https://npo.example.org/2025/11/13/news/")
+        self.assertEqual([d.doc_kind for d in docs], ["financial"])
+
+    def test_impact_page_is_followed(self):
+        _, nav = orgsite.parse_links('<a href="/影響力/">影響力</a>', SITE)
+        self.assertEqual(len(nav), 1)

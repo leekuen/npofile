@@ -1209,6 +1209,9 @@ function ProjectsTab({ org }: { org: OrgDetail }) {
             <CrowdfundingCard p={p} />
           ) : (
             <Card>
+              {p.authority && (
+                <p className="mb-1 text-xs font-medium text-brand-700">{p.authority}核准</p>
+              )}
               <h3 className="font-semibold break-words text-ink-900">
                 {p.name}
               </h3>
@@ -1222,15 +1225,17 @@ function ProjectsTab({ org }: { org: OrgDetail }) {
                 </div>
                 <div>
                   <dt className="text-ink-600">實募金額</dt>
-                  <dd className="tabular-nums">{formatMoney(p.raised)}</dd>
+                  <dd className="tabular-nums">
+                    {p.raised == null && p.authority ? "未提供" : formatMoney(p.raised)}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-ink-600">成果備查</dt>
-                  <FilingStatus filedOn={p.result_filed_on} done={p.result_done} late={p.result_late} dueOn={p.result_due_on} />
+                  <FilingStatus filedOn={p.result_filed_on} done={p.result_done} late={p.result_late} dueOn={p.result_due_on} local={!!p.authority} />
                 </div>
                 <div>
                   <dt className="text-ink-600">結案備查</dt>
-                  <FilingStatus filedOn={p.closed_filed_on} done={p.closed_done} late={p.closed_late} dueOn={p.closed_due_on} />
+                  <FilingStatus filedOn={p.closed_filed_on} done={p.closed_done} late={p.closed_late} dueOn={p.closed_due_on} local={!!p.authority} />
                 </div>
                 {(p.start_date || p.end_date) && (
                   <div className="col-span-2">
@@ -1257,6 +1262,11 @@ function ProjectsTab({ org }: { org: OrgDetail }) {
               {p.description && (
                 <p className="mt-3 text-sm whitespace-pre-line text-ink-800">
                   {p.description}
+                </p>
+              )}
+              {p.authority && p.raised == null && (
+                <p className="mt-3 text-xs text-ink-600">
+                  社會局的許可案件表還沒寫實募金額，所以顯示「未提供」，也不算進近 5 年公開募款。
                 </p>
               )}
               <p className="mt-3">
@@ -1487,7 +1497,8 @@ export function OrgDetailSkeleton() {
 
 /** 成果／結案備查一格（LK-43）：有日期寫日期；活動頁看得到已備查寫「已備查」；還沒備查寫期限，過了期限標紅字「逾期未備查」。
  * 逾期才補交的加註「逾期」。期限是公益勸募條例的法定期限（成果＝期滿後 30 日，結案＝財物用完後 30 日）。 */
-function FilingStatus({ filedOn, done, late, dueOn }: { filedOn: string | null; done: boolean | null; late: boolean; dueOn: string | null }) {
+/** local：地方核准的勸募（LK-170）只有社會局表上的備查文號，沒寫不代表沒備查，顯示「未提供」 */
+function FilingStatus({ filedOn, done, late, dueOn, local = false }: { filedOn: string | null; done: boolean | null; late: boolean; dueOn: string | null; local?: boolean }) {
   const lateNote = late ? <span className="ml-1 text-xs text-ink-600">（逾期）</span> : null;
   if (filedOn || done) {
     return (
@@ -1510,7 +1521,7 @@ function FilingStatus({ filedOn, done, late, dueOn }: { filedOn: string | null; 
       </dd>
     );
   }
-  return <dd className="tabular-nums">尚未備查</dd>;
+  return <dd className="tabular-nums">{local ? "未提供" : "尚未備查"}</dd>;
 }
 
 

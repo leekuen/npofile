@@ -17,7 +17,7 @@ from orgs import period
 ORG_SOURCES = ("fia", "fia_business")
 # 官網類來源：可以用 --ubn 只爬指定組織（LK-83）
 UBN_SOURCES = ("orgsite", "orgsite_mission", "orgsite_impact", "orgsite_logo", "orgsite_partners")
-SLOW_LAST = ("mops_donations", "judicial", "mohw_activities", "swft", "twnpos", "orgsite")
+SLOW_LAST = ("mops_donations", "judicial", "mohw_activities", "tpe_permits", "swft", "twnpos", "orgsite")
 
 
 def crawl_order(sources):
@@ -102,7 +102,7 @@ class Command(BaseCommand):
             if source.key in ORG_SOURCES and run.status == run.Status.SUCCESS and run.applied:
                 # 新組織進來了：審核清單裡對不到組織的企業捐贈公告（LK-62）與裁罰（LK-63）重新對一次
                 result = rematch_pending()
-                for label, kind in (("企業捐贈", "gift"), ("裁罰", "penalty")):
+                for label, kind in (("企業捐贈", "gift"), ("裁罰", "penalty"), ("地方勸募活動", "project")):
                     found, ok = result[kind]
                     self.stdout.write(f"{label}重新對組織：對到 {found} 筆、上架 {ok} 筆")
             # 每次都是整批重抓、比對後才決定哪些是新的，所以「成功卻一筆都沒抓到」幾乎都是來源網站改版、

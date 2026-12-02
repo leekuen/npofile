@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (bank_gifts, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission,
+from . import (bank_gifts, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, local_permits, logo, mission,
                moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
@@ -76,6 +76,13 @@ SOURCES = {
                True, violations.fetch,
                "政府公開資料：所有年度的裁處（團體頁只列近五年）；「每次最多抓幾筆」算的是公告筆數",
                data_name=mohw.SOURCE_NAME, options=("since_roc",)),
+        # LK-170：只在一個縣市辦的勸募由地方政府許可，衛福部系統沒有；先接臺北市（六都盤點見 tickets/LK-170）
+        Source("tpe_permits", local_permits.TPE_SOURCE_NAME, local_permits.TPE_PAST_LIST, True, local_permits.fetch_taipei,
+               "政府公開資料：臺北市政府社會局「歷年度許可案件」每年一份統計表（PDF）與「本年度許可案件」一案一頁；"
+               "近 5 年核准的活動（含早一年核准、跨進近 5 年的），許可文號、期間、實籌款、成果／結案備查；"
+               "表上只有名稱，對組織時名稱可省略法人類別但要唯一，對不上的進審核清單（統編空白）；"
+               "實籌款 0 或空白存成「未提供」，不算進近 5 年公開募款；跟衛福部同組織、同期間、同名的活動只留衛福部那筆",
+               options=("since_roc", "orgs")),
         Source("wabay", wabay.SOURCE_NAME, wabay.BASE + "/projects", False, wabay.fetch,
                "群眾集資平台：非營利組織在挖貝提的集資專案（依提案者統編對組織；只收收錄的組織）；"
                "每天抓進行中的專案，結束後 14 天內再回頭看；不影響揭露指數",
