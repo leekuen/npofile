@@ -167,6 +167,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     </Link>
                   </li>
                   <li>
+                    <Link href="/press" className="text-ink-700 hover:text-brand-800 hover:underline">
+                      新聞室
+                    </Link>
+                  </li>
+                  <li>
                     <Link href="/for-orgs" className="text-ink-700 hover:text-brand-800 hover:underline">
                       給組織
                     </Link>

@@ -74,6 +74,7 @@ INSTALLED_APPS = [
     "news",
     "updates",
     "analytics",
+    "press",
 ]
 
 MIDDLEWARE = [
