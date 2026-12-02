@@ -33,6 +33,8 @@ x-app-env: &app-env
   EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
   DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
   BACKUP_DIR: /backups
+  # LK-175：開放資料下載檔，scheduler 寫、backend 讀（同一個 volume）
+  OPEN_DATA_DIR: /open-data
   BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
   LOG_DIR: /logs
   APP_ENV: /nonexistent
@@ -83,6 +85,7 @@ services:
     mem_limit: 1g
     volumes:
       - static:/app/server/staticfiles
+      - opendata:/open-data
     depends_on:
       db:
         condition: service_healthy
@@ -149,6 +152,7 @@ services:
     volumes:
       - ${BACKUP_DIR_HOST:-./data/backups}:/backups
       - ${LOG_DIR_HOST:-./data/logs}:/logs
+      - opendata:/open-data
     depends_on:
       backend:
         condition: service_healthy
@@ -191,3 +195,5 @@ services:
 volumes:
   # collectstatic 的產物，backend 寫、nginx 讀；每次啟動重新產生，不用備份
   static:
+  # LK-175：開放資料下載檔（export_open_data 每天重產，換上後舊的清掉）；要保留跨重建，所以不放在映像檔裡
+  opendata:

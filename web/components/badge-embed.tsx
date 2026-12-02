@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { badgeCodes } from "@/lib/badge-codes";
 import { SITE_URL } from "@/lib/level-guide";
 
 /** 揭露徽章的三種嵌入程式碼（LK-42）：網頁 HTML、Markdown、只要圖片網址；各一顆複製鈕 */
@@ -16,11 +17,8 @@ export function BadgeEmbed({ ubn, orgName }: { ubn: string; orgName: string }) {
   const page = `${origin}/orgs/${ubn}`;
   const img = `${origin}/api/orgs/${ubn}/badge.svg`;
   const alt = `${orgName}在 NPOFile 的揭露層級`;
-  const codes = [
-    { key: "html", label: "網頁（HTML）", hint: "貼進官網的 HTML 區塊", code: `<a href="${page}"><img src="${img}" alt="${alt}" height="20"></a>` },
-    { key: "md", label: "Markdown", hint: "GitHub、Notion、部落格", code: `[![${alt}](${img})](${page})` },
-    { key: "url", label: "圖片網址", hint: "Google 協作平台、電子報等只能貼圖片網址的地方，記得把圖片連到組織頁", code: img },
-  ];
+  // 程式碼裡的連結帶 utm_source（LK-180）：後台「徽章帶來」靠它算；預覽的連結不帶，組織自己點不算進去
+  const codes = badgeCodes(origin, ubn, orgName);
 
   return (
     <div className="space-y-4">
@@ -80,7 +78,7 @@ function CodeRow({ label, hint, code, disabled }: { label: string; hint: string;
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-sm font-medium text-ink-900">
+        <p className="text-sm font-medium text-ink-900 [overflow-wrap:anywhere]">
           {label}
           <span className="ml-2 font-normal text-ink-600">{hint}</span>
         </p>

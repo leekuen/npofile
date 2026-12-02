@@ -68,6 +68,32 @@ class PublicApiThrottle(IPRateThrottle):
         return super().allow_request(request, view)
 
 
+class V1Throttle(IPRateThrottle):
+    """公開唯讀 API v1（LK-176）：跟前台用的 api 分開一組，依真實 IP 計次；站內 SSR 請求不算（同 PublicApiThrottle）。"""
+
+    def allow_request(self, request, view):
+        if is_internal(request):
+            return True
+        return super().allow_request(request, view)
+
+    def usage(self) -> tuple[int, int, int] | None:
+        """這次請求之後的（上限、剩餘、幾秒後重置）；站內請求沒計次回 None。"""
+        history = getattr(self, "history", None)
+        if history is None:
+            return None
+        remaining = max(0, self.num_requests - len(history))
+        reset = int(self.duration - (self.timer() - history[-1])) if history else int(self.duration)
+        return self.num_requests, remaining, max(0, reset)
+
+
+class V1MinuteThrottle(V1Throttle):
+    scope = "v1_min"
+
+
+class V1DayThrottle(V1Throttle):
+    scope = "v1_day"
+
+
 class AuthThrottle(IPRateThrottle):
     scope = "auth"
 

@@ -108,6 +108,20 @@
     </div>
 
     <div class="pv-box">
+      <h2>徽章帶來（LK-180）</h2>
+      <table class="pv-table">
+        <tr><td>合計</td><td class="num">{{ s.badge.total|intcomma }}</td></tr>
+        {% for r in s.badge.rows %}
+        <tr><td class="path">{{ r.referrer_host }}</td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+        {% if s.badge.unknown %}
+        <tr><td>沒有外站來源</td><td class="num">{{ s.badge.unknown|intcomma }}</td></tr>
+        {% endif %}
+      </table>
+      <div class="pv-note">從組織官網上的揭露徽章點進來的瀏覽（網址帶 utm_source=npofile-badge），列出前 10 個來源網站。已貼出去的舊徽章沒有這個參數，算在上面的外站來源。</div>
+    </div>
+
+    <div class="pv-box">
       <h2>訪客地區</h2>
       {% if s.countries %}
       <table class="pv-table">

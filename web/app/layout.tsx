@@ -157,8 +157,23 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     </Link>
                   </li>
                   <li>
+                    <Link href="/data" className="text-ink-700 hover:text-brand-800 hover:underline">
+                      開放資料
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/cite" className="text-ink-700 hover:text-brand-800 hover:underline">
+                      引用與媒體
+                    </Link>
+                  </li>
+                  <li>
                     <Link href="/for-orgs" className="text-ink-700 hover:text-brand-800 hover:underline">
                       給組織
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/developers" className="text-ink-700 hover:text-brand-800 hover:underline">
+                      API
                     </Link>
                   </li>
                   {/* LK-157：網址固定，Google 登入的 OAuth 品牌頁引用這兩個連結 */}

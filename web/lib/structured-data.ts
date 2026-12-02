@@ -178,6 +178,7 @@ export function siteDatasetJsonLd(
   pageUrl: string,
   sources: { name: string; url: string }[],
   sinceYear?: number,
+  openData?: OpenDataLdInput | null,
 ): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
@@ -196,5 +197,43 @@ export function siteDatasetJsonLd(
     spatialCoverage: { "@type": "Place", name: "臺灣", address: { "@type": "PostalAddress", addressCountry: "TW" } },
     ...(sinceYear ? { temporalCoverage: `${sinceYear}/..` } : {}),
     isBasedOn: sources.map((s) => ({ "@type": "CreativeWork", name: s.name, url: s.url })),
+    ...(openData ? openDataLd(openData) : {}),
+  };
+}
+
+type OpenDataLdInput = {
+  data_date: string;
+  license: { url: string };
+  zip: { alias: string; bytes: number };
+  datasets: { name: string; title: string; csv: { name: string; bytes: number }; json: { name: string; bytes: number } }[];
+};
+
+/** 開放資料下載（LK-175）：每個檔一個 DataDownload（7 份資料 × CSV、JSON，加整包 zip），授權與資料日期 */
+function openDataLd(d: OpenDataLdInput): Record<string, unknown> {
+  const dl = (name: string, file: string, format: string, bytes: number) => ({
+    "@type": "DataDownload",
+    name,
+    encodingFormat: format,
+    contentUrl: abs(`/data/${file}`),
+    contentSize: `${bytes} B`,
+  });
+  return {
+    license: d.license.url,
+    dateModified: d.data_date,
+    distribution: [
+      ...d.datasets.flatMap((s) => [
+        dl(`${s.title}（CSV）`, s.csv.name, "text/csv", s.csv.bytes),
+        dl(`${s.title}（JSON）`, s.json.name, "application/json", s.json.bytes),
+      ]),
+      dl("全部資料集（zip）", d.zip.alias, "application/zip", d.zip.bytes),
+    ],
+  };
+}
+
+/** 「引用與媒體」頁（LK-180）：WebPage＋麵包屑（首頁 › 引用與媒體） */
+export function citePageJsonLd(pageUrl: string, opts: { name: string; description: string }): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [webPageLd(pageUrl, opts), breadcrumbLd(pageUrl, [{ name: opts.name, path: "/cite" }])],
   };
 }

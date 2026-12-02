@@ -31,6 +31,8 @@ class PageView(models.Model):
     # LK-134：Cloudflare 依 IP 推的國家（2 碼）與城市；IP 本身不存。沒有標頭或未知就留白。
     country = models.CharField("國家", max_length=2, blank=True, db_index=True)
     city = models.CharField("城市", max_length=80, blank=True)
+    # LK-180：落地網址的 utm_source（只在訪客這一趟的第一頁記），算「徽章帶來」；沒帶或格式不對就留白
+    utm_source = models.CharField("utm 來源", max_length=40, blank=True)
 
     class Meta:
         verbose_name = "瀏覽紀錄"

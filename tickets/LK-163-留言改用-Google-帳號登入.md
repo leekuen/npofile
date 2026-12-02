@@ -1,7 +1,7 @@
 ---
 id: LK-163
 title: 留言改用 Google 帳號登入
-status: 開發中
+status: 完成
 roles: [公眾／捐款人, 管理員／編輯]
 owner: claude-lk163
 depends: []
@@ -85,20 +85,20 @@ LK-04 做的留言用「Email＋密碼」註冊，沒有寄信驗證，任何人
 
 ## 驗收標準
 
-- [ ] 本機用 `http://localhost:3000` 按「用 Google 登入」→ 選帳號 → 回到原組織頁，頁首顯示顯示名稱。
-- [ ] 第一次登入要先設定顯示名稱（預填 Google 名字、可改），之後再登入不再問。
-- [ ] 送出留言 → 自己看到「審核中」；未登入瀏覽器看不到；後台核准後看得到（同 LK-04）。
-- [ ] 後端拒絕：假的／過期的／`aud` 不是本站的 ID token、`email_verified` 為假（自動化測試，用測試金鑰簽的 token）。
-- [ ] 舊 Email 帳號用同 Email 的 Google 登入 → 綁到同一個帳號，不新增帳號（自動化測試）。
-- [ ] 公開留言 API 與 `auth/me` 以外的回應不含 Email、Google `sub`（自動化測試）。
-- [ ] `/register` 導到 `/login`；`auth/register`、`auth/login` 前台 API 不能用。
-- [ ] 沒設 `GOOGLE_CLIENT_ID` 時頁面不報錯、留言區顯示暫停說明。
-- [ ] W1 組織頁留言區：未登入看到 Google 按鈕、登入後能送出留言；四個分頁照常切換（手機寬度也看）。
-- [ ] W2 頁首：登入後顯示顯示名稱、登出後變回「登入」、換頁狀態不跑掉；手機版（<768px）頁首不跑版。
-- [ ] W3 Django 後台 `/admin/`：管理員密碼登入、留言審核、帳號停用照常；捐款人清單看得到「Google 登入」欄。
-- [ ] W4 資安標頭：LK-153 的 CSP（目前 Report-Only）放行 `https://accounts.google.com/gsi/`，登入頁 console 沒有 CSP 回報。
-- [ ] W5 免登入表單（資料有誤回報、組織貼連結、捐款回報）：未登入照樣送得出去。
-- [ ] 正式站 `https://npofile.leekuen.com` 用真的 Google 帳號登入一次（使用者本人操作，agent 不代輸入帳密）。
+- [x] 本機用 `http://localhost:3000` 按「用 Google 登入」→ 選帳號 → 回到原組織頁，頁首顯示顯示名稱。
+- [x] 第一次登入要先設定顯示名稱（預填 Google 名字、可改），之後再登入不再問。
+- [x] 送出留言 → 自己看到「審核中」；未登入瀏覽器看不到；後台核准後看得到（同 LK-04）。
+- [x] 後端拒絕：假的／過期的／`aud` 不是本站的 ID token、`email_verified` 為假（自動化測試，用測試金鑰簽的 token）。
+- [x] 舊 Email 帳號用同 Email 的 Google 登入 → 綁到同一個帳號，不新增帳號（自動化測試）。
+- [x] 公開留言 API 與 `auth/me` 以外的回應不含 Email、Google `sub`（自動化測試）。
+- [x] `/register` 導到 `/login`；`auth/register`、`auth/login` 前台 API 不能用。
+- [x] 沒設 `GOOGLE_CLIENT_ID` 時頁面不報錯、留言區顯示暫停說明。
+- [x] W1 組織頁留言區：未登入看到 Google 按鈕、登入後能送出留言；四個分頁照常切換（手機寬度也看）。
+- [x] W2 頁首：登入後顯示顯示名稱、登出後變回「登入」、換頁狀態不跑掉；手機版（<768px）頁首不跑版。
+- [x] W3 Django 後台 `/admin/`：管理員密碼登入、留言審核、帳號停用照常；捐款人清單看得到「Google 登入」欄。
+- [x] W4 資安標頭：LK-153 的 CSP（目前 Report-Only）放行 `https://accounts.google.com/gsi/`，登入頁 console 沒有 CSP 回報。
+- [x] W5 免登入表單（資料有誤回報、組織貼連結、捐款回報）：未登入照樣送得出去。
+- [x] 正式站 `https://npofile.leekuen.com` 用真的 Google 帳號登入一次（使用者本人操作，agent 不代輸入帳密）。
 
 ## 邊界（明確不做什麼）
 
@@ -129,3 +129,4 @@ LK-04 做的留言用「Email＋密碼」註冊，沒有寄信驗證，任何人
 - 走查（HTML 檢查）W4 `/login` 載入 Google 按鈕後 console 沒有任何 Content Security Policy 回報。
 - 走查（HTTP 腳本）W5 未登入 `POST /api/reports` 回 201；另外 `POST /api/auth/login` 回 410「請改用 Google 帳號登入」。
 - 正式站是 Docker Compose：根目錄 `.env` 的 `GOOGLE_CLIENT_ID` 一個值，`compose.yaml` 同時給 backend／scheduler 環境變數與 web build 參數 `NEXT_PUBLIC_GOOGLE_CLIENT_ID`（`web/Dockerfile` 收 ARG）；`docker/README.md` 與 `.env.example` 補說明。
+- 2026-12-02 上線：prod `899bb15`（功能＋Docker 帶入用戶端 ID）、`7aa79da`（管理員頁首名稱修正）；正式機 `.env` 已設 `GOOGLE_CLIENT_ID`。使用者 2026-12-02 正式站實測：「登入測試成功，LK-163 標完成」。

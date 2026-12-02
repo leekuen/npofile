@@ -1,5 +1,6 @@
 // 組織頁給搜尋引擎與 AI 讀的文字（LK-79）：make test-web
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { jsonLdString, orgCitation, orgFaq, orgJsonLd, orgMetaDescription, orgSummarySentence } from "./org-seo.ts";
@@ -144,4 +145,13 @@ test("引用本頁（LK-164）：名稱、站名、民國日期、網址", () =>
     orgCitation(base, "https://npofile.leekuen.com/orgs/00969129"),
     "財團法人測試基金會，非營利檔案 NPOFile，資料截至民國 115/11/30，https://npofile.leekuen.com/orgs/00969129",
   );
+});
+
+// LK-176：公開 API v1 的摘要是後端算的（server/orgs/api_v1/summary.py），兩邊讀同一份案例檔，寫法不一致就紅
+test("摘要跟後端 API v1 同一套寫法（共用案例檔）", () => {
+  const file = new URL("../../server/orgs/tests/fixtures/org_summary_cases.json", import.meta.url);
+  if (!existsSync(file)) return; // 只有前台原始碼時（例：前台映像檔）略過
+  const cases = JSON.parse(readFileSync(file, "utf-8")) as { name: string; org: never; expected: string }[];
+  assert.ok(cases.length >= 4);
+  for (const c of cases) assert.equal(orgSummarySentence(c.org), c.expected, c.name);
 });

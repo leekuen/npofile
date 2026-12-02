@@ -31,6 +31,42 @@ export interface Page<T> {
   results: T[];
 }
 
+/** 開放資料下載（LK-175）：/api/open-data 回的目前這一版；還沒產生過是 { available: false } */
+export interface OpenDataFile {
+  name: string;
+  bytes: number;
+  sha256: string;
+}
+export interface OpenDataField {
+  key: string;
+  title: string;
+  type: string;
+  desc: string;
+}
+export interface OpenDataset {
+  name: string;
+  title: string;
+  about: string;
+  anchor: string;
+  rows: number;
+  csv: OpenDataFile;
+  json: OpenDataFile;
+  fields: OpenDataField[];
+}
+export type OpenData =
+  | { available: false }
+  | {
+      available: true;
+      data_date: string;
+      generated_at: string;
+      license: { name: string; url: string };
+      gov_license: { name: string; url: string };
+      zip: OpenDataFile & { alias: string };
+      readme: OpenDataFile;
+      datapackage: OpenDataFile;
+      datasets: OpenDataset[];
+    };
+
 export interface Stats {
   organizations: number;
   /** 組織頁上有任一種紀錄（勸募、集資、補助、財報、年報、捐款、裁罰）的組織數（LK-46） */
@@ -808,10 +844,11 @@ export interface Guide {
   picked: string[];
 }
 
-/** 分享預覽圖用的組織摘要（LK-95，/api/orgs/<統編>/share）：數字口徑同組織頁與列表 */
+/** 分享圖用的組織摘要（LK-95 預覽圖＋AGY-01 推薦小卡共用，/api/orgs/<統編>/share）：數字口徑同組織頁與列表 */
 export interface OrgShareCard {
   ubn: string;
   name: string;
+  status: OrgStatus;
   has_data: boolean;
   disclosure_level: number;
   public_raised_5y: number;
@@ -820,6 +857,12 @@ export interface OrgShareCard {
   penalty_major_count: number;
   /** 直接顯示的裁罰有哪幾類，筆數多的在前（LK-143） */
   penalty_categories: PenaltyCategory[];
+  /** 已公開的一句話介紹（AGY-01，遵守 LK-97）；沒有是空字串 */
+  mission_summary: string;
+  /** 標誌縮圖網址（LK-68）；沒有是 null */
+  logo_url: string | null;
+  /** 第一個大類領域代號（AGY-01，無標誌時字母章底色用）；沒分類是 null */
+  primary_field: string | null;
 }
 
 /** 同議題組織的資助者（LK-120）：/api/orgs/<統編>/peer-funders；資料不足時 peer_funders 是 null */

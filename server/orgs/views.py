@@ -1,16 +1,19 @@
+import io
 import re
 
 from django.conf import settings
 from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.views.decorators.http import require_safe
 from rest_framework.decorators import api_view
 from rest_framework.generics import ListAPIView
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
+from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
+from . import mission as org_mission
 from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Penalty, Project
 from .serializers import (
     DonorDetailSerializer,
@@ -112,22 +115,31 @@ def organization_detail(request, ubn):
 
 @api_view(["GET"])
 def organization_share(request, ubn):
-    """組織分享預覽圖的資料（LK-95）：只回圖上要用的幾個欄位，前台產圖時不必拉整頁的組織資料。
+    """組織分享圖的資料（LK-95 預覽圖＋AGY-01 社群推薦小卡共用）：只回圖上要用的幾個欄位，前台產圖時不必拉整頁的組織資料。
     數字口徑同組織頁與列表：近 5 年公開勸募用 public_raised_5y、裁罰用 penalty_count_5y（LK-57）；
-    圖上寫裁罰等級與類型（LK-143）另給其中重大的筆數與類型（筆數多的在前）。"""
-    org = get_object_or_404(
-        scoring.with_penalty_count(Organization.objects.only("ubn", "name", "has_data", "disclosure_level", "public_raised_5y")),
-        ubn=ubn,
+    圖上寫裁罰等級與類型（LK-143）另給其中重大的筆數與類型（筆數多的在前）；
+    AGY-01 補上營運狀態、已公開的一句話介紹（同 orgs/mission.py 規則，LK-97）、標誌網址與主領域代號。"""
+    qs = org_logo.with_logo(
+        scoring.with_penalty_count(
+            Organization.objects.select_related("mission").prefetch_related("categories")
+        )
     )
+    org = get_object_or_404(qs, ubn=ubn)
+    mission = org_mission.for_org(org)
+    fields = category_api.org_categories(org)["fields"]
     resp = Response({
         "ubn": org.ubn,
         "name": org.name,
+        "status": org.status,
         "has_data": org.has_data,
         "disclosure_level": org.disclosure_level,
         "public_raised_5y": org.public_raised_5y,
         "penalty_count_5y": org.penalty_count_5y,
         "penalty_major_count": org.penalty_major_count,
         "penalty_categories": scoring.shown_penalty_categories(org) if org.penalty_count_5y else [],
+        "mission_summary": mission["summary"] if mission else "",
+        "logo_url": org_logo.list_url(org),
+        "primary_field": fields[0]["code"] if fields else None,
     })
     resp["Cache-Control"] = "public, max-age=3600"
     return resp
@@ -167,13 +179,22 @@ def organization_badge(request, ubn):
 
 
 def organization_logo(request, ubn):
-    """組織標誌縮圖（LK-68）：只有「顯示」的才給，其餘 404。網址帶 ?v=縮圖雜湊，換圖就換網址，可以快取一週。"""
+    """組織標誌縮圖（LK-68）：只有「顯示」的才給，其餘 404。網址帶 ?v=縮圖雜湊，換圖就換網址，可以快取一週。
+    帶 ?format=png 時即時轉 PNG 供前台產圖引擎（Next ImageResponse／Satori，不吃 WebP）嵌入（AGY-01）。"""
     logo = OrgLogo.objects.filter(organization__ubn=ubn, status=OrgLogo.Status.SHOWN).exclude(sha256="").first()
     if logo is None:
         raise Http404
-    etag = f'"{logo.sha256[:32]}"'
+    as_png = request.GET.get("format") == "png"
+    etag = f'"{logo.sha256[:32]}-png"' if as_png else f'"{logo.sha256[:32]}"'
     if request.headers.get("If-None-Match") == etag:
         resp = HttpResponse(status=304)
+    elif as_png:
+        from PIL import Image
+
+        buf = io.BytesIO()
+        with Image.open(io.BytesIO(bytes(logo.image))) as img:
+            img.convert("RGBA").save(buf, format="PNG")
+        resp = HttpResponse(buf.getvalue(), content_type="image/png")
     else:
         resp = HttpResponse(bytes(logo.image), content_type=logo.content_type)
     resp["ETag"] = etag
@@ -208,8 +229,13 @@ def sitemap_donors(request):
 
 @api_view(["GET"])
 def stats(request):
+    return Response(stats_data())
+
+
+def stats_data() -> dict:
+    """首頁與資料說明頁的統計；公開 API v1 的 /api/v1/stats 也讀這支（LK-176），數字同一套。"""
     orgs = Organization.objects.all()
-    return Response(
+    return (
         {
             "organizations": orgs.count(),
             "with_data": orgs.filter(has_data=True).count(),
@@ -303,3 +329,37 @@ def home_guide(request):
 def home_guide_pool(request):
     """引導模式「再推薦三個」（LK-80）：一個領域第 round 輪的三個推薦；不認得的領域回 {"pool": null}。"""
     return Response({"pool": home.pool(request.query_params)})
+
+
+_OPEN_DATA_TYPES = {
+    ".csv": "text/csv; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".md": "text/markdown; charset=utf-8",
+    ".zip": "application/zip",
+}
+
+
+@api_view(["GET"])
+def open_data_index(request):
+    """開放資料頁（LK-175）：目前這一版的檔案清單、筆數、大小、資料日期；還沒產生過回 available=false。"""
+    return Response(open_data.current_manifest() or {"available": False})
+
+
+@require_safe
+def open_data_file(request, name):
+    """開放資料檔（前台 /data/<檔名> 轉過來）：靜態檔，不算進 API 限次；只有清單上的檔名才給，永遠是最新一版。"""
+    manifest = open_data.current_manifest()
+    real = open_data.public_names(manifest).get(name) if manifest else None
+    if real is None:
+        raise Http404
+    path = open_data.current_dir() / real
+    if not path.is_file():
+        raise Http404
+    ext = path.suffix
+    resp = FileResponse(
+        open(path, "rb"), content_type=_OPEN_DATA_TYPES.get(ext, "application/octet-stream"),
+        as_attachment=ext in (".csv", ".zip"), filename=real,
+    )
+    resp["Cache-Control"] = "public, max-age=3600"
+    resp["Access-Control-Allow-Origin"] = "*"
+    return resp

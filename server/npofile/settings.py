@@ -181,6 +181,9 @@ REST_FRAMEWORK = {
         "auth": "10/min",
         "report_create": "10/hour",
         "pv": "60/min",
+        # 公開唯讀 API v1（LK-176）：每個 IP 每分鐘 60、每天 5,000
+        "v1_min": "60/min",
+        "v1_day": "5000/day",
     },
     "EXCEPTION_HANDLER": "npofile.errors.exception_handler",
 }
@@ -210,6 +213,9 @@ GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 
 # 新的資料回報寄 Email 給管理員（LK-99）：REPORT_NOTIFY_EMAIL（逗號分隔）與 EMAIL_HOST 都有設才寄
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
+# 開放資料下載檔放的資料夾（LK-175）：scheduler 每天用 export_open_data 產生，backend 在 /api/open-data 底下讀（前台 /data/* 轉過來）。
+# 兩個 container 共用同一個 volume（compose 的 opendata）；沒設就放在 server/open_data
+OPEN_DATA_DIR = Path(os.environ.get("OPEN_DATA_DIR") or BASE_DIR / "open_data")
 # IndexNow 金鑰（LK-148）：公開的、不是秘密；前台 /indexnow-key.txt 回同一串（web/lib/site.ts 的 INDEXNOW_KEY）
 INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY", "223e6f2745d8b53cfc55bfd50eca254b")
 REPORT_NOTIFY_EMAIL = env_list("REPORT_NOTIFY_EMAIL", "")

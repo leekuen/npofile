@@ -1,0 +1,551 @@
+{
+  "endpoints": [
+    {
+      "id": "orgs",
+      "path": "/api/v1/orgs",
+      "title": "搜尋組織",
+      "purpose": "用名稱、簡稱（例：家扶、世展）或統一編號找組織，每頁 20 筆；有資料的在前，再依近 5 年公開募款由多到少。",
+      "params": [
+        {
+          "name": "q",
+          "desc": "名稱、簡稱或統一編號，不分台、臺；中文要先網址編碼（家扶 → %E5%AE%B6%E6%89%B6）"
+        },
+        {
+          "name": "county",
+          "desc": "縣市，例：臺中市（用「臺」）"
+        },
+        {
+          "name": "category",
+          "desc": "領域或服務對象代碼，見 /api/v1/taxonomy"
+        },
+        {
+          "name": "level",
+          "desc": "揭露層級 0～4"
+        },
+        {
+          "name": "page",
+          "desc": "頁數，從 1 開始"
+        }
+      ],
+      "example": {
+        "path": "/api/v1/orgs",
+        "query": {
+          "q": "家扶"
+        }
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-12-01",
+          "source_url": "{SITE}/?mode=db&q=%E5%AE%B6%E6%89%B6",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "count": 8,
+        "page": 1,
+        "page_size": 20,
+        "total_pages": 1,
+        "next": null,
+        "previous": null,
+        "results": [
+          {
+            "ubn": "52628812",
+            "name": "財團法人台灣兒童暨家庭扶助基金會",
+            "county": "臺北市",
+            "org_type": "財團法人",
+            "status": "active",
+            "status_label": "營運中",
+            "primary_field": {
+              "code": "welfare",
+              "label": "社會福利"
+            },
+            "disclosure_level": 3,
+            "public_raised_5y": 756662356,
+            "url": "{SITE}/orgs/52628812",
+            "api_url": "{SITE}/api/v1/orgs/52628812"
+          }
+        ]
+      }
+    },
+    {
+      "id": "org",
+      "path": "/api/v1/orgs/{ubn}",
+      "title": "組織基本資料與摘要",
+      "purpose": "基本資料、一句話摘要（跟組織頁「資料摘要」同一句）、近 5 年公開募款、裁罰筆數、資料日期、本站網址與 Markdown 版網址。",
+      "params": [
+        {
+          "name": "ubn",
+          "desc": "統一編號（8 碼）"
+        }
+      ],
+      "example": {
+        "path": "/api/v1/orgs/52628812",
+        "query": {}
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-11-28",
+          "source_url": "{SITE}/orgs/52628812",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "data": {
+          "ubn": "52628812",
+          "name": "財團法人台灣兒童暨家庭扶助基金會",
+          "org_type": "財團法人",
+          "county": "臺北市",
+          "registered_address": "臺北市信義區忠孝東路五段482號4樓",
+          "website": "https://www.ccf.org.tw/about/accountability/raise-advise",
+          "purposes": "社會福利事業/社會慈善事業、教育事業、文化事業、援外或國際人道救援、其他經主管機關認定之事業",
+          "status": "active",
+          "status_label": "營運中",
+          "disclosure_level": 3,
+          "disclosure_level_label": "金",
+          "summary": "財團法人台灣兒童暨家庭扶助基金會（統一編號 52628812，臺北市）：近 5 年公開募款 756,662,356 元，政府補助 36,168,992 元，近 5 年裁罰紀錄一般 1 筆（勞動法令）。資料截至民國 115/11/28，來源為衛福部公益勸募管理系統、財政部等政府公開資料。",
+          "since_roc_year": 111,
+          "public_raised_5y": 756662356,
+          "public_raised": {
+            "total": 756662356,
+            "permit": 756662356,
+            "crowdfunding": 0,
+            "crowdfunding_counted": 0
+          },
+          "grants_5y_total": 36168992,
+          "penalty_count_5y": 1,
+          "penalty_major_count": 0,
+          "fields": [
+            {
+              "code": "welfare",
+              "label": "社會福利",
+              "subs": [
+                {
+                  "code": "welfare.family",
+                  "label": "家庭支持"
+                }
+              ]
+            }
+          ],
+          "targets": [
+            {
+              "code": "target.children",
+              "label": "兒童少年"
+            }
+          ],
+          "updated_at": "2026-11-28T05:10:07.468333+08:00",
+          "url": "{SITE}/orgs/52628812",
+          "markdown_url": "{SITE}/orgs/52628812/summary.md",
+          "links": {
+            "fundraising": "{SITE}/api/v1/orgs/52628812/fundraising",
+            "penalties": "{SITE}/api/v1/orgs/52628812/penalties",
+            "grants": "{SITE}/api/v1/orgs/52628812/grants",
+            "donors": "{SITE}/api/v1/orgs/52628812/donors"
+          }
+        }
+      }
+    },
+    {
+      "id": "org-fundraising",
+      "path": "/api/v1/orgs/{ubn}/fundraising",
+      "title": "公開募款",
+      "purpose": "近 5 年公益勸募每年的申報與勸募活動，加上近 5 年公開募款的組成（群眾集資只給金額）。",
+      "params": [
+        {
+          "name": "ubn",
+          "desc": "統一編號（8 碼）"
+        }
+      ],
+      "example": {
+        "path": "/api/v1/orgs/52628812/fundraising",
+        "query": {}
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-11-28",
+          "source_url": "{SITE}/orgs/52628812",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "organization": {
+          "ubn": "52628812",
+          "name": "財團法人台灣兒童暨家庭扶助基金會",
+          "url": "{SITE}/orgs/52628812"
+        },
+        "since_roc_year": 111,
+        "summary": {
+          "total": 756662356,
+          "permit": 756662356,
+          "crowdfunding": 0,
+          "crowdfunding_counted": 0
+        },
+        "annual": [
+          {
+            "year": 117,
+            "raised": 0,
+            "target": 0,
+            "achievement_rate": null,
+            "source_name": "衛生福利部公益勸募管理系統",
+            "source_url": "https://sasw.mohw.gov.tw/app39/fundgroup/fundgroupDetails/7173"
+          }
+        ],
+        "activities": [
+          {
+            "name": "116年「兒童少年保護服務」公益勸募",
+            "permit_no": "衛部救字第1151364117號",
+            "category": "社會福利事業/社會慈善事業",
+            "region": "全國",
+            "start_date": "2027-01-01",
+            "end_date": "2027-12-31",
+            "target": 40000000,
+            "raised": 0,
+            "result_filed_on": null,
+            "closed_filed_on": null,
+            "source_name": "衛生福利部公益勸募管理系統",
+            "source_url": "https://sasw.mohw.gov.tw/app39/fundactivity/fundactivityDetails/50580197"
+          }
+        ]
+      }
+    },
+    {
+      "id": "org-penalties",
+      "path": "/api/v1/orgs/{ubn}/penalties",
+      "title": "裁罰紀錄",
+      "purpose": "組織頁直接顯示的裁罰：任何時期的重大加上近 5 年的一般，新的在前。輕微的行政手續類不回。",
+      "params": [
+        {
+          "name": "ubn",
+          "desc": "統一編號（8 碼）"
+        }
+      ],
+      "example": {
+        "path": "/api/v1/orgs/52628812/penalties",
+        "query": {}
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-11-28",
+          "source_url": "{SITE}/orgs/52628812",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "organization": {
+          "ubn": "52628812",
+          "name": "財團法人台灣兒童暨家庭扶助基金會",
+          "url": "{SITE}/orgs/52628812"
+        },
+        "count": 1,
+        "major_count": 0,
+        "results": [
+          {
+            "decided_on": "2026-08-25",
+            "authority": "臺中市政府勞工局",
+            "document_no": "府授勞檢字第1150285455號",
+            "category": "labor",
+            "category_label": "勞動法令",
+            "level": "general",
+            "level_label": "一般",
+            "level_note": "",
+            "law": "職業安全衛生法第37條第2項第3款暨職業安全衛生法第37條第2項",
+            "content": "職業安全衛生法第37條第2項第3款暨職業安全衛生法第37條第2項；事業單位勞動場所發生災害之罹災人數在一人以上，且需住院治療之職業災害時，雇主應於8小時內通報勞動檢查機構。（職業災害罹災 1 人）",
+            "fine_text": "罰鍰新臺幣 30,000 元",
+            "reason": "",
+            "source_name": "勞動部違反勞動法令事業單位（雇主）查詢系統",
+            "source_url": "https://announcement.mol.gov.tw/"
+          }
+        ]
+      }
+    },
+    {
+      "id": "org-grants",
+      "path": "/api/v1/orgs/{ubn}/grants",
+      "title": "政府補助",
+      "purpose": "近 5 年各機關公開的補（捐）助核定案件；兩個機關重複列出的同一筆只算一次。",
+      "params": [
+        {
+          "name": "ubn",
+          "desc": "統一編號（8 碼）"
+        }
+      ],
+      "example": {
+        "path": "/api/v1/orgs/52628812/grants",
+        "query": {}
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-11-28",
+          "source_url": "{SITE}/orgs/52628812",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "organization": {
+          "ubn": "52628812",
+          "name": "財團法人台灣兒童暨家庭扶助基金會",
+          "url": "{SITE}/orgs/52628812"
+        },
+        "since_roc_year": 111,
+        "count": 47,
+        "total": 36168992,
+        "results": [
+          {
+            "year": 115,
+            "quarter": 1,
+            "agency": "社會及家庭署",
+            "county": "臺中市",
+            "recipient": "財團法人台灣兒童暨家庭扶助基金會附設台中市私立家扶發展學園",
+            "facility": "台中市私立家扶發展學園",
+            "purpose": "身心障礙者嚴重情緒行為機構困難個案加強照顧費(機構式服務)",
+            "approved_on": "2026-01-08",
+            "amount": 162000,
+            "source_name": "衛生福利部 對民間團體及個人補(捐)助經費彙總表",
+            "source_url": "https://data.gov.tw/dataset/44952"
+          }
+        ]
+      }
+    },
+    {
+      "id": "org-donors",
+      "path": "/api/v1/orgs/{ubn}/donors",
+      "title": "捐給組織的企業與團體",
+      "purpose": "近 5 年具名捐款的企業與團體，依金額由多到少，每頁 20 筆。",
+      "params": [
+        {
+          "name": "ubn",
+          "desc": "統一編號（8 碼）"
+        },
+        {
+          "name": "page",
+          "desc": "頁數，從 1 開始"
+        }
+      ],
+      "example": {
+        "path": "/api/v1/orgs/52628812/donors",
+        "query": {}
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-11-28",
+          "source_url": "{SITE}/orgs/52628812",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "organization": {
+          "ubn": "52628812",
+          "name": "財團法人台灣兒童暨家庭扶助基金會",
+          "url": "{SITE}/orgs/52628812"
+        },
+        "count": 4,
+        "page": 1,
+        "page_size": 20,
+        "total_pages": 1,
+        "next": null,
+        "previous": null,
+        "results": [
+          {
+            "donor_id": 2,
+            "name": "國泰人壽保險股份有限公司",
+            "kind": "company",
+            "kind_label": "企業",
+            "ubn": "03374707",
+            "total": 10778649,
+            "count": 5,
+            "sources": [
+              "保險業公開資訊觀測站（捐贈情形表）"
+            ],
+            "url": "{SITE}/donors/2",
+            "api_url": "{SITE}/api/v1/donors/2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "donors",
+      "path": "/api/v1/donors",
+      "title": "搜尋捐款企業與團體",
+      "purpose": "範圍同「捐款企業」排行：近 5 年有捐款的企業與團體（不含政策性捐助），依合計由多到少，每頁 20 筆。",
+      "params": [
+        {
+          "name": "q",
+          "desc": "名稱或統一編號"
+        },
+        {
+          "name": "kind",
+          "desc": "company（企業）或 group（團體）"
+        },
+        {
+          "name": "page",
+          "desc": "頁數，從 1 開始"
+        }
+      ],
+      "example": {
+        "path": "/api/v1/donors",
+        "query": {
+          "kind": "company"
+        }
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-12-01",
+          "source_url": "{SITE}/donors",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "count": 1184,
+        "page": 1,
+        "page_size": 20,
+        "total_pages": 60,
+        "next": "{SITE}/api/v1/donors?kind=company&page=2",
+        "previous": null,
+        "results": [
+          {
+            "id": 68,
+            "name": "中國信託商業銀行",
+            "kind": "company",
+            "kind_label": "企業",
+            "ubn": "",
+            "total_5y": 2036750124,
+            "org_count": 8,
+            "donation_count": 39,
+            "active_year_count": 5,
+            "last_donated_on": "2026-11-20",
+            "url": "{SITE}/donors/68",
+            "api_url": "{SITE}/api/v1/donors/68"
+          }
+        ]
+      }
+    },
+    {
+      "id": "donor",
+      "path": "/api/v1/donors/{id}",
+      "title": "捐款企業或團體",
+      "purpose": "基本資料、近 5 年合計、捐給哪些組織。已合併的編號回 404，error.moved_to 是合併後的編號。",
+      "params": [
+        {
+          "name": "id",
+          "desc": "捐款人編號，從 /api/v1/donors 或捐款企業頁網址取得"
+        }
+      ],
+      "example": {
+        "path": "/api/v1/donors/68",
+        "query": {}
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-12-01",
+          "source_url": "{SITE}/donors/68",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "data": {
+          "id": 68,
+          "name": "中國信託商業銀行",
+          "kind": "company",
+          "kind_label": "企業",
+          "ubn": "",
+          "total_5y": 2036750124,
+          "org_count": 8,
+          "donation_count": 39,
+          "active_year_count": 5,
+          "last_donated_on": "2026-11-20",
+          "url": "{SITE}/donors/68",
+          "api_url": "{SITE}/api/v1/donors/68",
+          "registered_name": "",
+          "since_roc_year": 111,
+          "policy": null,
+          "organizations": [
+            {
+              "ubn": "92393002",
+              "name": "中信學校財團法人",
+              "total": 851828177,
+              "count": 13,
+              "years": [
+                111
+              ],
+              "penalty_count": 3,
+              "policy": false,
+              "url": "{SITE}/orgs/92393002",
+              "api_url": "{SITE}/api/v1/orgs/92393002"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "taxonomy",
+      "path": "/api/v1/taxonomy",
+      "title": "領域與服務對象分類",
+      "purpose": "分類代碼、名稱與各有幾個組織；搜尋組織的 category 參數用這裡的代碼。",
+      "params": [],
+      "example": {
+        "path": "/api/v1/taxonomy",
+        "query": {}
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-12-01",
+          "source_url": "{SITE}/",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "data": {
+          "fields": [
+            {
+              "code": "welfare",
+              "label": "社會福利",
+              "count": 11282,
+              "subs": [
+                {
+                  "code": "welfare.economic",
+                  "label": "經濟扶助",
+                  "count": 73
+                }
+              ]
+            }
+          ],
+          "targets": [
+            {
+              "code": "target.children",
+              "label": "兒童少年",
+              "count": 1679
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "stats",
+      "path": "/api/v1/stats",
+      "title": "全站統計",
+      "purpose": "收錄組織數、有資料的組織數、鑽石級、受裁罰的組織數、捐款企業與團體數。",
+      "params": [],
+      "example": {
+        "path": "/api/v1/stats",
+        "query": {}
+      },
+      "response": {
+        "meta": {
+          "data_date": "2026-12-01",
+          "source_url": "{SITE}/about",
+          "license": "CC BY 4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant",
+          "attribution": "資料來源：非營利檔案 NPOFile"
+        },
+        "data": {
+          "organizations": 102079,
+          "with_data": 5947,
+          "diamond": 139,
+          "with_fundraising": 1972,
+          "since_roc_year": 111,
+          "penalized_5y": 604,
+          "public_donors": 1459
+        }
+      }
+    }
+  ]
+}
