@@ -204,3 +204,90 @@ class AdminLoginAttempt(models.Model):
 
     def __str__(self):
         return f"{self.username} {'成功' if self.success else '失敗'}"
+
+
+class Follow(models.Model):
+    """捐款人關注的組織（LK-187）：只有本人與管理員看得到；不公開關注人數，組織也看不到誰關注。"""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="follows", verbose_name="捐款人")
+    organization = models.ForeignKey("orgs.Organization", on_delete=models.CASCADE, related_name="+", verbose_name="組織")
+    created_at = models.DateTimeField("關注時間", auto_now_add=True)
+    last_notified_at = models.DateTimeField("最後通知時間", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "關注"
+        verbose_name_plural = "關注"
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "organization"], name="uniq_follow_user_org")]
+
+    def __str__(self):
+        return f"{self.user_id} → {self.organization_id}"
+
+
+class FollowSetting(models.Model):
+    """一個人的關注通知頻率（LK-187）：每週彙整（預設）／每日／不寄。重大裁罰在每週、每日都當天寄。"""
+
+    class Frequency(models.TextChoices):
+        WEEKLY = "weekly", "每週一封"
+        DAILY = "daily", "每天一封"
+        OFF = "off", "不寄信"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="follow_setting")
+    frequency = models.CharField("寄信頻率", max_length=10, choices=Frequency.choices, default=Frequency.WEEKLY)
+
+    class Meta:
+        verbose_name = "關注通知設定"
+        verbose_name_plural = "關注通知設定"
+
+    def __str__(self):
+        return self.get_frequency_display()
+
+
+class WatchEvent(models.Model):
+    """被關注的組織出現的一筆新資料（LK-187）：每天排程比對新進的裁罰、清冊、報告、勸募許可後寫進來。
+    只記站上本來就公開的資料；同一組織同一筆（kind＋key）只記一次。"""
+
+    class Kind(models.TextChoices):
+        PENALTY = "penalty", "新裁罰"
+        ANNUAL_LIST = "annual_list", "新年度捐贈清冊"
+        DOCUMENT = "document", "新財報／年報"
+        PERMIT = "permit", "新勸募許可"
+
+    organization = models.ForeignKey("orgs.Organization", on_delete=models.CASCADE, related_name="+", verbose_name="組織")
+    kind = models.CharField("種類", max_length=20, choices=Kind.choices)
+    key = models.CharField("來源識別", max_length=100)
+    title = models.CharField("標題", max_length=300)
+    major = models.BooleanField("重大裁罰", default=False)
+    created_at = models.DateTimeField("發現時間", auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "關注通知事件"
+        verbose_name_plural = "關注通知事件"
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["organization", "kind", "key"], name="uniq_watch_event")]
+
+    def __str__(self):
+        return self.title
+
+
+class WatchDelivery(models.Model):
+    """哪一筆事件已經寄給誰（LK-187）：排程重跑不會重寄。"""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    event = models.ForeignKey(WatchEvent, on_delete=models.CASCADE, related_name="deliveries")
+    sent_at = models.DateTimeField("寄出時間", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "關注通知寄送紀錄"
+        verbose_name_plural = "關注通知寄送紀錄"
+        constraints = [models.UniqueConstraint(fields=["user", "event"], name="uniq_watch_delivery")]
+
+
+class WatchCursor(models.Model):
+    """比對到哪一筆了（LK-187）：每種資料記上次看到的最大 id，下次只看比它新的。第一次跑只記下現況、不補發舊資料。"""
+
+    name = models.CharField(max_length=30, unique=True)
+    last_id = models.BigIntegerField(default=0)
+
+    def __str__(self):
+        return f"{self.name}: {self.last_id}"
