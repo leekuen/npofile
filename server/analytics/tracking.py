@@ -7,6 +7,7 @@
 - 同一位訪客 10 秒內重送同一頁只記一次（重新整理、快速來回）。
 - `/admin`、`/api` 不算前台頁面。
 - 來源網站只存外站網域；站內點擊、搜尋引擎以外的空值都留白。
+- 落地網址的 utm_source 只存合格的短標籤（LK-180，算「徽章帶來」）。
 """
 
 import hashlib
@@ -34,6 +35,7 @@ BOT_RE = re.compile(
 TABLET_RE = re.compile(r"ipad|tablet|(android(?!.*mobile))", re.I)
 MOBILE_RE = re.compile(r"mobi|iphone|ipod|android|phone", re.I)
 UBN_RE = re.compile(r"^/orgs/(\d{8})(?:/|$)")
+UTM_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}$")
 
 
 def is_bot(user_agent: str) -> bool:
@@ -74,6 +76,12 @@ def kind_of(path: str) -> tuple[str, str]:
     if path in ("/orgs", "/donors", "/diamond"):
         return PageView.Kind.SEARCH, ""
     return PageView.Kind.OTHER, ""
+
+
+def clean_utm(raw) -> str:
+    """utm_source 只收短的小寫英數標籤（npofile-badge、chatgpt.com 這類），其他一律留白（LK-180）。"""
+    value = raw.strip().lower() if isinstance(raw, str) else ""
+    return value if UTM_RE.match(value) else ""
 
 
 def _bare(host: str) -> str:
@@ -169,4 +177,5 @@ def record(request, data) -> PageView | None:
         referrer_host=referrer_host(data.get("referrer"), own_hosts(request)),
         device=device_of(user_agent),
         visitor=visitor,
+        utm_source=clean_utm(data.get("utm")),
     )

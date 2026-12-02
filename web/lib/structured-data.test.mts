@@ -106,3 +106,13 @@ test("主題落地頁（LK-165）：CollectionPage＋ItemList 順序同畫面＋
   const empty = collectionPageJsonLd("https://x/r", { name: "n", description: "d", crumbs: [], listName: "l", orgs: [] });
   assert.equal(byType(empty, "CollectionPage").mainEntity, undefined);
 });
+
+test("引用與媒體頁：WebPage＋麵包屑（LK-180）", async () => {
+  const { citePageJsonLd } = await import("./structured-data.ts");
+  const ld = citePageJsonLd("https://npofile.example/cite", { name: "引用與媒體", description: "說明" });
+  const page = byType(ld, "WebPage");
+  assert.equal(page.url, "https://npofile.example/cite");
+  assert.deepEqual(page.breadcrumb, { "@id": "https://npofile.example/cite#breadcrumb" });
+  const crumbs = byType(ld, "BreadcrumbList").itemListElement as { name: string; position: number }[];
+  assert.deepEqual(crumbs.map((c) => [c.position, c.name]), [[1, "首頁"], [2, "引用與媒體"]]);
+});

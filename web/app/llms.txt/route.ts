@@ -66,6 +66,7 @@ export async function GET() {
 ## 引用方式
 
 「<組織名稱>，非營利檔案 NPOFile，資料截至民國 <年/月/日>，${absoluteUrl("/orgs/<統一編號>")}」——組織頁與 Markdown 版都寫了資料日期。
+其他格式（APA、捐款企業頁、整個資料庫）與引用前要注意的限制：[引用與媒體](${absoluteUrl("/cite")})
 ${categorySection(taxonomy)}
 ## 其他
 

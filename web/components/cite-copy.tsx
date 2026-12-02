@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 /** 引用本頁（LK-164）：引用句直接印在頁面上（看得到要複製的是什麼），旁邊一顆「複製引用」。
@@ -45,6 +46,13 @@ export function CiteCopy({ text }: { text: string }) {
           {state === "copied" ? "✓ 已複製" : state === "failed" ? "已選取，請按 Ctrl+C" : "複製引用"}
         </span>
       </button>
+      {/* LK-180：其他格式（APA、捐款企業頁、整個資料庫）在引用與媒體頁 */}
+      <Link
+        href="/cite"
+        className="flex min-h-11 w-fit items-center font-semibold text-brand-800 underline underline-offset-2 hover:text-brand-900 md:ml-3 md:inline-flex md:min-h-0"
+      >
+        更多引用格式
+      </Link>
     </p>
   );
 }

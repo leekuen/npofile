@@ -80,4 +80,11 @@ SEO／GEO 第三階段。搜尋引擎與 AI 判斷一個網站可不可信，很
 
 ## 開發備註（/dev 填寫）
 
--
+- **走查級別（動工宣告）**：縮小走查——權限、狀態流程、金錢或不可逆動作、回應欄位或功能被拿掉四題皆否。新增一個頁面與 PageView 一個統計欄位（`utm_source`），沒有新資料模型、沒有新流程。
+- 記法：前台統計信標多送 `utm`（網址的 utm_source 原值，只在這一趟的第一頁送）；後端 `analytics/tracking.py` 的 `clean_utm` 只收小寫英數短標籤，存進新欄位 `PageView.utm_source`（migration 0004）。「徽章帶來」＝期間內 `utm_source=npofile-badge` 的筆數（`stats.badge_referrals`）；前 10 名來源網站看 `referrer_host`；瀏覽器不送 referrer 的另列「沒有外站來源」，仍算在合計。管理員、notrack、機器人照原規則不記。AI 助理帶來（`ai_referrals`）沒動，測試釘住兩格互不影響。
+- 徽章程式碼抽成 `web/lib/badge-codes.ts`（HTML、Markdown 連結帶 `?utm_source=npofile-badge`；圖片網址那格的說明改成「記得把圖片連到 <帶 utm 的組織頁網址>」）。工具包頁預覽圖的連結刻意不帶 utm，組織自己點預覽不會灌進數字。
+- `/cite`：`web/app/cite/page.tsx`、`web/components/cite-templates.tsx`、`web/lib/cite.ts`。範本三種（組織頁、捐款企業頁、整個資料庫）各中文＋APA 第 7 版；擷取日期在瀏覽器端算（台灣時間今天），不被頁面快取凍結。裁罰、揭露層級、公開募款三條沿用 /terms 與 LK-167 的既有字句（`PUBLIC_RAISED_NOTE` 直接引用 `lib/site.ts`）。結構化資料 `WebPage`＋`BreadcrumbList`（`citePageJsonLd`）。頁尾、sitemap（獨立一行）、llms.txt「引用方式」都連到 /cite；組織頁「引用本頁」旁加「更多引用格式」（手機另起一行，≥768px 與原本同一行）。
+- **還沒上線、先不放的（合流 LK-175／176／178 後補）**：開放資料集的引用範本（`lib/cite.ts` 的 `citeTemplates` 註解標了補在哪）；「拿資料」的開放資料、API、MCP 連結（`CITE_DATA_LINKS`，三列 `live: false`，改 true 並填 href、what 就會顯示）。現在「拿資料」只有「組織頁 Markdown 版」一句。
+- 聯絡：沿用站上回報表單（/about#report），沒有新增信箱；要公開信箱請使用者給。
+- 範本的網址前綴取 `SITE_URL`；本機沒設時是 http://localhost:3000，正式機有設。
+- 走查結果與憑據：見交件回報（真人眼看＝內建瀏覽器實際操作：/cite 電腦 1280、手機 375；工具包頁；組織頁引用區手機；後台流量頁。複製按鈕的剪貼簿以攔截 `navigator.clipboard.writeText` 取值，沒有讀系統剪貼簿；因此「貼到別的程式後的實際內容」沒被人眼看過）。
