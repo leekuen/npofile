@@ -196,9 +196,9 @@ function ApplyForm({
           <span className="mt-1 block text-xs text-ink-600">
             {byCode
               ? `用 @${state.domain} 的信箱會收到驗證碼，輸入後立即生效；其他信箱由管理員確認，約 3 個工作天。`
-              : website
+              : website && !state.domain
                 ? "這個組織的官網不在自己的網域上，由管理員用衛福部登記的電話確認，約 3 個工作天。"
-                : "由管理員用衛福部登記的電話確認，約 3 個工作天。"}
+                : "由管理員用衛福部登記的電話或官網公開的聯絡方式確認，約 3 個工作天。"}
           </span>
         </label>
         <p className="text-xs text-ink-600">姓名與信箱只有你和本站管理員看得到，不會公開；撤回申請就刪除。</p>
