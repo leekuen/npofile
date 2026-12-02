@@ -174,6 +174,13 @@ class GoogleLoginTests(AuthFlowMixin, TestCase):
             self.assertNotIn("sub-alice", body)
         self.assertIn("愛麗絲", body)
 
+    def test_staff_me_keeps_username_as_display_name(self):
+        self.User.objects.create_superuser("boss", "boss@example.com", PW)
+        c = APIClient()
+        c.login(username="boss", password=PW)
+        me = c.get("/api/auth/me").json()["user"]
+        self.assertEqual((me["display_name"], me["needs_display_name"], me["google"]), ("boss", False, False))
+
     def test_admin_sees_google_flag_not_sub(self):
         self.register(self.client, "alice@example.com", "愛麗絲")
         self.User.objects.create_superuser("admin", "admin@example.com", PW)
