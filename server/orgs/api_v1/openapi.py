@@ -63,7 +63,7 @@ def nullable_ref(name: str, desc: str) -> dict:
     return {"description": desc, "oneOf": [ref(name), {"type": "null"}]}
 
 
-URL = "https://npofile.org"
+URL = "https://npofile.leekuen.com"
 STATUS = ("active", "cancelled", "revoked", "closed")
 KINDS = ("company", "group")
 
@@ -73,7 +73,7 @@ SCHEMAS: dict[str, dict] = {
     "Meta": obj(
         {
             "data_date": string("資料日期（台北時間）。組織相關端點是該組織資料最後更新日，其餘是最近一次完成抓取的日期。", "2026-12-02", fmt="date"),
-            "source_url": string("本站對應的網頁，引用時請連回這裡", f"{URL}/orgs/72818419", fmt="uri"),
+            "source_url": string("本站對應的網頁，引用時請連回這裡", f"{URL}/orgs/52628812", fmt="uri"),
             "license": string("授權（本站整理的部分）；原始政府資料依《政府資料開放授權條款－第 1 版》", "CC BY 4.0"),
             "license_url": string("授權條款網址", "https://creativecommons.org/licenses/by/4.0/deed.zh-hant", fmt="uri"),
             "attribution": string("引用時請註明的出處文字", "資料來源：非營利檔案 NPOFile"),
@@ -96,25 +96,25 @@ SCHEMAS: dict[str, dict] = {
     ),
     "OrgBrief": obj(
         {
-            "ubn": string("統一編號（8 碼）", "72818419"),
+            "ubn": string("統一編號（8 碼）", "52628812"),
             "name": string("組織名稱", "財團法人台灣兒童暨家庭扶助基金會"),
-            "url": string("本站組織頁", f"{URL}/orgs/72818419", fmt="uri"),
+            "url": string("本站組織頁", f"{URL}/orgs/52628812", fmt="uri"),
         }
     ),
     "PrimaryField": obj(CODE_LABEL["properties"], "主要領域（第一個大類）；沒有分類是 null", nullable=True),
     "OrgListItem": obj(
         {
-            "ubn": string("統一編號（8 碼）", "72818419"),
+            "ubn": string("統一編號（8 碼）", "52628812"),
             "name": string("組織名稱", "財團法人台灣兒童暨家庭扶助基金會"),
-            "county": string("所在縣市（可能是空字串）", "臺中市"),
+            "county": string("所在縣市（可能是空字串）", "臺北市"),
             "org_type": string("團體類型", "財團法人"),
             "status": string("營運狀態代碼", "active", enum=STATUS),
             "status_label": string("營運狀態", "營運中"),
             "primary_field": ref("PrimaryField"),
             "disclosure_level": integer("揭露層級 0～4（4 為鑽石級）；只代表公開了多少資料，不是評價", 4),
             "public_raised_5y": integer("近 5 年公開募款實募金額（元）：勸募申報＋群眾集資，同一年度不重複算", 123456789),
-            "url": string("本站組織頁", f"{URL}/orgs/72818419", fmt="uri"),
-            "api_url": string("這個組織的 API 網址", f"{URL}/api/v1/orgs/72818419", fmt="uri"),
+            "url": string("本站組織頁", f"{URL}/orgs/52628812", fmt="uri"),
+            "api_url": string("這個組織的 API 網址", f"{URL}/api/v1/orgs/52628812", fmt="uri"),
         }
     ),
     "PublicRaised": obj(
@@ -128,18 +128,18 @@ SCHEMAS: dict[str, dict] = {
     ),
     "OrgDetail": obj(
         {
-            "ubn": string("統一編號（8 碼）", "72818419"),
+            "ubn": string("統一編號（8 碼）", "52628812"),
             "name": string("組織名稱", "財團法人台灣兒童暨家庭扶助基金會"),
             "org_type": string("團體類型", "財團法人"),
-            "county": string("所在縣市", "臺中市"),
-            "registered_address": string("登記地址", "臺中市西區民權路 312 巷 4 號"),
-            "website": string("官網（沒有是空字串）", "https://www.ccf.org.tw"),
+            "county": string("所在縣市", "臺北市"),
+            "registered_address": string("登記地址", "臺北市信義區忠孝東路五段 482 號 4 樓"),
+            "website": string("官網（沒有是空字串）", "https://www.ccf.org.tw/"),
             "purposes": string("勸募用途或宗旨（財政部、衛福部資料）", "兒童及家庭扶助"),
             "status": string("營運狀態代碼", "active", enum=STATUS),
             "status_label": string("營運狀態", "營運中"),
             "disclosure_level": integer("揭露層級 0～4（同組織頁）", 4),
             "disclosure_level_label": string("揭露層級名稱", "鑽石"),
-            "summary": string("一句話摘要，跟組織頁「資料摘要」同一句", "財團法人台灣兒童暨家庭扶助基金會（統一編號 72818419，臺中市）：近 5 年公開募款 …。"),
+            "summary": string("一句話摘要，跟組織頁「資料摘要」同一句", "財團法人台灣兒童暨家庭扶助基金會（統一編號 52628812，臺北市）：近 5 年公開募款 …。"),
             "since_roc_year": integer("「近 5 年」從民國哪一年起算", 111),
             "public_raised_5y": integer("近 5 年公開募款（元），同組織頁", 123456789),
             "public_raised": ref("PublicRaised"),
@@ -152,14 +152,14 @@ SCHEMAS: dict[str, dict] = {
             ),
             "targets": array(CODE_LABEL, "服務對象"),
             "updated_at": string("組織資料最後更新時間", "2026-12-02T03:15:00+08:00", fmt="date-time"),
-            "url": string("本站組織頁", f"{URL}/orgs/72818419", fmt="uri"),
-            "markdown_url": string("同一頁的 Markdown 版（給 AI 讀）", f"{URL}/orgs/72818419/summary.md", fmt="uri"),
+            "url": string("本站組織頁", f"{URL}/orgs/52628812", fmt="uri"),
+            "markdown_url": string("同一頁的 Markdown 版（給 AI 讀）", f"{URL}/orgs/52628812/summary.md", fmt="uri"),
             "links": obj(
                 {
-                    "fundraising": string("公開募款", f"{URL}/api/v1/orgs/72818419/fundraising", fmt="uri"),
-                    "penalties": string("裁罰", f"{URL}/api/v1/orgs/72818419/penalties", fmt="uri"),
-                    "grants": string("政府補助", f"{URL}/api/v1/orgs/72818419/grants", fmt="uri"),
-                    "donors": string("企業與團體捐款人", f"{URL}/api/v1/orgs/72818419/donors", fmt="uri"),
+                    "fundraising": string("公開募款", f"{URL}/api/v1/orgs/52628812/fundraising", fmt="uri"),
+                    "penalties": string("裁罰", f"{URL}/api/v1/orgs/52628812/penalties", fmt="uri"),
+                    "grants": string("政府補助", f"{URL}/api/v1/orgs/52628812/grants", fmt="uri"),
+                    "donors": string("企業與團體捐款人", f"{URL}/api/v1/orgs/52628812/donors", fmt="uri"),
                 },
                 "這個組織其他資料的 API 網址",
             ),
@@ -204,8 +204,8 @@ SCHEMAS: dict[str, dict] = {
     "Penalty": obj(
         {
             "decided_on": string("處分日期", "2023-05-10", nullable=True, fmt="date"),
-            "authority": string("處分機關", "臺中市政府勞工局"),
-            "document_no": string("文號", "中市勞動字第 1120012345 號"),
+            "authority": string("處分機關", "臺北市政府勞動局"),
+            "document_no": string("文號", "北市勞動字第 1120012345 號"),
             "category": string("類型代碼", "labor", enum=("fundraising", "labor", "environment", "procurement", "subsidy_stop")),
             "category_label": string("類型", "勞動法令"),
             "level": string("等級代碼（只回 major、general）", "general", enum=("major", "general")),
@@ -233,7 +233,7 @@ SCHEMAS: dict[str, dict] = {
             "year": integer("年度（民國）", 113),
             "quarter": integer("資料截至第幾季", 4),
             "agency": string("補助機關", "衛生福利部"),
-            "county": string("所屬縣市", "臺中市"),
+            "county": string("所屬縣市", "臺北市"),
             "recipient": string("表上的受補助對象", "財團法人台灣兒童暨家庭扶助基金會"),
             "facility": string("附設單位（沒有是空字串）", ""),
             "purpose": string("補助事項或用途", "兒少保護服務方案"),
@@ -298,15 +298,15 @@ SCHEMAS: dict[str, dict] = {
     ),
     "DonorOrg": obj(
         {
-            "ubn": string("受贈組織統一編號", "72818419"),
+            "ubn": string("受贈組織統一編號", "52628812"),
             "name": string("受贈組織名稱", "財團法人台灣兒童暨家庭扶助基金會"),
             "total": integer("近 5 年捐給它的合計（元）", 5000000),
             "count": integer("筆數", 3),
             "years": array(integer("民國年度"), "有捐款的年度"),
             "penalty_count": integer("受贈組織直接顯示的裁罰筆數（同組織頁）", 0),
             "policy": boolean("是政策性捐助受贈單位（例：信用保證基金），不算進 total_5y"),
-            "url": string("本站組織頁", f"{URL}/orgs/72818419", fmt="uri"),
-            "api_url": string("受贈組織的 API 網址", f"{URL}/api/v1/orgs/72818419", fmt="uri"),
+            "url": string("本站組織頁", f"{URL}/orgs/52628812", fmt="uri"),
+            "api_url": string("受贈組織的 API 網址", f"{URL}/api/v1/orgs/52628812", fmt="uri"),
         }
     ),
 }
@@ -377,7 +377,7 @@ def _param(name: str, desc: str, schema: dict, where: str = "query", required: b
 
 
 PAGE = _param("page", "頁數（從 1 開始，每頁 20 筆）", {"type": "integer", "minimum": 1, "default": 1})
-UBN = _param("ubn", "統一編號（8 碼數字）", {"type": "string", "pattern": r"^\d{8}$"}, "path", True, "72818419")
+UBN = _param("ubn", "統一編號（8 碼數字）", {"type": "string", "pattern": r"^\d{8}$"}, "path", True, "52628812")
 
 
 def _responses(schema: str, *, not_found=False, bad=True) -> dict:
@@ -405,7 +405,7 @@ PATHS = {
         "OrgListResponse",
         [
             _param("q", "名稱、簡稱或統一編號（不分台／臺）", {"type": "string", "maxLength": 100}, example="家扶"),
-            _param("county", "縣市，例：臺北市（用「臺」）", {"type": "string"}, example="臺中市"),
+            _param("county", "縣市，例：臺北市（用「臺」）", {"type": "string"}, example="臺北市"),
             _param("category", "領域或服務對象代碼（見 /api/v1/taxonomy）", {"type": "string"}, example="welfare"),
             _param("level", "揭露層級 0～4", {"type": "integer", "minimum": 0, "maximum": 4}, example=4),
             PAGE,

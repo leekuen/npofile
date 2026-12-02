@@ -12,7 +12,7 @@ from unittest import mock
 from django.conf import settings
 from django.core.cache import caches
 from django.db import OperationalError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
 from npofile.ratelimit import V1DayThrottle
@@ -395,3 +395,24 @@ class RateLimitTests(Fixture):
             self.get("/api/v1/stats", **VISITOR)
         # 前台用的 /api/* 是另一組（每分鐘 120），v1 用完不影響
         self.assertEqual(self.get("/api/stats", **VISITOR).status_code, 200)
+
+
+DOCS = Path(settings.BASE_DIR).parent / "web" / "lib" / "api-docs.json"
+
+
+class DocsPageTests(SimpleTestCase):
+    """/developers 文件頁（web/lib/api-docs.json）跟 openapi.json 一致：端點、參數、回應範例的欄位。"""
+
+    def test_docs_match_openapi(self):
+        if not DOCS.exists():
+            self.skipTest("這份程式碼沒有前台（web/）")
+        docs = json.loads(DOCS.read_text(encoding="utf-8"))["endpoints"]
+        spec = openapi.spec()
+        self.assertEqual([e["path"] for e in docs], list(spec["paths"]))
+        for e in docs:
+            op = spec["paths"][e["path"]]["get"]
+            names = [p["name"] for p in op["parameters"]]
+            self.assertEqual([p["name"] for p in e["params"]], names, e["id"])
+            self.assertLessEqual(set(e["example"]["query"]), set(names), e["id"])
+            schema = op["responses"]["200"]["content"]["application/json"]["schema"]
+            check_shape(self, schema, e["response"], e["id"])

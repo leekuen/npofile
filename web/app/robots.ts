@@ -21,7 +21,8 @@ const AI_BOTS = [
 
 const DISALLOW = ["/api/", "/admin/", "/login", "/register"];
 // LK-148：組織標誌與揭露徽章是圖片，結構化資料（NGO 的 logo）與組織官網會引用，要讓爬蟲讀得到
-const ALLOW = ["/", "/api/orgs/*/logo", "/api/orgs/*/badge.svg"];
+// LK-176：公開 API 的規格檔要讓 AI 代理與爬蟲讀得到；其他 /api/ 照擋（不把 API 當網頁收）
+const ALLOW = ["/", "/api/orgs/*/logo", "/api/orgs/*/badge.svg", "/api/v1/openapi.json"];
 
 export default function robots(): MetadataRoute.Robots {
   return {
