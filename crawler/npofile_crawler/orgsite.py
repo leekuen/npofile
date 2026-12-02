@@ -29,6 +29,7 @@ from bs4 import BeautifulSoup
 from . import annual_donors
 from .http import USER_AGENT, PoliteClient
 from .items import Item
+from .website import DIRECTORY_HOSTS
 
 log = logging.getLogger(__name__)
 
@@ -37,10 +38,11 @@ MAX_PAGES = 20
 MAX_DEPTH = 2
 MAX_PDF_BYTES = 20 * 1024 * 1024  # Claude 一個請求最多 32MB，base64 會再大三分之一
 
-# 社群、表單、短網址：不是組織自己的網站，不爬
+# 社群、表單、短網址、第三方名錄頁（website.DIRECTORY_HOSTS）：不是組織自己的網站，不爬
 SKIP_HOSTS = (
     "facebook.com", "fb.com", "fb.me", "instagram.com", "line.me", "lin.ee", "youtube.com", "youtu.be",
     "twitter.com", "x.com", "linktr.ee", "forms.gle", "threads.net", "medium.com",
+    *DIRECTORY_HOSTS,
 )
 
 # 往下走的連結：導覽到「資訊公開」那一類頁面

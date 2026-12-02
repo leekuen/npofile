@@ -109,7 +109,8 @@ class ClassifyTests(unittest.TestCase):
 
     def test_social_sites_skipped(self):
         self.assertTrue(orgsite.is_crawlable_site("https://www.genesis.org.tw/"))
-        for url in ("https://www.facebook.com/npo", "http://service@twfms.org", "https://forms.gle/x", ""):
+        for url in ("https://www.facebook.com/npo", "http://service@twfms.org", "https://forms.gle/x", "",
+                    "https://org.twincn.com/item.aspx?no=18253168"):
             self.assertFalse(orgsite.is_crawlable_site(url), url)
 
 

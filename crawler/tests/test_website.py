@@ -27,6 +27,26 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(clean('http://www.sala.org.tw/ ->"關於我們"往下拉'), "http://www.sala.org.tw/")
 
 
+    def test_several_urls_in_one_cell_keeps_the_first(self):
+        # LK-169：蘭恩文教基金會的官網欄整格長這樣
+        raw = "http://www.lanan.org.tw/donator、https://www.facebook.com/lanan.org、LINE捐款(未來預計新增，目前尚未)"
+        self.assertEqual(clean(raw), "http://www.lanan.org.tw/donator")
+        for sep in ("，", "；", ";", ",", " ", "　", "\n"):
+            self.assertEqual(clean(f"https://a.org.tw/x{sep}https://b.org.tw/"), "https://a.org.tw/x", sep)
+        self.assertEqual(clean("https://中文.tw/?a=1&b=2、https://b.org.tw/"), "https://中文.tw/?a=1&b=2")
+        self.assertEqual(clean("http:// www.abc.org.tw"), "http://www.abc.org.tw")
+
+    def test_url_with_query_string_is_unchanged(self):
+        raw = "https://www.abc.org.tw/index.php?option=com_content&view=article&id=12#about"
+        self.assertEqual(clean(raw), raw)
+
+    def test_third_party_directory_is_not_a_website(self):
+        for raw in ("https://org.twincn.com/item.aspx?no=18253168", "org.twincn.com/item.aspx?no=1",
+                    "HTTP://ORG.TWINCN.COM/", "https://org.twincn.com/a、https://abc.org.tw/"):
+            self.assertEqual(clean(raw), "", raw)
+        self.assertEqual(clean("https://nottwincn.com.tw/"), "https://nottwincn.com.tw/")
+
+
 class EmailDomainTests(unittest.TestCase):
     def test_own_domain_only(self):
         self.assertEqual(email_domain("service@twfms.org"), "twfms.org")
