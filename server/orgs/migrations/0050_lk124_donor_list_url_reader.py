@@ -26,7 +26,7 @@ def seed(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("orgs", "0048_lk170_project_authority")]
+    dependencies = [("orgs", "0049_lk70_org_media")]
 
     operations = [
         migrations.AddField(
