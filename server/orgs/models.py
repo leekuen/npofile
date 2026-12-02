@@ -3,6 +3,7 @@ import re
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from npofile_crawler import donor_list_sites
 from npofile_crawler import donors as donor_names
 
 from .fields import HttpURLField
@@ -395,6 +396,10 @@ class AnnualDonorList(models.Model):
         return self.SOURCE_LABELS[self.direction]
 
 
+# 清冊網址的站別讀法（LK-124）：爬蟲 npofile_crawler/donor_list_sites.py 的 READERS
+READER_CHOICES = [(key, r.label) for key, r in donor_list_sites.READERS.items()]
+
+
 class DonorListUrl(models.Model):
     """清冊網址（LK-111）：管理員確認過的年度捐贈名單清冊所在頁（或檔案），爬蟲定期回去看有沒有新年度的檔。
     只在後台出現；讀出來的清冊與捐款跟官網找到的一樣（AnnualDonorList）。"""
@@ -402,6 +407,10 @@ class DonorListUrl(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="donor_list_urls", verbose_name="組織")
     url = HttpURLField("網址", max_length=1000, help_text="清冊所在的網頁（列出各年度清冊的那一頁）或清冊檔案")
     note = models.CharField("備註", max_length=300, blank=True)
+    reader = models.CharField(
+        "讀法", max_length=30, blank=True, choices=READER_CHOICES,
+        help_text="通用讀法找不到清冊或看不出接受／支付的網站，選該站的專屬讀法（LK-124）；空白＝通用讀法",
+    )
     active = models.BooleanField("啟用", default=True, help_text="取消勾選：爬蟲不再去看這個網址（已讀進的清冊保留）")
     created_at = models.DateTimeField("建立時間", auto_now_add=True)
     updated_at = models.DateTimeField("更新時間", auto_now=True)

@@ -180,7 +180,7 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         urls = DonorListUrl.objects.filter(active=True)
                         if only_ubns:
                             urls = urls.filter(organization__ubn__in=only_ubns)
-                        values["list_urls"] = list(urls.order_by("id").values_list("organization__ubn", "url"))
+                        values["list_urls"] = list(urls.order_by("id").values_list("organization__ubn", "url", "reader"))
                     if source.key == "orgsite":
                         values.update(orgsite_targets.options(source, only_ubns))
                     if source.key == "orgsite_mission":
@@ -1214,6 +1214,14 @@ def _apply_annual_donor_list(rec: CrawlRecord, org: Organization, source_name: s
     )
     old_orgs = set(lst.donations.values_list("organization_id", flat=True))
     lst.donations.all().delete()
+    if d.get("reader"):
+        # 清冊網址的站別讀法認定這份檔屬於這個組織（LK-124，例：玉山文教與玉山志工共用一頁，官網爬蟲把文教的清冊記在志工名下）：
+        # 別的組織名下的同一份檔拿掉，同一份清冊不會記成兩個組織捐的
+        wrong = AnnualDonorList.objects.filter(url=lst.url).exclude(organization=org)
+        old_orgs |= set(Donation.objects.filter(annual_list__in=wrong).values_list("organization_id", flat=True))
+        old_orgs |= set(wrong.values_list("organization_id", flat=True))
+        Donation.objects.filter(annual_list__in=wrong).delete()
+        wrong.delete()
     label = lst.source_label
     donations: list[Donation] = []
     unmatched: list[dict] = []

@@ -580,9 +580,10 @@ def download_url(url: str) -> str:
     return url
 
 
-def download_list(client: PoliteClient, d: DocLink) -> list[Item]:
+def download_list(client: PoliteClient, d: DocLink, fix=None) -> list[Item]:
     """下載一份年度捐贈名單清冊、讀出名稱與金額（LK-48）。下載失敗、格式讀不了回空的；掃描檔照樣回傳（scanned）。
-    一份檔裡接受、支付兩段接著放的，拆成兩份（第二段的網址加上「#方向」，LK-110）。"""
+    一份檔裡接受、支付兩段接著放的，拆成兩份（第二段的網址加上「#方向」，LK-110）。
+    fix：清冊網址的站別讀法讀完檔之後的修正（parsed, 檔案內容, d）→ parsed（LK-124）。"""
     try:
         resp = client.get(download_url(d.url), max_bytes=MAX_PDF_BYTES)  # 串流讀、超過上限就中止（LK-155）
     except Exception as exc:  # 含超過上限（ResponseTooLarge）
@@ -594,6 +595,8 @@ def download_list(client: PoliteClient, d: DocLink) -> list[Item]:
     parsed = annual_donors.parse(d.url, body, resp.headers.get("content-type", ""))
     if parsed is None:
         return []
+    if fix is not None:
+        parsed = fix(parsed, body, d)
     if parsed.format == "html" and not parsed.rows:
         return []  # 網頁上沒有清冊表格：多半是放清冊檔連結的頁（檔案另外收，LK-166），不記成一份 0 列的清冊
     # 以檔案裡的標題為準（連結文字可能寫錯方向，見 annual_donors.Parsed.heading_direction）
