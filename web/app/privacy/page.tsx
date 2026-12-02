@@ -1,0 +1,197 @@
+import type { Metadata } from "next";
+
+import { DataRow, DocPage, DocSection } from "@/components/doc-page";
+import { ReportForm } from "@/components/report-form";
+import { TextLink } from "@/components/ui";
+
+// LK-157：網址固定 /privacy——已填在 Google Cloud OAuth 品牌頁（Google 登入要有隱私權政策才能發布），不要改名
+export const metadata: Metadata = {
+  title: "隱私權政策",
+  description: "非營利檔案 NPOFile 收集哪些個人資料、做什麼用、放多久，用 Google 登入時拿到什麼，以及怎麼查詢、更正、刪除。",
+  alternates: { canonical: "/privacy" },
+};
+
+const TOC = [
+  ["who", "誰在收集"],
+  ["data", "收集哪些資料"],
+  ["google", "用 Google 登入時"],
+  ["public-names", "公開資料裡的個人姓名"],
+  ["cookies", "Cookie 與瀏覽統計"],
+  ["sharing", "會交給誰"],
+  ["rights", "你的權利"],
+  ["request", "提出申請"],
+  ["changes", "政策更新"],
+] as const;
+
+export default function PrivacyPage() {
+  return (
+    <DocPage
+      eyebrow="你的資料怎麼被使用"
+      title="隱私權政策"
+      lead="本站只收經營網站必要的資料，不賣資料、不放廣告追蹤。以下依個人資料保護法說明收什麼、做什麼用、放多久，以及怎麼申請查詢、更正或刪除。"
+      updated="2026 年 12 月 2 日"
+      toc={TOC}
+    >
+      <DocSection id="who" title="誰在收集">
+        <p>
+          收集與使用這些資料的是「非營利檔案 NPOFile」（網址 npofile.leekuen.com，以下稱本站），一個個人經營、不以營利為目的的公開資料整理專案。
+          對這份政策有疑問，或要行使下面說的權利，請用本頁最下面的表單聯絡。
+        </p>
+      </DocSection>
+
+      <DocSection id="data" title="收集哪些資料">
+        <p>只瀏覽網站不用提供任何個人資料。下面幾種情況才會收：</p>
+        <ul className="surface divide-y divide-ink-100">
+          <DataRow
+            name="瀏覽統計"
+            what="看了哪一頁、從哪個外部網站點進來（只記網域）、裝置類型（手機／平板／電腦）、粗略的國家與城市（由 Cloudflare 依連線判斷），以及一個「當天訪客代號」。代號由連線 IP 與瀏覽器資訊加上每天更換的隨機值算出，IP 本身不存，隔天就對不回同一個人。"
+            why="了解哪些頁面有人看、站內功能有沒有用，作為改善網站的依據。"
+            keep="400 天後自動刪除。"
+          />
+          <DataRow
+            name="留言帳號"
+            what="Email、顯示名稱；用 Email 註冊的帳號另有密碼，只存無法還原的加密雜湊值。"
+            why="登入、在組織頁留言，以及審核留言、處理檢舉時辨認是哪一個帳號。"
+            keep="保存到你申請刪除帳號為止。"
+          />
+          <DataRow
+            name="留言"
+            what="留言內容、留言時間，以及帳號的顯示名稱。"
+            why="管理員審核通過後，公開顯示在該組織的頁面，顯示名稱一起公開；Email 不公開。"
+            keep="保存到你刪除留言或刪除帳號為止；違反服務條款的留言會被移除。"
+          />
+          <DataRow
+            name="回報與送件表單"
+            what="「資料有誤回報」、組織貼連結、捐款資料提供等表單填的內容、送出時所在的頁面，以及你選填（或該表單要求）的聯絡 Email。"
+            why="處理回報與送件，需要時回覆你。"
+            keep="處理完後留作紀錄，可申請刪除。"
+          />
+          <DataRow
+            name="安全紀錄"
+            what="瀏覽、登入、送出表單時的連線 IP（只拿來計算次數），以及管理後台每一次登入嘗試的帳號、IP 與時間。"
+            why="限制短時間內的大量請求、防止有人猜密碼或灌留言。"
+            keep="計算次數用的 IP 不寫進資料庫，最長一小時後自動消失；後台登入紀錄留給管理員查核。"
+          />
+        </ul>
+        <p>你可以不提供上面的資料；不提供的話，仍然可以瀏覽全站，只是不能留言，或我們無法回覆你的回報。</p>
+      </DocSection>
+
+      <DocSection id="google" title="用 Google 登入時">
+        <p>留言帳號可以用 Google 帳號登入。登入時本站只向 Google 要求最基本的三項權限（openid、email、profile），並只保存：</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong className="font-semibold">Google 帳號識別碼</strong>：Google 給每個帳號的一串代號，用來認出下次登入的是同一個帳號。不公開，也不會出現在任何頁面。
+          </li>
+          <li>
+            <strong className="font-semibold">Email</strong>：Google 驗證過的 Email，用來辨認帳號與聯絡。只有你自己和本站管理員看得到，不公開。
+          </li>
+          <li>
+            <strong className="font-semibold">名字</strong>：只在第一次登入時拿來預先填入「顯示名稱」，你可以改成任何名稱；公開在留言上的是你確認後的顯示名稱。
+          </li>
+        </ul>
+        <p>
+          本站<strong className="font-semibold">不保存 Google 大頭貼</strong>、<strong className="font-semibold">不讀取你的聯絡人、雲端硬碟、信件或其他任何 Google 資料</strong>，也不保存 Google 發給本站的存取權杖（access token）；登入完成後就不再向 Google 取得你的資料。
+        </p>
+        <p>
+          這些資料只用在登入與留言審核，不用在廣告、不交給第三方。要刪除帳號，請用本頁最下面的表單提出，填你登入用的 Email；刪除後 Google 帳號識別碼、Email、顯示名稱與你的留言一併刪除。
+          你也可以隨時到 Google 帳戶的「第三方應用程式和服務」移除本站的存取權。
+        </p>
+        <p>
+          按下「用 Google 登入」時，登入畫面由 Google 提供，Google 怎麼處理你的資料請看
+          <TextLink href="https://policies.google.com/privacy" className="mx-1">
+            Google 隱私權政策
+          </TextLink>
+          。
+        </p>
+      </DocSection>
+
+      <DocSection id="public-names" title="公開資料裡的個人姓名">
+        <p>本站整理的政府公開資料裡，有兩種會出現個人姓名：</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong className="font-semibold">個人捐款人</strong>：來自衛生福利部公益勸募管理系統公開的捐贈人清冊。只有在同一個勸募活動累計捐款達門檻金額才顯示姓名，而且只出現在受捐組織的頁面（門檻見
+            <TextLink href="/about#donors" className="mx-1">
+              資料說明
+            </TextLink>
+            ）；其餘只算人次與金額。
+          </li>
+          <li>
+            <strong className="font-semibold">組織負責人、企業代表人</strong>：來自主管機關的組織登記資料與經濟部商工登記公示資料。
+          </li>
+        </ul>
+        <p>
+          這些都是政府機關依法公開的資料，本站依個人資料保護法第 19 條、第 20 條「已合法公開之個人資料」的規定，在原本公開的目的（讓大眾監督公益勸募與組織運作）範圍內整理呈現，不另外蒐集、不做其他用途。
+        </p>
+        <p>
+          <strong className="font-semibold">本人可以申請不在本站顯示</strong>：用本頁最下面的表單選「希望下架」，寫出姓名與出現的頁面網址。本站會在 30 天內處理並回覆；原始政府網站上的資料不受影響，要更正請洽原公告機關。
+        </p>
+      </DocSection>
+
+      <DocSection id="cookies" title="Cookie 與瀏覽統計">
+        <p>本站只用兩個必要的 Cookie，沒有廣告或第三方追蹤 Cookie：</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>登入 Cookie：登入後記住你是誰，登出或過期就失效。</li>
+          <li>防偽 Cookie（CSRF）：確認送出表單的是本站頁面，防止別的網站冒用你的身分送出。</li>
+        </ul>
+        <p>
+          瀏覽統計不用 Cookie。不想被計入，在本站任一網址後面加上 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=1</code> 開一次（例：
+          <TextLink href="/?notrack=1" className="mx-1">
+            npofile.leekuen.com/?notrack=1
+          </TextLink>
+          ），這個瀏覽器之後就不再送出統計；這個設定只存在你的瀏覽器裡。要恢復，改用 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=0</code>。
+        </p>
+      </DocSection>
+
+      <DocSection id="sharing" title="會交給誰">
+        <p>本站不出售、不出租任何個人資料，也不交給他人做行銷。只有下列情況會經手其他服務或機關：</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong className="font-semibold">Cloudflare</strong>：全站流量經過 Cloudflare 傳送與防護，連線資料會經過它在世界各地的節點。
+          </li>
+          <li>
+            <strong className="font-semibold">Google</strong>：只在你選擇用 Google 登入時，由 Google 驗證你的身分。
+          </li>
+          <li>
+            <strong className="font-semibold">司法或主管機關</strong>：依法律規定、法院或檢察機關的正式要求時。
+          </li>
+        </ul>
+        <p>
+          本站用 AI（Anthropic 的 Claude）整理的是組織的公開文件；你的帳號、留言與回報內容不會交給 AI 服務。資料存放在本站管理的伺服器，只有站方能存取。
+        </p>
+      </DocSection>
+
+      <DocSection id="rights" title="你的權利">
+        <p>依個人資料保護法第 3 條，對本站保存的你的個人資料，你可以：</p>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>查詢或請求閱覽</li>
+          <li>請求製給複製本</li>
+          <li>請求補充或更正</li>
+          <li>請求停止蒐集、處理或利用</li>
+          <li>請求刪除（包括刪除帳號）</li>
+        </ul>
+        <p>
+          查詢、閱覽與複製本在收到申請後 15 天內處理；補充、更正、停止利用與刪除在 30 天內處理。需要延長時會先告訴你原因，最多再延長同樣天數。為了確認是本人，可能會請你用帳號的 Email 回覆確認。
+        </p>
+      </DocSection>
+
+      <DocSection id="request" title="提出申請">
+        <p>
+          填下面的表單，問題類型選「希望下架」或「其他」，寫清楚要做什麼（例：刪除帳號、不顯示我的姓名），並留下能回覆你的 Email。不用登入。
+        </p>
+        <div className="surface px-4 py-4 sm:px-5">
+          <ReportForm initialKind="remove" />
+        </div>
+      </DocSection>
+
+      <DocSection id="changes" title="政策更新">
+        <p>
+          本站的功能改變時會更新這份政策，並修改頁首的「最後更新」日期；收集的資料種類或用途有重大改變時，會在網站上公告。使用本站的規則請看
+          <TextLink href="/terms" className="ml-1">
+            服務條款
+          </TextLink>
+          。
+        </p>
+      </DocSection>
+    </DocPage>
+  );
+}
