@@ -35,10 +35,10 @@ export function ClaimPanel({ ubn, website, children }: { ubn: string; website: s
   }, [url]);
 
   useEffect(() => {
-    if (user && !user.needs_display_name) load();
+    if (user && !user.needs_display_name && !user.is_staff) load();
   }, [user, load]);
 
-  if (loading || (user && !user.needs_display_name && !state && !loadError)) {
+  if (loading || (user && !user.needs_display_name && !user.is_staff && !state && !loadError)) {
     return <span className="skeleton-shine block h-32 w-full rounded-2xl bg-ink-100" aria-hidden />;
   }
 
@@ -50,6 +50,16 @@ export function ClaimPanel({ ubn, website, children }: { ubn: string; website: s
         <GoogleSignIn />
         <LegalNotice />
       </section>
+    );
+  }
+
+  if (user.is_staff) {
+    // 本站管理員不用認領，就能管理每個組織頁
+    return (
+      <div className="space-y-6">
+        <p className="surface p-4 text-sm text-ink-800 sm:p-5">你是本站管理員，不用認領就能管理這個組織頁；認領申請在後台「組織認領」處理。</p>
+        {children}
+      </div>
     );
   }
 
