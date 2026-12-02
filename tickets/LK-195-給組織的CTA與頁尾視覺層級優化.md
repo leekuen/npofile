@@ -1,7 +1,7 @@
 ---
 id: LK-195
 title: 給組織的CTA與頁尾視覺層級優化
-status: 開發中
+status: 完成
 roles: [訪客]
 owner: claude-cc-LK-195
 depends: []
@@ -55,3 +55,4 @@ updated: 2026-12-02
 - 改 `web/components/home-landing.tsx`（LandingForOrgs）、`web/app/layout.tsx`（頁尾改用 FOOTER_GROUPS 陣列渲染）。
 - 走查（真人眼看）W1 全站頁尾：電腦 1440／手機 375 截圖確認三組 12 個連結都在、手機 44px 點擊區、scrollWidth=375 無橫向捲動；W2 首頁「你是公益組織？」：截圖確認淺底卡片與按鈕連到 /for-orgs（本機 dev，API 指向 prod 唯讀）。
 - 驗證：prettier、eslint、tsc 皆通過。
+- 上 prod：e753bc4（只帶 LK-195），2026-12-02 23:51 伺服器更新完成；使用者確認畫面 OK，標完成。
