@@ -137,6 +137,23 @@ export function categoryPageJsonLd(c: PageCategory, pageUrl: string): Record<str
   return { "@context": "https://schema.org", "@graph": [page, breadcrumbLd(pageUrl, crumbs)] };
 }
 
+/** 主題落地頁（LK-165：領域×縣市、年度排行）：CollectionPage＋麵包屑＋頁面上那份組織清單（順序同畫面） */
+export function collectionPageJsonLd(
+  pageUrl: string,
+  opts: { name: string; description: string; crumbs: Crumb[]; listName: string; orgs: { ubn: string; name: string }[] },
+): Record<string, unknown> {
+  const page = webPageLd(pageUrl, { type: "CollectionPage", name: opts.name, description: opts.description });
+  if (opts.orgs.length > 0) {
+    page.mainEntity = {
+      "@type": "ItemList",
+      name: opts.listName,
+      numberOfItems: opts.orgs.length,
+      itemListElement: opts.orgs.map((o, i) => ({ "@type": "ListItem", position: i + 1, name: o.name, url: abs(`/orgs/${o.ubn}`) })),
+    };
+  }
+  return { "@context": "https://schema.org", "@graph": [page, breadcrumbLd(pageUrl, opts.crumbs)] };
+}
+
 /** 常見問答（畫面上看得到的同一份問答） */
 export function faqPageJsonLd(pageUrl: string, faq: { q: string; a: string }[]): Record<string, unknown> {
   return { "@context": "https://schema.org", ...faqNode(pageUrl, faq) };

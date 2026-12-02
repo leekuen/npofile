@@ -3,7 +3,11 @@ from django.utils import timezone
 from django.utils.html import format_html
 
 from .donation_submissions import NotReady, approve
-from .models import Comment, DataReport, DonationSubmission, DonorProfile, OrgSubmission
+from .admin_login import LockingAdminAuthenticationForm
+from .models import AdminLoginAttempt, Comment, DataReport, DonationSubmission, DonorProfile, OrgSubmission
+
+# 後台登入加失敗鎖定（LK-150）
+admin.site.login_form = LockingAdminAuthenticationForm
 
 
 class CommentStatusFilter(admin.SimpleListFilter):
@@ -238,3 +242,19 @@ class DonationSubmissionAdmin(admin.ModelAdmin):
         n = queryset.filter(donation__isnull=True).update(
             status=DonationSubmission.Status.REJECTED, reviewed_at=timezone.now())
         self.message_user(request, f"已退回 {n} 筆", messages.SUCCESS)
+
+
+@admin.register(AdminLoginAttempt)
+class AdminLoginAttemptAdmin(admin.ModelAdmin):
+    """後台登入紀錄（LK-150）：只能看，不能改。保留 90 天。"""
+
+    list_display = ("created_at", "username", "success", "ip")
+    list_filter = ("success",)
+    search_fields = ("username", "ip")
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

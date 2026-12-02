@@ -19,6 +19,8 @@ import type {
   Page,
   Stats,
   Taxonomy,
+  Topics,
+  YearRanking,
 } from "./types";
 
 const API_BASE = process.env.API_BASE ?? "http://127.0.0.1:8000";
@@ -131,6 +133,14 @@ export async function getTaxonomy() {
 export const getCategory = cache(async (code: string) => {
   if (!/^[a-z.]+$/.test(code)) return null;
   return get<CategoryOverview>(`/api/categories/${code}`);
+});
+
+/** 主題落地頁清單（LK-165）：同一次請求裡 metadata、頁面、其他縣市連結都要讀，只打一次後端 */
+export const getTopics = cache(async () => (await get<Topics>("/api/topics"))!);
+
+export const getYearRanking = cache(async (year: string) => {
+  if (!/^\d{3}$/.test(year)) return null;
+  return get<YearRanking>(`/api/rankings/${year}`);
 });
 
 export async function getDiscover() {

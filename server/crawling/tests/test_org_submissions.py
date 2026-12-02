@@ -91,6 +91,26 @@ class CheckPublicTests(TestCase):
         with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("140.112.8.116", 443))]):
             org_submissions.check_public("https://www.ntu.edu.tw/")
 
+    def test_dns_rebinding_refused_at_connect(self):
+        """LK-155：先查 DNS 是公網（check_public 與轉址檢查都過），真正連線時再查變成 127.0.0.1 → 不連、記失敗。"""
+        org = Organization.objects.create(ubn=UBN, name="財團法人測試基金會")
+        sub = OrgSubmission.objects.create(organization=org, url="http://rebind.example.org/report", kind="work", year=YEAR)
+        asked = []
+
+        def resolver(host, port, *a, **kw):
+            asked.append(host)
+            ip = "140.112.8.116" if len(asked) <= 2 else "127.0.0.1"  # 前兩次：check_public、請求前的檢查
+            return [(2, 1, 6, "", (ip, port))]
+
+        with mock.patch("socket.getaddrinfo", side_effect=resolver),                 mock.patch("httpcore.SyncBackend.connect_tcp", side_effect=AssertionError("不該連出去")) as connect:
+            with org_submissions.safe_client() as client:
+                org_submissions.process(sub, client)
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, "failed")
+        self.assertIn("ConnectError", sub.result)
+        self.assertEqual(len(asked), 3)
+        connect.assert_not_called()
+
 
 @override_settings(REPORT_NOTIFY_EMAIL=["admin@example.com"], EMAIL_HOST="smtp.example.com",
                    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")

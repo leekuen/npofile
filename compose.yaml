@@ -10,7 +10,7 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
-# backend 與 scheduler 共用的設定
+# backend 與 scheduler 共用的設定（AI 金鑰不在這裡，只給 scheduler，見下面 x-ai-env，LK-155）
 x-app-env: &app-env
   DJANGO_DEBUG: "false"
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?請在 .env 設 DJANGO_SECRET_KEY}
@@ -24,10 +24,6 @@ x-app-env: &app-env
   HEALTHCHECKS_PING_KEY: ${HEALTHCHECKS_PING_KEY:-}
   # 環境部開放資料 API 金鑰（環境部裁處來源 moenv_penalties，LK-36）；沒設那個來源會失敗、其他照跑
   MOENV_API_KEY: ${MOENV_API_KEY:-}
-  # 組織官網財報讀數字（LK-17）：二選一。API 金鑰按用量付費；Claude Code 權杖走訂閱帳號（`claude setup-token` 拿），每次最多讀幾份
-  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-  CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
-  FINANCIAL_EXTRACT_MAX_PER_RUN: ${FINANCIAL_EXTRACT_MAX_PER_RUN:-10}
   # 新的資料回報寄 Email 給管理員（LK-99）；REPORT_NOTIFY_EMAIL 或 EMAIL_HOST 沒設就不寄，只存後台
   SITE_URL: https://${DOMAIN}
   REPORT_NOTIFY_EMAIL: ${REPORT_NOTIFY_EMAIL:-}
@@ -43,6 +39,14 @@ x-app-env: &app-env
   # LK-151：web 伺服器端打 API 帶的站內密鑰（跟 web 同一個值）；帶對的不算進公開 API 限次
   INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
   TZ: Asia/Taipei
+
+# AI 金鑰只給 scheduler（LK-155）：用到 AI 的都是排程裡的爬蟲（財報數字、組織介紹、成果、夥伴、新聞捐贈）；
+# backend 對外接網路請求，不帶金鑰，萬一被打穿也拿不到。後台「立即試跑」在 backend 跑，所以試跑不讀 AI（照「沒設定金鑰」跳過）。
+x-ai-env: &ai-env
+  # 組織官網財報讀數字（LK-17）：二選一。API 金鑰按用量付費；Claude Code 權杖走訂閱帳號（`claude setup-token` 拿），每次最多讀幾份
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+  FINANCIAL_EXTRACT_MAX_PER_RUN: ${FINANCIAL_EXTRACT_MAX_PER_RUN:-10}
 
 services:
   db:
@@ -72,6 +76,9 @@ services:
     environment:
       <<: *app-env
       RUN_MIGRATIONS: "1"
+    # 記憶體上限（LK-155）：主機只有約 4GB，一個容器失控不能拖垮整台。gunicorn 3 個 worker 平常各一兩百 MB，
+    # 1g 留了兩倍以上餘裕；CI 在這個容器裡跑整套後端測試（含 OCR）也在這範圍內。超過會被系統砍掉重啟（restart: unless-stopped）
+    mem_limit: 1g
     volumes:
       - static:/app/server/staticfiles
     depends_on:
@@ -96,6 +103,8 @@ services:
     restart: unless-stopped
     environment:
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+    # 記憶體上限（LK-155）：Next.js 伺服器平常幾百 MB，1g 寬鬆留給尖峰；只防失控，不是省記憶體
+    mem_limit: 1g
     depends_on:
       backend:
         condition: service_healthy
@@ -126,8 +135,12 @@ services:
     image: npofile-backend
     restart: unless-stopped
     environment:
-      <<: *app-env
+      <<: [*app-env, *ai-env]
       RUN_CLASSIFY: "1"
+    # 記憶體上限（LK-155）：夜間爬蟲要讀 PDF、跑 OCR、叫 claude -p（node），是最吃記憶體的；
+    # 單一下載另有上限（官網報告 20MB、其他 128MB，npofile_crawler.http），3g 是給尖峰的寬鬆值（夜間爬蟲被砍的代價大，寧可寬）。
+    # 被砍會在 docker inspect 看到 OOMKilled=true（票 W6 追蹤），看到再調高，不要拿掉
+    mem_limit: 3g
     command: ["supercronic", "-passthrough-logs", "/app/docker/crontab"]
     volumes:
       - ${BACKUP_DIR_HOST:-./data/backups}:/backups

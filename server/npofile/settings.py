@@ -151,6 +151,22 @@ CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", not DEBUG)
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 
+# LK-153：HTTPS 在 Cloudflare 結束，到 Django 已是 http。nginx（docker/nginx.conf）固定送 X-Forwarded-Proto: https、
+# X-Forwarded-Host: 對外網域（不轉送訪客自帶的），Next 轉 /api/* 時也會帶 x-forwarded-host。
+# 兩個都信，request.is_secure() 才對、API 分頁的 next 連結才會是 https://<網域>/api/...，不會露出 http://backend:8000。
+# backend 沒有對外開埠，這兩個標頭只會從 nginx／Next 進來；本機 dev（next dev → runserver）沒有 nginx，照舊走 http。
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
+# HSTS 只加在 https 的回應上（本機 http 不受影響）；不加 preload（撤不掉，見 LK-153〈邊界〉）
+SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "31536000"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+# check --deploy 不適用的警告（docker/entrypoint.sh 會列出其餘警告）：
+# - W008 SECURE_SSL_REDIRECT：http→https 轉址 Cloudflare 已做；Django 收到的都是站內 http（healthcheck、Next 伺服器端），開了會轉圈
+# - W021 SECURE_HSTS_PRELOAD：刻意不申請 preload 名單
+SILENCED_SYSTEM_CHECKS = ["security.W008", "security.W021"]
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],

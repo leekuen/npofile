@@ -69,6 +69,21 @@ docker compose exec -u app backend python manage.py createsuperuser   # 管理�
 主機不用開任何 port。HTTPS 由 Cloudflare 處理；Django 的登入 cookie 只走 HTTPS（`DJANGO_SECURE_COOKIES=true`），
 所以**登入、留言只能從 `https://網域` 測**，`http://127.0.0.1:8080` 看得到頁面但登不進去。
 
+## 後台加一道門：Cloudflare Access（LK-150）
+
+`/admin/` 前面再擋一層：沒通過 Cloudflare 身分確認（寄到管理員信箱的一次性碼）的人，連 Django 的登入頁都看不到。
+Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」，紀錄在後台「後台登入紀錄」。
+
+1. Cloudflare 後台左邊選 **Zero Trust**（第一次會請你取團隊名稱、選方案：選 Free）。
+2. **Access → Applications → Add an application → Self-hosted**。
+3. 名稱填「NPOFile 後台」；**Session Duration** 選 24 hours；**Public hostname**：subdomain `npofile`、domain `leekuen.com`、path `admin`。
+4. **Policy**：名稱「只有管理員」、Action **Allow**、Include 選 **Emails**，填管理員自己的信箱（可多個）。
+5. 登入方式用預設的 **One-time PIN**，存檔。
+6. 驗證：無痕視窗開 `https://<網域>/admin/`，應該先看到 Cloudflare 要你填信箱的頁面；
+   `curl -sI https://<網域>/admin/login/` 應該轉到 `*.cloudflareaccess.com`，不是 Django 的登入頁。
+
+排程、爬蟲、前台都不經過 `/admin/`，不受影響。之後要加管理員，改第 4 步的信箱清單。
+
 ## 匯入既有資料（從舊主機的備份）
 
 舊主機每天的備份是 `pg_dump --format=custom` 的檔案（`npofile-日期.dump`）。第一次啟動後：
@@ -129,6 +144,11 @@ docker compose up -d --build
 把權杖貼到 `.env` 的 `CLAUDE_CODE_OAUTH_TOKEN`，改完 `docker compose up -d`。之後每次爬取最多讀 `FINANCIAL_EXTRACT_MAX_PER_RUN` 份（預設 10），
 用的是訂閱額度、不另外付費；讀出的數字一律進待審核。確認讀得到：
 `docker compose exec -u app scheduler claude -p "回答 OK" --tools ""`（印出 OK 就通了）。
+AI 金鑰（`ANTHROPIC_API_KEY`、`CLAUDE_CODE_OAUTH_TOKEN`）只給 scheduler、不給對外的 backend（LK-155），
+所以要在 scheduler 裡試；後台「立即試跑」在 backend 跑，不會讀 AI。
+
+記憶體上限（LK-155）：backend、web 各 1g，scheduler 2g（`compose.yaml` 的 `mem_limit`）。
+容器被砍會自動重啟；查有沒有被砍：`docker inspect -f '{{.Name}} {{.State.OOMKilled}}' $(docker compose ps -q)`。
 
 ## 看紀錄
 
