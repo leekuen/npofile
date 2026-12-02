@@ -25,14 +25,16 @@ const SECURITY_HEADERS = [
 // - 字型：next/font 自己代管，同源；圖片：Logo、徽章都在同源 /api，data:／blob: 給內嵌小圖與預覽。
 const isDev = process.env.NODE_ENV === "development";
 const TURNSTILE = "https://challenges.cloudflare.com";
+// LK-163：Google 登入按鈕（GIS）的 script、樣式、iframe 與 FedCM 請求都在這個路徑下
+const GOOGLE_GSI = "https://accounts.google.com/gsi/";
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE}`,
-  "style-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE} ${GOOGLE_GSI}`,
+  `style-src 'self' 'unsafe-inline' ${GOOGLE_GSI}`,
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  `connect-src 'self' ${TURNSTILE}`,
-  `frame-src https://www.youtube-nocookie.com ${TURNSTILE}`,
+  `connect-src 'self' ${TURNSTILE} ${GOOGLE_GSI}`,
+  `frame-src https://www.youtube-nocookie.com ${TURNSTILE} ${GOOGLE_GSI}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -62,7 +64,11 @@ const nextConfig: NextConfig = {
   },
   // LK-93：/orgs 沒有頁面（組織頁在 /orgs/<統編>），轉到查資料庫；Next 會把原本的查詢參數一起帶過去
   redirects() {
-    return [{ source: "/orgs", destination: "/?mode=db", permanent: false }];
+    return [
+      { source: "/orgs", destination: "/?mode=db", permanent: false },
+      // LK-163：前台不再開放 Email 註冊，舊連結導到登入頁（?next= 會一起帶過去）
+      { source: "/register", destination: "/login", permanent: false },
+    ];
   },
   // 瀏覽器端的 /api/* 轉給 Django：同源，登入 cookie 與 CSRF 才會生效
   rewrites() {

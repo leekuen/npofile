@@ -1,13 +1,13 @@
 ---
 id: LK-163
 title: 留言改用 Google 帳號登入
-status: 待開發
+status: 開發中
 roles: [公眾／捐款人, 管理員／編輯]
-owner:
+owner: claude-lk163
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 ## 目的（要解決什麼問題）
@@ -73,7 +73,7 @@ LK-04 做的留言用「Email＋密碼」註冊，沒有寄信驗證，任何人
 
 ## 數字口徑
 
-不新增任何數字。
+不適用：不新增任何數字。
 
 ## 這次可能會弄壞什麼
 
@@ -93,7 +93,11 @@ LK-04 做的留言用「Email＋密碼」註冊，沒有寄信驗證，任何人
 - [ ] 公開留言 API 與 `auth/me` 以外的回應不含 Email、Google `sub`（自動化測試）。
 - [ ] `/register` 導到 `/login`；`auth/register`、`auth/login` 前台 API 不能用。
 - [ ] 沒設 `GOOGLE_CLIENT_ID` 時頁面不報錯、留言區顯示暫停說明。
-- [ ] W1～W5 各自檢查一次（W4：LK-153 若還沒上，記「未上線，不適用」並在 LK-153 票加註）。
+- [ ] W1 組織頁留言區：未登入看到 Google 按鈕、登入後能送出留言；四個分頁照常切換（手機寬度也看）。
+- [ ] W2 頁首：登入後顯示顯示名稱、登出後變回「登入」、換頁狀態不跑掉；手機版（<768px）頁首不跑版。
+- [ ] W3 Django 後台 `/admin/`：管理員密碼登入、留言審核、帳號停用照常；捐款人清單看得到「Google 登入」欄。
+- [ ] W4 資安標頭：LK-153 的 CSP（目前 Report-Only）放行 `https://accounts.google.com/gsi/`，登入頁 console 沒有 CSP 回報。
+- [ ] W5 免登入表單（資料有誤回報、組織貼連結、捐款回報）：未登入照樣送得出去。
 - [ ] 正式站 `https://npofile.leekuen.com` 用真的 Google 帳號登入一次（使用者本人操作，agent 不代輸入帳密）。
 
 ## 邊界（明確不做什麼）
@@ -110,3 +114,17 @@ LK-04 做的留言用「Email＋密碼」註冊，沒有寄信驗證，任何人
 - 這張會新增 `community` migration；AGY-01 不動資料庫，不會撞號，但合流前仍要看 stage 最新 migration 號。
 - 動 `web/*.tsx` 前先套 `ui-design` skill；登入按鈕用 Google 官方 GIS 按鈕（`https://accounts.google.com/gsi/client`），不自己畫。
 - LK-157 隱私權政策要補一段「用 Google 登入時收集哪些資料（Email、名字、Google 帳號識別碼）、用途、怎麼刪除」，這張上 prod 前要一起上或先補。
+- 2026-12-02 開發（claude-lk163）：
+  - Google 用戶端 ID（公開值，不是密碼）：`671691694665-cgp8mu3skpsh6uu91mc1fjkmdrl1fj68.apps.googleusercontent.com`。本機寫在 `server/.env` 的 `GOOGLE_CLIENT_ID` 與 `web/.env.local` 的 `NEXT_PUBLIC_GOOGLE_CLIENT_ID`（`web/.env.local` 加進 `WORKTREE_COPY_GLOBS`，開工作區會帶過去）；`.env.example` 只放空值。**正式機兩個都要設，而且前台要重新 build**（`NEXT_PUBLIC_*` 在 build 時寫進程式）。Google 專案目前是「測試」狀態，只有測試使用者能登入。
+  - 後端：`community/google_login.py`（`verify_oauth2_token` 驗簽章／aud／iss／期限，再自己檢查 `email_verified`）；`POST /api/auth/google`（手動 CSRF、`AuthThrottle` 每 IP 每分鐘 10 次）、`POST /api/auth/profile`（顯示名稱 1～30 字）；`auth/register`、`auth/login` 回 410。新表 `GoogleAccount`（migration `community/0007`）。Google 名字只放 session 給第一次預填，不進資料庫。
+  - **管理員帳號不能用 Google 登入**（is_staff／superuser 回 403）：前台與後台共用 Django session，放行等於繞過後台密碼與 LK-150 的鎖定。票上沒寫，agent 代決。
+  - 一個帳號只綁一個 Google 帳號；同 Email 的舊帳號已綁別的 Google 帳號時回 409，不搶。Google 那邊改 Email 時跟著 sub 走、更新存的 Email。
+  - LK-151 的「前台密碼登入失敗 5 次鎖帳號」隨密碼登入一起拿掉（測試改成 Google 登入每 IP 限次）。
+  - 前台：`google-sign-in.tsx`（GIS 官方按鈕，`ux_mode: popup`）、`display-name-form.tsx`、`login-panel.tsx`；`auth-form.tsx`、`app/register/page.tsx` 刪除，`/register` 用 `next.config.ts` redirect 到 `/login`（帶 `?next=`）。頁首只剩「登入」一顆；還沒設名字時顯示「設定名稱」。
+  - W4：LK-153 的 CSP 目前是 Report-Only，已放行 `https://accounts.google.com/gsi/`（script／style／connect／frame）；沒有設 COOP 標頭，不用改。改成正式 CSP 時要記得保留。
+  - 依賴：`server/requirements.txt` 加 `google-auth[requests]`（正式機 deploy.sh 會 `pip install -r`）。
+- 走查（真人眼看）W1 組織頁留言區（本機 3163，`next start`）：未登入看到 Google 按鈕＋「用 Google 帳號登入後才能留言」；用 Google 測試帳號的 session 進來 → 先出「設定顯示名稱」（預填 Google 名字）→ 儲存後出現留言框 → 送出顯示「審核中」；登出後看不到；後台核准後未登入看得到。手機寬 375 按鈕 311px 在卡片內。
+- 走查（真人眼看）W2 頁首：未登入只剩「登入」一顆；還沒設名字顯示「設定名稱」、設好後顯示名稱＋登出；`/register?next=…` 轉到 `/login?next=…`；手機寬 375 `/login` 頁首不跑版（整頁不橫向捲動）。
+- 走查（真人眼看）W3 後台 `/admin/`：本機測試管理員密碼登入成功；捐款人清單有「Google 登入」欄（測試帳號是、兩個舊帳號否）；留言「核准」動作成功（「已核准 1 則留言」）。
+- 走查（HTML 檢查）W4 `/login` 載入 Google 按鈕後 console 沒有任何 Content Security Policy 回報。
+- 走查（HTTP 腳本）W5 未登入 `POST /api/reports` 回 201；另外 `POST /api/auth/login` 回 410「請改用 Google 帳號登入」。

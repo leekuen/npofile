@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { AuthForm } from "@/components/auth-form";
+import { LoginPanel } from "@/components/login-panel";
 import { Card } from "@/components/ui";
 
 export const metadata: Metadata = { title: "登入" };
@@ -12,7 +12,7 @@ export default function LoginPage() {
       <h1 className="font-display text-2xl font-extrabold text-ink-900">登入</h1>
       <Card>
         <Suspense>
-          <AuthForm mode="login" />
+          <LoginPanel />
         </Suspense>
       </Card>
     </div>
