@@ -198,3 +198,11 @@ export function siteDatasetJsonLd(
     isBasedOn: sources.map((s) => ({ "@type": "CreativeWork", name: s.name, url: s.url })),
   };
 }
+
+/** 「引用與媒體」頁（LK-180）：WebPage＋麵包屑（首頁 › 引用與媒體） */
+export function citePageJsonLd(pageUrl: string, opts: { name: string; description: string }): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [webPageLd(pageUrl, opts), breadcrumbLd(pageUrl, [{ name: opts.name, path: "/cite" }])],
+  };
+}
