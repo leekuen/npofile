@@ -72,7 +72,7 @@ class OrganizationList(ListAPIView):
         # 揭露層級（鑽石級專頁用，LK-46）
         if (level := params.get("level", "").strip()).isdigit():
             qs = qs.filter(disclosure_level=int(level))
-        # 「金以上」這類下限篩選（查資料庫的層級下拉，LK-93）；level=0 就是只看未分級
+        # 「金以上」這類下限篩選（查資料庫的層級下拉，LK-93）；level=0 就是只看資料不足（沒到銅級）
         if (level_min := params.get("level_min", "").strip()).isdigit():
             qs = qs.filter(disclosure_level__gte=int(level_min))
         qs = category_api.filter_orgs(qs, params)

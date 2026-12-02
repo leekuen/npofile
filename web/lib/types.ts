@@ -200,7 +200,7 @@ export interface LevelLayer {
 
 export interface DisclosureLevels {
   level: number;
-  /** 未分級、銅、銀、金、鑽石 */
+  /** 資料不足、銅、銀、金、鑽石 */
   medal: string;
   name: string;
   max_level: number;

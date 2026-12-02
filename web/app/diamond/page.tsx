@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { LevelPenaltyNote } from "@/components/disclaimer-note";
 import { OrgRows, OrgSearchSkeleton } from "@/components/org-search";
 import { formatNumber } from "@/lib/format";
 import { ApiUnavailableError, listOrgs } from "@/lib/server-api";
@@ -63,6 +64,7 @@ async function DiamondList({ searchParams }: { searchParams: Promise<Record<stri
       <h2 id="diamond-list-title" className="text-sm text-ink-700">
         共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個組織
       </h2>
+      <LevelPenaltyNote />
       <OrgRows orgs={page.results} />
       {lastPage > 1 && (
         <nav aria-label="分頁" className="flex items-center justify-between text-sm">

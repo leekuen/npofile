@@ -4,6 +4,7 @@ import { type ReactNode, Suspense } from "react";
 import { LevelLadder } from "@/components/home-landing";
 import { PageHero } from "@/components/page-hero";
 import { Skeleton, TextLink } from "@/components/ui";
+import { LEVEL_DISCLAIMER, PENALTY_DISCLAIMER } from "@/lib/disclaimers";
 import { formatMoney } from "@/lib/format";
 import { ApiUnavailableError, getOpenData, getStats } from "@/lib/server-api";
 import { ReportForm } from "@/components/report-form";
@@ -218,7 +219,7 @@ async function AboutBody() {
           募款、勸募活動、捐款紀錄只收{window5}，比較有參考性，也讓頁面載入快。<strong className="font-semibold">裁罰紀錄全部年度都保留</strong>，不會因為時間過去而消失。
         </p>
         <p>
-          組織頁上的裁罰分成重大、一般、輕微三級：重大的不論多久以前都直接列出，近 5 年的一般也直接列出，輕微的與更早的一般收在「其他紀錄」裡。
+          組織頁上的裁罰分成重大、一般、輕微三級：重大的不論多久以前都直接列出，近 5 年的一般也直接列出，輕微的與更早的一般收在「其他紀錄」裡。裁罰紀錄{PENALTY_DISCLAIMER}。
           <TextLink href="/penalty-levels" className="ml-1">
             裁罰怎麼分級
           </TextLink>
@@ -228,7 +229,7 @@ async function AboutBody() {
       <Section id="score" title="揭露層級怎麼算">
         <p>
           揭露層級看組織在政府與公開來源上留下了多少看得到的資料，分銅、銀、金、鑽石四級，要依序達到：前一級達到了，下一級才算。
-          每一條都是站上查得到來源的資料，不收組織自己填的內容。層級不是好壞評等，也不代表本站背書；受裁罰不影響層級，另外標示。
+          每一條都是站上查得到來源的資料，不收組織自己填的內容。{LEVEL_DISCLAIMER}；受裁罰不影響層級，另外標示。
         </p>
         <div className="rounded-[1.25rem] bg-brand-900 px-5 pt-6 pb-5 md:px-8">
           <LevelLadder />
@@ -268,7 +269,7 @@ async function AboutBody() {
             ))}
           </ul>
         </div>
-        <p className="text-ink-600">還沒達到銅級的是「未分級」，多半是只有財政部名冊上的名稱與縣市。已註銷、撤銷或歇業的組織不分層級。群眾集資平台上的專案沒有政府的成果備查，不算勸募活動。</p>
+        <p className="text-ink-600">還沒達到銅級的是「資料不足」，多半只是本站還沒找到公開資料，只有財政部名冊上的名稱與縣市。已註銷、撤銷或歇業的組織不分層級。群眾集資平台上的專案沒有政府的成果備查，不算勸募活動。</p>
         <p>
           組織想知道怎麼升級、或想把揭露徽章貼到官網，請看 <TextLink href="/for-orgs">給非營利組織</TextLink>。
         </p>

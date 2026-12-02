@@ -7,6 +7,7 @@ import { orgPageJsonLd } from "@/lib/structured-data";
 import { absoluteUrl, PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
+import { LEVEL_DISCLAIMER } from "@/lib/disclaimers";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES } from "@/lib/sources";
@@ -51,6 +52,7 @@ import {
 import { PeerFunders } from "./peer-funders";
 import { SocialLinks } from "./org-updates";
 import { CiteCopy } from "./cite-copy";
+import { PenaltyNote } from "./disclaimer-note";
 import { PenaltyLevelTag } from "./penalty-level";
 import { Card, EmptyState, ErrorBox, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
 
@@ -374,7 +376,7 @@ function LevelNotes({ org }: { org: OrgDetail }) {
           </ul>
         </div>
       )}
-      <p className="text-xs text-ink-600">層級只代表公開了多少資料，不代表本站背書或評價；受裁罰紀錄不影響層級，另外標示。</p>
+      <p className="text-xs text-ink-600">{LEVEL_DISCLAIMER}；受裁罰紀錄不影響層級，另外標示。</p>
       {/* LK-42：給組織承辦人的入口（徽章與升級建議） */}
       <p>
         <TextLink href={`/orgs/${org.ubn}/kit`}>你是這個組織？取得徽章與升級建議</TextLink>
@@ -1422,6 +1424,8 @@ function PenaltiesTab({ org }: { org: OrgDetail }) {
           怎麼分級
         </Link>
       </p>
+      {/* LK-158：處分可能還在救濟中或已撤銷，旁邊就寫、並給被收錄的組織回報入口 */}
+      <PenaltyNote ubn={org.ubn} />
       {ordered.length > 0 ? (
         <ul className="space-y-3">
           {ordered.map((p) => (

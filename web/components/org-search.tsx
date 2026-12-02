@@ -8,6 +8,7 @@ import { PUBLIC_RAISED_HREF } from "@/lib/site";
 import type { OrgSummary } from "@/lib/types";
 
 import { CategoryBrowser, CategoryChip } from "./categories";
+import { LevelPenaltyNote } from "./disclaimer-note";
 import { PenaltyFilter } from "./penalty-filter";
 import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
@@ -31,7 +32,7 @@ const LEVEL_OPTIONS = [
   { value: "gte3", label: "金以上", api: { level_min: "3" } },
   { value: "gte2", label: "銀以上", api: { level_min: "2" } },
   { value: "gte1", label: "銅以上", api: { level_min: "1" } },
-  { value: "0", label: "未分級", api: { level: "0" } },
+  { value: "0", label: "資料不足", api: { level: "0" } },
 ];
 
 type Search = Record<string, string | string[] | undefined>;
@@ -238,13 +239,17 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
           </Link>
         ))}
       </div>
-      {/* LK-167：右欄與排序用的「公開募款」不是全部捐款 */}
-      <p className="text-xs text-ink-600">
-        「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
-        <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
-          說明
-        </TextLink>
-      </p>
+      <div className="space-y-1">
+        {/* LK-167：右欄與排序用的「公開募款」不是全部捐款 */}
+        <p className="text-xs text-ink-600">
+          「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
+          <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+            說明
+          </TextLink>
+        </p>
+        {/* LK-158：右欄的層級與裁罰旁邊就有中性說明 */}
+        <LevelPenaltyNote />
+      </div>
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82），不逐筆動 */}
       <Swap k={`${query.q}|${query.city}|${query.status}|${query.level}|${query.penalty}|${query.ptype}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
