@@ -1,7 +1,7 @@
 """組織的一句話摘要（LK-176）：跟前台 web/lib/org-seo.ts 的 orgSummarySentence（LK-79）逐字同一套寫法。
 
 輸入是組織頁 API（/api/orgs/<統編>）回應的形狀，只用其中幾個欄位：name、ubn、city、status、status_label、
-public_raised.total、grants[].amount、penalty_count_5y、penalty_major_count、penalties[].category／shown、updated_at。
+public_raised.total、grants[].amount、has_data、penalty_count_5y、penalty_major_count、penalties[].category／shown、updated_at。
 兩邊用同一份案例檔鎖住（server/orgs/tests/fixtures/org_summary_cases.json，前台 web/lib/org-seo.test.mts 也讀它）；
 改寫法要兩邊一起改。
 """
@@ -18,6 +18,18 @@ PENALTY_CATEGORY_LABELS = {
     "procurement": "政府採購停權",
     "subsidy_stop": "社福補助停止",
 }
+
+
+# 本站的裁罰來源有幾個（LK-183）：跟前台 web/lib/sources.ts 的 PENALTY_SOURCE_COUNT（DATA_SOURCES 標 penalty 的）同一個數，
+# 加裁罰來源兩邊一起改；共用案例檔（org_summary_cases.json）會擋住兩邊不一致
+PENALTY_SOURCE_COUNT = 6
+
+
+def no_penalty_text(has_data: bool) -> str:
+    """沒有直接顯示的裁罰時的說法（同前台 noPenaltyText）：查不到不等於沒有，寫查了幾個來源、不寫成斷言。"""
+    if has_data:
+        return f"本站查的 {PENALTY_SOURCE_COUNT} 個裁罰來源沒有近 5 年重大或一般紀錄"
+    return f"本站查的 {PENALTY_SOURCE_COUNT} 個裁罰來源都沒有找到紀錄"
 
 
 def money(value: int) -> str:
@@ -59,7 +71,7 @@ def penalty_text(org: dict) -> str:
     count = org["penalty_count_5y"]
     major = org["penalty_major_count"]
     if count <= 0:
-        return "近 5 年沒有重大或一般裁罰紀錄"
+        return no_penalty_text(bool(org.get("has_data")))
     category = penalty_category_text(shown_penalty_categories(org.get("penalties") or []))
     text = f"{penalty_level_text(count, major)}{f'（{category}）' if category else ''}"
     return f"裁罰紀錄{text}" if major > 0 else f"近 5 年裁罰紀錄{text}"
