@@ -211,6 +211,11 @@ MOENV_API_KEY = os.environ.get("MOENV_API_KEY", "")
 # 前台 NEXT_PUBLIC_GOOGLE_CLIENT_ID 設同一個值；沒設 → 前台不顯示登入按鈕、留言暫停，/api/auth/google 回 503
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 
+# 免登入表單的真人驗證（LK-152，Cloudflare Turnstile）：資料回報、組織提交報告網址、捐贈資料提供。
+# 兩個都設才驗；任一個沒設（本機開發、測試）就跳過。前台 NEXT_PUBLIC_TURNSTILE_SITE_KEY 設同一個 site key。
+TURNSTILE_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "")
+TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "")
+
 # 新的資料回報寄 Email 給管理員（LK-99）：REPORT_NOTIFY_EMAIL（逗號分隔）與 EMAIL_HOST 都有設才寄
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
 # 開放資料下載檔放的資料夾（LK-175）：scheduler 每天用 export_open_data 產生，backend 在 /api/open-data 底下讀（前台 /data/* 轉過來）。
