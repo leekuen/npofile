@@ -16,13 +16,10 @@ export type ApiEndpoint = {
 // JSON 推出來的型別是各端點的聯集（query 的鍵各不相同），形狀由後端測試對 openapi.json 驗過
 export const API_ENDPOINTS = docs.endpoints as unknown as ApiEndpoint[];
 
-/** 照貼就能跑的 curl：查詢字有中文時用 --data-urlencode，交給 curl 編碼，不用自己轉 %E5… */
+/** 照貼就能跑的 curl。中文查詢字先編碼成 %E5…：Windows 的 curl 會把指令裡的中文轉成 Big5 送出，查不到東西 */
 export function curlCommand(base: string, example: ApiEndpoint["example"]): string {
   const url = `${base}${example.path}`;
   const entries = Object.entries(example.query);
   if (!entries.length) return `curl ${url}`;
-  if (entries.every(([k, v]) => /^[\x21-\x7e]*$/.test(k + v))) {
-    return `curl "${url}?${new URLSearchParams(entries).toString()}"`;
-  }
-  return `curl -G ${url} ${entries.map(([k, v]) => `--data-urlencode "${k}=${v}"`).join(" ")}`;
+  return `curl "${url}?${new URLSearchParams(entries).toString()}"`;
 }

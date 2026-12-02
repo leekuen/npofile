@@ -8,14 +8,14 @@ test("沒有參數就是網址本身", () => {
   assert.equal(curlCommand("https://x.org", { path: "/api/v1/stats", query: {} }), "curl https://x.org/api/v1/stats");
 });
 
-test("英數參數直接接在網址後面，中文交給 --data-urlencode", () => {
+test("參數接在網址後面，中文先編碼（Windows 的 curl 不會自己轉 UTF-8）", () => {
   assert.equal(
     curlCommand("https://x.org", { path: "/api/v1/donors", query: { kind: "company" } }),
     'curl "https://x.org/api/v1/donors?kind=company"',
   );
   assert.equal(
     curlCommand("https://x.org", { path: "/api/v1/orgs", query: { q: "家扶" } }),
-    'curl -G https://x.org/api/v1/orgs --data-urlencode "q=家扶"',
+    'curl "https://x.org/api/v1/orgs?q=%E5%AE%B6%E6%89%B6"',
   );
 });
 

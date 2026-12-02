@@ -33,16 +33,17 @@ const ERRORS = [
 ] as const;
 
 function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[0.85em] text-ink-900">{children}</code>;
+  return <code className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[0.85em] break-all text-ink-900">{children}</code>;
 }
 
-/** 程式碼區：長的一行左右捲動，不換行（curl 指令換行就不能照貼） */
+/** 程式碼區：長的一行左右捲動，不換行（curl 指令換行就不能照貼）。
+ * contain:inline-size：不讓長的那一行把整頁撐寬（手機上會整頁變寬、頁首只剩半邊） */
 function CodeBlock({ children, label }: { children: string; label: string }) {
   return (
     <pre
       aria-label={label}
       tabIndex={0}
-      className="overflow-x-auto rounded-lg bg-ink-900 px-4 py-3 font-mono text-xs leading-6 whitespace-pre text-ink-50 sm:text-[0.8rem]"
+      className="overflow-x-auto rounded-lg bg-ink-900 [contain:inline-size] px-4 py-3 font-mono text-xs leading-6 whitespace-pre text-ink-50 sm:text-[0.8rem]"
     >
       <code>{children}</code>
     </pre>
@@ -68,7 +69,7 @@ function Endpoint({ e }: { e: ApiEndpoint }) {
           {e.params.map((p) => (
             <div key={p.name} className="contents">
               <dt className="font-mono text-ink-900">{p.name}</dt>
-              <dd className="text-ink-700">{p.desc}</dd>
+              <dd className="break-all text-ink-700">{p.desc}</dd>
             </div>
           ))}
         </dl>
@@ -157,11 +158,11 @@ export default function DevelopersPage() {
         <p>
           錯誤一律回 <Code>{'{"error": {"code", "message"}}'}</Code>，程式請依 <Code>code</Code> 判斷。
         </p>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto [contain:inline-size]">
           <table className="w-full min-w-[32rem] text-left text-sm">
             <thead className="border-b border-ink-300 text-ink-700">
               <tr>
-                <th className="py-2 pr-4 font-semibold">狀態碼</th>
+                <th className="py-2 pr-4 font-semibold whitespace-nowrap">狀態碼</th>
                 <th className="py-2 pr-4 font-semibold">code</th>
                 <th className="py-2 font-semibold">什麼時候</th>
               </tr>
