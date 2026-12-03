@@ -16,6 +16,7 @@ import type {
   OpenData,
   OrgDetail,
   OrgShareCard,
+  OrgSuggestion,
   OrgSummary,
   Page,
   Stats,
@@ -84,6 +85,16 @@ export async function listOrgs(query: OrgQuery) {
   const page = await get<Page<OrgSummary>>(`/api/orgs?${params}`);
   // 頁碼超出範圍時 DRF 回 404，當成空結果
   return page ?? { count: 0, next: null, previous: null, results: [] };
+}
+
+/** 搜尋零結果時的「你可能在找」（LK-204）：放寬比對最多 5 筆；讀不到就當沒有，不擋整頁 */
+export async function getOrgSuggestions(q: string): Promise<OrgSuggestion[]> {
+  try {
+    const d = await get<{ results: OrgSuggestion[] }>(`/api/orgs-suggest?${new URLSearchParams({ q })}`);
+    return d?.results ?? [];
+  } catch {
+    return [];
+  }
 }
 
 // 同一次請求裡 generateMetadata 與頁面都要讀（LK-79）：用 React cache 只打一次後端

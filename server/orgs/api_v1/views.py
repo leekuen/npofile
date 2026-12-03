@@ -226,11 +226,7 @@ class OrgList(V1View):
         qs = Organization.objects.all()
         q = name_search.query_of(params)
         if q:
-            qs = name_search.alias_folded(qs, "name")
-            cond = name_search.contains("name", q) | name_search.alias_contains(q)
-            if re.fullmatch(r"\d{8}", q):
-                cond |= Q(ubn=q)
-            qs = qs.filter(cond).annotate(alias_exact=name_search.alias_exact(q))
+            qs = name_search.search(qs, q)  # 同查資料庫（LK-204）
         if county := params.get("county", "").strip():
             qs = qs.filter(city=county)
         if category := params.get("category", "").strip():
