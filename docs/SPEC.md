@@ -61,7 +61,7 @@
 | 近期動態（官網文章與社群帳號） |  | ✅ 已完成 | 組織頁「做了什麼」最後一區：官網「最新消息」近 12 個月最多 5 則（標題、日期、原文前 60 字、原文連結，不存圖片）、YouTube 最新影片（訪客按了才載入）、Facebook／Instagram／YouTube 帳號連結；基本資料多「社群」；每則可「申請移除」；每週六抓（LK-69） |
 | 近期新聞（組織相關報導連結） |  | ✅ 已完成 | 中央社、自由時報 RSS 依組織名稱自動比對，只存標題、媒體、日期、連結；組織頁摘要下「近期新聞」、後台可隱藏單則；白天每 2 小時抓、夜間爬取沒跑完也照抓（LK-55、LK-60；推薦卡由 LK-52 接） |
 | 受捐款趨勢折線圖（近 5 年） |  | ✅ 已完成 | 組織頁「募款與捐款人」最上面：公益勸募、群眾集資、政府補助三條線，不相加（LK-33） |
-| 讓 AI 與搜尋引擎找得到（GEO） |  | ✅ 已完成 | robots.txt 放行 AI 爬蟲、sitemap.xml（固定頁＋有資料的組織頁）、llms.txt、組織頁專屬標題描述與 canonical、NGO／WebSite 結構化資料、組織頁一句話摘要（LK-79）；第二輪 sitemap、結構化資料、Markdown 版、IndexNow（LK-148）；公開唯讀 API v1 `/api/v1/*`＋OpenAPI＋文件頁 `/developers`（LK-176）；開放資料 `/data`：每天 06:45 匯出 7 個資料集 CSV／JSON＋zip、/about Dataset 加 distribution（LK-175）；引用與媒體頁 `/cite`、徽章連結帶 utm 與後台「徽章帶來」（LK-180）；Wikidata 研究與提案草稿 `docs/research/wikidata.md`（LK-179，不對外投稿） |
+| 讓 AI 與搜尋引擎找得到（GEO） |  | ✅ 已完成 | robots.txt 放行 AI 爬蟲、sitemap.xml（固定頁＋有資料的組織頁）、llms.txt、組織頁專屬標題描述與 canonical、NGO／WebSite 結構化資料、組織頁一句話摘要（LK-79）；第二輪 sitemap、結構化資料、Markdown 版、IndexNow（LK-148）；公開唯讀 API v1 `/api/v1/*`＋OpenAPI＋文件頁 `/developers`（LK-176）；給 AI 助理的 MCP 伺服器 `/mcp`（LK-178）；開放資料 `/data`：每天 06:45 匯出 7 個資料集 CSV／JSON＋zip、/about Dataset 加 distribution（LK-175）；引用與媒體頁 `/cite`、徽章連結帶 utm 與後台「徽章帶來」（LK-180）；Wikidata 研究與提案草稿 `docs/research/wikidata.md`（LK-179，不對外投稿） |
 | 新聞室（網站自己發的新聞稿） |  | ✅ 已完成 | 後台「新聞稿」寫稿、草稿／已發布／撤回，「新聞室設定」標準簡介與媒體聯絡；前台 `/press` 列表＋Logo 下載＋標準簡介複製＋聯絡、`/press/<代稱>` 單篇（NewsArticle 結構化資料）、`/press/feed.xml` RSS；sitemap、IndexNow、llms.txt、頁尾、/cite 接上；只有已發布的公開（LK-189） |
 | 前台視覺一致性 |  | ✅ 完成 | 共用 surface／PageHeader／Stat，各頁重排、用字統一「近 5 年」（LK-34） |
 | 前台動態與資料圖像化 |  | 🚧 待使用者確認 | 數字數上來、長條與折線長出來、揭露層級進度、財務摘要長條（LK-50） |
@@ -401,6 +401,7 @@
 
 | 日期 | 變更內容 | 對應功能 | 原因 / 來源 | 狀態 |
 |------|----------|----------|-------------|------|
+| 2026-12-03 | 給 AI 助理的 MCP 伺服器 `https://npofile.leekuen.com/mcp`：Streamable HTTP、無狀態、唯讀、不用登入；工具 search_organizations（最多 10 筆，多的附網站搜尋網址）、get_organization（內容同 `/orgs/<統編>/summary.md`）、search_donors、get_donor（只有企業與團體）、list_categories，全部 readOnlyHint；每個結果附資料日期、來源連結與「以原機關公告為準、公開募款不是全部收入」；資料一律經 API v1（同口徑），每次工具呼叫算一次 v1 限次（依訪客真實 IP），超過回「請稍後再試」；查無統編回中文訊息。/developers 加「給 AI 助理（MCP）」段落（網址、Claude 與 ChatGPT 加入步驟、例句），llms.txt 加 MCP 網址，/cite「拿資料」打開 MCP 連結。前台新增套件 @modelcontextprotocol/sdk 1.32.2、zod 4.6.7；不登到任何 MCP 目錄 | 讓 AI 與搜尋引擎找得到（GEO） | SEO／GEO 第三階段（LK-178；使用者 2026-12-02 全部同意） | 🚧 |
 | 2026-12-03 | 組織頁捐款出口改照資訊順序擺：首屏徽章列最前面加「現在合法募款中・N 案」（點了捲到下方捐款區）、動作列最前面放「去官網捐款」按鈕；LK-186 的捐款區（許可文號、期間、收據抬頭提醒）從身分帶移到分頁內容之後、常見問答之前，規則不變 | 3.3 | 使用者回報捐款卡插在首屏很怪：看紀錄之前就叫人捐、把層級與數字擠到第二屏（LK-200） | 🚧 |
 | 2026-12-03 | 清冊網址逐站讀法：後台清冊網址可選站別讀法，補讀台新、張榮發慈善、國泰、富邦、張榮發基金會、冠德玉山、林芳郁、金鴻、統一、玉山文教 10 家（玉山志工同頁也設，文教的清冊記回文教）；起始清單 36 家讀得進的從 15 家到 24 家 | 3.5 | LK-111 只有 14 家讀得進，驗收要 30 家（LK-124；條件使用者 2026-12-02 授權照建議執行） | ✅ |
 | 2026-12-02 | 資料庫備份加密後異地保存到 Cloudflare R2（rclone crypt、留 30 天、上傳失敗記在後台「資料庫備份」紀錄）；拿回與還原步驟寫進部署文件 | 4 | 稽核：正式機的備份只在同一台、從沒有異地備份，備份含會員 Email（LK-161） | 🚧 |

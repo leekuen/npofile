@@ -22,6 +22,7 @@ const TOC = [
   ["errors", "錯誤碼"],
   ["versioning", "版本承諾"],
   ["open-data", "整批資料"],
+  ["mcp", "給 AI 助理（MCP）"],
 ] as const;
 
 const ERRORS = [
@@ -85,8 +86,16 @@ function Endpoint({ e }: { e: ApiEndpoint }) {
   );
 }
 
+// LK-178：可以在 AI 助理裡問的例句
+const MCP_EXAMPLES = [
+  "臺北市兒少領域，近 5 年公開募款最多的是哪幾個組織？",
+  "均一平台教育基金會有沒有被裁罰？",
+  "台積電近 5 年捐給哪些組織？",
+] as const;
+
 export default function DevelopersPage() {
   const base = absoluteUrl("/api/v1/");
+  const mcp = absoluteUrl("/mcp");
   const spec = absoluteUrl("/api/v1/openapi.json");
   return (
     <DocPage
@@ -194,6 +203,27 @@ export default function DevelopersPage() {
             開放資料
           </TextLink>
           （CSV、JSON，每天更新），不必一頁一頁打 API。
+        </p>
+      </DocSection>
+
+      <DocSection id="mcp" title="給 AI 助理（MCP）">
+        <p>
+          把下面的網址加進 Claude、ChatGPT 這類支援 MCP 的 AI 助理，它回答時就能查本站的即時資料，並附上組織頁連結。不用登入、只能讀。
+        </p>
+        <CodeBlock label="MCP 伺服器網址">{mcp}</CodeBlock>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>Claude：設定 → 連接器 → 新增自訂連接器，名稱填「NPOFile」，網址貼上面那一行。</li>
+          <li>ChatGPT：設定 → 應用程式與連接器 → 進階設定，開啟開發者模式 → 建立連接器，網址貼上面那一行，驗證方式選「不需要」。</li>
+          <li>其他支援遠端 MCP（Streamable HTTP）的工具：伺服器網址同上，不用金鑰。</li>
+        </ul>
+        <p>可以這樣問：</p>
+        <ul className="list-disc space-y-2 pl-5">
+          {MCP_EXAMPLES.map((q) => (
+            <li key={q}>{q}</li>
+          ))}
+        </ul>
+        <p>
+          可用的查詢：搜尋組織、查組織資料（內容同組織頁的 Markdown 版）、搜尋捐款企業與團體、查捐款企業、領域清單。每次查詢算進上面的限次；本站只列事實，不替組織打分數或背書。
         </p>
       </DocSection>
     </DocPage>

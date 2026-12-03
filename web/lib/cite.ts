@@ -58,10 +58,9 @@ export const PENALTY_NOTE = "裁罰紀錄照主管機關公告的內容呈現。
 /** 揭露層級那一條：同 /terms 的說明 */
 export const LEVEL_NOTE = "揭露層級只代表組織在公開來源上留下多少看得到的資料，不是好壞評等，也不代表本站背書。";
 
-/** 「拿資料」段落的連結。還沒上線的不放連結：live 為 false 的整列不顯示（現在三列都沒上線，所以只剩 Markdown 版那句）。
- *  LK-175（開放資料 /data）、LK-176（API /developers）、LK-178（MCP）合流後，把 href 與 what 填上、live 改 true。 */
+/** 「拿資料」段落的連結。還沒上線的不放連結：live 為 false 的整列不顯示。 */
 export const CITE_DATA_LINKS: { key: "data" | "api" | "mcp"; label: string; what: string; href: string; live: boolean }[] = [
   { key: "data", label: "開放資料", what: "整包 CSV／JSON 下載，每天更新，CC BY 4.0", href: "/data", live: true },
   { key: "api", label: "API", what: "唯讀 API v1 與 OpenAPI 規格，不用申請金鑰", href: "/developers", live: true },
-  { key: "mcp", label: "MCP", what: "", href: "", live: false },
+  { key: "mcp", label: "MCP", what: "讓 Claude、ChatGPT 等 AI 助理直接查本站資料，不用登入", href: "/developers#mcp", live: true },
 ];
