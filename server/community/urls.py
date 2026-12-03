@@ -8,6 +8,7 @@ urlpatterns = [
     path("auth/register", views.gone, name="auth-register"),
     path("auth/login", views.gone, name="auth-login"),
     path("auth/google", views.google_auth, name="auth-google"),
+    path("auth/google/redirect", views.google_auth_redirect, name="auth-google-redirect"),
     path("auth/profile", views.profile, name="auth-profile"),
     path("auth/logout", views.logout_view, name="auth-logout"),
     path("orgs/<str:ubn>/comments", views.org_comments, name="org-comments"),
