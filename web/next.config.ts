@@ -39,6 +39,10 @@ const CSP_REPORT_ONLY = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+  // LK-202：違規送回本站收集（後台「CSP 違規回報」），看一段時間沒有誤擋再改正式。
+  // report-to 給新瀏覽器（配下面的 Reporting-Endpoints），report-uri 給還不支援的。
+  "report-uri /api/csp-report",
+  "report-to csp",
 ].join("; ");
 
 const nextConfig: NextConfig = {
@@ -58,7 +62,11 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: [...SECURITY_HEADERS, { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY }],
+        headers: [
+          ...SECURITY_HEADERS,
+          { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY },
+          { key: "Reporting-Endpoints", value: 'csp="/api/csp-report"' },
+        ],
       },
     ];
   },

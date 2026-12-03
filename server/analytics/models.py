@@ -67,3 +67,29 @@ class SearchQuery(models.Model):
 
     def __str__(self):
         return f"{self.day} {self.query}（{self.result_count}）"
+
+
+class CspReport(models.Model):
+    """瀏覽器回報的 CSP 違規（LK-202），拿來判斷 Report-Only 能不能改成正式擋（LK-153 驗收第 3 條）。
+
+    只存「哪條規則、被擋的來源網域、哪一頁」，同一天同一組合只留一列、累加次數；
+    不存 IP、瀏覽器資訊、完整網址（被擋的網址只留 scheme＋網域，頁面只留路徑，查詢參數都不存）。
+    """
+
+    day = models.DateField("日期", db_index=True)
+    directive = models.CharField("違反的規則", max_length=40)
+    blocked = models.CharField("被擋的來源", max_length=200)
+    page = models.CharField("頁面", max_length=200)
+    count = models.PositiveIntegerField("次數", default=1)
+    last_seen = models.DateTimeField("最後一次", auto_now=True)
+
+    class Meta:
+        verbose_name = "CSP 違規回報"
+        verbose_name_plural = "CSP 違規回報"
+        ordering = ["-day", "-count"]
+        constraints = [
+            models.UniqueConstraint(fields=["day", "directive", "blocked", "page"], name="uniq_csp_report_per_day"),
+        ]
+
+    def __str__(self):
+        return f"{self.day} {self.directive} {self.blocked}（{self.count}）"
