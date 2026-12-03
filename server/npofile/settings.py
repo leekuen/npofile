@@ -239,10 +239,6 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "") or EMAIL_HOST_USER or "webmaster@localhost"
-# 關注組織通知信（LK-187）：同一個 SMTP，一次排程最多寄幾封（Gmail 個人帳號每天約 500 封，留額度給資料回報信）；
-# 每週彙整在星期幾寄（0＝週一）
-WATCH_NOTIFY_MAX_PER_RUN = int(os.environ.get("WATCH_NOTIFY_MAX_PER_RUN", "200"))
-WATCH_WEEKLY_WEEKDAY = int(os.environ.get("WATCH_WEEKLY_WEEKDAY", "0"))
 FINANCIAL_EXTRACT_MODEL = os.environ.get("FINANCIAL_EXTRACT_MODEL", "claude-opus-5-5")
 # 只限本機開發：沒有 API 金鑰時用自己的 Claude Code 權杖（`claude setup-token`）跑 `claude -p`。正式站不要設（LK-160）。
 # FINANCIAL_EXTRACT_MAX_PER_RUN：每次爬取最多讀幾份財報 PDF，API 與權杖都適用（0＝不限）

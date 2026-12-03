@@ -36,7 +36,6 @@ import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { OrgTabs } from "./org-tabs";
-import { FollowButton } from "./follow-button";
 import { RecommendCardButton } from "./recommend-card-modal";
 import { canRecommendOrg } from "@/lib/recommend-card";
 import { financeFigures, latestContributions, raisedByYear } from "@/lib/org-highlights";
@@ -177,7 +176,6 @@ export async function OrgDetailView({
             {/* 首屏只放出口；許可文號、收據提醒在分頁內容之後的捐款區（LK-200） */}
             <div className="flex flex-wrap items-start gap-2 pt-0.5">
               <OrgGiveButton org={org} />
-              <FollowButton ubn={org.ubn} />
               {canRecommendOrg(org) && <RecommendCardButton ubn={org.ubn} orgName={org.name} />}
             </div>
             {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
