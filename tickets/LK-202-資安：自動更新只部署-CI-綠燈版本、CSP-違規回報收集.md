@@ -88,4 +88,4 @@ updated: 2026-12-04
   - 正式機 00:37 自動更新完成（舊 updater，不看 CI）；隨後手動 `docker compose --profile autoupdate up -d --build updater`：容器有 curl、`AUTO_UPDATE_REQUIRE_CI=1`，log「開始：每 300 秒檢查 origin/prod」。
   - 走查（HTTP 腳本）W1（部分）在 updater 容器內跑 `commit_ci`：origin＝公開 https 網址，CI 跑的當下回 pending（判斷正確）。下一次推 prod 時看 log 出現「CI 還沒跑完，等綠燈再更新」後才更新，才算 W1 走完。
   - 走查（HTTP 腳本）W2 正式站 `curl -I /` 有 `reporting-endpoints: csp="/api/csp-report"`；`POST /api/csp-report`（自測一筆，被擋來源 `https://lk202-selftest.invalid`）回 204。後台列表會看到這筆自測，90 天後自動清。
-  - prod 另有既存狀況（非 LK-202）：`makemigrations --check` 顯示 community 尚有「刪 WatchEvent 等」的變更沒有 migration（LK-196 刪模型那段），stage 上的情況未查。
+  - 附註（非 LK-202）：`makemigrations --check` 會列 community 刪 Follow／WatchEvent 等的變更，是 LK-196 刻意不寫砍表 migration（案主 2026-12-03 同意空表留著），不是漏掉。
