@@ -5,8 +5,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from npofile import ratelimit
-from npofile.ratelimit import PageViewThrottle, SearchQueryThrottle
+from npofile.ratelimit import CspReportThrottle, PageViewThrottle, SearchQueryThrottle
 
+from . import csp
 from .tracking import record, record_search
 
 MAX_BODY = 2048
@@ -40,4 +41,13 @@ def search_query(request):
     """前台關鍵字搜尋出結果後送一次（LK-182）：{q, count}。不管記或不記都回 204。"""
     if len(request.body) <= MAX_BODY and ratelimit.check(SearchQueryThrottle, request) is None:
         record_search(request, _json_body(request))
+    return HttpResponse(status=204)
+
+
+@csrf_exempt  # 瀏覽器自己送的回報，帶不了 CSRF token；只收不吐
+@require_POST
+def csp_report(request):
+    """瀏覽器的 CSP 違規回報（LK-202）。不管記或不記都回 204。"""
+    if len(request.body) <= csp.MAX_BODY and ratelimit.check(CspReportThrottle, request) is None:
+        csp.record_reports(request, csp.parse_body(request.body))
     return HttpResponse(status=204)

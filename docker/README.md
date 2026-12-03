@@ -108,6 +108,13 @@ docker compose start backend web scheduler
   或 `manage.py crawl`、`run_crawl_requests` 在跑時，重建會把它砍掉，所以延後到下一輪再看，log 寫
   「有新版，但排程工作還在跑，先不更新」。每晚的爬蟲常跑到早上，這段時間推的 `prod` 會等它跑完才上線。
   最多等 12 小時（`AUTO_UPDATE_MAX_WAIT`，秒），超過就照樣更新。急著上線又不在乎中斷：手動更新（見下）。
+- **只部署 CI 綠燈的版本**（LK-202）：有新版時先問 GitHub 那個 commit 的 CI（公開 repo 不用金鑰）。
+  還在跑 → log「CI 還沒跑完，等綠燈再更新」；沒過 → 「CI 沒過，不更新」（修好推新版、或在 GitHub 重跑通過就會更新；
+  ARM 抓不到套件這類偶發失敗用 `gh run rerun --failed`）；GitHub 不通 → 先不更新、下次再試。
+  這段新提交都沒動到 CI 會跑的路徑（例如只改票）就不用等 CI。急用或 GitHub 長時間不通時，
+  `.env` 設 `AUTO_UPDATE_REQUIRE_CI=0` 再 `docker compose up -d updater` 暫時關掉。
+  改了 `docker/auto-update.sh` 或 `updater.Dockerfile` 後，updater 不會重建自己：要手動
+  `docker compose --profile autoupdate up -d --build updater` 才生效。
 - 看它在做什麼：`docker compose logs -f updater`。
 - **不要在這台上直接改程式檔**（`.env` 與資料夾不算）：本機有改過的檔案或跟 `prod` 分岔時，它會停下來不更新、在 log 裡說原因。
   要還原成 GitHub 上的版本：`git fetch origin && git reset --hard origin/prod`。
