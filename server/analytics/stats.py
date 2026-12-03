@@ -72,6 +72,14 @@ def badge_referrals(qs, limit: int = 10) -> dict:
     return {"total": badge.count(), "rows": rows, "unknown": badge.filter(referrer_host="").count()}
 
 
+def utm_sources(qs, limit: int = 15) -> list:
+    """utm 來源（LK-201）：落地網址帶的 utm_source 依值分組，前 limit 名（空白不列）。
+    例：IG 貼文逐篇的 ig-devlog-01、個人主頁連結、徽章的 npofile-badge。"""
+    return list(
+        qs.exclude(utm_source="").values("utm_source").annotate(n=Count("id")).order_by("-n", "utm_source")[:limit]
+    )
+
+
 COUNTRY_NAMES = {
     "TW": "台灣", "HK": "香港", "MO": "澳門", "CN": "中國", "JP": "日本", "KR": "韓國",
     "SG": "新加坡", "MY": "馬來西亞", "TH": "泰國", "VN": "越南", "PH": "菲律賓", "ID": "印尼",
@@ -151,6 +159,7 @@ def summary(days: int) -> dict:
     direct = qs.filter(referrer_host="").count()
     ai = ai_referrals(qs)
     badge = badge_referrals(qs)
+    utm = utm_sources(qs)
 
     # LK-134 訪客地區：國家按瀏覽數；城市連同國家一起列（同名城市不混）
     countries = list(
@@ -191,6 +200,7 @@ def summary(days: int) -> dict:
         "views": views,
         "ai": ai,
         "badge": badge,
+        "utm": utm,
         "search": search_terms(start_day),
         "visitors": visitors,
         "per_visitor": round(views / visitors, 1) if visitors else 0,
