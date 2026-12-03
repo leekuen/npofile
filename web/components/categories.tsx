@@ -3,6 +3,9 @@ import Link from "next/link";
 import { formatNumber } from "@/lib/format";
 import type { CategoryTag, OrgCategories, Taxonomy } from "@/lib/types";
 
+/** 依名稱推測的分類（含服務對象）共用同一句，各處重複使用、改字只改這裡（LK-198） */
+export const INFERRED_CATEGORY_NOTE = "依名稱推測，可能有誤";
+
 /** 推測的分類用虛線框＋「推測」字樣，跟官方分得出來（不只靠顏色）。 */
 export function CategoryChip({ tag, link = true }: { tag: CategoryTag; link?: boolean }) {
   const inferred = tag.source === "inferred";
@@ -24,7 +27,7 @@ export function CategoryChip({ tag, link = true }: { tag: CategoryTag; link?: bo
       href={`/categories/${tag.code}`}
       // LK-101：手機上每顆標籤至少 44px 高的點擊區（md 以上還原原本高度，外觀不變）
       className={`${cls} min-h-[44px] md:min-h-0 hover:underline`}
-      title={inferred ? "依名稱推測，可能有誤" : "官方勸募用途"}
+      title={inferred ? INFERRED_CATEGORY_NOTE : "官方勸募用途"}
     >
       {body}
     </Link>

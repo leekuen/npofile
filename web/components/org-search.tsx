@@ -8,7 +8,7 @@ import { filterCount, filterToggleLabel, isSearching } from "@/lib/search-filter
 import { PUBLIC_RAISED_HREF } from "@/lib/site";
 import type { OrgSummary } from "@/lib/types";
 
-import { CategoryBrowser, CategoryChip } from "./categories";
+import { CategoryBrowser, CategoryChip, INFERRED_CATEGORY_NOTE } from "./categories";
 import { CollapsibleFilters } from "./collapsible-filters";
 import { LevelPenaltyNote } from "./disclaimer-note";
 import { PenaltyFilter } from "./penalty-filter";
@@ -106,13 +106,13 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
     query.q && { label: `關鍵字：${query.q}`, clear: { q: "" } },
     fieldNode && { label: fieldNode.label, clear: { field: "", sub: "" } },
     subNode && { label: `${fieldNode!.label} › ${subNode.label}`, clear: { sub: "" } },
-    targetNode && { label: `服務對象：${targetNode.label}`, clear: { target: "" } },
+    targetNode && { label: `服務對象：${targetNode.label}`, clear: { target: "" }, inferred: true },
     query.city && { label: query.city, clear: { city: "" } },
     query.status && { label: statusLabel[query.status] ?? query.status, clear: { status: "" } },
     levelOption && { label: `層級：${levelOption.label}`, clear: { level: "" } },
     penaltyOption && { label: penaltyOption.chip, clear: { penalty: "", ptype: "" } },
     ptypeOption && { label: `裁罰類型：${ptypeOption.label}`, clear: { ptype: "" } },
-  ].filter(Boolean) as { label: string; clear: Partial<OrgQuery> }[];
+  ].filter(Boolean) as { label: string; clear: Partial<OrgQuery>; inferred?: boolean }[];
 
   const current = Number(query.page) || 1;
   const lastPage = Math.max(1, Math.ceil(page.count / PAGE_SIZE));
@@ -186,6 +186,8 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
                   </option>
                 ))}
               </select>
+              {/* LK-198：服務對象是依名稱猜的，跟其他官方篩選條件不同，要讓人看得到、不是只有 hover 才知道 */}
+              <span className="mt-1 block text-xs text-ink-500">{INFERRED_CATEGORY_NOTE}</span>
             </label>
             <label className="text-sm">
               <span className="sr-only">揭露層級</span>
@@ -247,9 +249,11 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
             key={c.label}
             href={href(query, { ...c.clear, page: "1" })}
             className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-brand-900 hover:border-brand-400"
-            aria-label={`移除條件：${c.label}`}
+            aria-label={`移除條件：${c.label}${c.inferred ? `（${INFERRED_CATEGORY_NOTE}）` : ""}`}
+            title={c.inferred ? INFERRED_CATEGORY_NOTE : undefined}
           >
             {c.label}
+            {c.inferred && <span className="text-xs text-ink-500">推測</span>}
             <span aria-hidden className="text-ink-500">
               ×
             </span>
