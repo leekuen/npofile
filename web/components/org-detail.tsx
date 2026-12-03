@@ -99,7 +99,7 @@ export async function OrgDetailView({
   }
   if (!org) notFound();
 
-  // 分頁列（LK-104）：有資料的標筆數、沒資料的變淡（仍可點）；裁罰筆數照舊紅色
+  // 分頁列（LK-104／LK-197）：有資料的標筆數；沒資料的不列進分頁列，但網址仍可直接訪問（見下方 OrgTabs 的 filter）；裁罰筆數照舊紅色
   const lists = org.annual_donor_lists ?? [];
   const tabMeta: Record<TabKey, { count: string | null; alert?: boolean; dim?: boolean }> = {
     overview: { count: null },
@@ -205,7 +205,7 @@ export async function OrgDetailView({
       <div className="min-w-0">
         <OrgTabs
           active={tab}
-          tabs={TABS.map((t) => ({
+          tabs={TABS.filter((t) => t.key === DEFAULT_TAB || !tabMeta[t.key].dim).map((t) => ({
             key: t.key,
             label: t.label,
             href: t.key === DEFAULT_TAB ? `/orgs/${org.ubn}` : `/orgs/${org.ubn}?tab=${t.key}`,
