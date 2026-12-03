@@ -108,6 +108,8 @@ services:
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
         # LK-208：Google Analytics 4 評估 ID（公開值），build 時寫進前台程式；改了要重新 build web。不設＝不載入 GA4
         NEXT_PUBLIC_GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
+        # LK-210：手機改用 Google 登入的 redirect 模式（1＝開）。開之前要先在 Google Cloud Console 加重新導向 URI；改了要重新 build web
+        NEXT_PUBLIC_GOOGLE_LOGIN_REDIRECT: ${GOOGLE_LOGIN_REDIRECT:-}
     image: npofile-web
     restart: unless-stopped
     environment:

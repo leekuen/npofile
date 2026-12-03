@@ -1,9 +1,15 @@
+import hmac
+from urllib.parse import unquote, urlencode
+
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
-from django.views.decorators.csrf import ensure_csrf_cookie
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
+from django.views.decorators.http import require_POST
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -77,6 +83,56 @@ def google_auth(request):
     if not hasattr(user, "donor_profile") and identity.name:
         request.session["google_name"] = identity.name[:DISPLAY_NAME_MAX]
     return Response({"user": me_payload(user, request)})
+
+
+# LK-210：手機改用 GIS redirect 模式。按鈕出現時前端先把「登入完回哪一頁」存在這個 cookie（Google 送回來是跨站 POST，
+# 帶不了查詢參數，所以用 cookie；https 下設 SameSite=None 才帶得過來）。
+LOGIN_NEXT_COOKIE = "npofile_login_next"
+GOOGLE_CSRF_FIELD = "g_csrf_token"
+
+
+def _safe_next(value: str | None) -> str:
+    """回跳網址只收站內路徑（/ 開頭、不是 // 或 /\、沒有控制字元），其他一律回首頁。"""
+    if not value or not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return "/"
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value) or len(value) > 512:
+        return "/"
+    if not url_has_allowed_host_and_scheme(value, allowed_hosts=set()):
+        return "/"
+    return value
+
+
+def _redirect_login_error(next_url: str, code: str) -> HttpResponseRedirect:
+    resp = HttpResponseRedirect("/login?" + urlencode({"next": next_url, "google_error": code}))
+    resp.delete_cookie(LOGIN_NEXT_COOKIE, path="/")
+    return resp
+
+
+@csrf_exempt  # 只豁免這一個端點：Google 從 accounts.google.com 跨站 POST 回來，帶不了本站 csrftoken；改驗 g_csrf_token 雙重提交
+@require_POST
+def google_auth_redirect(request):
+    """用 Google 帳號登入的 redirect 模式（LK-210，手機用）：收 Google 的 form_post（credential＋g_csrf_token），
+    驗過 g_csrf_token（cookie 與表單相同）後沿用 LK-163 驗 token／找帳號的邏輯，建 session 後 302 回原頁。"""
+    next_url = _safe_next(unquote(request.COOKIES.get(LOGIN_NEXT_COOKIE, "")))  # 前端用 encodeURIComponent 存
+    if ratelimit.check(AuthThrottle, request) is not None:
+        return _redirect_login_error(next_url, "throttled")
+    if not settings.GOOGLE_CLIENT_ID:
+        return _redirect_login_error(next_url, "google_disabled")
+    cookie_token = request.COOKIES.get(GOOGLE_CSRF_FIELD, "")
+    body_token = request.POST.get(GOOGLE_CSRF_FIELD, "")
+    if not cookie_token or not body_token or not hmac.compare_digest(cookie_token, body_token):
+        return _redirect_login_error(next_url, "csrf")
+    try:
+        identity = verify_credential(request.POST.get("credential"))
+        user = login_user_for(identity)
+    except GoogleLoginError as exc:
+        return _redirect_login_error(next_url, exc.code)
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    if not hasattr(user, "donor_profile") and identity.name:
+        request.session["google_name"] = identity.name[:DISPLAY_NAME_MAX]
+    resp = HttpResponseRedirect(next_url)
+    resp.delete_cookie(LOGIN_NEXT_COOKIE, path="/")
+    return resp
 
 
 @api_view(["POST"])
