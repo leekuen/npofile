@@ -19,7 +19,7 @@ const AI_BOTS = [
   "CCBot",
 ];
 
-const DISALLOW = ["/api/", "/admin/", "/login", "/register", "/watch"]; // LK-187：我的關注只給本人
+const DISALLOW = ["/api/", "/admin/", "/login", "/register"];
 // LK-175：/data/ 是開放資料下載檔，明確放行
 // LK-148：組織標誌與揭露徽章是圖片，結構化資料（NGO 的 logo）與組織官網會引用，要讓爬蟲讀得到
 // LK-176：公開 API 的規格檔要讓 AI 代理與爬蟲讀得到；其他 /api/ 照擋（不把 API 當網頁收）；LK-175：開放資料下載檔
