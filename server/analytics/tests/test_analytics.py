@@ -277,6 +277,9 @@ class BadgeReferralTests(TestCase):
         res = self.client.get("/admin/analytics/pageview/?days=7")
         self.assertContains(res, "utm 來源")
         self.assertContains(res, "ig-devlog-01")
+        # W1：同頁其他區塊照常出現
+        for title in ("從哪裡來", "AI 助理帶來", "徽章帶來", "訪客地區"):
+            self.assertContains(res, title)
 
     def test_staff_and_bots_not_counted(self):
         staff = get_user_model().objects.create_user("staff", password="pw-123456", is_staff=True)
