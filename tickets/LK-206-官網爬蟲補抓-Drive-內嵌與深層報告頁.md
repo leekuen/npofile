@@ -59,4 +59,14 @@ updated: 2026-12-04
 
 ## 開發備註（/dev 填寫）
 
-- 實作決策、風險、對應 commit / PR。
+- 爬蟲 `crawler/npofile_crawler/orgsite.py`：
+  - 導覽判斷：網址只看路徑＋查詢字串（不看網域）；連結字符合 `STRONG_NAV_RE`（財務、年報、徵信、資訊公開、影響力報告…）的導覽頁排在前面。
+  - `blog.` 開頭、同組織的子網域：把部落格首頁加進導覽；robots.txt 改成每個網域各讀各的（`_RobotsByHost`）。
+  - Blogger（meta generator=blogger 或 blogger-template）：每個部落格一次，用 `/feeds/posts/default?alt=json&max-results=25&q=` 搜「財務報表」「工作報告」「年報」（3 個請求），每篇文章包成一頁丟給 `parse_links`。不碰 robots 擋的 `/search`。
+  - `<iframe>` 的雲端檔案：年度與種類看 iframe title → 往外 4 層文字（200 字內）→ 頁面標題（og:title／title／h1）；種類用 `classify_parts`（拆「、，；及暨&」各段看，有財報就是財報）。標題優先用頁面標題。
+  - 雲端網址統一成 `https://drive.google.com/file/d/<id>/view`（`canonical_url`），只套在報告，不動捐贈清冊；`fetch` 的 seen_docs 也先統一再比。
+- 寫入 `server/crawling/ingest.py::_apply_document`：網址沒完全相同時，雲端檔案用 id 找同組織既有那筆、網頁報告用「差一個結尾斜線」找；找到就更新那筆（網址改成這次的寫法），不另建。正式站 OCF 人工補的成果報告網頁是 `/p/2024/`、爬到的是 `/p/2024`，這條就是為它加的。
+- 驗證：fixture `crawler/tests/fixtures/orgsite_real/`（2026-12-04 存的 ocf.tw、blog.ocf.tw 首頁與 3 個 feed、報導者首頁與影響力報告頁，去掉 script／style）。`RealSiteTests` 在修之前紅（報導者 20 頁額度被文章塞滿）、修之後綠。
+- 實網實跑（2026-12-04，PoliteClient，since_roc=110）：OCF 找到 110–114 年度 5 份財報（雲端，id 與正式站人工補的相同）＋ ocf.tw/p/<年> 成果報告；報導者找到 2021–2025 影響力報告（網址與正式站相同）＋ /a/credit-donate 的 113 年勸募成果報告書與明細（新增，記成工作報告）。
+- 「111／110 年度公開工作計畫及財務報表」：整句含「工作計畫」原本會被排除，拆段後記成財務報告（不算合訂本）；正式站已人工補 111，重爬會對上同一筆。
+- 報導者 robots.txt：`User-agent: *` `Allow: /`，但檔頭註解聲明「未經書面許可，禁止以自動化方式探勘內容」（列舉 TDM、AI 訓練、提供封存資料集、商業用途）。本專案只記報告連結與標題，爬蟲照 robots.txt 走；要不要把報導者排除，請使用者決定。
