@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { gaEvent } from "@/lib/ga";
+
 /** 引用本頁（LK-164）：引用句直接印在頁面上（看得到要複製的是什麼），旁邊一顆「複製引用」。
  * 剪貼簿被擋時退回選取文字、請人按 Ctrl+C（同 badge-embed 的 CodeRow） */
 export function CiteCopy({ text }: { text: string }) {
@@ -14,6 +16,7 @@ export function CiteCopy({ text }: { text: string }) {
   }, [state]);
 
   async function copy() {
+    gaEvent("share", { method: "copy_citation", content_type: "citation" }); // LK-208
     try {
       await navigator.clipboard.writeText(text);
       setState("copied");

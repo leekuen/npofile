@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { gaEvent } from "@/lib/ga";
+
 import { badgeCodes } from "@/lib/badge-codes";
 import { SITE_URL } from "@/lib/level-guide";
 
@@ -57,6 +59,7 @@ function CodeRow({ label, hint, code, disabled }: { label: string; hint: string;
   const codeRef = useRef<HTMLElement>(null);
 
   async function copy() {
+    gaEvent("share", { method: "copy_badge", content_type: "badge" }); // LK-208
     try {
       await navigator.clipboard.writeText(code);
       setState("copied");
