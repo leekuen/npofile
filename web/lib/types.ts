@@ -887,6 +887,15 @@ export interface OrgShareCard {
   primary_field: string | null;
 }
 
+/** 同樣做 XX 的組織（LK-205）：/api/orgs/<統編>/similar；組織沒分類或同領域沒別家時 similar 是 null */
+export interface SimilarOrgs {
+  /** 領域代號（大類 welfare 或小類 welfare.family） */
+  code: string;
+  label: string;
+  /** 跟搜尋結果同一種卡片，最多 4 家，不含自己 */
+  orgs: OrgSummary[];
+}
+
 /** 同議題組織的資助者（LK-120）：/api/orgs/<統編>/peer-funders；資料不足時 peer_funders 是 null */
 export type PeerFunder = {
   key: string;

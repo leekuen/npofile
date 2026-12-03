@@ -2,7 +2,7 @@ import io
 import re
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_safe
@@ -11,7 +11,7 @@ from rest_framework.generics import ListAPIView
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
+from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring, similar
 from . import logo as org_logo
 from . import mission as org_mission
 from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
@@ -77,13 +77,8 @@ class OrganizationList(ListAPIView):
             qs = qs.filter(disclosure_level__gte=int(level_min))
         qs = category_api.filter_orgs(qs, params)
         qs = filter_penalties(qs, params)
-        # 卡片上的「總收入（民國 N 年度）」：近 5 年內、有總收入的最近一年（LK-17）
-        latest = FinancialYear.objects.filter(
-            period.annual_q(), organization=OuterRef("pk"), total_revenue__isnull=False
-        ).order_by("-year")
-        qs = qs.annotate(
-            fin_year=Subquery(latest.values("year")[:1]), fin_revenue=Subquery(latest.values("total_revenue")[:1])
-        )
+        # 卡片上的「總收入（民國 N 年度）」：近 5 年內、有總收入的最近一年（LK-17）；標誌、裁罰筆數、分類標籤（同 similar.py）
+        qs = similar.with_list_fields(qs)
         key = params.get("ordering", DEFAULT_ORDERING)
         ordering = ORDERINGS.get(key, ORDERINGS[DEFAULT_ORDERING])
         if q:
@@ -96,7 +91,7 @@ class OrganizationList(ListAPIView):
                 ordering = ("match_rank", *ordering)
             # 結果卡的「又稱」要用；沒搜尋就不必多查一次
             qs = qs.prefetch_related("aliases")
-        return org_logo.with_logo(scoring.with_penalty_count(qs)).prefetch_related("categories").order_by(*ordering)
+        return qs.order_by(*ordering)
 
 
 @api_view(["GET"])
@@ -166,6 +161,14 @@ def organization_peer_funders(request, ubn):
     資料不足（同領域有資助紀錄的其他組織少於 3 家、或組織沒有分類）回 {"peer_funders": null}。"""
     org = get_object_or_404(Organization.objects.only("id", "ubn"), ubn=ubn)
     return Response({"peer_funders": peer_funders.for_org(org)})
+
+
+@api_view(["GET"])
+def organization_similar(request, ubn):
+    """同樣做 XX 的組織（LK-205）：組織頁主要內容之後那一段。跟組織資料分開一支，以領域＋縣市為單位快取。
+    組織沒分類、或同領域沒有別家營運中的組織，回 {"similar": null}。"""
+    org = get_object_or_404(Organization.objects.only("id", "ubn", "city").prefetch_related("categories"), ubn=ubn)
+    return Response({"similar": similar.for_org(org)})
 
 
 @api_view(["GET"])
