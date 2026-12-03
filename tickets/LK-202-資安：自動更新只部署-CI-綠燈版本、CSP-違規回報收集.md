@@ -55,8 +55,8 @@ updated: 2026-12-04
 
 - [ ] W1 CI 的「自動更新」測試步驟照常通過（測試裡關掉 CI 檢查，因為測的那次 CI 本身還在跑）
 - [ ] W1 prod 上線後 `docker compose logs updater` 看到等 CI 或直接更新的紀錄，新版正常上線
-- [ ] W2 本機 `next build && next start`：`curl -I /` 有 Reporting-Endpoints、CSP Report-Only 含 report-uri；首頁、組織頁 console 無新錯誤
-- [ ] W3 analytics 測試全過（含新加的 CSP 回報測試）
+- [x] W2 本機 `next build && next start`：`curl -I /` 有 Reporting-Endpoints、CSP Report-Only 含 report-uri；首頁、組織頁 console 無新錯誤
+- [x] W3 analytics 測試全過（含新加的 CSP 回報測試）
 - [ ] W4 後台流量統計頁與「CSP 違規回報」列表打得開
 - [ ] 上 prod 一週後看後台 CSP 違規回報，沒有正常功能被擋才把 LK-153 的 CSP 改正式（LK-153 驗收第 3 條）
 
@@ -74,3 +74,13 @@ updated: 2026-12-04
   - **上 prod 後要手動重建 updater 一次**（它不會重建自己）：`docker compose --profile autoupdate up -d --build updater`。
   - `server/analytics/csp.py`、`views.csp_report`、`CspReport`（analytics 0006）、`CspReportThrottle`（`csp` 30/min）、後台唯讀、`prune_pageviews` 清 90 天。
   - `web/next.config.ts`：Report-Only 加 `report-uri /api/csp-report; report-to csp`，加 `Reporting-Endpoints: csp="/api/csp-report"`。
+- 走查（HTTP 腳本）W2 本機 `next build && next start`（API_BASE=正式站唯讀）：`curl -I /` 有 `Reporting-Endpoints: csp="/api/csp-report"`，Report-Only 結尾 `report-uri /api/csp-report; report-to csp`；`/`、`/orgs/72818419`、`/about` 都 200。
+- 走查（HTML 檢查）W2 內建瀏覽器開 `/orgs/72818419`：console 沒有錯誤；故意塞 example.com iframe 會觸發 frame-src 違規（證明回報規則生效）。Chrome 的 Reporting API 是批次、由瀏覽器背景送出，頁面網路紀錄看不到，實際送達要上 prod 後在後台「CSP 違規回報」確認。
+- 走查（HTTP 腳本）W3 `manage.py test analytics` 47 條全過（新增 test_csp 14 條：兩種格式、累加、外掛與外站不記、限次、每日上限、截長、清 90 天、後台列表）。
+- 沒走的是：W1 正式機自動更新、W4 後台頁實機
+```
+⚠️ 走查未完成
+· 沒走的是：W1 prod updater 等 CI 後更新、W4 prod 後台「CSP 違規回報」與流量統計頁
+· 為什麼：要上 prod 才有；推 prod 要案主明確同意
+· 誰該補走：上 prod 並手動重建 updater 後由 agent 看 updater log 與後台
+```
