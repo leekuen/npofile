@@ -54,4 +54,4 @@ updated: 2026-12-03
 
 - `server/analytics/stats.py` 加 `utm_sources(qs, limit=15)`，`summary()` 回傳 `utm`；`templates/admin/analytics/dashboard.html` 加區塊。
 - 測試 `server/analytics/tests/test_analytics.py`：`test_utm_sources_top15_excludes_blank`（排序、前 15、空白不列、30／90 天期間篩選）、`test_admin_dashboard_shows_utm_box`（後台頁面出現區塊與值）。`manage.py test analytics` 33 條全過。
-- 走查（自動測試渲染後台頁）W1 「網站流量」頁：`test_admin_dashboard_shows_badge_box` 與新的 `test_admin_dashboard_shows_utm_box` 都用超級管理員登入打 `/admin/analytics/pageview/?days=7`，徽章區塊與 utm 區塊都出現、徽章合計不變；本機沒起後端畫面，未用瀏覽器眼看。
+- 走查（HTML 檢查）W1 後台「網站流量」頁：`test_admin_dashboard_shows_utm_box` 以超級管理員登入打 `/admin/analytics/pageview/?days=7`，回傳 HTML 有新區塊與 `ig-devlog-01`，「從哪裡來」「AI 助理帶來」「徽章帶來」「訪客地區」各區塊都在；`test_admin_dashboard_shows_badge_box` 徽章合計不變。版面未用瀏覽器眼看（新區塊沿用同頁 `pv-box`／`pv-table` 樣式）。
