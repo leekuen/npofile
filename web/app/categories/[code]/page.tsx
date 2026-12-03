@@ -19,12 +19,14 @@ export async function generateMetadata({ params }: PageProps<"/categories/[code]
   const title = categoryTitle(c);
   const description = categoryMetaDescription(c);
   const canonical = `/categories/${c.code}`;
+  // LK-209：有組織的領域才有專屬分享圖（同 share.png 的條件）
+  const image = c.org_count > 0 ? { url: `/categories/${c.code}/share.png`, width: 1200, height: 630, alt: title } : SITE_OG_IMAGE;
   return {
     title,
     description,
     alternates: { canonical },
-    openGraph: { type: "website", title, description, url: canonical, locale: "zh_TW", images: [SITE_OG_IMAGE] },
-    twitter: { card: "summary_large_image", title, description, images: [SITE_OG_IMAGE] },
+    openGraph: { type: "website", title, description, url: canonical, locale: "zh_TW", images: [image] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 
