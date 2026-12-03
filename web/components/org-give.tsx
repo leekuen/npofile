@@ -17,6 +17,7 @@ export function OrgGiveButton({ org }: { org: OrgDetail }) {
       href={website}
       target="_blank"
       rel="noopener noreferrer"
+      data-track="donate"
       className="inline-flex min-h-11 items-center rounded-full bg-brand-700 px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 active:scale-[0.98] sm:min-h-9"
     >
       去官網捐款<span aria-hidden>&nbsp;↗</span>
@@ -91,6 +92,7 @@ export function OrgGive({ org }: { org: OrgDetail }) {
             href={website}
             target="_blank"
             rel="noopener noreferrer"
+            data-track="donate"
             className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-700 px-4 font-semibold text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 max-sm:w-full"
           >
             去官網捐款<span aria-hidden>&nbsp;↗</span>

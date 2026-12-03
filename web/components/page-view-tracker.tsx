@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { installActionTracking } from "@/lib/action-tracking";
+
 const OPT_OUT_KEY = "npofile-notrack";
 
 /**
@@ -68,6 +70,7 @@ function utmSource(): string {
  * 只看一頁就走的人會漏記。改成掛載時記第一頁，之後聽 history（Next 站內換頁用 pushState／replaceState）。
  * 只有路徑變了才送：同頁換分頁（?tab=）不算新的一頁。
  * 外站來源（document.referrer）只在第一頁送：站內換頁時它不會變，每頁都送會把整趟都算成「從 Google 來」。
+ * 關鍵動作（LK-207：換分頁、去官網捐款、外連、分享推薦小卡、搜尋結果點擊）也在這裡掛上，共用換頁監聽與 ?notrack 判斷。
  */
 export function PageViewTracker() {
   const [notice, setNotice] = useState<"on" | "off" | null>(null);
@@ -87,7 +90,9 @@ export function PageViewTracker() {
     let last = location.pathname;
     send(last, document.referrer || utmReferrer(), utmSource());
 
+    const [onUrlChange, uninstallActions] = installActionTracking();
     const check = () => {
+      onUrlChange();
       if (location.pathname === last) return;
       last = location.pathname;
       send(last, "");
@@ -106,6 +111,7 @@ export function PageViewTracker() {
       history.pushState = pushState;
       history.replaceState = replaceState;
       window.removeEventListener("popstate", check);
+      uninstallActions();
     };
   }, []);
 

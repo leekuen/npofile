@@ -9,6 +9,8 @@
 - 來源網站只存外站網域；站內點擊、搜尋引擎以外的空值都留白。
 - 落地網址的 utm_source 只存合格的短標籤（LK-180，算「徽章帶來」）。
 - 關鍵字搜尋另記一張表（LK-182，record_search）：同一訪客同一天同一字只記一次。
+- 關鍵動作另記一張表（LK-207，record_event）：換分頁、去官網捐款、其他外連、分享推薦小卡、搜尋結果點擊；
+  外連只存網域，同一動作 30 分鐘內只記一次，每位訪客、全站每天各有上限。
 """
 
 import hashlib
@@ -22,7 +24,7 @@ from django.utils import timezone
 
 from npofile.ratelimit import client_ip
 
-from .models import PageView, SearchQuery
+from .models import ActionEvent, PageView, SearchQuery
 
 DEDUPE_SECONDS = 10
 MAX_QUERY = 100
@@ -225,3 +227,90 @@ def record_search(request, data) -> SearchQuery | None:
             )
     except IntegrityError:  # 今天這位訪客已經搜過這個字
         return None
+
+
+# ---- 關鍵動作（LK-207） ----
+
+ORG_TABS = {"overview", "donations", "impact", "finance", "projects", "grants", "penalties"}
+SHARE_METHODS = {"open", "download", "share", "copy"}
+EVENT_DEDUPE_SECONDS = 30 * 60
+# 每位訪客一天最多記幾筆、全站一天最多記幾筆：不用登入就能送，防灌；正常流量遠低於此
+MAX_EVENTS_PER_VISITOR_DAY = 200
+MAX_EVENTS_PER_DAY = 20_000
+MAX_RANK = 10_000
+UBN_ONLY_RE = re.compile(r"^\d{8}$")
+HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)+$")
+
+
+def clean_ubn(raw) -> str:
+    return raw if isinstance(raw, str) and UBN_ONLY_RE.match(raw) else ""
+
+
+def clean_host(raw) -> str:
+    """外連目標：只留網域（去 www.、小寫）；收到完整網址也只取網域。不合格回空字串。"""
+    if not isinstance(raw, str) or not raw.strip():
+        return ""
+    raw = raw.strip()
+    try:
+        host = urlsplit(raw).hostname if "://" in raw else raw.split("/")[0].split(":")[0]
+    except ValueError:
+        return ""
+    host = _bare(host or "")
+    return host if len(host) <= 200 and HOST_RE.match(host) else ""
+
+
+def clean_rank(raw) -> int | None:
+    if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= MAX_RANK:
+        return None
+    return raw
+
+
+def _is_own(host: str, own: set[str]) -> bool:
+    return host in own or any(host.endswith("." + h) for h in own)
+
+
+def event_fields(data: dict, own: set[str]) -> tuple[str, str, str, int | None] | None:
+    """依動作種類檢查並整理欄位，回 (kind, 統編, 細節, 名次)；不合格回 None。"""
+    kind = data.get("kind")
+    ubn = clean_ubn(data.get("ubn"))
+    if kind == ActionEvent.Kind.TAB:
+        tab = data.get("tab")
+        return (kind, ubn, tab, None) if ubn and tab in ORG_TABS else None
+    if kind in (ActionEvent.Kind.DONATE, ActionEvent.Kind.OUTBOUND):
+        host = clean_host(data.get("host"))
+        if not host or _is_own(host, own) or (kind == ActionEvent.Kind.DONATE and not ubn):
+            return None
+        return kind, ubn, host, None
+    if kind == ActionEvent.Kind.SHARE:
+        method = data.get("method")
+        return (kind, ubn, method, None) if ubn and method in SHARE_METHODS else None
+    if kind == ActionEvent.Kind.SEARCH_CLICK:
+        query = clean_query(data.get("q"))
+        rank = clean_rank(data.get("rank"))
+        return (kind, ubn, query, rank) if ubn and query and rank else None
+    return None
+
+
+def record_event(request, data) -> ActionEvent | None:
+    """記一筆關鍵動作（LK-207）。機器人、管理員不記；不存 IP；同一動作 30 分鐘內只記一次。"""
+    if not isinstance(data, dict):
+        return None
+    user_agent = request.META.get("HTTP_USER_AGENT", "")[:500]
+    if is_bot(user_agent) or is_staff(request):
+        return None
+    fields = event_fields(data, own_hosts(request))
+    if fields is None:
+        return None
+    kind, ubn, detail, rank = fields
+    day = timezone.localdate()
+    visitor = visitor_hash(client_ip(request), user_agent, day)
+    cache = caches["pageviews"]
+    key = "ev:" + hashlib.sha1(f"{visitor}|{kind}|{ubn}|{detail}|{rank}".encode()).hexdigest()
+    if not cache.add(key, 1, EVENT_DEDUPE_SECONDS):
+        return None
+    today = ActionEvent.objects.filter(day=day)
+    if today.filter(visitor=visitor).count() >= MAX_EVENTS_PER_VISITOR_DAY or today.count() >= MAX_EVENTS_PER_DAY:
+        return None
+    return ActionEvent.objects.create(
+        day=day, kind=kind, org_ubn=ubn, detail=detail, rank=rank, device=device_of(user_agent), visitor=visitor
+    )
