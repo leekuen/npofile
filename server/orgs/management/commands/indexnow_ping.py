@@ -24,10 +24,11 @@ from django.utils import timezone
 
 from orgs import donor_rules
 from orgs.models import Organization
+from press.models import PressRelease
 
 ENDPOINT = "https://api.indexnow.org/indexnow"
 BATCH = 10_000  # IndexNow 一次最多 1 萬個網址
-STATIC_PAGES = ["/", "/about", "/penalty-levels", "/diamond", "/donors", "/for-orgs"]
+STATIC_PAGES = ["/", "/about", "/penalty-levels", "/diamond", "/donors", "/for-orgs", "/press"]
 
 
 def collect_paths(full: bool, hours: int) -> list[str]:
@@ -38,7 +39,14 @@ def collect_paths(full: bool, hours: int) -> list[str]:
     if full:
         paths = STATIC_PAGES + paths
         paths += [f"/donors/{pk}" for pk in donor_rules.public_donors().order_by("pk").values_list("pk", flat=True)]
-    return paths
+    # 新聞稿（LK-189）：已發布的；每天排程只送最近改過的，有的話連新聞室列表一起送
+    press = PressRelease.objects.published()
+    if not full:
+        press = press.filter(updated_at__gte=timezone.now() - timedelta(hours=hours))
+    press_paths = [f"/press/{slug}" for slug in press.order_by("pk").values_list("slug", flat=True)]
+    if press_paths and not full:
+        paths.append("/press")
+    return paths + press_paths
 
 
 class Command(BaseCommand):

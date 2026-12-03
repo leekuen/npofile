@@ -172,7 +172,7 @@ class CommandTest(TestCase):
         NewsArticle.objects.create(organization=Organization.objects.get(), title="台灣世界展望會辦活動",
                                    media=feeds.LTN, published_at=timezone.now(), url="https://n/2", matched_name="x")
         out = StringIO()
-        with override_settings(CLAUDE_CODE_OAUTH_TOKEN=""):
+        with override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN=""):
             call_command("extract_news_gifts", "--from-articles", stdout=out)
         self.assertIn("已收新聞 2 則（不同網址），標題有捐贈關鍵字 1 則", out.getvalue())
         self.assertIn("這次不讀", out.getvalue())

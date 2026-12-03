@@ -2,13 +2,13 @@
 
 from datetime import timedelta
 
-from django.db.models import Count
+from django.db.models import Avg, Count, Max
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from orgs.models import Organization
 
-from .models import PageView
+from .models import PageView, SearchQuery
 
 PERIODS = (7, 30, 90)
 
@@ -58,6 +58,20 @@ def ai_referrals(qs) -> dict:
     rows = sorted(({"name": k, "n": v} for k, v in by_name.items()), key=lambda r: (-r["n"], r["name"]))
     return {"total": sum(r["n"] for r in rows), "rows": rows}
 
+# 揭露徽章程式碼的連結都帶 ?utm_source=npofile-badge（LK-180，web/lib/badge-codes.ts 同一串）
+BADGE_UTM = "npofile-badge"
+
+
+def badge_referrals(qs, limit: int = 10) -> dict:
+    """徽章帶來的瀏覽（LK-180）：落地網址 utm_source＝npofile-badge 的筆數，加上前 limit 個來源網站。
+    沒有外站來源的（瀏覽器不送 referrer）另算 unknown，仍在合計裡。"""
+    badge = qs.filter(utm_source=BADGE_UTM)
+    rows = list(
+        badge.exclude(referrer_host="").values("referrer_host").annotate(n=Count("id")).order_by("-n", "referrer_host")[:limit]
+    )
+    return {"total": badge.count(), "rows": rows, "unknown": badge.filter(referrer_host="").count()}
+
+
 COUNTRY_NAMES = {
     "TW": "台灣", "HK": "香港", "MO": "澳門", "CN": "中國", "JP": "日本", "KR": "韓國",
     "SG": "新加坡", "MY": "馬來西亞", "TH": "泰國", "VN": "越南", "PH": "菲律賓", "ID": "印尼",
@@ -71,6 +85,29 @@ def country_name(code: str) -> str:
     if not code:
         return "未知"
     return COUNTRY_NAMES.get(code, code)
+
+
+def search_terms(start_day, limit: int = 30) -> dict:
+    """搜尋字（LK-182）：熱門（次數、平均結果數）與零結果（次數、最後一次時間），各前 limit 個。
+    一筆＝一位訪客一天搜一次這個字（翻頁、換篩選不重複算）。"""
+    qs = SearchQuery.objects.filter(day__gte=start_day)
+    top = list(
+        qs.values("query").annotate(n=Count("id"), avg=Avg("result_count")).order_by("-n", "query")[:limit]
+    )
+    for r in top:
+        r["avg"] = round(r["avg"] or 0)
+    zero = list(
+        qs.filter(result_count=0)
+        .values("query")
+        .annotate(n=Count("id"), last=Max("created_at"))
+        .order_by("-n", "-last", "query")[:limit]
+    )
+    return {
+        "total": qs.count(),
+        "zero_total": qs.filter(result_count=0).count(),
+        "top": top,
+        "zero": zero,
+    }
 
 
 def summary(days: int) -> dict:
@@ -113,6 +150,7 @@ def summary(days: int) -> dict:
     )
     direct = qs.filter(referrer_host="").count()
     ai = ai_referrals(qs)
+    badge = badge_referrals(qs)
 
     # LK-134 訪客地區：國家按瀏覽數；城市連同國家一起列（同名城市不混）
     countries = list(
@@ -152,6 +190,8 @@ def summary(days: int) -> dict:
         "today": today,
         "views": views,
         "ai": ai,
+        "badge": badge,
+        "search": search_terms(start_day),
         "visitors": visitors,
         "per_visitor": round(views / visitors, 1) if visitors else 0,
         "mobile_share": mobile_share,

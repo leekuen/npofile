@@ -3,17 +3,18 @@ import re
 
 from django.conf import settings
 from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.views.decorators.http import require_safe
 from rest_framework.decorators import api_view
 from rest_framework.generics import ListAPIView
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
+from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring
 from . import logo as org_logo
 from . import mission as org_mission
-from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, Penalty, Project
+from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
 from .serializers import (
     DonorDetailSerializer,
     DonorListSerializer,
@@ -71,7 +72,7 @@ class OrganizationList(ListAPIView):
         # 揭露層級（鑽石級專頁用，LK-46）
         if (level := params.get("level", "").strip()).isdigit():
             qs = qs.filter(disclosure_level=int(level))
-        # 「金以上」這類下限篩選（查資料庫的層級下拉，LK-93）；level=0 就是只看未分級
+        # 「金以上」這類下限篩選（查資料庫的層級下拉，LK-93）；level=0 就是只看資料不足（沒到銅級）
         if (level_min := params.get("level_min", "").strip()).isdigit():
             qs = qs.filter(disclosure_level__gte=int(level_min))
         qs = category_api.filter_orgs(qs, params)
@@ -83,10 +84,16 @@ class OrganizationList(ListAPIView):
         qs = qs.annotate(
             fin_year=Subquery(latest.values("year")[:1]), fin_revenue=Subquery(latest.values("total_revenue")[:1])
         )
-        ordering = ORDERINGS.get(params.get("ordering", DEFAULT_ORDERING), ORDERINGS[DEFAULT_ORDERING])
+        key = params.get("ordering", DEFAULT_ORDERING)
+        ordering = ORDERINGS.get(key, ORDERINGS[DEFAULT_ORDERING])
         if q:
             # 別名跟關鍵字完全相同的排最前面：搜「家扶」第一筆是家扶基金會，不是名稱含「家扶」的扶輪社（LK-142）
             ordering = ("-alias_exact", *ordering)
+            # 預設排序再加一層符合程度：完全符合＞名稱開頭符合＞只是中間包含（LK-185）；
+            # 使用者選了依名稱、依裁罰筆數等排序就照他選的，不套用
+            if key not in ORDERINGS or key == DEFAULT_ORDERING:
+                qs = name_search.match_rank(qs, q)
+                ordering = ("match_rank", *ordering)
             # 結果卡的「又稱」要用；沒搜尋就不必多查一次
             qs = qs.prefetch_related("aliases")
         return org_logo.with_logo(scoring.with_penalty_count(qs)).prefetch_related("categories").order_by(*ordering)
@@ -110,6 +117,15 @@ def organization_detail(request, ubn):
     )
     org = get_object_or_404(qs, ubn=ubn)
     return Response(OrganizationDetailSerializer(org).data)
+
+
+@api_view(["GET"])
+def organization_exists(request, ubn):
+    """前台 proxy 送出組織頁前先問這個統編有沒有收錄（LK-188）：有 204、沒有 404。
+    只查一個索引欄位，不拉整頁資料；查無時前台才回得出真正的 HTTP 404（頁面一開始串流狀態碼就定在 200）。"""
+    if not Organization.objects.filter(ubn=ubn).exists():
+        raise Http404
+    return Response(status=204)
 
 
 @api_view(["GET"])
@@ -180,7 +196,9 @@ def organization_badge(request, ubn):
 def organization_logo(request, ubn):
     """組織標誌縮圖（LK-68）：只有「顯示」的才給，其餘 404。網址帶 ?v=縮圖雜湊，換圖就換網址，可以快取一週。
     帶 ?format=png 時即時轉 PNG 供前台產圖引擎（Next ImageResponse／Satori，不吃 WebP）嵌入（AGY-01）。"""
-    logo = OrgLogo.objects.filter(organization__ubn=ubn, status=OrgLogo.Status.SHOWN).exclude(sha256="").first()
+    # 組織自己上傳的（LK-70）優先；兩種都有 image／sha256／content_type
+    logo = (OrgMedia.objects.filter(organization__ubn=ubn, kind=OrgMedia.Kind.LOGO).first()
+            or OrgLogo.objects.filter(organization__ubn=ubn, status=OrgLogo.Status.SHOWN).exclude(sha256="").first())
     if logo is None:
         raise Http404
     as_png = request.GET.get("format") == "png"
@@ -195,7 +213,7 @@ def organization_logo(request, ubn):
             img.convert("RGBA").save(buf, format="PNG")
         resp = HttpResponse(buf.getvalue(), content_type="image/png")
     else:
-        resp = HttpResponse(bytes(logo.image), content_type=logo.content_type)
+        resp = HttpResponse(bytes(logo.image), content_type=getattr(logo, "content_type", "image/webp"))
     resp["ETag"] = etag
     resp["Cache-Control"] = "public, max-age=604800"
     resp["X-Content-Type-Options"] = "nosniff"
@@ -307,6 +325,15 @@ def donor_detail(request, pk):
 
 
 @api_view(["GET"])
+def donor_exists(request, pk):
+    """同 organization_exists（LK-188）：捐款企業頁 /donors/<pk> 有頁面（或是合併掉、要轉走的舊編號）回 204，沒有回 404。
+    「有頁面」的口徑跟 donor_detail 一樣用 public_donors(with_pages=True)。"""
+    if donor_rules.public_donors(with_pages=True).filter(pk=pk).exists() or donor_merge.merged_into(pk) is not None:
+        return Response(status=204)
+    raise Http404
+
+
+@api_view(["GET"])
 def home_discover(request):
     """首頁探索區：快截止的募款、最新裁罰、企業捐款（LK-18）。"""
     return Response(home.discover())
@@ -328,3 +355,37 @@ def home_guide(request):
 def home_guide_pool(request):
     """引導模式「再推薦三個」（LK-80）：一個領域第 round 輪的三個推薦；不認得的領域回 {"pool": null}。"""
     return Response({"pool": home.pool(request.query_params)})
+
+
+_OPEN_DATA_TYPES = {
+    ".csv": "text/csv; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".md": "text/markdown; charset=utf-8",
+    ".zip": "application/zip",
+}
+
+
+@api_view(["GET"])
+def open_data_index(request):
+    """開放資料頁（LK-175）：目前這一版的檔案清單、筆數、大小、資料日期；還沒產生過回 available=false。"""
+    return Response(open_data.current_manifest() or {"available": False})
+
+
+@require_safe
+def open_data_file(request, name):
+    """開放資料檔（前台 /data/<檔名> 轉過來）：靜態檔，不算進 API 限次；只有清單上的檔名才給，永遠是最新一版。"""
+    manifest = open_data.current_manifest()
+    real = open_data.public_names(manifest).get(name) if manifest else None
+    if real is None:
+        raise Http404
+    path = open_data.current_dir() / real
+    if not path.is_file():
+        raise Http404
+    ext = path.suffix
+    resp = FileResponse(
+        open(path, "rb"), content_type=_OPEN_DATA_TYPES.get(ext, "application/octet-stream"),
+        as_attachment=ext in (".csv", ".zip"), filename=real,
+    )
+    resp["Cache-Control"] = "public, max-age=3600"
+    resp["Access-Control-Allow-Origin"] = "*"
+    return resp

@@ -1,0 +1,3 @@
+-r requirements.txt
+# 建置 crawler 套件用（Dockerfile 以 --no-build-isolation 安裝，不另外上網抓）
+setuptools>=68

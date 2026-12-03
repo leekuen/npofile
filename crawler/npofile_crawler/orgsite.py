@@ -47,7 +47,7 @@ SKIP_HOSTS = (
 
 # 往下走的連結：導覽到「資訊公開」那一類頁面
 NAV_RE = re.compile(
-    r"財務|財報|年報|年度報告|徵信|資訊公開|公開資訊|資訊揭露|透明|決算|工作報告|成果報告|成果|關於|"
+    r"財務|財報|年報|年度報告|徵信|資訊公開|公開資訊|資訊揭露|透明|決算|工作報告|成果報告|成果|影響力|關於|"
     r"annual|financ|report|disclosure|transparen|about",
     re.I,
 )
@@ -200,6 +200,13 @@ def find_year(text: str) -> int | None:
     if m:
         return int(m.group(1)) - 1911
     return None
+
+
+def campaign_post(page_url: str) -> bool:
+    """勸募活動的結案公告文章：部落格文章網址（/2025/11/13/…）而且網址寫了「勸募」（例：國際人道建築與教育協會
+    「無盡之愛II：土耳其台灣中心勸募計畫」成果報告及公開徵信）。只看文章網址，資訊公開頁、分類頁不算。"""
+    path = unquote(urlparse(page_url).path)
+    return bool(DATE_PATH_RE.search(path)) and "勸募" in path
 
 
 def classify(text: str) -> str | None:
@@ -357,6 +364,8 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
                 year, kind, ctx = _context(a, year, kind)
             if year is None or kind is None:
                 continue
+            if kind == "financial" and campaign_post(page_url):
+                kind = "work"  # 勸募活動結案文章裡的「收支表」只算那一檔活動，不是整個組織的財報（LK-170）
             docs[url] = DocLink(year, kind, _title(own, url_text, year, KIND_LABELS[kind]), url, page_url)
             continue
         if url not in docs:
@@ -571,9 +580,10 @@ def download_url(url: str) -> str:
     return url
 
 
-def download_list(client: PoliteClient, d: DocLink) -> list[Item]:
+def download_list(client: PoliteClient, d: DocLink, fix=None) -> list[Item]:
     """下載一份年度捐贈名單清冊、讀出名稱與金額（LK-48）。下載失敗、格式讀不了回空的；掃描檔照樣回傳（scanned）。
-    一份檔裡接受、支付兩段接著放的，拆成兩份（第二段的網址加上「#方向」，LK-110）。"""
+    一份檔裡接受、支付兩段接著放的，拆成兩份（第二段的網址加上「#方向」，LK-110）。
+    fix：清冊網址的站別讀法讀完檔之後的修正（parsed, 檔案內容, d）→ parsed（LK-124）。"""
     try:
         resp = client.get(download_url(d.url), max_bytes=MAX_PDF_BYTES)  # 串流讀、超過上限就中止（LK-155）
     except Exception as exc:  # 含超過上限（ResponseTooLarge）
@@ -585,6 +595,8 @@ def download_list(client: PoliteClient, d: DocLink) -> list[Item]:
     parsed = annual_donors.parse(d.url, body, resp.headers.get("content-type", ""))
     if parsed is None:
         return []
+    if fix is not None:
+        parsed = fix(parsed, body, d)
     if parsed.format == "html" and not parsed.rows:
         return []  # 網頁上沒有清冊表格：多半是放清冊檔連結的頁（檔案另外收，LK-166），不記成一份 0 列的清冊
     # 以檔案裡的標題為準（連結文字可能寫錯方向，見 annual_donors.Parsed.heading_direction）

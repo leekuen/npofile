@@ -31,6 +31,42 @@ export interface Page<T> {
   results: T[];
 }
 
+/** 開放資料下載（LK-175）：/api/open-data 回的目前這一版；還沒產生過是 { available: false } */
+export interface OpenDataFile {
+  name: string;
+  bytes: number;
+  sha256: string;
+}
+export interface OpenDataField {
+  key: string;
+  title: string;
+  type: string;
+  desc: string;
+}
+export interface OpenDataset {
+  name: string;
+  title: string;
+  about: string;
+  anchor: string;
+  rows: number;
+  csv: OpenDataFile;
+  json: OpenDataFile;
+  fields: OpenDataField[];
+}
+export type OpenData =
+  | { available: false }
+  | {
+      available: true;
+      data_date: string;
+      generated_at: string;
+      license: { name: string; url: string };
+      gov_license: { name: string; url: string };
+      zip: OpenDataFile & { alias: string };
+      readme: OpenDataFile;
+      datapackage: OpenDataFile;
+      datasets: OpenDataset[];
+    };
+
 export interface Stats {
   organizations: number;
   /** 組織頁上有任一種紀錄（勸募、集資、補助、財報、年報、捐款、裁罰）的組織數（LK-46） */
@@ -74,6 +110,8 @@ export interface Project {
   target: number | null;
   raised: number | null;
   permit_no: string;
+  /** 核准機關（LK-170）：空字串＝衛福部；地方核准的是社會局名稱 */
+  authority: string;
   region: string;
   result_filed_on: string | null;
   closed_filed_on: string | null;
@@ -162,7 +200,7 @@ export interface LevelLayer {
 
 export interface DisclosureLevels {
   level: number;
-  /** 未分級、銅、銀、金、鑽石 */
+  /** 資料不足、銅、銀、金、鑽石 */
   medal: string;
   name: string;
   max_level: number;
@@ -291,6 +329,26 @@ export interface OrgLogo {
   page_url: string;
   /** 管理員換過圖 */
   manual: boolean;
+  /** 組織自己上傳的（LK-70），優先於官網抓的 */
+  uploaded: boolean;
+}
+
+/** 組織自己上傳的圖（LK-70）：公開欄位只有圖、說明、攝影者 */
+export interface OrgMediaItem {
+  id: number;
+  kind: "logo" | "photo";
+  url: string;
+  width: number;
+  height: number;
+  caption: string;
+  photographer: string;
+}
+
+export interface OrgMediaListing {
+  logo: OrgMediaItem | null;
+  photos: OrgMediaItem[];
+  max_photos: number;
+  can_manage: boolean;
 }
 
 /** 組織理念（LK-54）：一句話介紹＋宗旨原文。優先順序：管理員改過 > 主管機關名冊 > 組織官網（核准後） */
@@ -396,6 +454,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   updates: OrgUpdates | null;
   /** 標誌（LK-68）；沒有、下架、不再抓取是 null */
   logo: OrgLogo | null;
+  /** 組織自己上傳的活動照片（LK-70），新的在前 */
+  photos: OrgMediaItem[];
   updated_at: string;
   /** 組織頁上有任一種紀錄（LK-46 口徑）；有的才產生專屬分享預覽圖（LK-95） */
   has_data: boolean;
@@ -889,4 +949,25 @@ export interface YearRanking {
   total: number;
   years: number[];
   top: { ubn: string; name: string; city: string; disclosure_level: number; raised: number }[];
+}
+
+/** 組織認領（LK-193）：只有申請人本人拿得到自己的那筆 */
+export type OrgClaimStatus = "pending_code" | "pending_review" | "approved" | "rejected" | "revoked";
+
+export interface OrgClaimState {
+  /** 組織官網的網域；沒有官網或在共用平台上是空字串（只能走管理員核准） */
+  domain: string;
+  /** 站上有設寄信（沒有就一律管理員核准） */
+  mail_enabled: boolean;
+  claim: {
+    name: string;
+    email: string;
+    method: "domain" | "manual";
+    status: OrgClaimStatus;
+    status_label: string;
+    reason: string;
+    created_at: string;
+    /** 還要幾秒才能重寄驗證碼 */
+    resend_wait: number;
+  } | null;
 }

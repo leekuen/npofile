@@ -4,11 +4,15 @@ import { type ReactNode, Suspense } from "react";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { hasPenaltyType, PENALTY_OPTIONS, PENALTY_TYPES } from "@/lib/penalty-filter";
 import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
+import { filterCount, filterToggleLabel, isSearching } from "@/lib/search-filters";
 import { PUBLIC_RAISED_HREF } from "@/lib/site";
 import type { OrgSummary } from "@/lib/types";
 
-import { CategoryBrowser, CategoryChip } from "./categories";
+import { CategoryBrowser, CategoryChip, INFERRED_CATEGORY_NOTE } from "./categories";
+import { CollapsibleFilters } from "./collapsible-filters";
+import { LevelPenaltyNote } from "./disclaimer-note";
 import { PenaltyFilter } from "./penalty-filter";
+import { SearchTracker } from "./search-tracker";
 import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
@@ -31,7 +35,7 @@ const LEVEL_OPTIONS = [
   { value: "gte3", label: "金以上", api: { level_min: "3" } },
   { value: "gte2", label: "銀以上", api: { level_min: "2" } },
   { value: "gte1", label: "銅以上", api: { level_min: "1" } },
-  { value: "0", label: "未分級", api: { level: "0" } },
+  { value: "0", label: "資料不足", api: { level: "0" } },
 ];
 
 type Search = Record<string, string | string[] | undefined>;
@@ -102,19 +106,29 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
     query.q && { label: `關鍵字：${query.q}`, clear: { q: "" } },
     fieldNode && { label: fieldNode.label, clear: { field: "", sub: "" } },
     subNode && { label: `${fieldNode!.label} › ${subNode.label}`, clear: { sub: "" } },
-    targetNode && { label: `服務對象：${targetNode.label}`, clear: { target: "" } },
+    targetNode && { label: `服務對象：${targetNode.label}`, clear: { target: "" }, inferred: true },
     query.city && { label: query.city, clear: { city: "" } },
     query.status && { label: statusLabel[query.status] ?? query.status, clear: { status: "" } },
     levelOption && { label: `層級：${levelOption.label}`, clear: { level: "" } },
     penaltyOption && { label: penaltyOption.chip, clear: { penalty: "", ptype: "" } },
     ptypeOption && { label: `裁罰類型：${ptypeOption.label}`, clear: { ptype: "" } },
-  ].filter(Boolean) as { label: string; clear: Partial<OrgQuery> }[];
+  ].filter(Boolean) as { label: string; clear: Partial<OrgQuery>; inferred?: boolean }[];
 
   const current = Number(query.page) || 1;
   const lastPage = Math.max(1, Math.ceil(page.count / PAGE_SIZE));
   // 探索區：什麼條件都沒有、在第 1 頁（改排序不算條件）；領域區：選了領域或服務對象、沒有關鍵字、在第 1 頁（LK-18）
   const showDiscover = current === 1 && !query.q && !query.city && !query.status && !query.level && !query.penalty && !query.field && !query.sub && !query.target;
   const showPicks = current === 1 && !query.q && Boolean(query.field || query.sub || query.target);
+  // LK-184：手機（<768px）有關鍵字或條件時，篩選收成一顆按鈕、統計收起、領域列移到結果下面，結果先出現；電腦版不變
+  const searching = isSearching(query);
+  const categories = (
+    <CategoryBrowser
+      taxonomy={taxonomy}
+      field={query.field ?? ""}
+      sub={query.sub ?? ""}
+      hrefFor={(patch) => href(query, { ...patch, page: "1" })}
+    />
+  );
 
   return (
     <div className="space-y-8">
@@ -137,7 +151,11 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
           {query.field && <input type="hidden" name="field" value={query.field} />}
           {query.sub && <input type="hidden" name="sub" value={query.sub} />}
           <HeroSearch id="org-q" label="組織名稱或統一編號" labelHidden defaultValue={query.q} placeholder="組織名稱或統一編號" />
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]">
+          <CollapsibleFilters
+            collapsed={searching}
+            label={filterToggleLabel(filterCount(query))}
+            className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]"
+          >
             <label className="text-sm">
               <span className="sr-only">縣市</span>
               <select name="city" defaultValue={query.city} className={selectCls}>
@@ -168,6 +186,8 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
                   </option>
                 ))}
               </select>
+              {/* LK-198：服務對象是依名稱猜的，跟其他官方篩選條件不同，要讓人看得到、不是只有 hover 才知道 */}
+              <span className="mt-1 block text-xs text-ink-500">{INFERRED_CATEGORY_NOTE}</span>
             </label>
             <label className="text-sm">
               <span className="sr-only">揭露層級</span>
@@ -191,19 +211,15 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
               </select>
             </label>
             <PenaltyFilter penalty={query.penalty!} ptype={query.ptype!} selectCls={selectCls} />
-          </div>
+          </CollapsibleFilters>
         </form>
         </div>
-        {stats}
+        {/* 手機搜尋後統計收起；contents 讓電腦版的格線照舊 */}
+        {searching ? <div className="contents max-md:hidden">{stats}</div> : stats}
         </div>
       </section>
 
-      <CategoryBrowser
-        taxonomy={taxonomy}
-        field={query.field ?? ""}
-        sub={query.sub ?? ""}
-        hrefFor={(patch) => href(query, { ...patch, page: "1" })}
-      />
+      {searching ? <div className="max-md:hidden">{categories}</div> : categories}
 
       {showDiscover && (
         <Suspense fallback={<HomeSectionSkeleton />}>
@@ -216,10 +232,14 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
         </Suspense>
       )}
 
+      {/* 只在手機有間距：電腦版的領域列不在這裡，不能多出一段下方空白 */}
+      <div className="max-md:space-y-8">
       <section aria-labelledby="org-list-title" className="space-y-4">
       <h2 id="org-list-title" className="sr-only">
         組織列表
       </h2>
+      {/* LK-182：有關鍵字就記一筆搜尋（後台看熱門與搜不到的字），不顯示任何東西 */}
+      {query.q && <SearchTracker q={query.q} count={page.count} />}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="mr-1 text-ink-700">
           共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個組織
@@ -229,22 +249,28 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
             key={c.label}
             href={href(query, { ...c.clear, page: "1" })}
             className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-brand-900 hover:border-brand-400"
-            aria-label={`移除條件：${c.label}`}
+            aria-label={`移除條件：${c.label}${c.inferred ? `（${INFERRED_CATEGORY_NOTE}）` : ""}`}
+            title={c.inferred ? INFERRED_CATEGORY_NOTE : undefined}
           >
             {c.label}
+            {c.inferred && <span className="text-xs text-ink-500">推測</span>}
             <span aria-hidden className="text-ink-500">
               ×
             </span>
           </Link>
         ))}
       </div>
-      {/* LK-167：右欄與排序用的「公開募款」不是全部捐款 */}
-      <p className="text-xs text-ink-600">
-        「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
-        <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
-          說明
-        </TextLink>
-      </p>
+      <div className="space-y-1">
+        {/* LK-167：右欄與排序用的「公開募款」不是全部捐款 */}
+        <p className="text-xs text-ink-600">
+          「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
+          <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+            說明
+          </TextLink>
+        </p>
+        {/* LK-158：右欄的層級與裁罰旁邊就有中性說明 */}
+        <LevelPenaltyNote />
+      </div>
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82），不逐筆動 */}
       <Swap k={`${query.q}|${query.city}|${query.status}|${query.level}|${query.penalty}|${query.ptype}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
@@ -279,6 +305,13 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
         </nav>
       )}
       </section>
+      {searching && (
+        <div className="space-y-2 md:hidden">
+          <h2 className="text-sm font-medium text-ink-700">依領域瀏覽</h2>
+          {categories}
+        </div>
+      )}
+      </div>
     </div>
   );
 }

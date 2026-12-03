@@ -8,6 +8,7 @@ import type { Guide, GuidePool } from "@/lib/types";
 
 import { Suspense } from "react";
 
+import { LevelPenaltyNote } from "./disclaimer-note";
 import { FieldIcon } from "./field-icon";
 import { FieldPhoto } from "./field-photo";
 import { LandingEntries, LandingForOrgs, LandingHero, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
@@ -262,7 +263,11 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
         }))}
       />
 
-      <PickHow total={pool?.total ?? null} picked={guide.picked.length > 0} />
+      <div>
+        <PickHow total={pool?.total ?? null} picked={guide.picked.length > 0} />
+        {/* LK-158：卡上有層級與「無重大裁罰」，旁邊就寫中性說明 */}
+        <LevelPenaltyNote />
+      </div>
 
       <p>
         <Link href={`/categories/${f.code}`} className={`text-sm font-medium ${link}`}>

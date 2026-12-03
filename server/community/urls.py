@@ -15,4 +15,6 @@ urlpatterns = [
     path("reports", views.data_report, name="data-report"),
     path("donation-submissions", views.donation_submission, name="donation-submission"),
     path("orgs/<str:ubn>/submissions", views.org_submission, name="org-submission"),
+    path("orgs/<str:ubn>/claim", views.org_claim, name="org-claim"),
+    path("orgs/<str:ubn>/claim/verify", views.org_claim_verify, name="org-claim-verify"),
 ]

@@ -31,6 +31,8 @@ class PageView(models.Model):
     # LK-134：Cloudflare 依 IP 推的國家（2 碼）與城市；IP 本身不存。沒有標頭或未知就留白。
     country = models.CharField("國家", max_length=2, blank=True, db_index=True)
     city = models.CharField("城市", max_length=80, blank=True)
+    # LK-180：落地網址的 utm_source（只在訪客這一趟的第一頁記），算「徽章帶來」；沒帶或格式不對就留白
+    utm_source = models.CharField("utm 來源", max_length=40, blank=True)
 
     class Meta:
         verbose_name = "瀏覽紀錄"
@@ -39,3 +41,29 @@ class PageView(models.Model):
 
     def __str__(self):
         return f"{self.created_at:%Y-%m-%d %H:%M} {self.path}"
+
+
+class SearchQuery(models.Model):
+    """前台的一次關鍵字搜尋（LK-182）：拿來看大家搜什麼、哪些搜不到。
+
+    同 PageView 不存 IP、不設 cookie，`visitor` 沿用當天雜湊。同一位訪客同一天同一關鍵字只記一次
+    （翻頁、換篩選、重新整理都不重複），結果筆數是當天第一次搜的那一次。只有管理員在後台流量統計頁看得到。
+    """
+
+    created_at = models.DateTimeField("時間", auto_now_add=True, db_index=True)
+    day = models.DateField("日期")
+    query = models.CharField("關鍵字", max_length=100)
+    result_count = models.PositiveIntegerField("結果筆數")
+    device = models.CharField("裝置", max_length=10, choices=PageView.Device.choices, default=PageView.Device.DESKTOP)
+    visitor = models.CharField("當天訪客代號", max_length=16)
+
+    class Meta:
+        verbose_name = "搜尋紀錄"
+        verbose_name_plural = "搜尋紀錄"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["day", "visitor", "query"], name="uniq_search_per_visitor_day"),
+        ]
+
+    def __str__(self):
+        return f"{self.day} {self.query}（{self.result_count}）"

@@ -4,7 +4,7 @@
 所以交給 Claude 直接讀 PDF。欄位參照 Candid（GuideStar）組織頁的 Financials：收入、支出、資產負債三大塊。
 
 讀法兩種：ClaudeExtractor 走 API（要 ANTHROPIC_API_KEY，按用量付費）；ClaudeCodeExtractor 叫本機的 `claude -p`
-（要 CLAUDE_CODE_OAUTH_TOKEN，走訂閱帳號）。兩種都沒設時後端不建立 extractor，爬蟲只收報告清單。
+（ANTHROPIC_API_KEY 或 CLAUDE_CODE_OAUTH_TOKEN 都能跑）。兩種都沒設時後端不建立 extractor，爬蟲只收報告清單。
 """
 
 from __future__ import annotations
@@ -114,16 +114,19 @@ def clean(raw: dict, hint_year: int) -> dict | None:
 class ClaudeExtractor:
     """extractor(pdf_bytes, 年度, 標題) → dict | None。讀不到、被拒絕、API 出錯都回 None，不中斷爬蟲。"""
 
-    def __init__(self, client=None, model: str = DEFAULT_MODEL):
+    def __init__(self, client=None, model: str = DEFAULT_MODEL, max_calls: int | None = None):
         if client is None:
             import anthropic  # 只有要讀數字時才需要這個套件
 
             client = anthropic.Anthropic()
         self.client = client
         self.model = model
+        self.max_calls = max_calls  # 一次爬取最多讀幾份（LK-160：照用量付費，夜間爬取不會一次讀幾百份）
         self.calls = 0
 
     def __call__(self, pdf: bytes, year: int, title: str) -> dict | None:
+        if self.max_calls is not None and self.calls >= self.max_calls:
+            return None  # 這次的份量用完了；沒讀的下次再讀
         self.calls += 1
         try:
             response = self.client.beta.messages.create(

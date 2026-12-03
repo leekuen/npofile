@@ -26,8 +26,20 @@ function readOptOut(): [boolean, "on" | "off" | null] {
   }
 }
 
-function send(path: string, referrer: string) {
-  const body = JSON.stringify({ path, referrer });
+/** 這個瀏覽器是不是自己人（開過 ?notrack=1）：只讀，不改設定。搜尋紀錄（LK-182）也照這個不送 */
+export function trackingOff(): boolean {
+  try {
+    const flag = new URLSearchParams(location.search).get("notrack");
+    if (flag === "1") return true;
+    if (flag === "0") return false;
+    return localStorage.getItem(OPT_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function send(path: string, referrer: string, utm = "") {
+  const body = JSON.stringify({ path, referrer, utm });
   try {
     if (navigator.sendBeacon?.("/api/pv", new Blob([body], { type: "text/plain" }))) return;
     void fetch("/api/pv", { method: "POST", body, keepalive: true, headers: { "Content-Type": "text/plain" } }).catch(() => {});
@@ -41,6 +53,11 @@ function send(path: string, referrer: string) {
 function utmReferrer(): string {
   const src = new URLSearchParams(location.search).get("utm_source")?.trim().toLowerCase() ?? "";
   return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(src) ? `https://${src}/` : "";
+}
+
+/** 網址的 utm_source 原值（LK-180）：後端只收合格的短標籤，徽章連結帶的 npofile-badge 靠它算「徽章帶來」 */
+function utmSource(): string {
+  return new URLSearchParams(location.search).get("utm_source")?.trim().slice(0, 60) ?? "";
 }
 
 /**
@@ -68,7 +85,7 @@ export function PageViewTracker() {
     if (optedOut) return;
 
     let last = location.pathname;
-    send(last, document.referrer || utmReferrer());
+    send(last, document.referrer || utmReferrer(), utmSource());
 
     const check = () => {
       if (location.pathname === last) return;

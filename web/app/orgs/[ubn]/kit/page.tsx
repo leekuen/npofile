@@ -6,6 +6,7 @@ import { BadgeEmbed } from "@/components/badge-embed";
 import { HashHighlight } from "@/components/hash-highlight";
 import { OrgSubmitForm, type SubmitKind } from "@/components/org-submit-form";
 import { ErrorBox, LevelBadge, PageHeader, SectionHeading, TextLink, PageLoader } from "@/components/ui";
+import { LEVEL_DISCLAIMER } from "@/lib/disclaimers";
 import { CHECK_GUIDE, CORRECTION_SOURCES, LEVEL_SUMMARY } from "@/lib/level-guide";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import type { OrgDetail } from "@/lib/types";
@@ -50,12 +51,22 @@ async function KitView({ params }: { params: Promise<{ ubn: string }> }) {
           <SectionHeading id="badge">你們的揭露徽章</SectionHeading>
           <BadgeEmbed ubn={org.ubn} orgName={org.name} />
           <p className="text-sm text-ink-600">
-            徽章每天依公開資料自動更新，升級或降級都會跟著變。徽章只代表公開了多少資料，不代表本站背書或評價；點徽章會到你們在本站的組織頁，捐款人可以在那裡查證。
+            徽章每天依公開資料自動更新，升級或降級都會跟著變。{LEVEL_DISCLAIMER}；點徽章會到你們在本站的組織頁，捐款人可以在那裡查證。
           </p>
         </section>
 
         <NextSteps org={org} />
       </div>
+
+      <section aria-labelledby="claim" className="surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="space-y-1">
+          <SectionHeading id="claim">認領這個組織頁</SectionHeading>
+          <p className="text-sm text-ink-700">承辦人認領後，可以自己上傳標誌與活動照片。</p>
+        </div>
+        <TextLink href={`/orgs/${org.ubn}/manage`} className="shrink-0">
+          前往組織管理
+        </TextLink>
+      </section>
 
       <section aria-labelledby="fix" className="space-y-3">
         <SectionHeading id="fix">資料有錯？</SectionHeading>

@@ -13,6 +13,7 @@ import type {
   Filters,
   Guide,
   GuidePool,
+  OpenData,
   OrgDetail,
   OrgShareCard,
   OrgSummary,
@@ -22,6 +23,7 @@ import type {
   Topics,
   YearRanking,
 } from "./types";
+import type { PressDetail, PressIndex } from "./press";
 
 const API_BASE = process.env.API_BASE ?? "http://127.0.0.1:8000";
 // LK-151：伺服器端產生頁面打的 API 帶站內密鑰，後端不算進公開 API 限次（全站流量都從這裡出去，算進去會被自己擋掉）
@@ -46,6 +48,12 @@ async function get<T>(path: string): Promise<T | null> {
 
 export async function getStats() {
   return (await get<Stats>("/api/stats"))!;
+}
+
+/** 開放資料目前這一版（LK-175）；還沒產生過回 null */
+export async function getOpenData() {
+  const d = await get<OpenData>("/api/open-data");
+  return d && d.available ? d : null;
 }
 
 export async function getFilters() {
@@ -181,4 +189,15 @@ export async function getFieldPicks(query: OrgQuery) {
   const params = new URLSearchParams();
   for (const k of ["field", "sub", "target", "city", "status"] as const) if (query[k]) params.set(k, query[k]!);
   return (await get<{ picks: FieldPicks | null }>(`/api/home/picks?${params}`))?.picks ?? null;
+}
+
+/** 新聞室（LK-189）：已發布的新聞稿＋媒體素材文字 */
+export async function getPressIndex() {
+  return (await get<PressIndex>("/api/press"))!;
+}
+
+/** 單篇新聞稿；草稿或不存在回 null（頁面回 404） */
+export async function getPressRelease(slug: string) {
+  if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  return get<PressDetail>(`/api/press/${slug}`);
 }

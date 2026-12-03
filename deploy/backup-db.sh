@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
-# 資料庫每日備份：pg_dump 成一個檔 → 檢查讀得回來 → 刪掉太舊的 →（有設的話）複製一份到機器外。
+# 資料庫每日備份：pg_dump 成一個檔 → 檢查讀得回來 → 刪掉太舊的 →（有設的話）加密後複製一份到機器外。
 # 由 crontab 透過 run-job.sh 每天跑；手動跑：sudo -iu npofile ~/app/deploy/backup-db.sh
+#   Docker 模式：docker compose exec -u app scheduler /app/deploy/run-job.sh backup /app/deploy/backup-db.sh
 #
-# 設定都在 server/.env（只有 DATABASE_URL 是必填）：
+# 另外兩個用法（還原用，LK-161）：
+#   backup-db.sh list                       列出機器外的備份（解密後的檔名與大小）
+#   backup-db.sh fetch <檔名|latest> <資料夾>   從機器外下載一份、解密到資料夾裡（之後用 pg_restore 還原）
+#
+# 設定讀環境變數，沒有再讀 server/.env（只有 DATABASE_URL 是必填）：
 #   BACKUP_DIR=/home/npofile/backups      本機備份放哪
 #   BACKUP_KEEP_DAYS=14                   本機留幾天
-#   BACKUP_RCLONE_REMOTE=spaces:npofile-backups/db   機器外的位置（rclone 的 remote:路徑）；不設就只留本機
-#   BACKUP_REMOTE_KEEP_DAYS=60            機器外留幾天
+#   機器外（LK-161，備份含會員 Email 與密碼雜湊，一律先加密再上傳；沒設密碼就不上傳、算失敗）：
+#   BACKUP_R2_ACCOUNT_ID / BACKUP_R2_ACCESS_KEY_ID / BACKUP_R2_SECRET_ACCESS_KEY / BACKUP_R2_BUCKET
+#                                         Cloudflare R2；設了帳號 ID 就用 R2（路徑 <bucket>/db）
+#   BACKUP_RCLONE_REMOTE=remote:路徑       不用 R2 時：自己在 rclone 設好的位置
+#   BACKUP_CRYPT_PASSWORD / BACKUP_CRYPT_SALT   rclone crypt 的兩段密碼（原文；遺失就解不開，另存在密碼管理器）
+#   BACKUP_REMOTE_KEEP_DAYS=30            機器外留幾天
+#   BACKUP_RECORD_CMD                     每次結果要交給誰記錄（Docker 模式：寫進後台「爬蟲執行紀錄」，來源「資料庫備份」）
 set -euo pipefail
 umask 077
 
@@ -22,18 +32,96 @@ db_url=$(setting DATABASE_URL "")
 dir=$(setting BACKUP_DIR "$HOME/backups")
 keep=$(setting BACKUP_KEEP_DAYS 14)
 remote=$(setting BACKUP_RCLONE_REMOTE "")
-remote_keep=$(setting BACKUP_REMOTE_KEEP_DAYS 60)
+remote_keep=$(setting BACKUP_REMOTE_KEEP_DAYS 30)
+record_cmd=$(setting BACKUP_RECORD_CMD "")
+upload_timeout=$(setting BACKUP_UPLOAD_TIMEOUT 20m)  # 02:30 爬蟲開始前一定要收手（W3）
+
+# ── 機器外位置：R2 與加密層都用環境變數設定 rclone，不用設定檔 ──
+r2_account=$(setting BACKUP_R2_ACCOUNT_ID "")
+if [ -n "$r2_account" ]; then
+  export RCLONE_CONFIG_NPOFILER2_TYPE=s3
+  export RCLONE_CONFIG_NPOFILER2_PROVIDER=Cloudflare
+  export RCLONE_CONFIG_NPOFILER2_ENDPOINT="https://${r2_account}.r2.cloudflarestorage.com"
+  RCLONE_CONFIG_NPOFILER2_ACCESS_KEY_ID=$(setting BACKUP_R2_ACCESS_KEY_ID "")
+  RCLONE_CONFIG_NPOFILER2_SECRET_ACCESS_KEY=$(setting BACKUP_R2_SECRET_ACCESS_KEY "")
+  export RCLONE_CONFIG_NPOFILER2_ACCESS_KEY_ID RCLONE_CONFIG_NPOFILER2_SECRET_ACCESS_KEY
+  export RCLONE_CONFIG_NPOFILER2_NO_CHECK_BUCKET=true  # 金鑰只給這個 bucket 的權限，不能建 bucket
+  remote="npofiler2:$(setting BACKUP_R2_BUCKET npofile-backups)/db"
+fi
+target=""
+crypt_ready() {
+  local pw salt
+  pw=$(setting BACKUP_CRYPT_PASSWORD "")
+  salt=$(setting BACKUP_CRYPT_SALT "")
+  if [ -z "$pw" ] || [ -z "$salt" ]; then
+    echo "設了機器外位置（${remote}）卻沒設 BACKUP_CRYPT_PASSWORD／BACKUP_CRYPT_SALT：備份含會員 Email，不加密不上傳" >&2
+    return 1
+  fi
+  export RCLONE_CONFIG_NPOFILECRYPT_TYPE=crypt
+  export RCLONE_CONFIG_NPOFILECRYPT_REMOTE="$remote"
+  # 檔名不加密（雲端後台看得到每天一份 npofile-日期.dump.bin），內容加密；密碼從 stdin 給，不出現在行程清單
+  export RCLONE_CONFIG_NPOFILECRYPT_FILENAME_ENCRYPTION=off
+  RCLONE_CONFIG_NPOFILECRYPT_PASSWORD=$(printf '%s' "$pw" | rclone obscure -)
+  RCLONE_CONFIG_NPOFILECRYPT_PASSWORD2=$(printf '%s' "$salt" | rclone obscure -)
+  export RCLONE_CONFIG_NPOFILECRYPT_PASSWORD RCLONE_CONFIG_NPOFILECRYPT_PASSWORD2
+  target="npofilecrypt:"
+}
+
+# ── 還原用：list／fetch ──
+case "${1:-}" in
+  list | fetch)
+    [ -n "$remote" ] || { echo "沒設機器外位置（BACKUP_R2_ACCOUNT_ID 或 BACKUP_RCLONE_REMOTE）" >&2; exit 1; }
+    crypt_ready
+    if [ "$1" = list ]; then
+      rclone lsl --include 'npofile-*.dump' "$target" | sort -k4
+      exit 0
+    fi
+    name=${2:-}; dest=${3:-}
+    [ -n "$name" ] && [ -n "$dest" ] || { echo "用法：backup-db.sh fetch <檔名|latest> <資料夾>" >&2; exit 2; }
+    if [ "$name" = latest ]; then
+      name=$(rclone lsf --files-only --include 'npofile-*.dump' "$target" | sort | tail -n 1)
+      [ -n "$name" ] || { echo "機器外沒有任何備份" >&2; exit 1; }
+    fi
+    mkdir -p "$dest"
+    rclone copy --include "$name" "$target" "$dest"
+    [ -s "$dest/$name" ] || { echo "下載不到 $name" >&2; exit 1; }
+    pg_restore --list "$dest/$name" | grep -q "TABLE DATA public orgs_organization" \
+      || { echo "$name 解密後讀不出組織資料（密碼不對或檔案壞了）" >&2; exit 1; }
+    echo "$dest/$name"
+    exit 0
+    ;;
+  "") ;;
+  *) echo "用法：backup-db.sh [list | fetch <檔名|latest> <資料夾>]" >&2; exit 2 ;;
+esac
+
+# ── 每日備份 ──
+step="開始"
+summary=""
+record_result() {  # 結果交給 BACKUP_RECORD_CMD（後台看得到）；記錄失敗不影響備份本身的結束碼
+  [ -n "$record_cmd" ] || return 0
+  $record_cmd "$@" >/dev/null 2>&1 || echo "!!! 寫不進後台紀錄（${record_cmd}）" >&2
+}
+finish() {
+  local code=$?
+  rm -f "${partial:-}"
+  if [ "$code" -eq 0 ]; then
+    record_result --status success --note "$summary"
+  else
+    record_result --status failed --note "失敗在「${step}」（結束碼 ${code}）；${summary}"
+  fi
+}
+trap finish EXIT
 
 case "$db_url" in
   postgres://* | postgresql://*) ;;
-  *) echo "DATABASE_URL 沒設或不是 PostgreSQL（${APP_ENV}），沒有東西可備份" >&2; exit 1 ;;
+  *) step="讀設定"; echo "DATABASE_URL 沒設或不是 PostgreSQL（${APP_ENV}），沒有東西可備份" >&2; exit 1 ;;
 esac
 
 mkdir -p "$dir"
 file="$dir/npofile-$(date +%F).dump"
 partial="$file.partial"
-trap 'rm -f "$partial"' EXIT
 
+step="本機備份"
 echo "==> 備份到 $file"
 pg_dump --format=custom --no-owner --no-privileges --dbname="$db_url" --file="$partial"
 
@@ -44,16 +132,39 @@ if ! grep -q "TABLE DATA public orgs_organization" <<<"$listing"; then
   exit 1
 fi
 mv -f "$partial" "$file"
+size=$(wc -c <"$file" | tr -d ' ')
 echo "    大小 $(du -h "$file" | cut -f1)，含 $(grep -c 'TABLE DATA' <<<"$listing") 張表的資料"
+summary="本機 $(du -h "$file" | cut -f1)（留 ${keep} 天）"
 
+step="刪本機舊備份"
 echo "==> 刪除本機超過 $keep 天的備份"
 find "$dir" -maxdepth 1 -name 'npofile-*.dump' -mtime +"$((keep - 1))" -print -delete
 
-if [ -n "$remote" ]; then
-  echo "==> 複製到機器外：$remote"
-  rclone copy "$file" "$remote"
-  rclone delete --min-age "${remote_keep}d" --include 'npofile-*.dump' "$remote"
-else
-  echo "    沒設 BACKUP_RCLONE_REMOTE：備份只在這台機器上，機器整台壞掉就一起沒了"
+if [ -z "$remote" ]; then
+  echo "    沒設機器外位置：備份只在這台機器上，機器整台壞掉就一起沒了"
+  summary="${summary}；機器外：沒設定（只有本機）"
+  echo "==> 完成"
+  exit 0
 fi
+
+step="加密設定"
+crypt_ready
+name=$(basename "$file")
+step="上傳到機器外"
+echo "==> 加密後複製到機器外：${remote}（rclone crypt，邊讀邊加密，不另存加密檔）"
+# 上傳中斷會自己重試；超過 BACKUP_UPLOAD_TIMEOUT 就放棄（算失敗），不拖到 02:30 的爬蟲
+timeout "$upload_timeout" rclone copy --retries 3 --low-level-retries 10 --stats-one-line --stats 0 "$file" "$target"
+
+step="確認機器外的檔案"
+remote_size=$(rclone size --json --include "$name" "$target" | sed -n 's/.*"bytes":\([0-9]*\).*/\1/p')
+if [ "$remote_size" != "$size" ]; then
+  echo "機器外的 ${name} 大小（${remote_size:-沒有}）跟本機（${size}）對不上" >&2
+  exit 1
+fi
+echo "    機器外 $name 大小對得上（$size bytes）"
+
+step="刪機器外舊備份"
+echo "==> 刪除機器外超過 $remote_keep 天的備份"
+rclone delete --min-age "${remote_keep}d" --include 'npofile-*.dump' "$target"
+summary="${summary}；機器外：已加密上傳 ${name}（留 ${remote_keep} 天）"
 echo "==> 完成"

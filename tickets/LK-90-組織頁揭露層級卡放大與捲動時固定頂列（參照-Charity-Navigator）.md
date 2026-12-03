@@ -16,7 +16,7 @@ Charity Navigator（CN）的組織頁右上有一張大卡，一眼就講完結�
 
 ### 參照畫面
 
-使用者 2026-11-30：要求研究 charitynavigator.org 的標籤格式、呈現方式和畫面，接著要「搭配你看到的畫面」開票，並平行開發。截圖放在 `docs/reference/charitynavigator/`（本機原檔：`C:\Users\Leekuen\Projects\donorhelps\reference-cn\`）。開發分支要把本票用到的截圖一起提交。
+使用者 2026-11-30：要求研究 charitynavigator.org 的標籤格式、呈現方式和畫面，接著要「搭配你看到的畫面」開票，並平行開發。截圖只留在本機 `donorhelps/reference-cn/`（第三方網站截圖不放公開 repo，LK-159 移出）。開發分支要把本票用到的截圖一起提交。
 
 - `cn-01-org-header-rating.jpg`：CN 頁首右側的評等大卡（大數字、四顆星、Four-Star Charity、「4 of 4 BEACONS」✓ 清單，左上有深色斜角標「COMPLETE PROFILE」）。
 - `cn-02-beacon-report-sticky-bar.jpg`：往下捲後固定在頂部的深色條（組織名、Favorite、紅色 Donate）。

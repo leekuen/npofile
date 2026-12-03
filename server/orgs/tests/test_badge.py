@@ -29,13 +29,13 @@ class BadgeRenderTests(SimpleTestCase):
 
     def test_out_of_range_level_is_clamped(self):
         self.assertIn(">鑽石</text>", badge.render(9, True))
-        self.assertIn(">未分級</text>", badge.render(-1, True))
+        self.assertIn(">資料不足</text>", badge.render(-1, True))
 
     def test_width_grows_with_text(self):
         def width(svg):
             return int(re.search(r'width="(\d+)"', svg).group(1))
 
-        self.assertGreater(width(badge.render(0, True)), width(badge.render(1, True)))  # 未分級 比 銅 長
+        self.assertGreater(width(badge.render(0, True)), width(badge.render(1, True)))  # 資料不足 比 銅 長
 
 
 def org_at(ubn, level, **kw):
@@ -62,7 +62,7 @@ class BadgeApiTests(TestCase):
 
     def test_unrated_org(self):
         org_at("22222222", 0)
-        self.assertIn(">未分級</text>", self.get("22222222").content.decode())
+        self.assertIn(">資料不足</text>", self.get("22222222").content.decode())
 
     def test_inactive_org(self):
         org_at("33333333", 4, status=Organization.Status.CANCELLED)

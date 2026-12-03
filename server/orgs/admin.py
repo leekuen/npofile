@@ -28,6 +28,7 @@ from .models import (
     Penalty,
     Project,
     OrgLogo,
+    OrgMedia,
     OrgMetric,
     OrgMission,
     OrgPartner,
@@ -143,7 +144,7 @@ class DonorListUrlInline(admin.TabularInline):
 
     model = DonorListUrl
     extra = 0
-    fields = ("url", "note", "active")
+    fields = ("url", "reader", "note", "active")
 
 
 class OrgAliasInline(admin.TabularInline):
@@ -752,3 +753,30 @@ class OrgPartnerAdmin(admin.ModelAdmin):
         if not obj.source_name:
             obj.source_name = "管理員填寫"
         super().save_model(request, obj, form, change)
+
+
+
+@admin.register(OrgMedia)
+class OrgMediaAdmin(admin.ModelAdmin):
+    """組織自己上傳的標誌與活動照片（LK-70）。授權聲明紀錄（勾選人、時間、IP）只在這裡看得到。
+    有人申請移除（例：照片裡的人沒同意）就直接刪除這筆；說明與攝影者可以改。"""
+
+    list_display = ("preview", "organization", "kind", "caption", "uploaded_by", "consent_at", "created_at")
+    list_filter = ("kind",)
+    search_fields = ("organization__name", "organization__ubn", "caption", "photographer")
+    readonly_fields = ("preview", "organization", "kind", "width", "height", "uploaded_by", "consent_rights",
+                       "consent_people", "consent_at", "consent_ip", "created_at")
+    fields = ("preview", "organization", "kind", "caption", "photographer", "width", "height", "uploaded_by",
+              "consent_rights", "consent_people", "consent_at", "consent_ip", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).defer("image").select_related("organization", "uploaded_by")
+
+    @admin.display(description="圖")
+    def preview(self, obj):
+        from .media import image_url
+
+        return format_html('<img src="{}" style="max-height:80px;max-width:160px" alt="">', image_url(obj.organization.ubn, obj))

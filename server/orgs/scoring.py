@@ -16,7 +16,7 @@ from .models import AnnualFundraising, Donation, FinancialYear, Grant, OrgDocume
 # 揭露層級（口徑見 tickets/LK-35）：四層依序達成，每一層的條件全部達到才算
 LEVEL_NAMES = {0: "資料不足", 1: "身分可查", 2: "活動可查", 3: "財務可查", 4: "長期可查"}
 # 給人看的等級名稱（使用者 2026-11-28 定案：銅銀金鑽石，最高一級參考台灣綠建築標章的「鑽石級」）
-LEVEL_MEDALS = {0: "未分級", 1: "銅", 2: "銀", 3: "金", 4: "鑽石"}
+LEVEL_MEDALS = {0: "資料不足", 1: "銅", 2: "銀", 3: "金", 4: "鑽石"}
 MAX_LEVEL = 4
 FINANCIAL_RECENT_YEARS = 2  # 第 3 層：年度 ≥ 今年 − 2
 CONSECUTIVE_YEARS = 3  # 第 4 層：連續 3 個年度
@@ -183,7 +183,8 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
     # 第 2 層：活動可查；有辦勸募的，到期的活動要全部成果備查
     permits = [p for p in projects if p.channel == Project.Channel.PERMIT and period.in_window(p.period_year, ref)]
     has_business = any(r.main_business.strip() for r in registries)
-    due = [p for p in permits if (p.raised or 0) > 0 and result_due(p, ref)]
+    # 地方核准的勸募（LK-170）來源只有社會局的年度表，備查欄常還沒更新：不拿來判斷「都已成果備查」，只算進有活動
+    due = [p for p in permits if not p.authority and (p.raised or 0) > 0 and result_due(p, ref)]
     filed = [p for p in due if result_filed(p)]
     # 活動的出處：最新的勸募活動，其次政府補助，再其次主管機關名冊
     business = [r for r in registries if r.main_business.strip()]
@@ -263,6 +264,18 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
     }
 
 
+def local_permits_by_year(projects, ref: date | None = None) -> dict[int, int]:
+    """地方政府核准的勸募活動（LK-170）實籌款，依活動開始的年度加總。衛福部年度募款不含地方核准的，所以直接相加。
+    實籌款空白（社會局表上 0 或還沒填）不算；沒有日期的算今年。"""
+    since = period.since_roc_year(ref)
+    out: dict[int, int] = {}
+    for p in projects:
+        if p.channel == Project.Channel.PERMIT and p.authority and (p.raised or 0) > 0 and period.in_window(p.period_year, ref):
+            y = p.period_year if p.period_year is not None else since + period.YEARS - 1
+            out[y] = out.get(y, 0) + p.raised
+    return out
+
+
 def public_raised(annual, projects, ref: date | None = None) -> dict:
     """近 5 年公開募款（LK-20）。
 
@@ -275,6 +288,8 @@ def public_raised(annual, projects, ref: date | None = None) -> dict:
     for a in annual:
         if a.year >= since:
             permit_by_year[a.year] = permit_by_year.get(a.year, 0) + (a.raised or 0)
+    for y, amount in local_permits_by_year(projects, ref).items():
+        permit_by_year[y] = permit_by_year.get(y, 0) + amount
     crowd_by_year: dict[int, int] = {}
     for p in projects:
         if p.channel == Project.Channel.CROWDFUNDING and period.in_window(p.period_year, ref) and (p.raised or 0) > 0:
@@ -305,6 +320,9 @@ def donation_trend(annual, projects, grants, ref: date | None = None) -> list[di
     for a in annual:
         if a.year in rows:
             rows[a.year]["permit"] += a.raised or 0
+    for y, amount in local_permits_by_year(projects, ref).items():
+        if y in rows:
+            rows[y]["permit"] += amount
     for p in projects:
         if p.channel == Project.Channel.CROWDFUNDING and period.in_window(p.period_year, ref) and (p.raised or 0) > 0:
             y = p.period_year if p.period_year is not None else years[-1]

@@ -27,9 +27,9 @@ def webp(w=120, h=120, color=(10, 120, 200, 255)):
     return buf.getvalue()
 
 
-def item(data=None, ubn=UBN, method="logo_img"):
+def item(data=None, ubn=UBN, method="logo_img", page_url="https://npo.example.org/"):
     data = data or webp()
-    logo = crawler_logo.Logo(data, 120, 120, method, "https://npo.example.org/img/logo.png", "https://npo.example.org/")
+    logo = crawler_logo.Logo(data, 120, 120, method, page_url + "img/logo.png", page_url)
     return logo.item(ubn)
 
 
@@ -106,6 +106,33 @@ class LogoIngestTests(TestCase):
         run = run_source(self.source, items=[bad])
         self.assertEqual(run.status, "success")
         self.assertFalse(OrgLogo.objects.exists())
+
+
+class PlatformDuplicateTests(TestCase):
+    """LK-177：不同網站的組織抓到同一張圖＝平台圖示，都不顯示；同一個官網的兩個組織可以共用。"""
+
+    def setUp(self):
+        self.source = CrawlerSource.objects.get(key="orgsite_logo")
+        Organization.objects.create(ubn=UBN, name="社團法人甲協會", website="https://a.oen.tw/")
+        Organization.objects.create(ubn="00968298", name="社團法人乙協會", website="https://b.oen.tw/")
+
+    def test_same_image_on_two_sites_dropped(self):
+        run_source(self.source, items=[item(page_url="https://a.oen.tw/")])
+        self.assertEqual(OrgLogo.objects.count(), 1)
+        run_source(self.source, items=[item(ubn="00968298", page_url="https://b.oen.tw/")])
+        self.assertEqual(OrgLogo.objects.count(), 0)
+        self.assertIn("同一張圖", CrawlRecord.objects.filter(kind="logo").order_by("-pk").first().review_note)
+
+    def test_same_site_sister_orgs_share(self):
+        run_source(self.source, items=[item(page_url="https://www.npo.example.org/")])
+        run_source(self.source, items=[item(ubn="00968298", page_url="https://npo.example.org/")])
+        self.assertEqual(OrgLogo.objects.count(), 2)
+
+    def test_manual_logo_not_counted(self):
+        run_source(self.source, items=[item(page_url="https://a.oen.tw/")])
+        OrgLogo.objects.update(manual=True)
+        run_source(self.source, items=[item(ubn="00968298", page_url="https://b.oen.tw/")])
+        self.assertEqual(OrgLogo.objects.count(), 2)
 
 
 class LogoTargetTests(TestCase):

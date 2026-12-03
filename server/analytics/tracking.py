@@ -7,6 +7,8 @@
 - 同一位訪客 10 秒內重送同一頁只記一次（重新整理、快速來回）。
 - `/admin`、`/api` 不算前台頁面。
 - 來源網站只存外站網域；站內點擊、搜尋引擎以外的空值都留白。
+- 落地網址的 utm_source 只存合格的短標籤（LK-180，算「徽章帶來」）。
+- 關鍵字搜尋另記一張表（LK-182，record_search）：同一訪客同一天同一字只記一次。
 """
 
 import hashlib
@@ -15,13 +17,17 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.cache import caches
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from npofile.ratelimit import client_ip
 
-from .models import PageView
+from .models import PageView, SearchQuery
 
 DEDUPE_SECONDS = 10
+MAX_QUERY = 100
+MAX_RESULTS = 10_000_000
+SPACES_RE = re.compile(r"\s+")
 HOURLY_CAP = 300
 MAX_PATH = 300
 
@@ -34,6 +40,7 @@ BOT_RE = re.compile(
 TABLET_RE = re.compile(r"ipad|tablet|(android(?!.*mobile))", re.I)
 MOBILE_RE = re.compile(r"mobi|iphone|ipod|android|phone", re.I)
 UBN_RE = re.compile(r"^/orgs/(\d{8})(?:/|$)")
+UTM_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}$")
 
 
 def is_bot(user_agent: str) -> bool:
@@ -74,6 +81,12 @@ def kind_of(path: str) -> tuple[str, str]:
     if path in ("/orgs", "/donors", "/diamond"):
         return PageView.Kind.SEARCH, ""
     return PageView.Kind.OTHER, ""
+
+
+def clean_utm(raw) -> str:
+    """utm_source 只收短的小寫英數標籤（npofile-badge、chatgpt.com 這類），其他一律留白（LK-180）。"""
+    value = raw.strip().lower() if isinstance(raw, str) else ""
+    return value if UTM_RE.match(value) else ""
 
 
 def _bare(host: str) -> str:
@@ -169,4 +182,42 @@ def record(request, data) -> PageView | None:
         referrer_host=referrer_host(data.get("referrer"), own_hosts(request)),
         device=device_of(user_agent),
         visitor=visitor,
+        utm_source=clean_utm(data.get("utm")),
     )
+
+
+def clean_query(raw) -> str:
+    """關鍵字：去頭尾空白、中間連續空白併成一個、最多 100 字（LK-182）。不是字串回空字串。"""
+    if not isinstance(raw, str):
+        return ""
+    return SPACES_RE.sub(" ", raw).strip()[:MAX_QUERY].strip()
+
+
+def clean_count(raw) -> int | None:
+    """結果筆數：0～一千萬的整數；其他（含 true/false、小數、字串）回 None 不記。"""
+    if isinstance(raw, bool) or not isinstance(raw, int) or not 0 <= raw <= MAX_RESULTS:
+        return None
+    return raw
+
+
+def record_search(request, data) -> SearchQuery | None:
+    """記一筆關鍵字搜尋（LK-182）。規則照 record：機器人、管理員不記；不存 IP。
+    同一位訪客同一天同一關鍵字只記一次（資料庫唯一限制擋，翻頁、換篩選、重新整理都不重複）。"""
+    if not isinstance(data, dict):
+        return None
+    user_agent = request.META.get("HTTP_USER_AGENT", "")[:500]
+    if is_bot(user_agent) or is_staff(request):
+        return None
+    query = clean_query(data.get("q"))
+    count = clean_count(data.get("count"))
+    if not query or count is None:
+        return None
+    day = timezone.localdate()
+    visitor = visitor_hash(client_ip(request), user_agent, day)
+    try:
+        with transaction.atomic():
+            return SearchQuery.objects.create(
+                day=day, query=query, result_count=count, device=device_of(user_agent), visitor=visitor
+            )
+    except IntegrityError:  # 今天這位訪客已經搜過這個字
+        return None
