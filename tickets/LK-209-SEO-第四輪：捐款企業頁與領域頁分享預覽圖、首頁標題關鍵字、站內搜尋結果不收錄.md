@@ -88,3 +88,5 @@ updated: 2026-12-04
 - 走查（HTTP 腳本）W4 JSON-LD 區塊數本機與正式站相同：/donors/1 5＝5、/categories/welfare.economic 5＝5、/categories/target.children 5＝5、/donors 3＝3、/ 3＝3；/donors/1、/categories/welfare(.economic) 的 canonical 照舊。
 - 走查（HTTP 腳本）W5 本機 sitemap.xml 11,270 個網址＝正式站 11,270。
 - 走查（真人眼看）分享圖 /donors/1（華南產物：1,608 萬元、28 個組織，對上頁面 description 的 16,076,613 元、28 個組織）、/categories/welfare.economic（社會福利 › 經濟扶助：73 個、17 億元，對上 description 共 73 個組織）、/categories/target.children（服務對象：兒童少年 1,683 個、53 億元）：都是 1200×630、字沒有缺字方框、名稱沒被裁切；/donors/99999999、/categories/nope 回共用圖（44,806B、max-age=300）。
+- 正式站驗收（2026-12-04，prod 3f967ac，只 cherry-pick LK-208／LK-209）：首頁新標題；`/?q=兒童`、`/donors?q=台` 是 `noindex, follow`、無 canonical；`/?field=welfare` canonical 照舊；/donors/1、/categories/welfare og:image 指向自己的 share.png（200、image/png）；/donors/99999999/share.png 回共用圖；組織頁 og:image 照舊；sitemap 11,270 不變。
+- 合流時發現 LK-208 的 web/Dockerfile ENV 換行少反斜線，stage CI 第一輪 docker build 失敗，已修（87b568a）後 CI 綠燈才上 prod。

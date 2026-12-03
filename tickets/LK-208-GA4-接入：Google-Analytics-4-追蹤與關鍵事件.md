@@ -87,3 +87,4 @@ updated: 2026-12-04
 - 走查（真人眼看）W1 W3 本機 3208（API 接正式站）/orgs/52628812：載入 `gtag/js?id=G-TEST12345`，送出 `g/collect` 的 `page_view`；按首屏「去官網捐款」送 `donate_click`（`ep.org_id=52628812`、`ep.location=hero`），兩個按鈕都有標記（hero／give）、href 照舊是官網、新分頁；`/api/pv` 照常 204。開 `/about?notrack=1` 後換到 /privacy：沒有 gtag、沒有 `/api/pv`。
 - 走查（真人眼看）W4 /cite 按「組織頁」範本的複製 → 顯示「✓ 已複製」；掛假的 gtag 按第二個複製 → 送 `share`（method `copy_citation`、content_type `citation_template`）。推薦小卡、徽章、新聞室的複製是同一種改法（處理函式第一行加 `gaEvent`），沒有逐一點。
 - /privacy（設了 ID）〈Cookie 與瀏覽統計〉多 `_ga`／`_ga_*` 說明、`?notrack=1` 一併停用 GA、Google 停用外掛連結；〈會交給誰〉多一行 Google Analytics。
+- 2026-12-04 上 prod（3f967ac）：程式已上線，但正式機 .env 還沒有 GA_MEASUREMENT_ID，所以正式站目前不載 GA4（隱私權政策也維持原文）——驗證過組織頁 HTML 沒有 googletagmanager、CSP 已含 GA 網域。**等使用者建 GA4 資源、填評估 ID、重 build web，看到 GA4 即時報表有資料、donate_click 出現後才標完成。**
