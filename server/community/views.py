@@ -220,6 +220,9 @@ def org_claim(request, ubn):
         if claim and claims.resend_wait_seconds(claim) and claim.email == ser.validated_data["email"]:
             return _error("too_soon", f"驗證碼剛寄出，請 {claims.resend_wait_seconds(claim)} 秒後再重寄",
                           status.HTTP_429_TOO_MANY_REQUESTS)
+        # 已在等人工確認、姓名信箱都沒變的重送：管理員已經收過通知，不再寄（LK-203）
+        unchanged = bool(claim and claim.status == OrgClaim.Status.PENDING_REVIEW
+                         and claim.name == ser.validated_data["name"] and claim.email == ser.validated_data["email"])
         claim = claim or OrgClaim(user=request.user, organization=org)
         claim.name = ser.validated_data["name"]
         claim.email = ser.validated_data["email"]
@@ -234,7 +237,7 @@ def org_claim(request, ubn):
         # 寄不出去不讓申請失敗：改成等管理員確認
         claim.method, claim.status = OrgClaim.Method.MANUAL, OrgClaim.Status.PENDING_REVIEW
         claim.save(update_fields=["method", "status"])
-    if claim.status == OrgClaim.Status.PENDING_REVIEW:
+    if claim.status == OrgClaim.Status.PENDING_REVIEW and not unchanged:
         claims.notify_admin(claim)
     return Response(claims.payload(claim, org), status=status.HTTP_201_CREATED)
 
