@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { gaEvent } from "@/lib/ga";
+
 import {
   DEFAULT_SLOGAN,
   RECOMMEND_SLOGANS,
@@ -158,6 +160,7 @@ function RecommendCardDialog({
         title: `${orgName}｜非營利檔案`,
         text: `${chosen.text} ${window.location.origin}/orgs/${ubn}`,
       });
+      gaEvent("share", { method: "native", content_type: "org_card", item_id: ubn }); // LK-208
       setAction("idle");
     } catch (e) {
       // 使用者在系統分享面板按取消不算失敗
@@ -173,6 +176,7 @@ function RecommendCardDialog({
     const pageUrl = `${window.location.origin}/orgs/${ubn}`;
     try {
       await navigator.clipboard.writeText(pageUrl);
+      gaEvent("share", { method: "copy_link", content_type: "org", item_id: ubn }); // LK-208
       setCopied(true);
     } catch {
       setAction("error");

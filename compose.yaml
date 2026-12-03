@@ -106,6 +106,8 @@ services:
         SITE_URL: https://${DOMAIN:?請在 .env 設 DOMAIN}
         # LK-163：Google 登入按鈕的用戶端 ID，build 時寫進前台程式；改了要重新 build web
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        # LK-208：Google Analytics 4 評估 ID（公開值），build 時寫進前台程式；改了要重新 build web。不設＝不載入 GA4
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
     image: npofile-web
     restart: unless-stopped
     environment:

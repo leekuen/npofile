@@ -42,6 +42,7 @@ cp .env.example .env
 | `CLOUDFLARE_TUNNEL_TOKEN` | 見下方〈Cloudflare Tunnel〉 |
 | `INTERNAL_API_TOKEN` | 建議填：前台伺服器端打 API 帶這串，不算進公開 API 限次。`python3 -c "import secrets;print(secrets.token_urlsafe(32))"`；留空時沒有 `CF-Connecting-IP` 的請求當站內（LK-151） |
 | `GOOGLE_CLIENT_ID` | 選填：捐款人用 Google 帳號登入留言（LK-163）的用戶端 ID（公開值）。後端驗證與前台按鈕共用；前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝登入按鈕不顯示、留言暫停 |
+| `GA_MEASUREMENT_ID` | 選填：Google Analytics 4 評估 ID（LK-208，公開值，例 `G-ABC123XYZ`）。前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝不載入 GA4。GA4 後台設定見下方〈Google Analytics 4〉 |
 | `PG_DATA_DIR` | PostgreSQL 資料夾，例 `/Volumes/外接硬碟/npofile/postgres` |
 | `BACKUP_DIR_HOST` | 每天備份放哪，例 `/Volumes/外接硬碟/npofile/backups` |
 | `LOG_DIR_HOST` | 排程紀錄放哪，例 `/Volumes/外接硬碟/npofile/logs` |
@@ -84,6 +85,21 @@ Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」�
    `curl -sI https://<網域>/admin/login/` 應該轉到 `*.cloudflareaccess.com`，不是 Django 的登入頁。
 
 排程、爬蟲、前台都不經過 `/admin/`，不受影響。之後要加管理員，改第 4 步的信箱清單。
+
+## Google Analytics 4（LK-208）
+
+1. [analytics.google.com](https://analytics.google.com) → 管理 → 建立資源（時區台北、幣別台幣）→ 資料串流選「網站」，網址填正式網址。
+2. 串流頁上的「評估 ID」（`G-` 開頭）填進 `.env` 的 `GA_MEASUREMENT_ID`，`docker compose up -d --build web`。
+3. 同一個串流頁的「加強型評估」**保持開啟**，而且「網頁瀏覽 → 依瀏覽器記錄事件計算網頁變化」要勾著：
+   本站是站內換頁不重載，前台程式刻意不自己送 page_view（自己送會重複算），靠這個設定算換頁。
+   「站內搜尋」的查詢參數加上 `q`（預設已含）；外連點擊、檔案下載保持開啟。
+4. 管理 → 資料收集和修改 → 資料保留：改成 14 個月。
+5. 管理 → 事件：等 `donate_click` 出現後（有人按過「去官網捐款」，約一天內），把它標成「關鍵事件」。
+6. 管理 → 產品連結 → Search Console 連結：連到 `leekuen.com` 網域資源，就能在 GA4 看搜尋字詞與落地頁。
+
+前台送的自訂事件：`donate_click`（參數 `org_id` 統編、`location` = `hero` 首屏／`give` 頁面下方捐款區）、
+`share`（`method` = `native` 系統分享／`copy_link`／`copy_citation`／`copy_badge`／`copy_press`，`content_type`、`item_id`）。
+關掉 Google signals 與廣告個人化；開過 `?notrack=1` 的瀏覽器不載入 GA4。自建的網站流量統計（LK-94）照常並行。
 
 ## 匯入既有資料（從舊主機的備份）
 
