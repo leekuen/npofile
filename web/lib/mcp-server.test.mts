@@ -30,6 +30,7 @@ const org = {
   corporate_donors: { donors: [], total: 0, count: 0 } as never,
   categories: { fields: [], targets: [] } as never,
   since_roc_year: 110,
+  has_data: true,
 };
 const SUMMARY_MD = orgMarkdown(org, `${SITE}/orgs/72818419`);
 
@@ -71,7 +72,8 @@ async function rpc(deps: McpDeps, method: string, params: object = {}) {
   const res = await handleMcpPost(req, deps);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("access-control-allow-origin"), "*");
-  return (await res.json()) as { result?: any; error?: any };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON-RPC 回應的形狀依方法而定，測試裡直接斷言
+  return (await res.json()) as { result?: any; error?: unknown };
 }
 
 async function call(deps: McpDeps, name: string, args: object = {}) {
@@ -130,7 +132,7 @@ test("get_organization：查無統編、統編格式錯，都回中文訊息（�
 
 test("限次：v1 回 429 時，每個工具都回「請稍後再試」", async () => {
   const limited: V1Response = { status: 429, body: { error: { code: "rate_limited", message: "請求太頻繁，請 30 秒後再試" } } };
-  const deps = fakeDeps({ "/orgs": limited, "/donors": limited, "/taxonomy": limited });
+  const deps = fakeDeps({ "/orgs": limited, "/orgs/72818419": limited, "/donors": limited, "/donors/1": limited, "/taxonomy": limited });
   for (const [name, args] of [
     ["search_organizations", { q: "均一" }],
     ["get_organization", { ubn: "72818419" }],
@@ -220,7 +222,7 @@ test("後端連不上：回「請稍後再試」，不丟例外", async () => {
 });
 
 test("帶給 v1 的標頭：真實訪客 IP、沒有站內密鑰", () => {
-  const h = v1Headers(new Headers({ "CF-Connecting-IP": "203.0.113.9", "X-Internal-Token": "偷帶" }));
+  const h = v1Headers(new Headers({ "CF-Connecting-IP": "203.0.113.9", "X-Internal-Token": "smuggled" }));
   assert.equal(h["CF-Connecting-IP"], "203.0.113.9");
   assert.ok(!Object.keys(h).some((k) => k.toLowerCase() === "x-internal-token"));
   // 沒有 CF-Connecting-IP（站內直連）也要帶一個，否則 v1 會當成站內請求而免限次

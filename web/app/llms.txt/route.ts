@@ -89,6 +89,11 @@ export async function GET() {
 - 公開唯讀 API（免申請、免金鑰，每個 IP 每分鐘 60 次、每天 5,000 次）：OpenAPI 規格 ${absoluteUrl("/api/v1/openapi.json")}，中文文件 ${absoluteUrl("/developers")}。
 - 用統一編號查組織：${absoluteUrl("/api/v1/orgs/<統一編號>")}（回傳一句話摘要、近 5 年公開募款、裁罰筆數、資料日期與 Markdown 版網址）。
 
+## MCP 伺服器
+
+- 網址：${absoluteUrl("/mcp")}（Streamable HTTP，不用登入、只能讀）。在 Claude、ChatGPT 等支援 MCP 的 AI 助理加入這個網址，就能直接搜尋組織、查組織資料（同 Markdown 版）、查捐款企業與團體、列出領域。
+- 每次查詢算進上面 API 的限次；說明見 ${absoluteUrl("/developers#mcp")}。
+
 ## 引用方式
 
 「<組織名稱>，非營利檔案 NPOFile，資料截至民國 <年/月/日>，${absoluteUrl("/orgs/<統一編號>")}」——組織頁與 Markdown 版都寫了資料日期。
