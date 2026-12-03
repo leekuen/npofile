@@ -272,7 +272,7 @@ SOURCES = {
                "管理員在後台「清冊網址」登記的年度捐贈名單清冊所在頁（或檔案）：每 7 天回去看一次，頁上新出現的清冊檔才下載；"
                "讀檔、分類、個人門檻與去重同官網的年度清冊（同一份檔官網爬蟲已收過的，覆蓋同一份、不重複）；"
                "停用的網址不看。「每次最多抓幾筆」算的是網址數",
-               data_name=orgsite.SOURCE_NAME, options=("since_roc", "list_urls", "have"), every_days=7),
+               data_name=orgsite.SOURCE_NAME, options=("since_roc", "list_urls", "have", "have_ubns"), every_days=7),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",
