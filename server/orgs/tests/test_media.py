@@ -200,3 +200,34 @@ class MediaAdminTests(TestCase):
         self.client.force_login(admin)
         self.assertEqual(self.client.get("/admin/orgs/orgmedia/").status_code, 200)
         self.assertContains(self.client.get(f"/admin/orgs/orgmedia/{m.pk}/change/"), "198.51.100.7")
+
+
+class ConsentIpRetentionTests(TestCase):
+    """LK-203：勾選聲明的 IP 只留 90 天，之後由每天的 prune_old_records 清空；勾選時間與帳號照留。"""
+
+    def test_old_consent_ip_cleared(self):
+        from datetime import timedelta
+        from io import StringIO
+
+        from django.core.management import call_command
+        from django.utils import timezone
+
+        org = Organization.objects.create(ubn="12345678", name="好好基金會")
+        user = get_user_model().objects.create_user("u", "u@x.com")
+        data, w, h = media.process(png_bytes(), OrgMedia.Kind.PHOTO)
+        common = dict(organization=org, kind="photo", image=data, sha256=media.sha(data), width=w, height=h,
+                      uploaded_by=user, consent_rights=True, consent_people=True)
+        old = OrgMedia.objects.create(**common, consent_at=timezone.now() - timedelta(days=91), consent_ip="198.51.100.7")
+        new = OrgMedia.objects.create(**{**common, "sha256": "x" * 64}, consent_at=timezone.now() - timedelta(days=10),
+                                      consent_ip="198.51.100.8")
+        out = StringIO()
+        call_command("prune_old_records", "--dry-run", stdout=out)
+        self.assertIn("圖片聲明 IP（清空） 1 筆", out.getvalue())
+        old.refresh_from_db()
+        self.assertEqual(old.consent_ip, "198.51.100.7")  # 試算不動
+        call_command("prune_old_records", stdout=StringIO())
+        old.refresh_from_db()
+        new.refresh_from_db()
+        self.assertIsNone(old.consent_ip)
+        self.assertEqual((old.uploaded_by, old.consent_rights), (user, True))
+        self.assertEqual(new.consent_ip, "198.51.100.8")

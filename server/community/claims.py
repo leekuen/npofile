@@ -16,6 +16,7 @@ from datetime import timedelta
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.core.cache import caches
 from django.core.mail import EmailMessage
 from django.utils import timezone
 
@@ -33,6 +34,13 @@ SHARED_HOSTS = (
     "google.com", "goo.gl", "blogspot.com", "wixsite.com", "wix.com", "weebly.com", "wordpress.com",
     "pixnet.net", "medium.com", "notion.site", "canva.site", "reurl.cc", "bit.ly", "tinyurl.com",
     "github.io", "gov.tw", "edu.tw", "hinet.net", "seed.net.tw",
+    # LK-203 補：短網址與架站平台（網域是平台的，不是組織的）
+    "lihi.cc", "lihi1.cc", "lihi1.com", "lihi2.cc", "lihi3.cc", "strikingly.com", "mystrikingly.com",
+    "jimdo.com", "jimdosite.com", "squarespace.com", "webnode.tw", "webnode.page", "webnode.com",
+    "wordpress.org", "wpcomstaging.com", "weebly.net", "vercel.app", "netlify.app",
+    "pages.dev", "web.app", "firebaseapp.com", "herokuapp.com", "000webhostapp.com", "cyberbiz.co",
+    "shopline.tw", "shoplineapp.com", "91app.com", "meepshop.com",
+    "portaly.cc", "lin.ee", "pse.is", "ppt.cc", "x.com", "twitter.com", "threads.net", "linkedin.com",
 )
 # 免費信箱：任何人都申請得到，網域對到也不能證明是組織的人
 FREE_MAIL_DOMAINS = (
@@ -147,9 +155,30 @@ def check_code(claim: OrgClaim, code: str) -> None:
     claim.save(update_fields=["status", "code_hash", "decided_at", "reason"])
 
 
+# 全站每天最多寄幾封「認領待確認」給管理員（LK-203）：超過就不寄，申請照樣在後台待確認清單
+ADMIN_NOTIFY_PER_DAY = 20
+
+
+def _admin_notify_quota() -> bool:
+    """今天還能不能寄管理員通知（計數放限次專用快取，隔天自動歸零）。"""
+    cache = caches["ratelimit"]
+    key = f"claim-admin-notify:{timezone.localdate():%Y%m%d}"
+    cache.add(key, 0, timeout=2 * 24 * 3600)
+    try:
+        sent = cache.incr(key)
+    except ValueError:  # 剛好過期被清掉
+        cache.set(key, 1, timeout=2 * 24 * 3600)
+        sent = 1
+    return sent <= ADMIN_NOTIFY_PER_DAY
+
+
 def notify_admin(claim: OrgClaim) -> bool:
     """要人工核准的申請寄給 REPORT_NOTIFY_EMAIL（沿用 LK-99 的設定；沒設不寄）。"""
     if not (settings.REPORT_NOTIFY_EMAIL and settings.EMAIL_HOST):
+        return False
+    if not _admin_notify_quota():
+        logger.warning("組織認領 #%s：今天的管理員通知信已達上限 %s 封，不寄（後台待確認清單看得到）",
+                       claim.pk, ADMIN_NOTIFY_PER_DAY)
         return False
     site = settings.SITE_URL.rstrip("/")
     org = claim.organization

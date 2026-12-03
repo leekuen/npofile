@@ -1,11 +1,20 @@
+from datetime import timedelta
+
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.utils import timezone
 
 from crawling.models import ActivityProgress, CrawlRecord
 from orgs import period
-from orgs.models import AnnualDonorList, AnnualFundraising, Donation, FinancialYear, Grant, OrgDocument, Organization, Project
+from orgs.models import (
+    AnnualDonorList, AnnualFundraising, Donation, FinancialYear, Grant, OrgDocument, OrgMedia, Organization, Project,
+)
 from orgs.signals import suspend_scoring
 from orgs.scoring import recompute
+
+
+# 組織上傳圖片時勾選聲明的 IP 留多久（LK-203）：90 天內有爭議時查得到，之後清掉，勾選時間與帳號照留
+CONSENT_IP_KEEP_DAYS = 90
 
 
 class Command(BaseCommand):
@@ -38,6 +47,10 @@ class Command(BaseCommand):
             "官網報告": documents.count(),
             "年度捐贈名單清冊": donor_lists.count(),
         }
+        consent_ips = OrgMedia.objects.filter(
+            consent_ip__isnull=False, consent_at__lt=timezone.now() - timedelta(days=CONSENT_IP_KEEP_DAYS)
+        )
+        counts["圖片聲明 IP（清空）"] = consent_ips.count()
         summary = "、".join(f"{k} {v} 筆" for k, v in counts.items())
         if dry_run:
             self.stdout.write(f"（試算）民國 {since} 年以前：{summary}")
@@ -53,5 +66,6 @@ class Command(BaseCommand):
             financials.delete()
             documents.delete()
             donor_lists.delete()
+            consent_ips.update(consent_ip=None)
         recompute(Organization.objects.filter(pk__in=touched))
         self.stdout.write(f"已刪除民國 {since} 年以前：{summary}；裁罰紀錄不動")
