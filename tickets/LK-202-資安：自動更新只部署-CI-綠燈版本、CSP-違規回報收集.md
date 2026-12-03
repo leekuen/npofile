@@ -54,7 +54,7 @@ updated: 2026-12-04
 ## 驗收標準
 
 - [x] W1 CI 的「自動更新」測試步驟照常通過（測試裡關掉 CI 檢查，因為測的那次 CI 本身還在跑）
-- [ ] W1 prod 上線後 `docker compose logs updater` 看到等 CI 或直接更新的紀錄，新版正常上線
+- [x] W1 prod 上線後 `docker compose logs updater` 看到等 CI 或直接更新的紀錄，新版正常上線
 - [x] W2 本機 `next build && next start`：`curl -I /` 有 Reporting-Endpoints、CSP Report-Only 含 report-uri；首頁、組織頁 console 無新錯誤
 - [x] W3 analytics 測試全過（含新加的 CSP 回報測試）
 - [ ] W4 後台流量統計頁與「CSP 違規回報」列表打得開
@@ -89,3 +89,4 @@ updated: 2026-12-04
   - 走查（HTTP 腳本）W1（部分）在 updater 容器內跑 `commit_ci`：origin＝公開 https 網址，CI 跑的當下回 pending（判斷正確）。下一次推 prod 時看 log 出現「CI 還沒跑完，等綠燈再更新」後才更新，才算 W1 走完。
   - 走查（HTTP 腳本）W2 正式站 `curl -I /` 有 `reporting-endpoints: csp="/api/csp-report"`；`POST /api/csp-report`（自測一筆，被擋來源 `https://lk202-selftest.invalid`）回 204。後台列表會看到這筆自測，90 天後自動清。
   - 附註（非 LK-202）：`makemigrations --check` 會列 community 刪 Follow／WatchEvent 等的變更，是 LK-196 刻意不寫砍表 migration（案主 2026-12-03 同意空表留著），不是漏掉。
+- 走查（HTTP 腳本）W1 完成：2026-12-04 推 LK-203 到 prod，updater 00:47 記「有新版 dd0fa48，GitHub 上的 CI 還沒跑完，等綠燈再更新」，CI 00:50:57 兩個 job 都綠，00:52:38 才更新、00:52:47 完成。
