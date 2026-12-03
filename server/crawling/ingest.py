@@ -162,6 +162,11 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         if src.parser_version:  # 舊版規則解析的報告不算收過，重新下載再解析一次（LK-74）
                             have = have.filter(payload__parser__gte=src.parser_version)
                         values["have"] = set(have.values_list("external_id", flat=True))
+                        if "have_ubns" in src.options:  # 收過的檔記在哪些組織名下（LK-124：記錯組織的要能重抓改記）
+                            owners: dict[str, set[str]] = {}
+                            for ext, ubn in have.values_list("external_id", "ubn"):
+                                owners.setdefault(ext, set()).add(ubn)
+                            values["have_ubns"] = owners
                     if "orgs_city" in src.options:
                         values["orgs_city"] = Organization.objects.values_list("ubn", "name", "city").iterator(chunk_size=5000)
                     if "moenv_api_key" in src.options:
