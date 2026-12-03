@@ -43,7 +43,7 @@ export function StatusBadges({ org }: { org: OrgDetail }) {
       {badges.map((b) => (
         <li key={b.key}>
           {/* 手機點擊區 44px（LK-101），膠囊本身維持小尺寸 */}
-          <Link href={tabHref(org.ubn, b.tab)} scroll={false} className="group/badge inline-flex min-h-11 items-center sm:min-h-0">
+          <BadgeLink href={b.href} fallback={tabHref(org.ubn, b.tab)}>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full bg-white py-1 pr-3 pl-1.5 text-xs font-semibold ring-1 ring-inset sm:text-sm ${
                 b.tone === "ok"
@@ -59,10 +59,27 @@ export function StatusBadges({ org }: { org: OrgDetail }) {
               </span>
               {b.text}
             </span>
-          </Link>
+          </BadgeLink>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** 徽章連結：同頁錨點（#give）用一般連結才會捲過去；其他連到分頁、不捲動 */
+function BadgeLink({ href, fallback, children }: { href?: string; fallback: string; children: ReactNode }) {
+  const cls = "group/badge inline-flex min-h-11 items-center sm:min-h-0";
+  if (href) {
+    return (
+      <a href={href} className={cls}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link href={fallback} scroll={false} className={cls}>
+      {children}
+    </Link>
   );
 }
 

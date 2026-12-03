@@ -24,7 +24,7 @@ import type {
 
 import { OrgCategoryTags } from "./categories";
 import { OrgAvatar } from "./org-avatar";
-import { OrgGive } from "./org-give";
+import { OrgGive, OrgGiveButton } from "./org-give";
 import { Comments } from "./comments";
 import { ReportForm } from "./report-form";
 import { FinancialChart, TrendChart } from "./financial-chart";
@@ -173,12 +173,11 @@ export async function OrgDetailView({
             </div>
             {org.mission && <MissionBlurb mission={org.mission} />}
             <BasicInfo org={org} />
-            <OrgGive org={org} />
-            {canRecommendOrg(org) && (
-              <div className="pt-0.5">
-                <RecommendCardButton ubn={org.ubn} orgName={org.name} />
-              </div>
-            )}
+            {/* 首屏只放出口；許可文號、收據提醒在分頁內容之後的捐款區（LK-200） */}
+            <div className="flex flex-wrap items-start gap-2 pt-0.5">
+              <OrgGiveButton org={org} />
+              {canRecommendOrg(org) && <RecommendCardButton ubn={org.ubn} orgName={org.name} />}
+            </div>
             {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
             {org.court_dissolution && (
               <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-red-900">
@@ -232,6 +231,8 @@ export async function OrgDetailView({
         </div>
       </div>
 
+      {/* 看完紀錄才決定要不要捐：捐款區放在分頁內容之後（LK-200），每個分頁都有 */}
+      <OrgGive org={org} />
       <OrgFaq org={org} />
       <DataNotice ubn={org.ubn} report={sp.report === "image" ? "image" : sp.report === "wrong" ? "wrong" : undefined} />
       <Comments ubn={org.ubn} />
