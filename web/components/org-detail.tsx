@@ -51,6 +51,8 @@ import {
   StatusBadges,
 } from "./org-overview";
 import { PeerFunders } from "./peer-funders";
+import { OrgCrumb } from "./list-origin";
+import { SimilarOrgs } from "./similar-orgs";
 import { SocialLinks } from "./org-updates";
 import { CiteCopy } from "./cite-copy";
 import { PenaltyNote } from "./disclaimer-note";
@@ -148,9 +150,11 @@ export async function OrgDetailView({
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:items-start lg:gap-8">
           <div className="min-w-0 space-y-3">
             <nav aria-label="位置" className="text-sm text-ink-600">
-              <Link href="/" className="inline-flex min-h-11 items-center underline-offset-2 hover:text-brand-800 hover:underline md:min-h-0">
-                組織
-              </Link>
+              {/* 從列表點進來的換成「‹ 回到搜尋結果」（LK-205）；從外部直接進來的維持「組織」 */}
+              <OrgCrumb
+                ubn={org.ubn}
+                className="inline-flex min-h-11 items-center underline-offset-2 hover:text-brand-800 hover:underline md:min-h-0"
+              />
             </nav>
             {/* 手機：頭像＋名稱一列、徽章換到下一列整列寬；桌機徽章緊貼名稱下方 */}
             <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:gap-x-4">
@@ -233,6 +237,8 @@ export async function OrgDetailView({
 
       {/* 看完紀錄才決定要不要捐：捐款區放在分頁內容之後（LK-200），每個分頁都有 */}
       <OrgGive org={org} />
+      {/* 看完不是死路（LK-205）：同領域的其他組織；沒有就整段不出 */}
+      <SimilarOrgs ubn={org.ubn} />
       <OrgFaq org={org} />
       <DataNotice ubn={org.ubn} report={sp.report === "image" ? "image" : sp.report === "wrong" ? "wrong" : undefined} />
       <Comments ubn={org.ubn} />
