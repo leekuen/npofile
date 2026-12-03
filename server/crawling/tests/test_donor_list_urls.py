@@ -39,7 +39,7 @@ class DonorListUrlTests(TestCase):
         source = CrawlerSource.objects.get(key="donor_list_urls")
         seen = {}
 
-        def fake_fetch(client, limit=None, since_roc=None, list_urls=(), have=()):
+        def fake_fetch(client, limit=None, since_roc=None, list_urls=(), have=(), have_ubns=None):
             seen["urls"] = list(list_urls)
             return iter(())
 
@@ -110,7 +110,7 @@ class SiteReaderTests(TestCase):
                                     reader="cathay")
         seen = {}
 
-        def fake_fetch(client, limit=None, since_roc=None, list_urls=(), have=()):
+        def fake_fetch(client, limit=None, since_roc=None, list_urls=(), have=(), have_ubns=None):
             seen["urls"] = list(list_urls)
             return iter(())
 
@@ -132,6 +132,44 @@ class SiteReaderTests(TestCase):
         right = pay_list()
         right.data["reader"] = "esun"
         run_source(CrawlerSource.objects.get(key="donor_list_urls"), items=[right])
+        self.assertEqual(list(AnnualDonorList.objects.values_list("organization__ubn", flat=True)), [GIVER])
+        counted = Donation.objects.filter(period.donation_q(), organization=self.taker)
+        self.assertEqual(list(counted.values_list("donor_name", "amount")), [(self.giver.name, 500000)])
+
+    def test_file_already_fetched_under_sibling_is_moved_by_site_reader(self):
+        """LK-124 修正（正式站玉山文教 0 份）：清冊網址先用通用讀法把文教的檔記在志工名下（同來源收過），
+        文教設了站別讀法後，這份檔不算收過、重新讀並改記文教；志工名下不留、受捐組織的捐款不變兩倍；再跑一次不重複。"""
+        from npofile_crawler import orgsite
+
+        source = CrawlerSource.objects.get(key="donor_list_urls")
+        wrong = pay_list()
+        wrong.ubn = self.sibling.ubn
+        wrong.external_id = orgsite.url_id(FILE)
+        run_source(source, items=[wrong])  # 12-01：通用讀法記在志工名下
+        self.assertEqual(list(AnnualDonorList.objects.values_list("organization__ubn", flat=True)), [self.sibling.ubn])
+        DonorListUrl.objects.create(organization=self.giver, url="https://www.giver.example.org/about/credit", reader="esun")
+        seen = []
+
+        def fake_fetch(client, limit=None, since_roc=None, list_urls=(), have=(), have_ubns=None):
+            seen.append(have_ubns)
+            for ubn, _url, reader in list_urls:
+                uid = orgsite.url_id(FILE)
+                if uid in have and ubn in (have_ubns or {}).get(uid, ()):
+                    continue
+                item = pay_list()
+                item.ubn, item.external_id = ubn, uid
+                item.data["reader"] = reader
+                yield item
+
+        original = SOURCES["donor_list_urls"]
+        SOURCES["donor_list_urls"] = original.__class__(**{**original.__dict__, "fetch": fake_fetch})
+        try:
+            run_source(source, client=object())
+            run_source(source, client=object())  # 再跑一次：已在文教名下，不再讀
+        finally:
+            SOURCES["donor_list_urls"] = original
+        self.assertEqual(seen[0], {orgsite.url_id(FILE): {self.sibling.ubn}})
+        self.assertEqual(seen[1], {orgsite.url_id(FILE): {self.sibling.ubn, GIVER}})
         self.assertEqual(list(AnnualDonorList.objects.values_list("organization__ubn", flat=True)), [GIVER])
         counted = Donation.objects.filter(period.donation_q(), organization=self.taker)
         self.assertEqual(list(counted.values_list("donor_name", "amount")), [(self.giver.name, 500000)])
