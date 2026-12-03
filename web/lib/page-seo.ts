@@ -41,3 +41,12 @@ export function categoryMetaDescription(
   ];
   return clip(`${categoryTitle(c)}：${parts.join("，")}。${SOURCE_NOTE}`);
 }
+
+/**
+ * 站內搜尋結果不收錄（LK-209）：網址帶非空的搜尋字 q → noindex, follow（連結照樣讓爬蟲走），
+ * 而且不放 canonical（Google 建議 noindex 的頁不要同時用 canonical 指向別頁）。沒帶 q 回 null：照原本的 canonical。
+ */
+export function searchResultRobots(q: string | string[] | undefined): { index: false; follow: true } | null {
+  const v = Array.isArray(q) ? q.join("") : (q ?? "");
+  return v.trim() ? { index: false, follow: true } : null;
+}

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { categoryMetaDescription, categoryTitle, donorMetaDescription, donorTitle } from "./page-seo.ts";
+import { categoryMetaDescription, categoryTitle, donorMetaDescription, donorTitle, searchResultRobots } from "./page-seo.ts";
 
 const donor = {
   name: "中國信託商業銀行",
@@ -60,4 +60,12 @@ test("分類描述：組織數、近 5 年募款、受裁罰組織數", () => {
     "社會福利領域的非營利組織：共 11,287 個組織，近 5 年（民國 111 年起）公開募款 35,666,638,484 元，238 個組織受過裁罰。資料來自衛福部公益勸募管理系統等政府公開資料。",
   );
   assert.match(categoryMetaDescription({ ...category, penalized_5y: 0 }), /沒有組織受過裁罰/);
+});
+
+test("站內搜尋結果不收錄（LK-209）：只看非空的 q", () => {
+  assert.deepEqual(searchResultRobots("兒童"), { index: false, follow: true });
+  assert.deepEqual(searchResultRobots(["a", "b"]), { index: false, follow: true });
+  assert.equal(searchResultRobots(undefined), null);
+  assert.equal(searchResultRobots(""), null);
+  assert.equal(searchResultRobots("   "), null);
 });
