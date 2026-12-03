@@ -3,6 +3,9 @@
 import { isSafeHref } from "./safe-url.ts";
 import type { OrgDetail, Project } from "./types.ts";
 
+/** 頁面下方捐款區的錨點（LK-200）：首屏「現在合法募款中」徽章連到這裡 */
+export const GIVE_ID = "give";
+
 /** 台灣今天的日期（YYYY-MM-DD）：許可期間是台灣日期，凌晨 0～8 點用 UTC 會差一天 */
 export function taipeiTodayIso(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
