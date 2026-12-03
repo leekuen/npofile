@@ -1,13 +1,13 @@
 ---
 id: LK-175
 title: SEO／GEO 第三階段：開放資料集下載（CSV／JSON）與 Dataset distribution
-status: 開發中
+status: 完成
 roles: [公眾/捐款人, 記者與研究者, AI 助理]
 owner: claude-cc-LK-175
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 ## 目的（要解決什麼問題）
