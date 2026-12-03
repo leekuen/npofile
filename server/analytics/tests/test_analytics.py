@@ -240,6 +240,44 @@ class BadgeReferralTests(TestCase):
         self.assertContains(res, "a.org")
         self.assertEqual(res.context["s"]["badge"]["total"], 1)
 
+    def test_utm_sources_top15_excludes_blank(self):
+        """LK-201：utm 來源依值分組、多到少、同數照字母，空白不列，只取前 15。"""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from analytics.stats import summary, utm_sources
+
+        def add(n, utm, **kw):
+            for _ in range(n):
+                PageView.objects.create(path="/", kind="home", visitor="v", utm_source=utm, **kw)
+
+        add(4, "ig-devlog-01")
+        add(2, "npofile-badge", referrer_host="a.org")
+        add(2, "ig-bio")
+        add(7, "")  # 沒帶 utm：不列
+        for i in range(20):
+            add(1, f"x{i:02d}")
+        rows = utm_sources(PageView.objects.all())
+        self.assertEqual(len(rows), 15)
+        self.assertEqual(rows[0], {"utm_source": "ig-devlog-01", "n": 4})
+        self.assertEqual(rows[1], {"utm_source": "ig-bio", "n": 2})
+        self.assertEqual(rows[2], {"utm_source": "npofile-badge", "n": 2})
+        self.assertNotIn("", [r["utm_source"] for r in rows])
+        # 期間篩選：超出期間的不算
+        old = PageView.objects.create(path="/", kind="home", visitor="v", utm_source="ig-old")
+        PageView.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=40))
+        self.assertNotIn("ig-old", [r["utm_source"] for r in summary(30)["utm"]])
+        self.assertIn("ig-old", [r["utm_source"] for r in summary(90)["utm"]])
+
+    def test_admin_dashboard_shows_utm_box(self):
+        PageView.objects.create(path="/", kind="home", visitor="v", utm_source="ig-devlog-01")
+        admin = get_user_model().objects.create_superuser("admin", "a@example.com", "pw-123456")
+        self.client.force_login(admin)
+        res = self.client.get("/admin/analytics/pageview/?days=7")
+        self.assertContains(res, "utm 來源")
+        self.assertContains(res, "ig-devlog-01")
+
     def test_staff_and_bots_not_counted(self):
         staff = get_user_model().objects.create_user("staff", password="pw-123456", is_staff=True)
         self.client.force_login(staff)

@@ -148,6 +148,18 @@
     </div>
 
     <div class="pv-box">
+      <h2>utm 來源（前 15）</h2>
+      {% if s.utm %}
+      <table class="pv-table">
+        {% for r in s.utm %}
+        <tr><td class="path">{{ r.utm_source }}</td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間沒有帶 utm_source 的瀏覽。</div>{% endif %}
+      <div class="pv-note">落地網址帶的 utm_source，依值分組：例如 IG 貼文逐篇的追蹤連結（?utm_source=ig-devlog-01）、個人主頁連結、徽章的 npofile-badge。只收小寫英數與 . _ -，最長 40 字；沒帶的不列。</div>
+    </div>
+
+    <div class="pv-box">
       <h2>訪客地區</h2>
       {% if s.countries %}
       <table class="pv-table">
