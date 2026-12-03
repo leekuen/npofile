@@ -36,7 +36,6 @@ import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { OrgTabs } from "./org-tabs";
-import { FollowButton } from "./follow-button";
 import { RecommendCardButton } from "./recommend-card-modal";
 import { canRecommendOrg } from "@/lib/recommend-card";
 import { financeFigures, latestContributions, raisedByYear } from "@/lib/org-highlights";
@@ -175,10 +174,11 @@ export async function OrgDetailView({
             {org.mission && <MissionBlurb mission={org.mission} />}
             <BasicInfo org={org} />
             <OrgGive org={org} />
-            <div className="flex flex-wrap items-start gap-2 pt-0.5">
-              <FollowButton ubn={org.ubn} />
-              {canRecommendOrg(org) && <RecommendCardButton ubn={org.ubn} orgName={org.name} />}
-            </div>
+            {canRecommendOrg(org) && (
+              <div className="pt-0.5">
+                <RecommendCardButton ubn={org.ubn} orgName={org.name} />
+              </div>
+            )}
             {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
             {org.court_dissolution && (
               <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-red-900">

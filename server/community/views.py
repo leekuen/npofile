@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
-from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied, Throttled
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -16,9 +16,9 @@ from npofile.ratelimit import AuthThrottle, ClaimSendThrottle, CommentCreateThro
 
 from orgs.models import Organization
 
-from . import turnstile, watch
+from . import turnstile
 from .google_login import GoogleLoginError, login_user_for, verify_credential
-from .models import Comment, DonorProfile, Follow, FollowSetting
+from .models import Comment, DonorProfile
 from .notify import notify_donation_submission, notify_new_report
 from .serializers import (
     CommentSerializer,
@@ -199,85 +199,6 @@ def donation_submission(request):
     if not ser.validated_data.pop("website", ""):
         notify_donation_submission(ser.save())
     return Response({"ok": True}, status=status.HTTP_201_CREATED)
-
-
-# ── 關注組織（LK-187）：清單只有本人看得到；不回傳關注人數 ──────────────
-
-
-def _follow_user(request):
-    """能關注的人：登入、而且有收信的 Email（捐款人要用 Google 登入）。"""
-    if not request.user.is_authenticated:
-        raise NotAuthenticated("登入後才能關注")
-    if not request.user.is_staff and not hasattr(request.user, "google_account"):
-        raise PermissionDenied("請用 Google 帳號登入後再關注")
-    if not watch.notify_email(request.user):
-        raise PermissionDenied("這個帳號沒有 Email，收不到通知")
-    return request.user
-
-
-def _watch_payload(user) -> dict:
-    follows = Follow.objects.filter(user=user).select_related("organization").order_by("-created_at")
-    return {
-        "frequency": watch.frequency_of(user),
-        "email": watch.notify_email(user),
-        "follows": [
-            {
-                "ubn": f.organization.ubn,
-                "name": f.organization.name,
-                "followed_at": f.created_at,
-                "last_notified_at": f.last_notified_at,
-            }
-            for f in follows
-        ],
-    }
-
-
-@api_view(["GET", "POST", "DELETE"])
-@throttle_classes([PublicApiThrottle])
-def org_follow(request, ubn):
-    """GET：我有沒有關注（沒登入一律 false）；POST 關注、DELETE 取消，重複按也安全。"""
-    org = get_object_or_404(Organization, ubn=ubn)
-    if request.method == "GET":
-        following = request.user.is_authenticated and Follow.objects.filter(user=request.user, organization=org).exists()
-        return Response({"following": bool(following)})
-    user = _follow_user(request)
-    if request.method == "POST":
-        Follow.objects.get_or_create(user=user, organization=org)
-        return Response({"following": True})
-    Follow.objects.filter(user=user, organization=org).delete()
-    return Response({"following": False})
-
-
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-@throttle_classes([PublicApiThrottle])
-def my_watch(request):
-    """我的關注：只回登入者自己的清單（沒有任何參數可以查別人）。"""
-    return Response(_watch_payload(request.user))
-
-
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-@throttle_classes([PublicApiThrottle])
-def watch_settings(request):
-    frequency = request.data.get("frequency")
-    if frequency not in FollowSetting.Frequency.values:
-        return _error("invalid", "請選擇寄信頻率", status.HTTP_400_BAD_REQUEST, {"frequency": ["請選擇寄信頻率"]})
-    FollowSetting.objects.update_or_create(user=request.user, defaults={"frequency": frequency})
-    return Response(_watch_payload(request.user))
-
-
-@api_view(["POST"])
-@authentication_classes([])
-@permission_classes([])
-@throttle_classes([PublicApiThrottle])
-def watch_unsubscribe(request):
-    """信裡的一鍵取消（不用登入；信箱的「取消訂閱」按鈕也打這裡）。token 是唯一的憑證，查不到別人的資料。"""
-    token = request.data.get("token") or request.query_params.get("token") or ""
-    result = watch.apply_unsubscribe(token)
-    if result is None:
-        return _error("invalid_token", "這個取消連結無效，請登入後到「我的關注」調整", status.HTTP_400_BAD_REQUEST)
-    return Response(result)
 
 
 # ── 組織認領（LK-193）─────────────────────────────────────────────

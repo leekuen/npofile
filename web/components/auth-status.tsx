@@ -40,9 +40,6 @@ export function AuthStatus() {
           {user.display_name}
         </span>
       )}
-      <Link href="/watch" className="rounded-full px-2 py-2 whitespace-nowrap text-ink-700 hover:bg-ink-100 sm:px-3">
-        我的關注
-      </Link>
       <button
         type="button"
         disabled={busy}
