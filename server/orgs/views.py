@@ -11,7 +11,7 @@ from rest_framework.generics import ListAPIView
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring, similar
+from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring, search_suggest, similar
 from . import logo as org_logo
 from . import mission as org_mission
 from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
@@ -58,13 +58,9 @@ class OrganizationList(ListAPIView):
         qs = Organization.objects.all()
         q = name_search.query_of(params)
         if q:
-            # 台／臺 當同一個字：打「臺灣兒童」找得到「台灣兒童暨家庭扶助基金會」（LK-136）
-            qs = name_search.alias_folded(qs, "name")
-            # 也比對別名（家扶、世展、TFT；LK-142）
-            cond = name_search.contains("name", q) | name_search.alias_contains(q)
-            if re.fullmatch(r"\d{8}", q):
-                cond |= Q(ubn=q)
-            qs = qs.filter(cond).annotate(alias_exact=name_search.alias_exact(q))
+            # 名稱或別名（家扶、世展、TFT；LK-142）含關鍵字，不分台臺（LK-136）、空白標點與全半形大小寫；
+            # 統編 8 碼完全相同、4～7 碼也找（LK-204）
+            qs = name_search.search(qs, q)
         if city := params.get("city", "").strip():
             qs = qs.filter(city=city)
         if status := params.get("status", "").strip():
@@ -92,6 +88,20 @@ class OrganizationList(ListAPIView):
             # 結果卡的「又稱」要用；沒搜尋就不必多查一次
             qs = qs.prefetch_related("aliases")
         return qs.order_by(*ordering)
+
+
+@api_view(["GET"])
+def organization_suggest(request):
+    """搜尋零結果時的「你可能在找」（LK-204）：放寬比對最多 5 筆，只回結果卡要的欄位。不套其他篩選條件。"""
+    q = name_search.query_of(request.query_params)
+    rows = search_suggest.suggest(q) if q else []
+    return Response({
+        "results": [
+            {"ubn": o.ubn, "name": o.name, "city": o.city, "org_type": o.org_type, "status": o.status,
+             "status_label": o.get_status_display()}
+            for o in rows
+        ]
+    })
 
 
 @api_view(["GET"])

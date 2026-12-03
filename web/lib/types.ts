@@ -2,6 +2,16 @@ import type { PenaltyCategory, PenaltyLevel } from "./penalty-levels";
 
 export type OrgStatus = "active" | "cancelled" | "revoked" | "closed";
 
+/** 搜尋零結果的「你可能在找」一筆（LK-204，GET /api/orgs-suggest） */
+export interface OrgSuggestion {
+  ubn: string;
+  name: string;
+  city: string;
+  org_type: string;
+  status: OrgStatus;
+  status_label: string;
+}
+
 export interface OrgSummary {
   ubn: string;
   name: string;
