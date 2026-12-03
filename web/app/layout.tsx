@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import { AuthStatus } from "@/components/auth-status";
 import { AuthProvider } from "@/components/auth-provider";
+import { GoogleAnalytics } from "@/components/google-analytics";
 import { HeaderSearch, HeaderSearchFallback } from "@/components/header-search";
 import { MotionProvider } from "@/components/motion";
 import { PageViewTracker } from "@/components/page-view-tracker";
@@ -146,6 +147,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </header>
           <PageViewTracker />
+          <GoogleAnalytics />
           <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
             <MotionProvider>{children}</MotionProvider>
           </main>

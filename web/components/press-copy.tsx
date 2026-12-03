@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { gaEvent } from "@/lib/ga";
+
 /** 新聞室「標準簡介」的複製鈕（LK-189）：做法同 CiteCopy，剪貼簿被擋時退回選取文字 */
 export function PressCopy({ text }: { text: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
@@ -13,6 +15,7 @@ export function PressCopy({ text }: { text: string }) {
   }, [state]);
 
   async function copy() {
+    gaEvent("share", { method: "copy_press", content_type: "press" }); // LK-208
     try {
       await navigator.clipboard.writeText(text);
       setState("copied");

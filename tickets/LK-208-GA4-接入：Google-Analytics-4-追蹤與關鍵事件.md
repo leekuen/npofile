@@ -36,7 +36,7 @@ updated: 2026-12-04
 - 事件（GA4 建議事件名）：
   - `donate_click`（去官網捐款，兩個按鈕都算）：參數 `org_id`（統編）、`location`（`hero`＝首屏動作列／`give`＝下方捐款區）。上 GA4 後由使用者在「事件」把它標成關鍵事件（寫進 README）。
   - `share`：組織推薦小卡的「分享」（`method: native`）、「複製連結」（`method: copy_link`）；引用文字複製（`method: copy_citation`）、徽章嵌入碼複製（`method: copy_badge`）、新聞室文字複製（`method: copy_press`）。參數 `content_type`、`item_id`（有統編帶統編）。
-  - 做法：元件 `<a>`／`<button>` 加 `data-track="<事件名>"` 與 `data-track-*` 參數；全站一個 click 監聽（捕獲階段）讀標記送 `gtag('event', …)`。沒有 gtag 時什麼都不做、不報錯。
+  - 做法：連結（去官網捐款）加 `data-track="<事件名>"` 與 `data-track-*` 參數，全站一個 click 監聽（捕獲階段）讀標記送 `gtag('event', …)`；複製／分享按鈕本來就有處理函式，直接在裡面呼叫 `gaEvent()`（系統分享要等使用者真的分享完才送，標記做不到）。沒有 gtag 時什麼都不做、不報錯。
 - CSP（`web/next.config.ts` 的 report-only 規則）：script-src 加 `https://www.googletagmanager.com`；connect-src 加 `https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`；img-src 加 `https://*.google-analytics.com https://*.googletagmanager.com`。
 - 隱私權政策 `/privacy`〈Cookie 與瀏覽統計〉改寫：本站另用 Google Analytics 4 了解整體使用情況（會設 `_ga`、`_ga_<ID>` Cookie，保存期限照 GA4 資料保留設定）；不開啟廣告功能、不送可識別你的帳號資料；`?notrack=1` 一併停用；附 Google 停用外掛連結；〈會交給誰〉加一行 Google Analytics。「沒有廣告或第三方追蹤 Cookie」這句要改掉（不然就不實）。
 - docker/README 環境變數表加 `GA_MEASUREMENT_ID`；`.env.example` 加空值；寫 GA4 後台要做的設定（加強型評估保持開、站內搜尋參數加 `q`、資料保留 14 個月、`donate_click` 標成關鍵事件、連結 Search Console）。
@@ -56,16 +56,16 @@ updated: 2026-12-04
 
 ## 驗收標準
 
-- [ ] 沒設 ID：build 出來的頁面沒有 `googletagmanager`（HTML 檢查）
-- [ ] 設了 ID：頁面載入後才載 `gtag/js?id=<ID>`，送出 `collect` 請求（瀏覽器網路紀錄）；`?notrack=1` 開過的瀏覽器不送
-- [ ] 按「去官網捐款」送 `donate_click`（帶 org_id、location）；推薦小卡複製連結、引用複製送 `share`
-- [ ] W1 `/api/pv` 照常送出一筆
-- [ ] W2 CSP 規則含 GA4 網域，Google 登入／Turnstile 網域照留
-- [ ] W3 去官網捐款按鈕照常開官網
-- [ ] W4 各複製按鈕照常顯示已複製
-- [ ] W5 沒設 ID 時 HTML 無 gtag；設 ID 時 gtag 用 afterInteractive 載入
-- [ ] `/privacy` 寫明 Google Analytics、Cookie 名稱與停用方法，不再說「沒有第三方追蹤 Cookie」
-- [ ] docker/README、.env.example 有 `GA_MEASUREMENT_ID` 與 GA4 後台設定步驟
+- [x] 沒設 ID：build 出來的頁面沒有 `googletagmanager`（HTML 檢查）
+- [x] 設了 ID：頁面載入後才載 `gtag/js?id=<ID>`，送出 `collect` 請求（瀏覽器網路紀錄）；`?notrack=1` 開過的瀏覽器不送
+- [x] 按「去官網捐款」送 `donate_click`（帶 org_id、location）；推薦小卡複製連結、引用複製送 `share`
+- [x] W1 `/api/pv` 照常送出一筆
+- [x] W2 CSP 規則含 GA4 網域，Google 登入／Turnstile 網域照留
+- [x] W3 去官網捐款按鈕照常開官網
+- [x] W4 各複製按鈕照常顯示已複製
+- [x] W5 沒設 ID 時 HTML 無 gtag；設 ID 時 gtag 用 afterInteractive 載入
+- [x] `/privacy` 寫明 Google Analytics、Cookie 名稱與停用方法，不再說「沒有第三方追蹤 Cookie」
+- [x] docker/README、.env.example 有 `GA_MEASUREMENT_ID` 與 GA4 後台設定步驟
 
 ## 邊界（明確不做什麼）
 
@@ -76,4 +76,14 @@ updated: 2026-12-04
 
 ## 開發備註（/dev 填寫）
 
-- 實作決策、風險、對應 commit / PR。
+- 縮小走查（只多一段隱私權政策文字、按鈕外觀不變）。
+- `web/lib/ga.ts`：評估 ID 驗證（`G-` 開頭英數，其他當沒設）、`gaEvent()`、`readTrackMark()`（讀 `data-track` 標記，LK-207 可共用）；`web/lib/ga.test.mts` 4 個測試。
+- `web/components/google-analytics.tsx`：掛載後才插 gtag.js；`trackingOff()`（`?notrack=1`）時不載入並設 `ga-disable-<ID>`；`allow_google_signals: false`、`allow_ad_personalization_signals: false`；不自己送 page_view（靠 GA4 加強型評估的瀏覽器記錄事件）。
+- 隱私權政策的 GA 段落跟著 `GA_MEASUREMENT_ID` 出現：沒設 ID 時文字跟改前一樣（「沒有廣告或第三方追蹤 Cookie」照舊為真），設了才改成揭露 GA。最後更新日改 2026-12-04。
+- 部署：`compose.yaml` web build 參數 `NEXT_PUBLIC_GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}`、`web/Dockerfile` ARG／ENV、`.env.example`、`docker/README.md`〈Google Analytics 4〉寫 GA4 後台步驟。**上 prod 後要使用者自己建 GA4 資源、把評估 ID 填進正式機 `.env`、`docker compose up -d --build web` 才開始收。**
+- 檢查：`next build`（設 `NEXT_PUBLIC_GA_MEASUREMENT_ID=G-TEST12345`）通過；eslint 改到的檔通過；`node --test web/lib/ga.test.mts` 4 過（`mcp-server.test.mts` 在新工作區缺套件時失敗，`npm ci` 後跟這張無關）。
+- 走查（HTML 檢查）W5 伺服器回的組織頁 HTML 沒有 `googletagmanager`（`curl … | grep -c` = 0）；gtag 是掛載後才由瀏覽器插入。
+- 走查（HTTP 腳本）W2 本機 `next start` 的 `Content-Security-Policy-Report-Only`：script-src 多 `https://www.googletagmanager.com`、connect-src／img-src 多 GA 網域，`challenges.cloudflare.com`、`accounts.google.com/gsi/` 照留。
+- 走查（真人眼看）W1 W3 本機 3208（API 接正式站）/orgs/52628812：載入 `gtag/js?id=G-TEST12345`，送出 `g/collect` 的 `page_view`；按首屏「去官網捐款」送 `donate_click`（`ep.org_id=52628812`、`ep.location=hero`），兩個按鈕都有標記（hero／give）、href 照舊是官網、新分頁；`/api/pv` 照常 204。開 `/about?notrack=1` 後換到 /privacy：沒有 gtag、沒有 `/api/pv`。
+- 走查（真人眼看）W4 /cite 按「組織頁」範本的複製 → 顯示「✓ 已複製」；掛假的 gtag 按第二個複製 → 送 `share`（method `copy_citation`、content_type `citation_template`）。推薦小卡、徽章、新聞室的複製是同一種改法（處理函式第一行加 `gaEvent`），沒有逐一點。
+- /privacy（設了 ID）〈Cookie 與瀏覽統計〉多 `_ga`／`_ga_*` 說明、`?notrack=1` 一併停用 GA、Google 停用外掛連結；〈會交給誰〉多一行 Google Analytics。
