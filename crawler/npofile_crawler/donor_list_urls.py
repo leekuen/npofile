@@ -5,7 +5,7 @@
 - 網址是網頁：先用官網爬蟲的規則找清冊連結（連結字看得出接受／支付）；連結字只寫「補助及捐贈清冊」「捐贈名冊」
   這類看不出方向的，管理員已經確認這一頁是清冊頁，照樣下載，方向看檔案裡的標題，標題也看不出就不收
   （把接受清冊當支付清冊讀，會把捐款人記成受捐組織）。
-- 已經收過的檔（同一個網址）不再下載；讀檔、分類、個人門檻同 annual_donors（LK-48），
+- 已經收過的檔（同一個網址）不再下載；例外：有指定站別讀法、收過的那份記在別的組織名下（LK-124 修正）。讀檔、分類、個人門檻同 annual_donors（LK-48），
   所以清冊後段的個人獎助學金名單不會留下姓名或紀錄。
 """
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from urllib.parse import unquote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
@@ -144,9 +144,13 @@ def lists_at(client: PoliteClient, url: str, reader: str = "", ubn: str = "") ->
 
 
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
-          list_urls: Iterable[tuple[str, ...]] = (), have: Iterable[str] = ()) -> Iterator[Item]:
-    """list_urls：（統編, 網址）或（統編, 網址, 讀法）；limit 算的是網址數。have：已收過的檔（orgsite.url_id），不再下載。"""
+          list_urls: Iterable[tuple[str, ...]] = (), have: Iterable[str] = (),
+          have_ubns: Mapping[str, Iterable[str]] | None = None) -> Iterator[Item]:
+    """list_urls：（統編, 網址）或（統編, 網址, 讀法）；limit 算的是網址數。have：已收過的檔（orgsite.url_id），不再下載。
+    have_ubns：已收過的檔記在哪些統編名下。有指定站別讀法、收過的檔卻不在這個組織名下時照樣下載，
+    才能把記錯組織的檔改記回來（LK-124：玉山文教的清冊 12-01 用通用讀法記在玉山志工名下，之後一直被當成收過）。"""
     done = set(have)
+    owners = {k: set(v) for k, v in (have_ubns or {}).items()}
     for n, entry in enumerate(list_urls):
         if limit is not None and n >= limit:
             return
@@ -159,9 +163,11 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
         for d in docs:
             if since_roc is not None and d.year < since_roc:
                 continue
-            if orgsite.url_id(d.url) in done:
+            uid = orgsite.url_id(d.url)
+            if uid in done and not (reader and uid in owners and ubn not in owners[uid]):
                 continue
-            done.add(orgsite.url_id(d.url))
+            done.add(uid)
+            owners.setdefault(uid, set()).add(ubn)
             for item in download(client, d, reader or ""):
                 item.ubn = ubn
                 if reader:  # 站別讀法認定這份檔是這個組織的（LK-124）：官網爬蟲記在別的組織名下的同一份檔，改記這裡
