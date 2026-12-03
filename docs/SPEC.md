@@ -61,7 +61,7 @@
 | 近期動態（官網文章與社群帳號） |  | ✅ 已完成 | 組織頁「做了什麼」最後一區：官網「最新消息」近 12 個月最多 5 則（標題、日期、原文前 60 字、原文連結，不存圖片）、YouTube 最新影片（訪客按了才載入）、Facebook／Instagram／YouTube 帳號連結；基本資料多「社群」；每則可「申請移除」；每週六抓（LK-69） |
 | 近期新聞（組織相關報導連結） |  | ✅ 已完成 | 中央社、自由時報 RSS 依組織名稱自動比對，只存標題、媒體、日期、連結；組織頁摘要下「近期新聞」、後台可隱藏單則；白天每 2 小時抓、夜間爬取沒跑完也照抓（LK-55、LK-60；推薦卡由 LK-52 接） |
 | 受捐款趨勢折線圖（近 5 年） |  | ✅ 已完成 | 組織頁「募款與捐款人」最上面：公益勸募、群眾集資、政府補助三條線，不相加（LK-33） |
-| 讓 AI 與搜尋引擎找得到（GEO） |  | ✅ 已完成 | robots.txt 放行 AI 爬蟲、sitemap.xml（固定頁＋有資料的組織頁）、llms.txt、組織頁專屬標題描述與 canonical、NGO／WebSite 結構化資料、組織頁一句話摘要（LK-79）；第二輪 sitemap、結構化資料、Markdown 版、IndexNow（LK-148）；公開唯讀 API v1 `/api/v1/*`＋OpenAPI＋文件頁 `/developers`（LK-176）；給 AI 助理的 MCP 伺服器 `/mcp`（LK-178）；開放資料 `/data`：每天 06:45 匯出 7 個資料集 CSV／JSON＋zip、/about Dataset 加 distribution（LK-175）；引用與媒體頁 `/cite`、徽章連結帶 utm 與後台「徽章帶來」（LK-180）；Wikidata 研究與提案草稿 `docs/research/wikidata.md`（LK-179，不對外投稿） |
+| 讓 AI 與搜尋引擎找得到（GEO） |  | ✅ 已完成 | robots.txt 放行 AI 爬蟲、sitemap.xml（固定頁＋有資料的組織頁）、llms.txt、組織頁專屬標題描述與 canonical、NGO／WebSite 結構化資料、組織頁一句話摘要（LK-79）；第二輪 sitemap、結構化資料、Markdown 版、IndexNow（LK-148）；公開唯讀 API v1 `/api/v1/*`＋OpenAPI＋文件頁 `/developers`（LK-176）；給 AI 助理的 MCP 伺服器 `/mcp`（LK-178）；開放資料 `/data`：每天 06:45 匯出 7 個資料集 CSV／JSON＋zip、/about Dataset 加 distribution（LK-175）；引用與媒體頁 `/cite`、徽章連結帶 utm 與後台「徽章帶來」（LK-180）；Wikidata 研究與提案草稿 `docs/research/wikidata.md`（LK-179，不對外投稿）；捐款企業頁與領域頁專屬分享圖、首頁標題帶搜尋字、站內搜尋結果 noindex（LK-209） |
 | 新聞室（網站自己發的新聞稿） |  | ✅ 已完成 | 後台「新聞稿」寫稿、草稿／已發布／撤回，「新聞室設定」標準簡介與媒體聯絡；前台 `/press` 列表＋Logo 下載＋標準簡介複製＋聯絡、`/press/<代稱>` 單篇（NewsArticle 結構化資料）、`/press/feed.xml` RSS；sitemap、IndexNow、llms.txt、頁尾、/cite 接上；只有已發布的公開（LK-189） |
 | 前台視覺一致性 |  | ✅ 完成 | 共用 surface／PageHeader／Stat，各頁重排、用字統一「近 5 年」（LK-34） |
 | 前台動態與資料圖像化 |  | 🚧 待使用者確認 | 數字數上來、長條與折線長出來、揭露層級進度、財務摘要長條（LK-50） |
@@ -84,6 +84,7 @@
 - **規則**：管理員改過的基本欄位自動「手動鎖定」，爬蟲不覆蓋；「解除手動鎖定」動作可解開。匿名捐款在前台與 API 一律顯示「匿名」。
 - **後台登入防護**（LK-150）🚧：同一個後台帳號 15 分鐘內登入失敗 5 次就鎖 15 分鐘（鎖住期間密碼對了也不放行；換 IP、改大小寫不算新帳號；成功一次歸零）。每次嘗試記在後台「捐款人與留言 › 後台登入紀錄」（時間、帳號、成功與否、IP 取 Cloudflare 的 `CF-Connecting-IP`），只能看不能改，保留 90 天。前台會員登入另算，不受影響。`/admin/` 前面另由 Cloudflare Access 只放管理員 Email（使用者在 Cloudflare 後台設定，步驟見 `docker/README.md`〈後台加一道門〉）。
 - **網站流量**（LK-94）✅：後台「網站流量 › 流量統計」，只有有 `analytics.view_pageview` 權限的管理員看得到、只能看不能改。切最近 7／30／90 天：瀏覽數、不重複訪客（每天各算再加總）、每人平均頁數、手機比例；每日瀏覽長條；熱門組織前 20（附名稱、連前台）、熱門頁面前 20；外站來源網域前 15；裝置與頁面種類比例。前台每換一頁（路徑變了才算，同頁換 `?tab=` 不算）送 `POST /api/pv`（只收不吐，一律回 204）。不存 IP、不存完整瀏覽器資訊、不設 cookie：「當天訪客代號」是每天換鹽的雜湊。不記：機器人（bot、crawler、預覽、無頭瀏覽器、程式抓取）、同一位訪客 10 秒內同一頁重送、同一位訪客一小時第 301 筆起、`/admin` 與 `/api`。紀錄保留 400 天（每天 05:30 `prune_pageviews`）。自己人不算（LK-134）：已登入後台的管理員（`is_staff`）送來的不記；瀏覽器開過任一頁帶 `?notrack=1` 就在 localStorage 記住、之後不送（`?notrack=0` 恢復，設定時跳 4 秒確認句）。每筆記 Cloudflare `CF-IPCountry`（2 碼，XX／T1 當未知）與 `CF-IPCity`（要在 Cloudflare 開 visitor location headers 才有），後台「訪客地區」列國家（瀏覽數＋人次）與城市前 15；LK-134 之前的舊紀錄地區為「未知」。後台「utm 來源（前 15）」依落地網址的 `utm_source` 分組列筆數（空白不列），看 IG 貼文逐篇追蹤連結（例 `ig-devlog-01`）、個人主頁連結、徽章各帶來多少瀏覽（LK-201）。
+- **Google Analytics 4**（LK-208）🚧：正式機 `.env` 設 `GA_MEASUREMENT_ID`（`G-` 開頭；不合格當沒設）並重 build web 才啟用，沒設＝頁面完全不載 GA。載入時機：頁面掛載後（不擋首屏）；`?notrack=1` 的瀏覽器不載。`allow_google_signals`、`allow_ad_personalization_signals` 關閉，不送登入身分。前台不自己送 page_view（靠 GA4 加強型評估「依瀏覽器記錄事件計算網頁變化」），站內搜尋參數 `q`。自訂事件：`donate_click`（組織頁兩個「去官網捐款」連結的 `data-track` 標記：`org_id`、`location`=hero／give）、`share`（`method`=native／copy_link／copy_citation／copy_badge／copy_press）。`data-track` 標記由 `web/lib/ga.ts` 讀，LK-207 可共用。GA4 後台設定步驟見 `docker/README.md`〈Google Analytics 4〉。
 
 ### 3.2 爬蟲與審核佇列 🚧
 
@@ -401,6 +402,8 @@
 
 | 日期 | 變更內容 | 對應功能 | 原因 / 來源 | 狀態 |
 |------|----------|----------|-------------|------|
+| 2026-12-04 | SEO 第四輪：捐款企業頁 `/donors/<編號>/share.png`、領域頁 `/categories/<代碼>/share.png` 專屬分享預覽圖（1200×630，同組織分享圖版型；沒有公開捐款／沒有組織、讀不到時回全站共用圖；縣市主題頁維持共用圖）；首頁標題改「非營利檔案 NPOFile｜查台灣非營利組織募款、捐款與裁罰紀錄」；首頁與 `/donors` 帶搜尋字 `?q=` 的站內搜尋結果改 `noindex, follow`、不放 canonical | 3.1 | 使用者：「SEO 和 GA4 還有可以優化的部分」（LK-209） | 🚧 |
+| 2026-12-04 | 接入 Google Analytics 4：設了 `GA_MEASUREMENT_ID`（build 參數 `NEXT_PUBLIC_GA_MEASUREMENT_ID`）才在頁面載入後載 gtag.js，關掉 Google signals 與廣告個人化，`?notrack=1` 一併不載；換頁、站內搜尋、外連、下載交給 GA4 加強型評估；自訂事件 `donate_click`（去官網捐款，`org_id`、`location`）、`share`（推薦小卡分享／複製連結、引用、徽章、新聞室複製）；CSP 放行 GA 網域；隱私權政策在設了 ID 時揭露 GA Cookie 與停用方式；自建流量統計（LK-94）照常 | 3.1 | 使用者：「SEO 和 GA4 還有可以優化的部分」——正式站原本沒有 GA4（LK-208） | 🚧 |
 | 2026-12-04 | 資安複查修補：組織認領同一筆申請內容沒變的重送不再通知管理員、全站每天最多 20 封認領通知；認領的共用平台清單補短網址與架站平台（官網在其上的改人工確認）；搜尋紀錄全站每天最多 3,000 筆；組織上傳圖片的聲明 IP 滿 90 天清空（勾選時間與帳號照留） | 3.1 | 網站開始宣傳，複查 12/1 之後新增的功能（LK-203；使用者 2026-12-04 同意三條條件） | 🚧 |
 | 2026-12-04 | 正式機自動更新改成只部署 GitHub 上 CI 綠燈的版本（還在跑就等、沒過不部署；只改票的提交不用等），`AUTO_UPDATE_REQUIRE_CI=0` 可暫時關掉；CSP Report-Only 加回報網址，瀏覽器的違規送 `POST /api/csp-report`，後台「CSP 違規回報」只列日期、規則、被擋來源網域、頁面路徑與次數（不存 IP、完整網址），留 90 天 | 4 | 網站開始宣傳，補不需案主設定的資安強化（LK-202；使用者 2026-12-04 交代資安全力開發） | 🚧 |
 | 2026-12-03 | 後台網站流量多「utm 來源（前 15）」：依落地網址 `utm_source` 分組列筆數，空白不列，期間篩選同其他表 | 3.1 | 使用者用 IG Reels 推廣，想知道每篇貼文的追蹤連結帶來多少流量（LK-201） | ✅ |
