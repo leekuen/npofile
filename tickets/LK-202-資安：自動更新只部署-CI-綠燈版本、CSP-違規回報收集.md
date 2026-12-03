@@ -14,65 +14,63 @@ updated: 2026-12-04
 
 ## 目的（要解決什麼問題）
 
-一句話說明為什麼要做。
+網站開始對外宣傳，補上兩個不需要案主設定的資安強化：
+1. 正式機的自動更新（updater）原本只要 GitHub 上 `prod` 有新版就部署，CI 沒過的版本也會直接上線——改成只部署 CI 綠燈的版本（LK-156 驗收裡的「選做」）。
+2. CSP 目前是 Report-Only，但沒有收集端點，違規只出現在訪客的瀏覽器 console，LK-153「跑一週沒有誤擋再改正式」沒有依據——加收集端點，後台看得到。
 
 ## 使用角色與情境
 
-- 誰、在什麼場景、用什麼裝置操作。
+- 維運（案主／agent）：推 prod 後，正式機自己判斷能不能更新；在後台「CSP 違規回報」看有沒有誤擋，決定 CSP 何時改正式。
+- 訪客：看不到任何畫面變化；瀏覽器在背景送違規回報（不含 IP、完整網址）。
 
 ## 逼問紀錄
 
-<!-- 開票前 grill 問過什麼。一題一行：問了什麼／對方怎麼答／因此推翻或確認了哪個假設。
-     看票的人不用翻對話，就知道開工前確認過哪些事。
-     框架票、只修錯字這類沒有要問的，寫「不適用：<理由>」。（源專案 v4.76.0） -->
-
-- 問：……／答：……／因此：……
+- 問：要不要問案主？／答：不適用：案主 2026-12-04 交代「資安票全力開發、不用他設定的優先」，兩項都不需要金鑰或帳號，照 LK-153／LK-156 已定的方向做。／因此：直接開發。
 
 ## 需求細節
 
-- 與案主確認過的具體行為（含欄位、流程、規則）。
-- 欄位權限：……（照 AGENTS.md〈沒權限的欄位，哪裡都不出現〉：哪些欄位出現在新地方或開給新角色，各寫原本誰看得到 → 做完誰看得到；不改程式、不改開放對象寫「不涉及」）
+- updater：有新版時查 GitHub 那個 commit 的 check runs（公開 repo，不用金鑰）。
+  全部完成且沒有失敗 → 更新；還在跑或還沒排上 → 等；有失敗／取消 → 不更新；GitHub 查不到 → 不更新、下次再試。
+  新提交都沒動到 CI 會跑的路徑（從 `.github/workflows/docker.yml` 的 paths 讀）→ 不用等 CI。
+  一次推好幾個 commit 時 CI 只掛在那次推的最後一個，所以沿 prod 主線往回找第一個有 CI 的，最遠到最後一個動到程式的 commit，最多查 4 個。
+  `AUTO_UPDATE_REQUIRE_CI=0` 可暫時關掉。updater 映像檔加 curl（沒有時退回 busybox wget；兩者都沒有才照舊更新並在 log 說明）。
+- CSP 回報：`POST /api/csp-report`，收舊格式（report-uri）與 Reporting API 兩種；CSP Report-Only 加 `report-uri`／`report-to`＋`Reporting-Endpoints` 標頭。
+  只存日期、規則名稱、被擋來源（scheme＋網域，或 inline／eval／data 這類關鍵字）、頁面路徑（數字段換成 `:n`、不存查詢參數）、次數；
+  不存 IP、瀏覽器資訊、完整網址。同一真實 IP 每分鐘 30 次、內容 16KB、一次最多 20 筆、一天最多 500 種組合（超過只累加既有的）；
+  不是本站頁面、瀏覽器外掛來源的回報不記。後台唯讀列表；每天 05:30 清掉 90 天以前的。
+- 欄位權限：CSP 回報只有管理員在後台看得到（新資料，原本不存在）；不涉及其他欄位。
 
 ## 條件確認
 
-<!-- 你（agent）自己加的、案主沒講過，而且會讓資料「出現／消失／被一次改掉／被擋掉」的條件，一條一列（源專案 v5.5.0）。
-     例：某區塊至少要有一份附件才出現、舊資料一次回填、預設篩選掉某些資料、驗證擋送出。
-     純文字、版面、顏色這類沒有筆數的，照預設做、寫在〈需求細節〉，不進這張表。
-     符合／擋掉：開票時唯讀查 prod（正式環境）的筆數，寫「N 筆」；〈條件〉格要講清楚分母（哪一群資料、共幾筆）。
-       查不到就寫「查不到：<原因>」，不要用估的。
-     狀態有三種：已確認｜未確認｜待 prod 資料。只有案主在勾選清單裡回「同意」才是已確認（回答日填當天）；
-       「不同意」（照對方的改法改票、重查筆數再給對方看新筆數）、「先略過」「我看不懂」或還沒問，都是未確認——
-       開發中不等清單的回答，但**推 stage 前一定要問完**（推 stage／prod 前的條件確認檢查會擋，可先跑 make confirm-lint；源專案 v5.41.0）。
-       「待 prod 資料」只給「要看到 prod 筆數才答得出來」的列：〈符合〉或〈擋掉〉寫「查不到：<原因>」，
-       案主在推 stage 前那則清單選「等 prod 筆數再答」才能標，回答日填那天；推 prod 前還是要重查筆數再問。
-     這節沒有條件可列就整節改寫成「不適用：<理由>」。清單怎麼產生見 pm skill〈4b〉；表格怎麼填見 tickets/README.md〈條件確認〉。 -->
-
-| 條件（含分母） | 符合 | 擋掉 | 狀態 | 回答日 |
-|---|---|---|---|---|
-| （例）已審核的申請單，附件區至少一份附件才出現確認勾選（分母：prod 已審核的申請單共 3707 筆） | 10 筆 | 3697 筆 | 未確認 | |
+不適用：CSP 回報是新的資料表，prod 沒有既有資料可算筆數，也不在前台出現；updater 的判斷只決定「什麼時候部署」，不讓任何資料出現或消失。
 
 ## 這次可能會弄壞什麼
 
-<!-- 一行一個編號（W1、W2…）：這次改動有機會波及、但**不打算改**的頁面或功能，
-     **以及需求要求其他頁也要檢查或修的（不論寫成一併、同款、也要、一起；一頁一個編號）**。
-     推 stage 前每個 W 都要在〈開發備註〉（或〈走查〉節）交代「走查（…）W1 …」，或照 user-walkthrough〈跳過之後怎麼做〉的三行寫「沒走的是：W1 …」，
-     推 stage 前的走查紀錄檢查會擋（可先跑 make walkthrough-lint；源專案 v5.30.0）。
-     〈驗收標準〉或〈走查〉要有以同一個編號開頭的行。真的沒有就寫「不適用：<理由>」。
-     由來（源專案）：某張票的邊界寫了「不動隔壁那個畫面」，五條驗收標準卻沒有一條關於它，
-     三天後那個畫面的五個互動在整合環境壞了一整天。 -->
-
-- W1 例：某個清單頁
+- W1 正式機自動更新：推 prod 後照常上線（CI 綠燈後）；只改票的推送不會卡住
+- W2 全站頁面：多了 Reporting-Endpoints 標頭、CSP 加回報網址，首頁與組織頁照常、沒有新的 console 錯誤
+- W3 瀏覽紀錄與搜尋紀錄（`/api/pv`、`/api/sq`）照常記錄；`prune_pageviews` 照常清 400 天以前的
+- W4 後台「網站流量」統計頁照常
 
 ## 驗收標準
 
-- [ ] W1 那一頁的哪幾個互動要各按一次（風險編號要對得上）
-- [ ] 可驗證的條件一
-- [ ] 可驗證的條件二
+- [ ] W1 CI 的「自動更新」測試步驟照常通過（測試裡關掉 CI 檢查，因為測的那次 CI 本身還在跑）
+- [ ] W1 prod 上線後 `docker compose logs updater` 看到等 CI 或直接更新的紀錄，新版正常上線
+- [ ] W2 本機 `next build && next start`：`curl -I /` 有 Reporting-Endpoints、CSP Report-Only 含 report-uri；首頁、組織頁 console 無新錯誤
+- [ ] W3 analytics 測試全過（含新加的 CSP 回報測試）
+- [ ] W4 後台流量統計頁與「CSP 違規回報」列表打得開
+- [ ] 上 prod 一週後看後台 CSP 違規回報，沒有正常功能被擋才把 LK-153 的 CSP 改正式（LK-153 驗收第 3 條）
 
 ## 邊界（明確不做什麼）
 
-- 這張票不包含的範圍，避免無限延伸。
+- 不把 CSP 改成正式擋（等一週回報，回到 LK-153 做）。
+- 不在 updater 用 GitHub 金鑰；不做 CI 失敗通知。
 
 ## 開發備註（/dev 填寫）
 
-- 實作決策、風險、對應 commit / PR。
+- 2026-12-04 claude-cc-LK-202：
+  - `docker/auto-update.sh`：`commit_ci`（check runs 計數，不靠 jq）、`ci_pathspecs`（讀 workflow 的 paths）、`ci_state`；`update_once` 在「有排程工作在跑」判斷之前先看 CI。
+    實測（真 GitHub）：prod 目前 tip＝green；從 prod~1／~3／~8 更新到 prod＝green；一個失敗的 run＝red；不存在的 commit＝unknown；stage tip（只改票、沒 CI）＝none→ 走往回找。
+  - `docker/updater.Dockerfile` 加 curl；`compose.yaml` 加 `AUTO_UPDATE_REQUIRE_CI`；CI 兩處跑 updater 的地方加 `AUTO_UPDATE_REQUIRE_CI=0`；`docker/README.md`〈自動更新〉補說明。
+  - **上 prod 後要手動重建 updater 一次**（它不會重建自己）：`docker compose --profile autoupdate up -d --build updater`。
+  - `server/analytics/csp.py`、`views.csp_report`、`CspReport`（analytics 0006）、`CspReportThrottle`（`csp` 30/min）、後台唯讀、`prune_pageviews` 清 90 天。
+  - `web/next.config.ts`：Report-Only 加 `report-uri /api/csp-report; report-to csp`，加 `Reporting-Endpoints: csp="/api/csp-report"`。
