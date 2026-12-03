@@ -19,7 +19,6 @@ export type CiteTemplate = {
   title: string;
   /** 範本裡 <尖括號> 的部分，引用的人自己換成實際的名稱與日期 */
   zh: string;
-  apa: string;
 };
 
 /** 四種範本：組織頁、捐款企業頁、整個資料庫、開放資料集（LK-175）。siteUrl 不含結尾斜線；today 是擷取日期（引用的人按複製的那天）。
@@ -34,25 +33,21 @@ export function citeTemplates(siteUrl: string, today: { y: number; m: number; d:
       key: "org",
       title: "組織頁",
       zh: `<組織名稱>，非營利檔案 NPOFile，資料截至民國 <年/月/日>，${org}（擷取日期：${got}）`,
-      apa: `非營利檔案 NPOFile. (<西元年>, <月>月<日>日). <組織名稱>. 擷取日期：${got}，取自 ${org}`,
     },
     {
       key: "donor",
       title: "捐款企業頁",
       zh: `<企業名稱>的公開捐款紀錄，非營利檔案 NPOFile，${donor}（擷取日期：${got}）`,
-      apa: `非營利檔案 NPOFile. (n.d.). <企業名稱>的公開捐款紀錄. 擷取日期：${got}，取自 ${donor}`,
     },
     {
       key: "site",
       title: "整個資料庫",
       zh: `非營利檔案 NPOFile：台灣非營利組織公開資訊彙整，${siteUrl}（擷取日期：${got}）`,
-      apa: `非營利檔案 NPOFile. (n.d.). 台灣非營利組織公開資訊彙整. 擷取日期：${got}，取自 ${siteUrl}`,
     },
     {
       key: "dataset",
       title: "開放資料集",
       zh: `非營利檔案 NPOFile 開放資料集，資料日期 <年/月/日>，CC BY 4.0，${siteUrl}/data（擷取日期：${got}）`,
-      apa: `非營利檔案 NPOFile. (<西元年>). 非營利檔案 NPOFile 開放資料集 [Data set]. 擷取日期：${got}，取自 ${siteUrl}/data`,
     },
   ];
 }

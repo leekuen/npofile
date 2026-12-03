@@ -41,7 +41,6 @@ function TemplateCard({ t, ready }: { t: CiteTemplate; ready: boolean }) {
     <section aria-label={t.title} className="surface space-y-3 p-4 sm:p-5">
       <h3 className="font-display text-lg font-bold text-ink-900">{t.title}</h3>
       <FormatRow label="中文" text={show(t.zh)} disabled={!ready} />
-      <FormatRow label="APA 第 7 版" text={show(t.apa)} disabled={!ready} />
     </section>
   );
 }

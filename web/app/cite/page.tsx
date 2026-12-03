@@ -9,7 +9,7 @@ import { citePageJsonLd } from "@/lib/structured-data";
 
 // LK-180：給記者、研究者的引用指引
 const TITLE = "引用與媒體";
-const DESCRIPTION = "記者、研究者引用本站資料前：組織頁、捐款企業頁與整個資料庫的引用格式（含 APA 第 7 版）、引用要注意的資料限制、資料有錯怎麼更正。";
+const DESCRIPTION = "記者、研究者引用本站資料前：組織頁、捐款企業頁與整個資料庫的引用格式、引用要注意的資料限制、資料有錯怎麼更正。";
 
 export const metadata: Metadata = {
   title: TITLE,
