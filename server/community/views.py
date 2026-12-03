@@ -16,7 +16,6 @@ from npofile.ratelimit import AuthThrottle, ClaimSendThrottle, CommentCreateThro
 
 from orgs.models import Organization
 
-from . import turnstile
 from .google_login import GoogleLoginError, login_user_for, verify_credential
 from .models import Comment, DonorProfile
 from .notify import notify_donation_submission, notify_new_report
