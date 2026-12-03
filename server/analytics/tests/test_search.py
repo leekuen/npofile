@@ -81,6 +81,14 @@ class SearchApiTests(TestCase):
         self.assertEqual(SearchQuery.objects.count(), 30)
 
 
+    def test_daily_cap(self):
+        """LK-203：一天最多記 MAX_SEARCHES_PER_DAY 筆，超過靜默不記。"""
+        with mock.patch.object(tracking, "MAX_SEARCHES_PER_DAY", 3):
+            for i in range(5):
+                self.send(f"字{i}", 1, ip=f"10.0.0.{i}")
+        self.assertEqual(SearchQuery.objects.count(), 3)
+
+
 class SearchDashboardTests(TestCase):
     def setUp(self):
         cache.clear()

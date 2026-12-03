@@ -27,6 +27,8 @@ from .models import PageView, SearchQuery
 DEDUPE_SECONDS = 10
 MAX_QUERY = 100
 MAX_RESULTS = 10_000_000
+# 一天最多記幾筆搜尋（LK-203）：不用登入就能送，防有人灌假關鍵字把資料表撐大；正常流量遠低於此
+MAX_SEARCHES_PER_DAY = 3000
 SPACES_RE = re.compile(r"\s+")
 HOURLY_CAP = 300
 MAX_PATH = 300
@@ -213,6 +215,8 @@ def record_search(request, data) -> SearchQuery | None:
     if not query or count is None:
         return None
     day = timezone.localdate()
+    if SearchQuery.objects.filter(day=day).count() >= MAX_SEARCHES_PER_DAY:
+        return None
     visitor = visitor_hash(client_ip(request), user_agent, day)
     try:
         with transaction.atomic():

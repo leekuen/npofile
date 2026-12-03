@@ -37,6 +37,13 @@ class DomainRuleTests(TestCase):
         self.assertFalse(claims.email_matches_site("a@gmail.com", "https://gmail.com"))
         self.assertFalse(claims.email_matches_site("a@abc.org.tw", ""))
 
+    def test_more_shared_platforms(self):
+        """LK-203 補的架站平台與短網址：網域不是組織的。"""
+        for site in ("https://lihi1.com/abc", "https://abc.mystrikingly.com", "https://abc.jimdosite.com",
+                     "https://abc.netlify.app", "https://portaly.cc/abc"):
+            self.assertEqual(claims.site_domain(site), "", site)
+        self.assertTrue(claims.email_matches_site("a@abc.org.tw", "https://www.abc.org.tw"))
+
 
 class ClaimApiTests(TestCase):
     def setUp(self):
@@ -111,6 +118,28 @@ class ClaimApiTests(TestCase):
         self.assertEqual(r.json()["claim"]["status"], "pending_review")
         self.assertEqual(mail.outbox[-1].to, ["admin@example.com"])
         self.assertIn("02-1234-5678", mail.outbox[-1].body)
+
+    @override_settings(**SMTP)
+    def test_resubmitting_same_manual_claim_notifies_admin_once(self):
+        """LK-203：同一筆人工確認的申請反覆重送，管理員只收第一封；改了信箱才再寄。"""
+        for _ in range(4):
+            self.assertEqual(self.apply(email="someone@gmail.com").status_code, 201)
+        admin_mails = lambda: [m for m in mail.outbox if m.to == ["admin@example.com"]]
+        self.assertEqual(len(admin_mails()), 1)
+        self.apply(email="other@gmail.com")
+        self.assertEqual(len(admin_mails()), 2)
+
+    @override_settings(**SMTP)
+    def test_admin_notify_daily_cap(self):
+        """LK-203：全站每天最多 ADMIN_NOTIFY_PER_DAY 封管理員通知，超過不寄、申請照樣成立。"""
+        with mock.patch.object(claims, "ADMIN_NOTIFY_PER_DAY", 2):
+            for i in range(4):
+                org = Organization.objects.create(ubn=f"8765432{i}", name=f"組織{i}")
+                r = self.client.post(f"/api/orgs/{org.ubn}/claim", {"name": "王小明", "email": f"x{i}@gmail.com"},
+                                     format="json")
+                self.assertEqual(r.json()["claim"]["status"], "pending_review")
+        self.assertEqual(len([m for m in mail.outbox if m.to == ["admin@example.com"]]), 2)
+        self.assertEqual(OrgClaim.objects.filter(status=OrgClaim.Status.PENDING_REVIEW).count(), 4)
 
     @override_settings(EMAIL_HOST="", REPORT_NOTIFY_EMAIL=[])
     def test_no_smtp_falls_back_to_manual_review(self):
