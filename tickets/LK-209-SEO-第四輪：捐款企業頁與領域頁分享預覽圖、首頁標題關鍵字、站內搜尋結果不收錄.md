@@ -35,7 +35,8 @@ updated: 2026-12-04
 
 - 捐款企業分享圖 `/donors/<id>/share.png`（1200×630，風格同組織 share.png：玻璃青底、品牌字標、思源黑體子集字型）：企業名（長名字縮字級，同 `nameFontSize`）、「企業」或「團體」、「近 5 年公開捐款 N 元」、「捐給 M 個組織」、網址、底部來源說明。資料讀不到、企業不公開（隱藏或不在 `/donors` 範圍）→ 回全站共用圖，不出破圖。快取標頭同組織 share.png（public 1 小時、stale-while-revalidate 1 天）。
 - 捐款企業頁 metadata：`openGraph.images`、`twitter.images` 指向 `/donors/<id>/share.png`（只有有捐款紀錄、公開的企業；其他維持共用圖）。
-- 領域分享圖 `/categories/<code>/share.png`：領域名（例「社會福利」，小類寫「社會福利 › 經濟扶助」、服務對象寫「服務對象：兒童」）、「N 個組織」、「近 5 年公開募款 N 元」（頁面有顯示才放）、網址、底部來源說明。縣市子頁 `/categories/<code>/<city>` 用同一張領域圖（不另產）。查無領域 → 共用圖。
+- 領域分享圖 `/categories/<code>/share.png`：領域名（例「社會福利」，小類寫「社會福利 › 經濟扶助」、服務對象寫「服務對象：兒童少年」）、「N 個」非營利組織、「近 5 年公開募款（民國 N 年起）」（0 元不放）、網址、底部來源說明。查無領域、沒有組織 → 共用圖。
+- 縣市子頁 `/categories/<code>/<city>`（LK-165 主題頁）**維持全站共用圖**：開發時改判——領域圖上的組織數、募款是全國的，放在「某縣市×領域」頁的分享卡上會讓人以為是那個縣市的數字。
 - 首頁 `<title>`＝`非營利檔案 NPOFile｜查台灣非營利組織募款、捐款與裁罰紀錄`（用 `title.absolute`，不套「｜非營利檔案 NPOFile」模板）；og:title、twitter:title 同句。
 - 站內搜尋結果不收錄：首頁網址帶非空的 `q` → `robots: noindex, follow`、不放 canonical；捐款企業列表 `/donors?q=…` 同樣。沒帶 `q`（含只有篩選、分頁）照舊 canonical。sitemap 不變（本來就沒列搜尋網址）。
 - 欄位權限：不涉及（分享圖只用頁面上已公開的欄位；隱藏的捐款企業不產圖）。
@@ -54,16 +55,16 @@ updated: 2026-12-04
 
 ## 驗收標準
 
-- [ ] `/donors/<id>/share.png` 回 200、image/png、1200×630；企業名、金額、組織數與頁面一致；隱藏或不存在的 id 回共用圖
-- [ ] 捐款企業頁 og:image 指向自己的 share.png
-- [ ] `/categories/<code>/share.png` 回 200、1200×630；領域頁（含縣市子頁）og:image 指向它
-- [ ] 首頁 `<title>` 是新標題、og:title 同句
-- [ ] `/?q=兒童`、`/donors?q=台積電` 有 `noindex, follow`、沒有 canonical
-- [ ] W1 組織頁 og:image 照舊是 `/orgs/<統編>/share.png`
-- [ ] W2 `/?field=welfare`、`/?mode=db&page=2` 沒有 noindex，canonical 指回 `/`
-- [ ] W3 `/donors` canonical 照舊
-- [ ] W4 捐款企業頁、領域頁 JSON-LD 數量與 canonical 照舊
-- [ ] W5 sitemap 網址數與改前相同
+- [x] `/donors/<id>/share.png` 回 200、image/png、1200×630；企業名、金額、組織數與頁面一致；隱藏或不存在的 id 回共用圖
+- [x] 捐款企業頁 og:image 指向自己的 share.png
+- [x] `/categories/<code>/share.png` 回 200、1200×630；領域頁 og:image 指向它（縣市子頁照舊用共用圖）
+- [x] 首頁 `<title>` 是新標題、og:title 同句
+- [x] `/?q=兒童`、`/donors?q=台積電` 有 `noindex, follow`、沒有 canonical
+- [x] W1 組織頁 og:image 照舊是 `/orgs/<統編>/share.png`
+- [x] W2 `/?field=welfare`、`/?mode=db&page=2` 沒有 noindex，canonical 指回 `/`
+- [x] W3 `/donors` canonical 照舊
+- [x] W4 捐款企業頁、領域頁 JSON-LD 數量與 canonical 照舊
+- [x] W5 sitemap 網址數與改前相同
 
 ## 邊界（明確不做什麼）
 
@@ -74,4 +75,16 @@ updated: 2026-12-04
 
 ## 開發備註（/dev 填寫）
 
-- 實作決策、風險、對應 commit / PR。
+- 縮小走查（畫面不變，只改 `<head>` 與新增兩種分享圖）。
+- `web/lib/share-card.tsx`：兩種新圖共用的版型（照組織分享圖 LK-95 的配色、字標、字型子集）、`shareImageResponse()`（有圖 1 小時快取；退回共用圖 5 分鐘）。組織分享圖 `orgs/[ubn]/share.png` 不動。
+- `web/app/donors/[id]/share.png/route.tsx`：只有 `donation_count > 0` 才產圖（只有政策性捐助、查無、不公開 → 共用圖）；合併掉的舊編號照 LK-144 轉址（`unstable_rethrow`）。
+- `web/app/categories/[code]/share.png/route.tsx`：`org_count > 0` 才產圖。
+- 捐款企業頁、領域頁 `generateMetadata` 的 og／twitter 圖改指自己的 share.png（條件同上）。
+- 首頁：`HOME_TITLE`（`web/lib/site.ts`）用 `title.absolute`；`generateMetadata` 讀 `q`：`searchResultRobots()`（`web/lib/page-seo.ts`，有測試）非空就 `noindex, follow`、不放 canonical。`/donors` 同樣。
+- 檢查：`next build`（API 接正式站）通過；eslint 改到的檔通過；`node --test web/lib/page-seo.test.mts` 8 過。
+- 走查（HTTP 腳本）W1 本機 3209 /orgs/52628812 og:image 照舊 `/orgs/52628812/share.png`、canonical 照舊。
+- 走查（HTTP 腳本）W2 `/?field=welfare`、`/?mode=db&page=2` 沒有 robots、canonical 指回首頁；`/?q=兒童` 是 `noindex, follow` 且沒有 canonical；首頁 title／og:title 是新標題。
+- 走查（HTTP 腳本）W3 `/donors`、`/donors?page=2` canonical `/donors`；`/donors?q=台積電` `noindex, follow`、無 canonical。
+- 走查（HTTP 腳本）W4 JSON-LD 區塊數本機與正式站相同：/donors/1 5＝5、/categories/welfare.economic 5＝5、/categories/target.children 5＝5、/donors 3＝3、/ 3＝3；/donors/1、/categories/welfare(.economic) 的 canonical 照舊。
+- 走查（HTTP 腳本）W5 本機 sitemap.xml 11,270 個網址＝正式站 11,270。
+- 走查（真人眼看）分享圖 /donors/1（華南產物：1,608 萬元、28 個組織，對上頁面 description 的 16,076,613 元、28 個組織）、/categories/welfare.economic（社會福利 › 經濟扶助：73 個、17 億元，對上 description 共 73 個組織）、/categories/target.children（服務對象：兒童少年 1,683 個、53 億元）：都是 1200×630、字沒有缺字方框、名稱沒被裁切；/donors/99999999、/categories/nope 回共用圖（44,806B、max-age=300）。
