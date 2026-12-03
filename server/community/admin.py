@@ -11,11 +11,8 @@ from .models import (
     DataReport,
     DonationSubmission,
     DonorProfile,
-    Follow,
-    FollowSetting,
     OrgClaim,
     OrgSubmission,
-    WatchEvent,
 )
 
 # 後台登入加失敗鎖定（LK-150）
@@ -275,35 +272,6 @@ class AdminLoginAttemptAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
-        return False
-
-
-# ── 關注組織（LK-187）：只有管理員在後台看得到誰關注了誰；前台與 API 都不回關注人數 ──
-
-
-@admin.register(Follow)
-class FollowAdmin(admin.ModelAdmin):
-    list_display = ("organization", "user", "created_at", "last_notified_at")
-    search_fields = ("organization__name", "organization__ubn", "user__email")
-    raw_id_fields = ("user", "organization")
-    readonly_fields = ("created_at", "last_notified_at")
-
-
-@admin.register(FollowSetting)
-class FollowSettingAdmin(admin.ModelAdmin):
-    list_display = ("user", "frequency")
-    list_filter = ("frequency",)
-    raw_id_fields = ("user",)
-
-
-@admin.register(WatchEvent)
-class WatchEventAdmin(admin.ModelAdmin):
-    list_display = ("title", "organization", "kind", "major", "created_at")
-    list_filter = ("kind", "major")
-    search_fields = ("title", "organization__name", "organization__ubn")
-    readonly_fields = ("organization", "kind", "key", "title", "major", "created_at")
-
-    def has_add_permission(self, request):
         return False
 
 
