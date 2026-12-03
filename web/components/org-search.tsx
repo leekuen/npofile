@@ -3,7 +3,7 @@ import { type ReactNode, Suspense } from "react";
 
 import { formatMoney, formatNumber } from "@/lib/format";
 import { hasPenaltyType, PENALTY_OPTIONS, PENALTY_TYPES } from "@/lib/penalty-filter";
-import { ApiUnavailableError, getFilters, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
+import { ApiUnavailableError, getFilters, getOrgSuggestions, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
 import { filterCount, filterToggleLabel, isSearching } from "@/lib/search-filters";
 import { PUBLIC_RAISED_HREF } from "@/lib/site";
 import type { OrgSummary } from "@/lib/types";
@@ -12,12 +12,13 @@ import { CategoryBrowser, CategoryChip, INFERRED_CATEGORY_NOTE } from "./categor
 import { CollapsibleFilters } from "./collapsible-filters";
 import { LevelPenaltyNote } from "./disclaimer-note";
 import { PenaltyFilter } from "./penalty-filter";
+import { SearchRescue } from "./search-rescue";
 import { SearchTracker } from "./search-tracker";
 import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
 import { Swap } from "./motion";
-import { EmptyState, ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge, LoadingHint, TextLink } from "./ui";
+import { ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge, LoadingHint, TextLink } from "./ui";
 
 const PAGE_SIZE = 20;
 
@@ -97,6 +98,9 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
     }
     throw e;
   }
+
+  // 零結果才多問一次放寬比對（LK-204）；讀不到就是空的，不擋整頁
+  const suggestions = page.count === 0 && query.q ? await getOrgSuggestions(query.q) : [];
 
   const statusLabel = Object.fromEntries(filters.statuses.map((s) => [s.value, s.label]));
   const fieldNode = taxonomy.fields.find((f) => f.code === query.field);
@@ -275,9 +279,13 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82），不逐筆動 */}
       <Swap k={`${query.q}|${query.city}|${query.status}|${query.level}|${query.penalty}|${query.ptype}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
         {page.results.length === 0 ? (
-          <EmptyState title="找不到符合條件的組織">
-            換個關鍵字，或移除上面的條件再試一次。
-          </EmptyState>
+          // LK-204：零結果不再是死路——你可能在找、依領域瀏覽、回報入口
+          <SearchRescue
+            q={query.q ?? ""}
+            hasFilters={chips.length > (query.q ? 1 : 0)}
+            suggestions={suggestions}
+            fields={taxonomy.fields}
+          />
         ) : (
           <OrgRows orgs={page.results} penaltyDetail={Boolean(query.penalty || query.ordering === "penalties")} />
         )}
@@ -305,7 +313,8 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
         </nav>
       )}
       </section>
-      {searching && (
+      {/* 零結果時救援區塊已有依領域瀏覽（連到領域頁、不帶關鍵字），這裡的會保留關鍵字、點了照樣零結果，不重複出（LK-204） */}
+      {searching && page.count > 0 && (
         <div className="space-y-2 md:hidden">
           <h2 className="text-sm font-medium text-ink-700">依領域瀏覽</h2>
           {categories}

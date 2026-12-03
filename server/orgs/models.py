@@ -8,6 +8,7 @@ from npofile_crawler import donor_list_sites
 from npofile_crawler import donors as donor_names
 
 from .fields import HttpURLField
+from .name_key import NameKey
 
 ubn_validator = RegexValidator(r"^\d{8}$", "統一編號必須是 8 碼數字")
 
@@ -35,6 +36,10 @@ class Organization(models.Model):
 
     ubn = models.CharField("統一編號", max_length=8, unique=True, validators=[ubn_validator])
     name = models.CharField("名稱", max_length=200, db_index=True)
+    # 搜尋比對用（LK-204）：去空白、標點，全形英數轉半形、轉大寫、台換臺；資料庫自己算，bulk_create 也不會漏（orgs/name_key.py）
+    name_key = models.GeneratedField(
+        expression=NameKey("name"), output_field=models.CharField(max_length=200), db_persist=True, db_index=True
+    )
     org_type = models.CharField("團體類型", max_length=50, blank=True)
     representative = models.CharField("負責人", max_length=100, blank=True)
     registered_address = models.CharField("登記地址", max_length=300, blank=True)
@@ -772,6 +777,9 @@ class OrgAlias(models.Model):
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="aliases", verbose_name="組織")
     name = models.CharField("別名", max_length=50)
+    name_key = models.GeneratedField(
+        expression=NameKey("name"), output_field=models.CharField(max_length=50), db_persist=True, db_index=True
+    )
     source = models.CharField("來源", max_length=20, choices=Source.choices, default=Source.ADMIN)
     source_url = HttpURLField("出處網址", max_length=500, blank=True)
 
