@@ -53,7 +53,7 @@ updated: 2026-12-04
 
 ## 驗收標準
 
-- [ ] W1 CI 的「自動更新」測試步驟照常通過（測試裡關掉 CI 檢查，因為測的那次 CI 本身還在跑）
+- [x] W1 CI 的「自動更新」測試步驟照常通過（測試裡關掉 CI 檢查，因為測的那次 CI 本身還在跑）
 - [ ] W1 prod 上線後 `docker compose logs updater` 看到等 CI 或直接更新的紀錄，新版正常上線
 - [x] W2 本機 `next build && next start`：`curl -I /` 有 Reporting-Endpoints、CSP Report-Only 含 report-uri；首頁、組織頁 console 無新錯誤
 - [x] W3 analytics 測試全過（含新加的 CSP 回報測試）
@@ -84,3 +84,8 @@ updated: 2026-12-04
 · 為什麼：要上 prod 才有；推 prod 要案主明確同意
 · 誰該補走：上 prod 並手動重建 updater 後由 agent 看 updater log 與後台
 ```
+- 2026-12-04 00:33 上 prod（案主「推」）：只 cherry-pick LK-202 到 prod 2dcec0f（stage 還有 LK-152／160／161 等未上 prod 的不帶）；prod CI x86＋ARM 綠燈。
+  - 正式機 00:37 自動更新完成（舊 updater，不看 CI）；隨後手動 `docker compose --profile autoupdate up -d --build updater`：容器有 curl、`AUTO_UPDATE_REQUIRE_CI=1`，log「開始：每 300 秒檢查 origin/prod」。
+  - 走查（HTTP 腳本）W1（部分）在 updater 容器內跑 `commit_ci`：origin＝公開 https 網址，CI 跑的當下回 pending（判斷正確）。下一次推 prod 時看 log 出現「CI 還沒跑完，等綠燈再更新」後才更新，才算 W1 走完。
+  - 走查（HTTP 腳本）W2 正式站 `curl -I /` 有 `reporting-endpoints: csp="/api/csp-report"`；`POST /api/csp-report`（自測一筆，被擋來源 `https://lk202-selftest.invalid`）回 204。後台列表會看到這筆自測，90 天後自動清。
+  - prod 另有既存狀況（非 LK-202）：`makemigrations --check` 顯示 community 尚有「刪 WatchEvent 等」的變更沒有 migration（LK-196 刪模型那段），stage 上的情況未查。
