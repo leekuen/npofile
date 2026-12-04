@@ -4,13 +4,19 @@
 名稱搜尋本來就是 `%關鍵字%` 的整表比對、用不到索引，多一個 REPLACE 不多掃一次表；
 混寫的名稱（「臺北市台灣同鄉會」）也找得到。不另存正規化欄位：免 migration、免回填，
 也不用顧爬蟲 bulk_create 跳過 save() 的路徑。
+
+LK-204 起組織名稱與別名改比對 `name_key` 欄位（資料庫自己算的「比對寫法」，見 orgs/name_key.py）：
+另外忽略空白、連字號、標點，全形英數當半形、不分大小寫。上面的 alias_folded／contains 留給捐款企業搜尋用。
+統編打 4～7 碼也找（`ubn_q`）：4～6 碼比開頭，7 碼是「少打一碼」（任一位置補一個數字剛好是某個統編）。
 """
 
 import re
 from itertools import product
 
 from django.db.models import Case, Exists, F, IntegerField, OuterRef, Q, QuerySet, Value, When
-from django.db.models.functions import Left, Replace, StrIndex, Upper
+from django.db.models.functions import Left, Replace, StrIndex
+
+from .name_key import name_key
 
 
 MAX_QUERY = 100
@@ -35,36 +41,70 @@ def contains(field: str, q: str) -> Q:
     return Q(**{f"{field}_tai__icontains": fold(q)})
 
 
-def _alias_rows(q: str):
+def digits_of(q: str) -> str:
+    """查詢字是不是統編：拿掉空白與連字號後全是數字就回那串數字，否則空字串（「9480 0552」「9480-0552」也算）。"""
+    d = re.sub(r"[\s\-－]", "", q)
+    return d if d.isascii() and d.isdigit() else ""
+
+
+def ubn_q(q: str) -> Q | None:
+    """統編比對（LK-204）：8 碼完全相同；7 碼＝少打一碼（任一位置補一個數字就是這個統編）；4～6 碼比開頭。其他 None。"""
+    d = digits_of(q)
+    if len(d) == 8:
+        return Q(ubn=d)
+    if len(d) == 7:
+        return Q(ubn__in=one_slot_ubns(d, skip=0))
+    if 4 <= len(d) <= 6:
+        return Q(ubn__startswith=d)
+    return None
+
+
+def one_slot_ubns(d: str, skip: int) -> list[str]:
+    """只差一位的所有 8 碼統編：skip=0 是 7 碼任一位置補一個數字（少打一碼，最多 80 個），
+    skip=1 是 8 碼任一位換成別的數字（打錯一碼，72 個）。列出來用 ubn IN (…) 走唯一索引；
+    十萬筆整表跑 regex 或「開頭＋結尾」比對都要幾百毫秒。"""
+    out = {d[:i] + c + d[i + skip :] for i in range(len(d) + 1 - skip) for c in "0123456789"}
+    out.discard(d)
+    return sorted(out)
+
+
+def _alias_rows():
     from .models import OrgAlias
 
-    return (
-        OrgAlias.objects.filter(organization=OuterRef("pk"))
-        .alias(name_tai=Replace(F("name"), Value("台"), Value("臺")))
-    )
+    return OrgAlias.objects.filter(organization=OuterRef("pk"))
 
 
 def alias_contains(q: str) -> Exists:
-    """組織有別名含 q（不分台臺、大小寫；LK-142）。搜「家扶」比對到別名「家扶基金會」也算。"""
-    return Exists(_alias_rows(q).filter(name_tai__icontains=fold(q)))
+    """組織有別名含 q（比對寫法；LK-142、LK-204）。搜「家扶」比對到別名「家扶基金會」也算。"""
+    return Exists(_alias_rows().filter(name_key__contains=name_key(q)))
 
 
 def alias_exact(q: str) -> Exists:
-    """組織有別名跟 q 完全相同（不分台臺、大小寫）：這種排在搜尋結果最前面（LK-142）。"""
-    return Exists(_alias_rows(q).filter(name_tai__iexact=fold(q)))
+    """組織有別名跟 q 完全相同（比對寫法）：這種排在搜尋結果最前面（LK-142）。"""
+    return Exists(_alias_rows().filter(name_key=name_key(q)))
+
+
+def search(qs: QuerySet, q: str) -> QuerySet:
+    """組織搜尋（查資料庫與公開 API 共用）：名稱或別名含 q（比對寫法），或統編符合 ubn_q；加上 alias_exact 註記。
+    q 拿掉標點後什麼都不剩（例：只打「-」）就不比名稱。"""
+    key = name_key(q)
+    cond = (Q(name_key__contains=key) | alias_contains(q)) if key else Q(pk__in=[])
+    if (by_ubn := ubn_q(q)) is not None:
+        cond |= by_ubn
+    return qs.filter(cond).annotate(alias_exact=alias_exact(q))
 
 
 # 名稱開頭的「前綴」，依序各最多一個：法人類別、國名、縣市、私立（「財團法人臺北市私立…」「社團法人中華民國…」）。
 # 同 aliases._core_name 的概念，另加「中華民國」「臺灣」；名稱已先把台換成臺。
 # 不讓同一類疊兩次：「臺中市臺中扶輪社」去掉「臺中市」後是「臺中扶輪社」，搜「扶輪」不算開頭符合。
-_CITIES = ("臺北", "新北", "桃園", "臺中", "臺南", "高雄", "基隆", "新竹", "嘉義", "苗栗",
+CITIES = ("臺北", "新北", "桃園", "臺中", "臺南", "高雄", "基隆", "新竹", "嘉義", "苗栗",
            "彰化", "南投", "雲林", "屏東", "宜蘭", "花蓮", "臺東", "澎湖", "金門", "連江")
 PREFIXES = sorted({
     "".join(parts)
     for parts in product(
         ("", "財團法人", "社團法人"),
         ("", "中華民國", "臺灣省", "臺灣"),
-        ("", *(c + suffix for c in _CITIES for suffix in ("", "縣", "市"))),
+        ("", *(c + suffix for c in CITIES for suffix in ("", "縣", "市"))),
         ("", "私立"),
     )
 })
@@ -83,38 +123,30 @@ class _RankCase(Case):
 
 
 def match_rank(qs: QuerySet, q: str) -> QuerySet:
-    """幫搜尋結果加 match_rank（符合程度）：完全符合（全名、別名或統編）＝0、
-    名稱去掉前綴後開頭符合（或別名開頭符合）＝1、其他包含＝2。
+    """幫搜尋結果加 match_rank（符合程度）：完全符合（全名、別名或 8 碼統編）＝0、
+    名稱去掉前綴後開頭符合（或別名開頭符合、統編打了 4～7 碼對到）＝1、其他包含＝2。
 
     搜「家扶」：家扶基金會（別名）0、「臺中市家扶…」1、「皇家扶輪社」2——跨詞剛好連在一起的排後面，不隱藏（LK-46）。
-    「開頭符合」的算法：名稱裡第一次出現關鍵字之前的那一段，剛好是 PREFIXES 其中一個。
+    「開頭符合」的算法：名稱（比對寫法）裡第一次出現關鍵字之前的那一段，剛好是 PREFIXES 其中一個。
     不用正規表示式：搜「協會」這種五萬筆的結果，每筆跑一次 regex 要多幾百毫秒；找位置加 IN 清單快得多。
-    qs 要先用 alias_folded 加過 name，並 annotate 過 alias_exact。
+    比對寫法已經是大寫、去標點，不必每筆再轉大寫（LK-204）。qs 要先過 search()。
     """
     from .models import OrgAlias
 
-    key = fold(q)
-    # 中文沒有大小寫：關鍵字裡沒有英文字母就直接比字，不必每筆名稱都轉大寫（搜「協會」五萬筆，省下上百毫秒）
-    cased = key.upper() != key.lower()
-    if cased:
-        qs = qs.alias(_hit_at=StrIndex(Upper("name_tai"), Value(key.upper())))
-        exact = Q(name_tai__iexact=key)
-    else:
-        qs = qs.alias(_hit_at=StrIndex("name_tai", Value(key)))
-        exact = Q(name_tai=key)
-    if re.fullmatch(r"\d{8}", q):
-        exact |= Q(ubn=q)
-    qs = qs.alias(_before=Left("name_tai", F("_hit_at") - 1))
-    alias_head = OrgAlias.objects.alias(name_tai=Replace(F("name"), Value("台"), Value("臺"))).filter(
-        name_tai__istartswith=key
-    )
+    key = name_key(q)
+    qs = qs.alias(_hit_at=StrIndex("name_key", Value(key)))
+    exact = Q(name_key=key)
+    head = Q(_hit_at__gt=0, _before__in=PREFIXES) | Q(pk__in=OrgAlias.objects.filter(name_key__startswith=key).values("organization_id"))
+    d = digits_of(q)
+    if len(d) == 8:
+        exact |= Q(ubn=d)
+    elif (by_ubn := ubn_q(q)) is not None:
+        head |= by_ubn
+    qs = qs.alias(_before=Left("name_key", F("_hit_at") - 1))
     return qs.annotate(
         match_rank=_RankCase(
             When(Q(alias_exact=True) | exact, then=Value(EXACT)),
-            When(
-                Q(_hit_at__gt=0, _before__in=PREFIXES) | Q(pk__in=alias_head.values("organization_id")),
-                then=Value(PREFIX),
-            ),
+            When(head, then=Value(PREFIX)),
             default=Value(CONTAINS),
             output_field=IntegerField(),
         )
@@ -122,8 +154,8 @@ def match_rank(qs: QuerySet, q: str) -> QuerySet:
 
 
 def matched_aliases(names, q: str, org_name: str) -> list[str]:
-    """結果卡「又稱：…」要顯示的別名：名稱本身沒含 q、是靠別名找到的才顯示（最多 2 個）。"""
-    key = fold(q).lower()
-    if not key or key in fold(org_name).lower():
+    """結果卡「又稱：…」要顯示的別名：名稱本身沒含 q、是靠別名找到的才顯示（最多 2 個）。比對寫法同搜尋（LK-204）。"""
+    key = name_key(q)
+    if not key or key in name_key(org_name):
         return []
-    return [n for n in names if key in fold(n).lower()][:2]
+    return [n for n in names if key in name_key(n)][:2]
