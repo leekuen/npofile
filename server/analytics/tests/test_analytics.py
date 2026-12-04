@@ -181,3 +181,110 @@ class AiReferralTests(TestCase):
         r = ai_referrals(PageView.objects.all())
         self.assertEqual(r["total"], 3)
         self.assertEqual(r["rows"], [{"name": "ChatGPT", "n": 2}, {"name": "Perplexity", "n": 1}])
+
+
+class BadgeReferralTests(TestCase):
+    """LK-180：徽章帶來＝落地網址 utm_source 是 npofile-badge 的瀏覽；AI 助理那一格照舊。"""
+
+    def setUp(self):
+        cache.clear()
+
+    def send(self, utm, ip="1.2.3.4", referrer="https://www.example.org/a", ua=CHROME):
+        body = json.dumps({"path": "/orgs/12345678", "referrer": referrer, "utm": utm})
+        return self.client.post(
+            "/api/pv", body, content_type="text/plain", HTTP_USER_AGENT=ua, HTTP_CF_CONNECTING_IP=ip
+        )
+
+    def test_records_clean_utm_only(self):
+        self.send("npofile-badge", ip="1.1.1.1")
+        self.send("  NPOFile-Badge ", ip="1.1.1.2")  # 大小寫與空白整理掉
+        self.send("<script>", ip="1.1.1.3")
+        self.send("x" * 60, ip="1.1.1.4")
+        self.send(None, ip="1.1.1.5")
+        self.assertEqual(
+            sorted(PageView.objects.values_list("utm_source", flat=True)),
+            ["", "", "", "npofile-badge", "npofile-badge"],
+        )
+
+    def test_badge_count_and_top_sources(self):
+        from analytics.stats import ai_referrals, badge_referrals, summary
+
+        def add(n, host, utm):
+            for _ in range(n):
+                PageView.objects.create(path="/orgs/12345678", kind="org", visitor="v", referrer_host=host, utm_source=utm)
+
+        add(3, "a.org", "npofile-badge")
+        add(1, "b.org", "npofile-badge")
+        add(2, "", "npofile-badge")
+        add(5, "c.org", "")  # 舊徽章碼沒有 utm：不算
+        add(2, "chatgpt.com", "chatgpt.com")  # AI 助理：不算徽章
+        for i in range(12):  # 前 10 名
+            add(1, f"site{i}.org", "npofile-badge")
+        r = badge_referrals(PageView.objects.all())
+        self.assertEqual(r["total"], 3 + 1 + 2 + 12)
+        self.assertEqual(r["unknown"], 2)
+        self.assertEqual(len(r["rows"]), 10)
+        self.assertEqual(r["rows"][0], {"referrer_host": "a.org", "n": 3})
+        # AI 助理帶來那格不受影響
+        self.assertEqual(ai_referrals(PageView.objects.all())["total"], 2)
+        s = summary(7)
+        self.assertEqual(s["badge"]["total"], 18)
+        self.assertEqual(s["ai"]["total"], 2)
+
+    def test_admin_dashboard_shows_badge_box(self):
+        PageView.objects.create(path="/orgs/12345678", kind="org", visitor="v", referrer_host="a.org", utm_source="npofile-badge")
+        admin = get_user_model().objects.create_superuser("admin", "a@example.com", "pw-123456")
+        self.client.force_login(admin)
+        res = self.client.get("/admin/analytics/pageview/?days=7")
+        self.assertContains(res, "徽章帶來")
+        self.assertContains(res, "a.org")
+        self.assertEqual(res.context["s"]["badge"]["total"], 1)
+
+    def test_utm_sources_top15_excludes_blank(self):
+        """LK-201：utm 來源依值分組、多到少、同數照字母，空白不列，只取前 15。"""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from analytics.stats import summary, utm_sources
+
+        def add(n, utm, **kw):
+            for _ in range(n):
+                PageView.objects.create(path="/", kind="home", visitor="v", utm_source=utm, **kw)
+
+        add(4, "ig-devlog-01")
+        add(2, "npofile-badge", referrer_host="a.org")
+        add(2, "ig-bio")
+        add(7, "")  # 沒帶 utm：不列
+        for i in range(20):
+            add(1, f"x{i:02d}")
+        rows = utm_sources(PageView.objects.all())
+        self.assertEqual(len(rows), 15)
+        self.assertEqual(rows[0], {"utm_source": "ig-devlog-01", "n": 4})
+        self.assertEqual(rows[1], {"utm_source": "ig-bio", "n": 2})
+        self.assertEqual(rows[2], {"utm_source": "npofile-badge", "n": 2})
+        self.assertNotIn("", [r["utm_source"] for r in rows])
+        # 期間篩選：超出期間的不算
+        old = PageView.objects.create(path="/", kind="home", visitor="v", utm_source="ig-old")
+        PageView.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=40))
+        self.assertNotIn("ig-old", [r["utm_source"] for r in summary(30)["utm"]])
+        self.assertIn("ig-old", [r["utm_source"] for r in summary(90)["utm"]])
+
+    def test_admin_dashboard_shows_utm_box(self):
+        PageView.objects.create(path="/", kind="home", visitor="v", utm_source="ig-devlog-01")
+        admin = get_user_model().objects.create_superuser("admin", "a@example.com", "pw-123456")
+        self.client.force_login(admin)
+        res = self.client.get("/admin/analytics/pageview/?days=7")
+        self.assertContains(res, "utm 來源")
+        self.assertContains(res, "ig-devlog-01")
+        # W1：同頁其他區塊照常出現
+        for title in ("從哪裡來", "AI 助理帶來", "徽章帶來", "訪客地區"):
+            self.assertContains(res, title)
+
+    def test_staff_and_bots_not_counted(self):
+        staff = get_user_model().objects.create_user("staff", password="pw-123456", is_staff=True)
+        self.client.force_login(staff)
+        self.send("npofile-badge")
+        self.client.logout()
+        self.send("npofile-badge", ua=GOOGLEBOT)
+        self.assertEqual(PageView.objects.count(), 0)

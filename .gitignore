@@ -56,3 +56,6 @@ staticfiles/
 
 # Docker Compose 的本機資料（compose.yaml 的預設路徑）
 /data/
+
+# 開放資料下載檔（LK-175，每天產生）
+server/open_data/

@@ -3,7 +3,7 @@ from django.core.exceptions import PermissionDenied
 from django.template.response import TemplateResponse
 
 from . import stats
-from .models import PageView
+from .models import CspReport, PageView
 
 
 @admin.register(PageView)
@@ -37,3 +37,18 @@ class PageViewAdmin(admin.ModelAdmin):
             **(extra_context or {}),
         }
         return TemplateResponse(request, "admin/analytics/dashboard.html", context)
+
+
+@admin.register(CspReport)
+class CspReportAdmin(admin.ModelAdmin):
+    """後台「CSP 違規回報」（LK-202）：看哪些來源被擋，決定 CSP 能不能從 Report-Only 改成正式。只能看。"""
+
+    list_display = ("day", "directive", "blocked", "page", "count", "last_seen")
+    list_filter = ("day", "directive")
+    search_fields = ("blocked", "page")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

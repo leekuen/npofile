@@ -32,7 +32,8 @@ class SourceSeedTests(TestCase):
              "mohw_care_eval": True,  # LK-174
              "einvoice_codes": True, "swft": True, "twnpos": True, "moenv_penalties": True,
              "pcc_debarment": True, "mops_donations": True, "insurer_donations": True, "fia_business": True, "mohw_subsidy_stop": True, "org_websites": True,
-             "moe_donor_lists": True, "donor_list_urls": True, "bank_donations": True, "mohw_relief": True, "worldvision": True},
+             "moe_donor_lists": True, "donor_list_urls": True, "bank_donations": True, "mohw_relief": True, "worldvision": True,
+             "tpe_permits": True},
         )
 
 

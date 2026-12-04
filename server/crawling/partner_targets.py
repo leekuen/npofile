@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from collections.abc import Iterator
 
 from django.conf import settings
@@ -11,6 +10,8 @@ from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
 from npofile_crawler import orgsite, partners
+
+from npofile import ai
 
 from orgs.models import CompanyESG, Donor, Organization, OrgDocument
 
@@ -65,12 +66,10 @@ def _emit(chunk: list[tuple]) -> Iterator[tuple[str, str, str, list[partners.Doc
 
 
 def extractor():
-    """只走訂閱帳號：設了 CLAUDE_CODE_OAUTH_TOKEN 而且找得到 Claude Code 指令才整理；否則回 None（只數有幾家跳過）。"""
-    if not settings.CLAUDE_CODE_OAUTH_TOKEN:
-        return None
-    command = shutil.which(settings.FINANCIAL_EXTRACT_CLI)
+    """走 `claude -p`：設了 ANTHROPIC_API_KEY（正式站）或 CLAUDE_CODE_OAUTH_TOKEN（本機）而且找得到 Claude Code 指令才整理
+    （LK-160）；否則回 None（只數有幾家跳過）。"""
+    command = ai.claude_cli("orgsite_partners")
     if command is None:
-        log.warning("orgsite_partners: 設了 CLAUDE_CODE_OAUTH_TOKEN 但找不到 %s 指令，這次不整理", settings.FINANCIAL_EXTRACT_CLI)
         return None
     return partners.ClaudeCodePartnerExtractor(command, model=settings.PARTNER_EXTRACT_MODEL,
                                                max_calls=settings.PARTNER_EXTRACT_MAX_PER_RUN or None)
@@ -119,7 +118,7 @@ def run_note(values: dict) -> str:
     c = values.get("partner_counts") or {}
     parts = []
     if c.get("skipped"):
-        parts.append(f"沒設定 CLAUDE_CODE_OAUTH_TOKEN 或找不到 Claude Code，跳過 {c['skipped']} 家")
+        parts.append(f"沒設定 ANTHROPIC_API_KEY／CLAUDE_CODE_OAUTH_TOKEN 或找不到 Claude Code，跳過 {c['skipped']} 家")
     if c.get("sources"):
         parts.append(f"讀了 {c['sources']} 個來源、收 {c.get('partners', 0)} 個夥伴")
     if c.get("not_in_text"):

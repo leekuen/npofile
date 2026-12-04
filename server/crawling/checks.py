@@ -10,7 +10,9 @@ from django.utils import timezone
 
 REVENUE_LINES = ("contributions", "government_grants", "program_service_revenue", "investment_income", "other_revenue")
 EXPENSE_LINES = ("program_expenses", "admin_expenses", "fundraising_expenses")
-NON_NEGATIVE = ("total_revenue", *REVENUE_LINES, "total_expenses", *EXPENSE_LINES, "total_assets", "total_liabilities")
+NATURE_LINES = ("personnel_expenses", "office_expenses", "activity_expenses")  # 按費用性質分類（LK-215）
+NON_NEGATIVE = ("total_revenue", *REVENUE_LINES, "total_expenses", *EXPENSE_LINES, *NATURE_LINES,
+                "total_assets", "total_liabilities")
 NUMBER_FIELDS = (*NON_NEGATIVE, "surplus", "net_assets")
 NOTHING_READ = "報告裡沒有讀到任何數字"  # 這種不用人看：直接略過（退回），不留在佇列
 MAX_AMOUNT = 100_000_000_000  # 1000 億：台灣最大的財團法人一年收入也遠低於此，超過多半是單位讀錯（千元當元等）
@@ -53,6 +55,7 @@ def financial_problems(p: dict) -> list[str]:
 
     lines_over_total("total_revenue", REVENUE_LINES, "收入")
     lines_over_total("total_expenses", EXPENSE_LINES, "支出")
+    lines_over_total("total_expenses", NATURE_LINES, "支出（人事、辦公、活動業務）")
     rev, exp, sur = values["total_revenue"], values["total_expenses"], values["surplus"]
     if None not in (rev, exp, sur) and not _close(rev - exp, sur, ratio=0.05):
         problems.append(f"收入 {_fmt(rev)} − 支出 {_fmt(exp)} 跟餘絀 {_fmt(sur)} 對不上")

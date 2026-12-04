@@ -1,5 +1,6 @@
 // 組織頁給搜尋引擎與 AI 讀的文字（LK-79）：make test-web
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { jsonLdString, orgCitation, orgFaq, orgJsonLd, orgMetaDescription, orgSummarySentence } from "./org-seo.ts";
@@ -20,12 +21,13 @@ const base = {
   penalty_major_count: 0,
   penalties: [] as never,
   updated_at: "2026-11-30T03:00:00+08:00",
+  has_data: true,
 };
 
 test("摘要一句話講完募款、補助、裁罰、日期與來源", () => {
   assert.equal(
     orgSummarySentence(base),
-    "財團法人測試基金會（統一編號 00969129，臺北市）：近 5 年公開募款 1,234,567 元，政府補助 3,000 元，近 5 年沒有重大或一般裁罰紀錄。資料截至民國 115/11/30，來源為衛福部公益勸募管理系統、財政部等政府公開資料。",
+    "財團法人測試基金會（統一編號 00969129，臺北市）：近 5 年公開募款 1,234,567 元，政府補助 3,000 元，本站查的 6 個裁罰來源沒有近 5 年重大或一般紀錄。資料截至民國 115/11/30，來源為衛福部公益勸募管理系統、財政部等政府公開資料。",
   );
 });
 
@@ -106,14 +108,14 @@ test("常見問答：四題，答案口徑同摘要句", () => {
     ],
   );
   assert.deepEqual(answers(faqBase), [
-    "財團法人測試基金會近 5 年沒有重大或一般裁罰紀錄（輕微的行政手續類不列）。",
-    "近 5 年（民國 111 年起）公開募款實募 1,234,567 元；同期政府補助 3,000 元。這裡只算衛福部公益勸募與群眾集資等公開募款紀錄；定期定額、會員、企業等不必申請勸募許可的捐款不在內，實際捐款可能更多，可參考財報的捐款收入。",
+    "財團法人測試基金會：本站查的 6 個裁罰來源沒有近 5 年重大或一般紀錄（輕微的行政手續類不列）。本站沒有收錄的機關公告不在內，查了哪些來源見本站「資料從哪來」。",
+    "近 5 年（民國 111 年起）公開募款實募 1,234,567 元；同期政府補助 3,000 元。這裡只算衛福部與臺北市社會局許可的公益勸募、群眾集資等公開募款紀錄；定期定額、會員、企業等不必申請勸募許可的捐款不在內，實際捐款可能更多，可參考財報的捐款收入。",
     "財團法人測試基金會的揭露層級是銀級（活動可查），4 層已達 2 層。層級只代表公開了多少資料，不代表本站背書或評價。",
     "財團法人測試基金會的統一編號是 00969129，屬於財團法人、位在臺北市。",
   ]);
 });
 
-test("常見問答：有裁罰、沒募款、未分級、已解散", () => {
+test("常見問答：有裁罰、沒募款、資料不足、已解散", () => {
   const [penalty, raised] = answers({
     ...faqBase,
     public_raised: { ...base.public_raised, total: 0 },
@@ -124,8 +126,12 @@ test("常見問答：有裁罰、沒募款、未分級、已解散", () => {
   assert.equal(penalty, "有，近 5 年裁罰紀錄一般 1 筆（勞動法令）。處分日期、機關與事由列在本頁「受裁罰紀錄」。");
   assert.match(raised, /^近 5 年（民國 111 年起）沒有公開募款紀錄。這裡只算/);
 
+  // LK-183：沒資料的組織不寫成沒有裁罰
+  const [empty] = answers({ ...faqBase, has_data: false });
+  assert.equal(empty, "財團法人測試基金會：本站查的 6 個裁罰來源都沒有找到紀錄。本站沒有收錄的機關公告不在內，查了哪些來源見本站「資料從哪來」。");
+
   const unrated = answers({ ...faqBase, levels: { ...silver, level: 0, medal: "未分級", name: "資料不足" } as never });
-  assert.match(unrated[2], /^財團法人測試基金會目前未分級（資料不足）。/);
+  assert.match(unrated[2], /^財團法人測試基金會的揭露層級目前是資料不足（還沒到銅級）。/);
 
   const closed = answers({
     ...faqBase,
@@ -144,4 +150,13 @@ test("引用本頁（LK-164）：名稱、站名、民國日期、網址", () =>
     orgCitation(base, "https://npofile.leekuen.com/orgs/00969129"),
     "財團法人測試基金會，非營利檔案 NPOFile，資料截至民國 115/11/30，https://npofile.leekuen.com/orgs/00969129",
   );
+});
+
+// LK-176：公開 API v1 的摘要是後端算的（server/orgs/api_v1/summary.py），兩邊讀同一份案例檔，寫法不一致就紅
+test("摘要跟後端 API v1 同一套寫法（共用案例檔）", () => {
+  const file = new URL("../../server/orgs/tests/fixtures/org_summary_cases.json", import.meta.url);
+  if (!existsSync(file)) return; // 只有前台原始碼時（例：前台映像檔）略過
+  const cases = JSON.parse(readFileSync(file, "utf-8")) as { name: string; org: never; expected: string }[];
+  assert.ok(cases.length >= 5);
+  for (const c of cases) assert.equal(orgSummarySentence(c.org), c.expected, c.name);
 });

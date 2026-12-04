@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { DataRow, DocPage, DocSection } from "@/components/doc-page";
 import { ReportForm } from "@/components/report-form";
 import { TextLink } from "@/components/ui";
+import { GA_MEASUREMENT_ID } from "@/lib/ga";
 
 // LK-157：網址固定 /privacy——已填在 Google Cloud OAuth 品牌頁（Google 登入要有隱私權政策才能發布），不要改名
 export const metadata: Metadata = {
@@ -29,7 +30,7 @@ export default function PrivacyPage() {
       eyebrow="你的資料怎麼被使用"
       title="隱私權政策"
       lead="本站只收經營網站必要的資料，不賣資料、不放廣告追蹤。以下依個人資料保護法說明收什麼、做什麼用、放多久，以及怎麼申請查詢、更正或刪除。"
-      updated="2026 年 12 月 2 日"
+      updated="2026 年 12 月 4 日"
       toc={TOC}
     >
       <DocSection id="who" title="誰在收集">
@@ -59,6 +60,12 @@ export default function PrivacyPage() {
             what="留言內容、留言時間，以及帳號的顯示名稱。"
             why="管理員審核通過後，公開顯示在該組織的頁面，顯示名稱一起公開；Email 不公開。"
             keep="保存到你刪除留言或刪除帳號為止；違反服務條款的留言會被移除。"
+          />
+          <DataRow
+            name="組織認領"
+            what="組織承辦人認領組織頁時填的姓名與單位信箱、申請與核准的時間。寄驗證碼時只存無法還原的雜湊值。只有申請人自己和管理員看得到，組織頁不顯示誰認領。"
+            why="確認申請人是該組織的承辦人；管理員人工確認時，會打衛福部登記的電話或用官網公開的聯絡方式詢問。"
+            keep="撤回申請或不再管理就刪除；被退回或撤銷的申請保留到申請人撤回為止，以便說明原因。"
           />
           <DataRow
             name="回報與送件表單"
@@ -128,18 +135,37 @@ export default function PrivacyPage() {
       </DocSection>
 
       <DocSection id="cookies" title="Cookie 與瀏覽統計">
-        <p>本站只用兩個必要的 Cookie，沒有廣告或第三方追蹤 Cookie：</p>
+        <p>
+          {GA_MEASUREMENT_ID
+            ? "本站用兩個必要的 Cookie，另加 Google Analytics 的統計 Cookie；沒有廣告 Cookie："
+            : "本站只用兩個必要的 Cookie，沒有廣告或第三方追蹤 Cookie："}
+        </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>登入 Cookie：登入後記住你是誰，登出或過期就失效。</li>
           <li>防偽 Cookie（CSRF）：確認送出表單的是本站頁面，防止別的網站冒用你的身分送出。</li>
+          {GA_MEASUREMENT_ID && (
+            <li>
+              Google Analytics Cookie（<code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">_ga</code>、
+              <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">_ga_*</code>）：用一組隨機代號分辨同一個瀏覽器，統計整體看了哪些頁、按了哪些按鈕（例如「去官網捐款」）、從哪個搜尋字詞進來。最長保存 2 年；統計資料在 Google 保留 14 個月。
+            </li>
+          )}
         </ul>
         <p>
-          瀏覽統計不用 Cookie。不想被計入，在本站任一網址後面加上 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=1</code> 開一次（例：
+          {GA_MEASUREMENT_ID ? "本站自己的瀏覽統計不用 Cookie。" : "瀏覽統計不用 Cookie。"}不想被計入，在本站任一網址後面加上 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=1</code> 開一次（例：
           <TextLink href="/?notrack=1" className="mx-1">
             npofile.leekuen.com/?notrack=1
           </TextLink>
-          ），這個瀏覽器之後就不再送出統計；這個設定只存在你的瀏覽器裡。要恢復，改用 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=0</code>。
+          ），這個瀏覽器之後就不再送出統計{GA_MEASUREMENT_ID ? "，也不再載入 Google Analytics" : ""}；這個設定只存在你的瀏覽器裡。要恢復，改用 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=0</code>。
         </p>
+        {GA_MEASUREMENT_ID && (
+          <p>
+            本站的 Google Analytics 關閉了廣告功能與 Google 信號，不送你的帳號、Email 或留言給 Google。也可以安裝 Google 官方的
+            <TextLink href="https://tools.google.com/dlpage/gaoptout" className="mx-1">
+              Google Analytics 停用外掛程式
+            </TextLink>
+            ，在所有網站停用。
+          </p>
+        )}
       </DocSection>
 
       <DocSection id="sharing" title="會交給誰">
@@ -151,6 +177,11 @@ export default function PrivacyPage() {
           <li>
             <strong className="font-semibold">Google</strong>：只在你選擇用 Google 登入時，由 Google 驗證你的身分。
           </li>
+          {GA_MEASUREMENT_ID && (
+            <li>
+              <strong className="font-semibold">Google Analytics</strong>：瀏覽統計（看了哪些頁、按了哪些按鈕、裝置與粗略地區）交給 Google 彙整成報表，見上面〈Cookie 與瀏覽統計〉。
+            </li>
+          )}
           <li>
             <strong className="font-semibold">司法或主管機關</strong>：依法律規定、法院或檢察機關的正式要求時。
           </li>

@@ -92,6 +92,32 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(items, [])
         self.assertNotIn("https://charity.example.org/files/2025.pdf", c.requested)
 
+    def test_have_under_other_org_refetched_with_site_reader(self):
+        """LK-124 修正：玉山文教的清冊先用通用讀法記在玉山志工名下（同來源收過），之後文教設了站別讀法——
+        記在別的組織名下的檔要重新下載、交給文教；已經記在自己名下的照舊不下載；沒指定讀法的照舊不動。"""
+        from unittest import mock
+
+        from npofile_crawler import donor_list_sites
+
+        f2025 = orgsite.url_id("https://charity.example.org/files/2025.pdf")
+        f113 = orgsite.url_id("https://charity.example.org/files/113pay.pdf")
+        have = {f2025, f113}
+        owners = {f2025: {"00000033"}, f113: {"12345678"}}  # 2025 記在志工名下、113 已在自己名下
+        site = donor_list_sites.SiteReader("測試", lambda c, url, ubn: dlu.find_lists(c.get(url).text, url))
+        with mock.patch.dict(donor_list_sites.READERS, {"fake": site}):
+            c = client()
+            items = list(dlu.fetch(c, since_roc=110, list_urls=[("12345678", PAGE, "fake")], have=have, have_ubns=owners))
+            self.assertEqual([(i.ubn, i.data["url"], i.data["reader"]) for i in items],
+                             [("12345678", "https://charity.example.org/files/2025.pdf", "fake")])
+            self.assertNotIn("https://charity.example.org/files/113pay.pdf", c.requested)
+            # 同一輪後面再遇到同一份檔（例：志工那一列）不再下載
+            c = client()
+            items = list(dlu.fetch(c, since_roc=110, have=have, have_ubns=owners,
+                                   list_urls=[("12345678", PAGE, "fake"), ("00000033", PAGE, "fake")]))
+            self.assertEqual(len([i for i in items if i.data["url"].endswith("2025.pdf")]), 1)
+        c = client()  # 通用讀法：收過就不下載，不管記在誰名下
+        self.assertEqual(list(dlu.fetch(c, since_roc=110, list_urls=[("12345678", PAGE)], have=have, have_ubns=owners)), [])
+
     def test_url_is_the_file_itself(self):
         url = "https://charity.example.org/files/113年支付獎助清冊.pdf"
         c = FakeClient({url: PAY_PDF})

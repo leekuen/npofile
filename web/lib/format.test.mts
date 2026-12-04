@@ -15,3 +15,11 @@ test("年度清冊只有年度", () => {
 test("每月徵信只寫年月，不寫該月最後一天", () => {
   assert.equal(formatDonationWhen({ donated_on: "2026-09-30", year: null, month_only: true }), "115 年 9 月");
 });
+
+test("formatBytes：檔案大小", async () => {
+  const { formatBytes } = await import("./format.ts");
+  assert.equal(formatBytes(512), "512 B");
+  assert.equal(formatBytes(2048), "2 KB");
+  assert.equal(formatBytes(3 * 1024 * 1024), "3.0 MB");
+  assert.equal(formatBytes(30 * 1024 * 1024), "30 MB");
+});

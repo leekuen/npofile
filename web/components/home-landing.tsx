@@ -19,7 +19,7 @@ export function LandingHero() {
       aria-labelledby="landing-title"
       className="bleed landing-hero -mt-8 pt-10 pb-24 text-white [--bleed:var(--color-brand-900)] sm:-mt-10 md:pt-16 md:pb-28"
     >
-      <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-12">
         <div className="animate-rise">
           <p className="flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-brand-400">
             <span aria-hidden className="h-0.5 w-6 bg-brand-400" />
@@ -61,7 +61,7 @@ export function LandingHero() {
                 type="search"
                 name="q"
                 placeholder="組織名稱或統一編號"
-                className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base text-white placeholder:text-white/60 focus:outline-none"
+                className="w-0 min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base text-white placeholder:text-white/60 focus:outline-none"
               />
               <button
                 type="submit"
@@ -364,20 +364,20 @@ export function LandingSources() {
 
 export function LandingForOrgs() {
   return (
+    // LK-195：頁面最後一塊、對象是組織（次要讀者），用淺底卡片降低視覺重量，不跟上方內容搶；按鈕沿用全站主要按鈕（玻璃青底＋深青墨字）
     <section
       aria-labelledby="landing-orgs"
-      className="reveal relative mt-14 grid items-center gap-5 overflow-hidden rounded-3xl bg-brand-900 px-6 py-7 text-white md:mt-20 md:grid-cols-[1fr_auto] md:px-12 md:py-10"
+      className="reveal mt-14 flex flex-col gap-4 rounded-2xl border border-brand-100 bg-brand-50 px-6 py-6 md:mt-20 md:flex-row md:items-center md:gap-8 md:px-8 md:py-7"
     >
-      <span aria-hidden className="folder-plain file-sway absolute -top-16 -right-12 size-64 rotate-[14deg] bg-brand-400/25" />
-      <div className="relative">
-        <h2 id="landing-orgs" className="font-display text-2xl font-extrabold">
+      <div className="flex-1">
+        <h2 id="landing-orgs" className="font-display text-xl font-bold text-ink-900">
           你是公益組織？
         </h2>
-        <p className="mt-1.5 max-w-xl leading-relaxed text-white/80">看看自己的資料公開到哪一級、還差哪幾項，並把層級徽章放上官網。</p>
+        <p className="mt-1 max-w-xl leading-relaxed text-ink-600">看看自己的資料公開到哪一級、還差哪幾項，並把層級徽章放上官網。</p>
       </div>
       <Link
         href="/for-orgs"
-        className="relative inline-flex min-h-11 items-center justify-center rounded-full bg-brand-400 px-6 font-bold whitespace-nowrap text-brand-900 transition-colors hover:bg-brand-300"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-brand-400 px-6 font-bold whitespace-nowrap text-brand-900 transition-colors hover:bg-brand-300"
       >
         給組織的說明 →
       </Link>

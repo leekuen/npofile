@@ -113,6 +113,19 @@ class ClassifyTests(unittest.TestCase):
                     "https://org.twincn.com/item.aspx?no=18253168"):
             self.assertFalse(orgsite.is_crawlable_site(url), url)
 
+    def test_no_automation_sites_skipped(self):
+        """LK-213：報導者聲明不准自動化探勘，主網域與子網域都不爬；名字相近的別家照爬。"""
+        for url in ("https://www.twreporter.org/", "https://twreporter.org/a/impact-and-annual-report",
+                    "https://blog.twreporter.org/"):
+            self.assertFalse(orgsite.is_crawlable_site(url), url)
+        self.assertTrue(orgsite.is_crawlable_site("https://www.nottwreporter.org/"))
+
+    def test_no_automation_site_not_fetched(self):
+        """--ubn 指定報導者也一樣：fetch 一頁都不抓（robots.txt 也不讀）。"""
+        client = AnyPageClient({})
+        self.assertEqual(list(orgsite.fetch(client, targets=[("42334269", "https://www.twreporter.org/")])), [])
+        self.assertEqual(client.requested, [])
+
 
 class ParseLinksTests(unittest.TestCase):
     def test_documents_and_nav(self):
@@ -133,7 +146,7 @@ class ParseLinksTests(unittest.TestCase):
 
     def test_nav_same_site_only(self):
         _, nav = orgsite.parse_links(HOME, SITE)
-        self.assertEqual(nav, [SITE + "about", SITE + "disclosure"])
+        self.assertEqual(nav, [SITE + "disclosure", SITE + "about"])  # 資訊公開先讀（LK-206）
 
 
 class DiscoverAndFetchTests(unittest.TestCase):
@@ -374,6 +387,19 @@ class WebReportTests(unittest.TestCase):
         web_only = orgsite.DocLink(110, "annual", "2021 年度報告", JUNYI + "reports/2021-annual-report/", JUNYI)
         fin = orgsite.DocLink(114, "financial", "2025 財報", DRIVE_2025, JUNYI)
         self.assertEqual(orgsite.pick_for_extraction([web, web_only, fin]), [fin])
+
+    def test_split_statements_pick_income_statement(self):
+        """LK-214：一年拆成四個檔（司改會），只有資產負債／淨值變動／現金流量的排最後；完整財報不算拆開的。"""
+        def fin(title, n):
+            return orgsite.DocLink(114, "financial", title, f"https://drive.google.com/file/d/f{n}/view", JUNYI)
+        net, cash, ie, bs = fin("2025 淨值變動決算表", 1), fin("2025 現金流量決算表", 2), \
+            fin("2025 收支營運決算表", 3), fin("2025 資產負債表", 4)
+        self.assertEqual(orgsite.pick_for_extraction([net, cash, ie, bs]), [ie])
+        self.assertEqual(orgsite.pick_for_extraction([bs, net]), [bs])  # 只有拆開的那幾份：照找到的順序
+        whole = fin("惠光113年度-工作報告、財務報表、財產目錄", 5)
+        self.assertEqual(orgsite.pick_for_extraction([whole, ie]), [whole])
+
+    def test_web_reports_not_counted_as_skipped(self):
         skipped = [0]
         list(orgsite.fetch(self.client(), targets=[("72818419", JUNYI)], skipped_docs=skipped))
         self.assertEqual(skipped, [3])  # 114、113 短網址財報＋112 直接連的財報；網頁年報不算
@@ -386,6 +412,16 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(d["net_assets"], 40616848 - 2268192)
         self.assertIsNone(d["fundraising_expenses"])
         self.assertEqual(d["method"], "ai")
+
+    def test_expenses_by_nature(self):
+        """LK-215：只按費用性質分類的報表，讀人事／辦公／活動業務，不硬拆業務、行政。"""
+        raw = {**RAW, "program_expenses": None, "admin_expenses": None, "personnel_expenses": 18_417_877,
+               "office_expenses": 5_666_370, "activity_expenses": -1}
+        d = financials.clean(raw, 114)
+        self.assertEqual((d["personnel_expenses"], d["office_expenses"]), (18_417_877, 5_666_370))
+        self.assertIsNone(d["activity_expenses"])  # 支出不會是負的
+        self.assertIn("personnel_expenses", financials.SCHEMA["required"])
+        self.assertIn("不要自己把人事費拆給業務或行政", financials.PROMPT)
 
     def test_no_statement_or_bad_values(self):
         self.assertIsNone(financials.clean({**RAW, "has_statement": False}, 113))
@@ -425,6 +461,15 @@ class ExtractorTests(unittest.TestCase):
             beta = SimpleNamespace(messages=SimpleNamespace(create=lambda **k: (_ for _ in ()).throw(RuntimeError("x"))))
 
         self.assertIsNone(financials.ClaudeExtractor(Boom())(b"%PDF", 113, "t"))
+
+    def test_max_calls_stops_before_calling_api(self):
+        """LK-160：走 API 照用量付費，一次爬取最多讀 max_calls 份，超過的不送、下次再讀"""
+        fake = FakeAnthropic(json.dumps(RAW))
+        ex = financials.ClaudeExtractor(fake, max_calls=1)
+        self.assertIsNotNone(ex(b"%PDF-1.4 x", 113, "t"))
+        fake.sent = None
+        self.assertIsNone(ex(b"%PDF-1.4 x", 113, "t"))
+        self.assertIsNone(fake.sent)
 
 
 class FakeRun:
@@ -617,3 +662,151 @@ class UnreadableSiteTests(unittest.TestCase):
         list(orgsite.fetch(client, targets=[("11111111", SITE), ("52628812", DEEP)], since_roc=111,
                            site_status=lambda ubn, r: calls.append((ubn, r))))
         self.assertEqual(calls, [("11111111", ""), ("52628812", orgsite.BLOCKED)])
+
+
+class CampaignPostTests(unittest.TestCase):
+    """LK-170：勸募活動結案文章（WordPress 日期網址＋「勸募」）裡的收支表只算那一檔活動；「影響力」頁要往下走。"""
+
+    POST = "https://taiwanreyhanlicentre.com/2025/11/13/%E3%80%8C%E7%84%A1%E7%9B%A1%E4%B9%8B%E6%84%9B%E5%8B%B8%E5%8B%9F%E8%A8%88%E7%95%AB%E3%80%8D/"
+
+    def test_statement_in_campaign_post_is_a_work_report(self):
+        html = ('<div><p>113年12月10日至114年4月30日 <a href="https://drive.google.com/file/d/AAA/view">收支表</a></p></div>'
+                '<div><p>113年12月10日至114年4月30日 <a href="https://drive.google.com/file/d/BBB/view">成果報告</a></p></div>')
+        docs, _ = orgsite.parse_links(html, self.POST)
+        kinds = {d.url.split("/")[5]: d.doc_kind for d in docs}
+        self.assertEqual(kinds, {"AAA": "work", "BBB": "work"})
+
+    def test_statement_elsewhere_is_still_financial(self):
+        html = '<div><p>113年 <a href="https://drive.google.com/file/d/AAA/view">收支表</a></p></div>'
+        docs, _ = orgsite.parse_links(html, "https://npo.example.org/2025/11/13/news/")
+        self.assertEqual([d.doc_kind for d in docs], ["financial"])
+
+    def test_impact_page_is_followed(self):
+        _, nav = orgsite.parse_links('<a href="/影響力/">影響力</a>', SITE)
+        self.assertEqual(len(nav), 1)
+
+
+REAL = os.path.join(os.path.dirname(__file__), "fixtures", "orgsite_real")
+
+
+def real(name):
+    with open(os.path.join(REAL, name), encoding="utf-8") as f:
+        return f.read()
+
+
+class AnyPageClient(FakeClient):
+    """沒列到的同站網頁一律回一個空頁（會占掉頁數額度，跟真的網站一樣）；robots.txt 沒列到就當沒有。"""
+
+    def get(self, url, **kwargs):
+        if url not in self.pages and not url.endswith("robots.txt"):
+            self.requested.append(url)
+            return FakeResponse(url, text="<html><body></body></html>")
+        return super().get(url, **kwargs)
+
+
+def drive(file_id):
+    return f"https://drive.google.com/file/d/{file_id}/view"
+
+
+class DriveUrlTests(unittest.TestCase):
+    """LK-206：雲端檔案網址統一寫法，人工補的跟爬到的才對得上。"""
+
+    def test_canonical(self):
+        for url in ("https://drive.google.com/file/d/abc-1_X/view?usp=sharing",
+                    "https://drive.google.com/file/d/abc-1_X/preview",
+                    "https://drive.google.com/file/d/abc-1_X/view",
+                    "https://drive.google.com/open?id=abc-1_X",
+                    "https://drive.google.com/uc?export=download&id=abc-1_X"):
+            self.assertEqual(orgsite.canonical_url(url), drive("abc-1_X"), url)
+            self.assertEqual(orgsite.drive_id(url), "abc-1_X", url)
+        self.assertEqual(orgsite.canonical_url(SITE + "files/a.pdf?x=1"), SITE + "files/a.pdf?x=1")
+        self.assertIsNone(orgsite.drive_id(SITE + "files/a.pdf"))
+
+    def test_iframe_drive_embed(self):
+        html = """<article><h1>【113年度】公開工作報告及財務報表</h1>
+        <div><iframe src="https://drive.google.com/file/d/XYZ/preview" width="640"></iframe></div></article>"""
+        docs, _ = orgsite.parse_links(html, "https://blog.npo.example.org/2025/07/113.html")
+        self.assertEqual([(d.year, d.doc_kind, d.url) for d in docs], [(113, "financial", drive("XYZ"))])
+        self.assertTrue(orgsite.also_report(docs[0].title))
+
+    def test_iframe_title_falls_back_to_page_title(self):
+        html = """<html><head><meta property="og:title" content="2024 年度財務報告"></head>
+        <body><p>請見下方檔案</p><iframe src="https://drive.google.com/file/d/Q1/preview"></iframe></body></html>"""
+        docs, _ = orgsite.parse_links(html, SITE + "fin")
+        self.assertEqual([(d.year, d.doc_kind, d.title) for d in docs], [(113, "financial", "2024 年度財務報告")])
+
+    def test_iframe_not_drive_or_not_report_skipped(self):
+        html = """<h1>活動花絮 2024 年</h1><iframe src="https://www.youtube.com/embed/x"></iframe>
+        <iframe src="https://drive.google.com/file/d/Q2/preview"></iframe>"""
+        docs, _ = orgsite.parse_links(html, SITE + "news")
+        self.assertEqual(docs, [])
+
+    def test_multi_part_title(self):
+        """「工作報告及財務報表、接受補助清冊」：拆開看，有財報就是財報（清冊那段不讓整份被排除）。"""
+        self.assertEqual(orgsite.classify_parts("【114年度】公開工作報告及財務報表、接受補助清冊"), "financial")
+        self.assertEqual(orgsite.classify_parts("【111年度】公開工作計畫及財務報表"), "financial")
+        self.assertIsNone(orgsite.classify_parts("115年度工作計畫及經費預算"))
+        self.assertEqual(orgsite.classify_parts("2024 影響力報告"), "work")
+
+    def test_a_link_drive_url_canonical(self):
+        docs, _ = orgsite.parse_links(
+            '<a href="https://drive.google.com/file/d/K9/view?usp=sharing">2024 年度財務報告</a>', SITE)
+        self.assertEqual(docs[0].url, drive("K9"))
+
+
+class NavTests(unittest.TestCase):
+    def test_host_name_not_nav_keyword(self):
+        """LK-206：網域叫 twreporter（含 report）不能讓每個同站連結都變導覽頁。"""
+        site = "https://www.twreporter.org/"
+        _, nav = orgsite.parse_links('<a href="/a/some-story">某篇報導</a><a href="/about-us">關於我們</a>', site)
+        self.assertEqual(nav, [site + "about-us"])
+
+    def test_report_links_first(self):
+        html = '<a href="/about">關於我們</a><a href="/info">財務報告與年報</a>'
+        _, nav = orgsite.parse_links(html, SITE)
+        self.assertEqual(nav, [SITE + "info", SITE + "about"])
+
+    def test_blog_subdomain_is_walked(self):
+        _, nav = orgsite.parse_links('<a href="http://blog.example.org/" target="_blank"><img src="x.png"></a>'
+                                     '<a href="https://shop.example.org/">商店</a>', "https://example.org/")
+        self.assertEqual(nav, ["http://blog.example.org/"])
+
+
+class RealSiteTests(unittest.TestCase):
+    """LK-206：用兩家實際網頁（2026-12-04 存下）驗證抓得到；網址要跟正式站人工補的一樣（重爬不重複）。"""
+
+    def test_twreporter_deep_impact_page(self):
+        site = "https://www.twreporter.org/"
+        client = AnyPageClient({site: real("twreporter_home.html"),
+                                site + "a/impact-and-annual-report": real("twreporter_impact.html")})
+        docs = orgsite.discover(client, site, since_roc=111)
+        got = {(d.year, d.doc_kind, d.url) for d in docs}
+        self.assertEqual(got, {
+            (114, "work", drive("1fjJO2kNhZwed7aMqXQ2fFy87E0PPEVzk")),
+            (113, "work", drive("1pGJXNNBnXc8CENDOVTtrBYU4wmH6qYEm")),
+            (112, "work", drive("1vexsf91G7v-xzBEIodn9xyQpwP92hNGQ")),
+            (111, "work", drive("1iicw_ozC_rP-fcsw6rJOh9b-wCa10Szw")),
+        })
+        self.assertTrue(all(d.found_on == site + "a/impact-and-annual-report" for d in docs))
+
+    def test_ocf_blogger_iframes(self):
+        site, blog = "https://ocf.tw/", "http://blog.ocf.tw/"
+        pages = {site: real("ocf_home.html"), blog: real("ocf_blog_home.html"),
+                 "http://blog.ocf.tw/robots.txt": "User-agent: *\nDisallow: /search\nDisallow: /share-widget\nAllow: /\n"}
+        for q, name in (("財務報表", "ocf_feed_fin.json"), ("工作報告", "ocf_feed_work.json"), ("年報", "ocf_feed_annual.json")):
+            pages[orgsite.blogger_feed_url(blog, q)] = real(name)
+        client = AnyPageClient(pages)
+        docs = orgsite.discover(client, site, since_roc=112)
+        fin = {(d.year, d.url): d for d in docs if d.url.startswith("https://drive.google.com/")}
+        self.assertEqual(set(fin), {
+            (114, drive("1tmEBlPuLbYcbdiZcTZVctwbArrmDKvfm")),
+            (113, drive("1uVf1u6jm6S0dQU6VTfhgS8gArswEgWKy")),
+            (112, drive("1MVUMWsiaP-hIpClDb9wccypqHQtYu9aH")),
+        })
+        for (year, _), d in fin.items():
+            self.assertEqual(d.doc_kind, "financial")
+            self.assertTrue(orgsite.also_report(d.title), d.title)
+        self.assertEqual(fin[(113, drive("1uVf1u6jm6S0dQU6VTfhgS8gArswEgWKy"))].found_on,
+                         "https://blog.ocf.tw/2025/07/113.html")
+        # robots.txt 不讓讀的 /search 不碰
+        self.assertFalse(any("/search" in u for u in client.requested))

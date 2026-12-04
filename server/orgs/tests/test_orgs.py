@@ -12,7 +12,7 @@ from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
 from orgs import period, scoring
-from orgs.models import AnnualFundraising, Donation, Grant, Organization, Penalty, Project
+from orgs.models import AnnualFundraising, Donation, Grant, OrgCategory, Organization, OrgLogo, OrgMission, Penalty, Project
 
 
 def make_org(ubn="12345678", **kw):
@@ -70,7 +70,7 @@ class LevelTests(TestCase):
     def test_empty_org_has_no_level(self):
         org = make_org()
         lv = scoring.levels(org)
-        self.assertEqual((lv["level"], lv["medal"], lv["name"]), (0, "未分級", "資料不足"))
+        self.assertEqual((lv["level"], lv["medal"], lv["name"]), (0, "資料不足", "資料不足"))
         self.assertEqual([l["medal"] for l in lv["layers"]], ["銅", "銀", "金", "鑽石"])
         self.assertEqual(self.level(org), 0)
         missing = [c["key"] for c in lv["layers"][0]["checks"] if not c["met"]]
@@ -360,7 +360,7 @@ class ApiTests(TestCase):
         self.assertEqual(names, sorted(names))
 
     def test_level_min_and_unrated_filter(self):
-        # LK-93：查資料庫的層級下拉（金以上＝level_min=3；未分級＝level=0）
+        # LK-93：查資料庫的層級下拉（金以上＝level_min=3；資料不足＝level=0）
         Organization.objects.filter(pk=self.a.pk).update(disclosure_level=4)
         Organization.objects.filter(pk=self.b.pk).update(disclosure_level=3)
         Organization.objects.filter(pk=self.c.pk).update(disclosure_level=0)
@@ -397,7 +397,7 @@ class ApiTests(TestCase):
         self.assertEqual(self.client.get("/api/orgs/99999999").status_code, 404)
 
     def test_share_card_fields_match_detail(self):
-        """分享預覽圖（LK-95）：只給圖上用的欄位，數字跟組織頁同口徑；查無統編 404"""
+        """分享預覽圖（LK-95）與推薦小卡（AGY-01）：只給圖上用的欄位，數字跟組織頁同口徑；查無統編 404"""
         r = self.client.get("/api/orgs/11111111/share")
         self.assertEqual(r.status_code, 200)
         self.assertIn("public", r["Cache-Control"])
@@ -405,16 +405,77 @@ class ApiTests(TestCase):
         detail = self.client.get("/api/orgs/11111111").json()
         self.assertEqual(
             set(share),
-            {"ubn", "name", "has_data", "disclosure_level", "public_raised_5y", "penalty_count_5y", "penalty_major_count", "penalty_categories"},
+            {
+                "ubn", "name", "status", "has_data", "disclosure_level", "public_raised_5y",
+                "penalty_count_5y", "penalty_major_count", "penalty_categories",
+                "mission_summary", "logo_url", "primary_field",
+            },
         )
-        for key in ("ubn", "name", "has_data", "disclosure_level", "penalty_count_5y", "penalty_major_count"):
+        for key in ("ubn", "name", "status", "has_data", "disclosure_level", "penalty_count_5y", "penalty_major_count"):
             self.assertEqual(share[key], detail[key], key)
+        self.assertEqual(share["mission_summary"], "")
+        self.assertIsNone(share["logo_url"])
+        self.assertIsNone(share["primary_field"])
         self.assertEqual(share["penalty_count_5y"], 1)
         # LK-143：類型只數直接顯示的那幾筆（6 年前的一般不算）
         shown_categories = {p["category"] for p in detail["penalties"] if p["shown"]}
         self.assertEqual(set(share["penalty_categories"]), shown_categories)
         self.assertEqual(len(share["penalty_categories"]), 1)
         self.assertEqual(self.client.get("/api/orgs/99999999/share").status_code, 404)
+
+    def test_share_card_recommend_extras_and_logo_png(self):
+        """AGY-01：share API 帶出已公開的一句話介紹（遵守 LK-97）、主領域、標誌網址；logo 支援 ?format=png 轉檔"""
+        import io
+        from PIL import Image
+
+        org = make_org("55555555", name="戊基金會", has_data=True)
+        OrgCategory.objects.create(organization=org, code="education", source="admin")
+        # first_sentence 未經 AI 整理且未鎖定：依 LK-97 不得露出一句話介紹
+        mission = OrgMission.objects.create(
+            organization=org,
+            summary="原文第一句不該露出",
+            summary_method=OrgMission.Method.FIRST_SENTENCE,
+            locked=False,
+        )
+        share_raw = self.client.get("/api/orgs/55555555/share").json()
+        self.assertEqual(share_raw["mission_summary"], "")
+        self.assertEqual(share_raw["primary_field"], "education")
+        self.assertIsNone(share_raw["logo_url"])
+
+        # AI 整理過後才露出
+        mission.summary = "陪伴偏鄉孩子閱讀與課後學習。"
+        mission.summary_method = OrgMission.Method.CLAUDE
+        mission.save()
+
+        # 建一張合法 WebP 縮圖
+        buf = io.BytesIO()
+        Image.new("RGBA", (32, 32), (15, 58, 66, 255)).save(buf, format="WEBP")
+        webp_bytes = buf.getvalue()
+        OrgLogo.objects.create(
+            organization=org,
+            status=OrgLogo.Status.SHOWN,
+            image=webp_bytes,
+            sha256="a" * 64,
+            width=32,
+            height=32,
+            content_type="image/webp",
+        )
+
+        share = self.client.get("/api/orgs/55555555/share").json()
+        self.assertEqual(share["mission_summary"], "陪伴偏鄉孩子閱讀與課後學習。")
+        self.assertEqual(share["logo_url"], "/api/orgs/55555555/logo?v=aaaaaaaaaaaa")
+
+        # 預設回 WebP，?format=png 回合法 PNG 且有獨立 ETag
+        r_webp = self.client.get(share["logo_url"])
+        self.assertEqual(r_webp.status_code, 200)
+        self.assertEqual(r_webp["Content-Type"], "image/webp")
+        r_png = self.client.get(f'{share["logo_url"]}&format=png')
+        self.assertEqual(r_png.status_code, 200)
+        self.assertEqual(r_png["Content-Type"], "image/png")
+        self.assertTrue(r_png.content.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertNotEqual(r_png["ETag"], r_webp["ETag"])
+        r_304 = self.client.get(f'{share["logo_url"]}&format=png', HTTP_IF_NONE_MATCH=r_png["ETag"])
+        self.assertEqual(r_304.status_code, 304)
 
     def test_share_card_penalty_categories_order(self):
         """LK-143：類型依筆數多到少；輕微與超過 5 年的一般不算，任何時期的重大算"""

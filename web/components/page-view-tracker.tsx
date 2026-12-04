@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { installActionTracking } from "@/lib/action-tracking";
+
 const OPT_OUT_KEY = "npofile-notrack";
 
 /**
@@ -26,8 +28,20 @@ function readOptOut(): [boolean, "on" | "off" | null] {
   }
 }
 
-function send(path: string, referrer: string) {
-  const body = JSON.stringify({ path, referrer });
+/** 這個瀏覽器是不是自己人（開過 ?notrack=1）：只讀，不改設定。搜尋紀錄（LK-182）也照這個不送 */
+export function trackingOff(): boolean {
+  try {
+    const flag = new URLSearchParams(location.search).get("notrack");
+    if (flag === "1") return true;
+    if (flag === "0") return false;
+    return localStorage.getItem(OPT_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function send(path: string, referrer: string, utm = "") {
+  const body = JSON.stringify({ path, referrer, utm });
   try {
     if (navigator.sendBeacon?.("/api/pv", new Blob([body], { type: "text/plain" }))) return;
     void fetch("/api/pv", { method: "POST", body, keepalive: true, headers: { "Content-Type": "text/plain" } }).catch(() => {});
@@ -43,6 +57,11 @@ function utmReferrer(): string {
   return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(src) ? `https://${src}/` : "";
 }
 
+/** 網址的 utm_source 原值（LK-180）：後端只收合格的短標籤，徽章連結帶的 npofile-badge 靠它算「徽章帶來」 */
+function utmSource(): string {
+  return new URLSearchParams(location.search).get("utm_source")?.trim().slice(0, 60) ?? "";
+}
+
 /**
  * 網站流量（LK-94）：每換一頁送一筆給 /api/pv，不設 cookie。平常不渲染任何東西，
  * 只有用 ?notrack= 改設定時短暫顯示一句確認（LK-134）。
@@ -51,6 +70,7 @@ function utmReferrer(): string {
  * 只看一頁就走的人會漏記。改成掛載時記第一頁，之後聽 history（Next 站內換頁用 pushState／replaceState）。
  * 只有路徑變了才送：同頁換分頁（?tab=）不算新的一頁。
  * 外站來源（document.referrer）只在第一頁送：站內換頁時它不會變，每頁都送會把整趟都算成「從 Google 來」。
+ * 關鍵動作（LK-207：換分頁、去官網捐款、外連、分享推薦小卡、搜尋結果點擊）也在這裡掛上，共用換頁監聽與 ?notrack 判斷。
  */
 export function PageViewTracker() {
   const [notice, setNotice] = useState<"on" | "off" | null>(null);
@@ -68,9 +88,11 @@ export function PageViewTracker() {
     if (optedOut) return;
 
     let last = location.pathname;
-    send(last, document.referrer || utmReferrer());
+    send(last, document.referrer || utmReferrer(), utmSource());
 
+    const [onUrlChange, uninstallActions] = installActionTracking();
     const check = () => {
+      onUrlChange();
       if (location.pathname === last) return;
       last = location.pathname;
       send(last, "");
@@ -89,6 +111,7 @@ export function PageViewTracker() {
       history.pushState = pushState;
       history.replaceState = replaceState;
       window.removeEventListener("popstate", check);
+      uninstallActions();
     };
   }, []);
 
