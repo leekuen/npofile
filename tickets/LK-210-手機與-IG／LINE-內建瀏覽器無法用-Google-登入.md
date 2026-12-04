@@ -74,5 +74,7 @@ updated: 2026-12-04
 - 設定：`compose.yaml`（`GOOGLE_LOGIN_REDIRECT` → build arg `NEXT_PUBLIC_GOOGLE_LOGIN_REDIRECT`）、`web/Dockerfile`、`.env.example`、`docker/README.md`。
 - **上線前使用者要做**：Google Cloud Console → API 和服務 → 憑證 → 本站 OAuth 用戶端 →「已授權的重新導向 URI」加 `https://npofile.leekuen.com/api/auth/google/redirect`（「已授權的 JavaScript 來源」保持 `https://npofile.leekuen.com`），再在伺服器 `.env` 設 `GOOGLE_LOGIN_REDIRECT=1` 並 `docker compose up -d --build web`。沒加之前不要設，手機一般瀏覽器維持 popup；App 內引導不需開關。
 - 測試：後端 `community.tests.test_google_redirect`（11 條：成功、缺 cookie、缺 body、不符、token 無效／偽造、管理員、外站回跳 5 種、無回跳、GET 405、未設定、其他端點仍要 CSRF）＋ community、npofile 全部 136 條 OK；前台 test-web 128 條全過、tsc、eslint、`next build`（開 redirect）綠燈。
-- 走查（真人眼看，本機 3010，以 JS 覆寫 navigator.userAgent 後站內換頁模擬）：W1 桌機 /login 照樣出現 Google 官方按鈕（iframe），`google_error=csrf` 顯示中文錯誤；W2 組織頁留言區在 iOS IG UA 顯示引導＋複製連結（本機剪貼簿被擋時顯示網址備援）、無 Google 按鈕；W3 認領頁 Android IG UA 顯示「用 Chrome 開啟」（intent://…package=com.android.chrome…）＋複製連結；LINE UA 的 /login 按鈕網址帶 openExternalBrowser=1。
+- 走查（真人眼看）W1 本機 3010 電腦版 /login：照樣出現 Google 官方按鈕（iframe、popup 模式），帶 `google_error=csrf` 顯示中文錯誤。
+- 走查（真人眼看）W2 本機 3010 以 JS 覆寫 navigator.userAgent 模擬 iOS IG：組織頁留言區顯示「用瀏覽器開啟」引導＋複製連結（剪貼簿被擋時顯示網址備援），沒有 Google 按鈕；LINE UA 的 /login 按鈕網址帶 openExternalBrowser=1。
+- 走查（真人眼看）W3 本機 3010 模擬 Android IG UA：認領頁顯示「用 Chrome 開啟」（intent://…package=com.android.chrome）＋複製連結。
 - 沒走的是：真機（IG／LINE App、手機 Chrome／Safari）上實際跳出到外部瀏覽器、redirect 模式完整走一趟 Google 登入、popup 關掉後的提示／為什麼：本機沒有實機與 App，redirect 模式需先在 Google Cloud Console 加網址才走得通，popup 提示在共用瀏覽器分頁無法模擬點 Google iframe／誰該補走：使用者上 stage／prod 後用手機 IG、LINE 與手機 Chrome 各點一次。
