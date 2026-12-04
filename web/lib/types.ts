@@ -93,6 +93,27 @@ export interface Project {
   backers: number | null;
 }
 
+/** 監察院案件（LK-173）：監察院就機構發生的事件糾正主管機關、或調查報告寫到這間機構。不是裁罰，不算進裁罰筆數與分級。 */
+export interface ControlYuanCase {
+  id: number;
+  /** 例：114社正0010 */
+  case_no: string;
+  case_type: "correction" | "investigation" | "impeachment";
+  /** 糾正／調查／彈劾 */
+  case_type_label: string;
+  decided_on: string | null;
+  /** 被糾正機關（糾正案才有；例：花蓮縣政府）；沒有是空字串 */
+  respondent: string;
+  event_category: "sexual" | "abuse" | "unreported" | "supervision" | "other";
+  event_category_label: string;
+  /** 案文裡的機構名稱（例：財團法人佛教私立禪光育幼院） */
+  facility_name: string;
+  /** summary＝案由寫到這間機構；body＝只在案文，前台標「調查報告提及」 */
+  mention: "summary" | "body";
+  pdf_url: string;
+  page_url: string;
+}
+
 export interface Penalty {
   id: number;
   decided_on: string | null;
@@ -369,6 +390,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   documents: OrgDocument[];
   projects: Project[];
   penalties: Penalty[];
+  /** 監察院案件（LK-173）：管理員核准上架的，新到舊；不算裁罰 */
+  control_yuan_cases: ControlYuanCase[];
   /** 政府補助（LK-19），近 5 年，金額大的在前 */
   grants: Grant[];
   /** 近 5 年受捐款趨勢（LK-33）：每年勸募實募、群眾集資、政府補助（元），不相加；今年都是 0 時不列 */

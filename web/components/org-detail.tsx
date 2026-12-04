@@ -11,6 +11,7 @@ import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES } from "@/lib/sources";
 import type {
+  ControlYuanCase,
   CourtRegistration,
   Grant,
   OrgDetail,
@@ -50,7 +51,7 @@ import { PeerFunders } from "./peer-funders";
 import { SocialLinks } from "./org-updates";
 import { CiteCopy } from "./cite-copy";
 import { PenaltyLevelTag } from "./penalty-level";
-import { Card, EmptyState, ErrorBox, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
+import { Card, EmptyState, ErrorBox, SectionHeading, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
 
 // 基本資料改放右側欄（LK-11），分頁只留資料；舊連結 ?tab=basic 會落到預設分頁。
 // LK-77 參照 Candid 組織頁的 Summary：預設分頁改成「總覽」，每一區給一小段、再連到完整的分頁
@@ -115,7 +116,12 @@ export async function OrgDetailView({
     projects: { count: org.projects.length ? formatNumber(org.projects.length) : null, dim: !org.projects.length },
     grants: { count: null, dim: !org.grants.length },
     // 只數直接顯示的（LK-57），輕微不算
-    penalties: { count: org.penalty_count_5y ? formatNumber(org.penalty_count_5y) : null, alert: true, dim: !org.penalties.length },
+    // 監察院案件（LK-173）不算裁罰、不算進筆數；只有它時分頁不變淡
+    penalties: {
+      count: org.penalty_count_5y ? formatNumber(org.penalty_count_5y) : null,
+      alert: true,
+      dim: !org.penalties.length && !org.control_yuan_cases?.length,
+    },
   };
 
   return (
@@ -1386,6 +1392,18 @@ function GrantsTab({ grants }: { grants: Grant[] }) {
 }
 
 function PenaltiesTab({ org }: { org: OrgDetail }) {
+  const cases = org.control_yuan_cases ?? [];
+  if (!cases.length) return <PenaltyList org={org} />;
+  // 監察院案件（LK-173）：放在裁罰列表下方、用分隔線與自己的標題隔開，不算裁罰
+  return (
+    <div className="space-y-8">
+      <PenaltyList org={org} />
+      <ControlYuanSection cases={cases} />
+    </div>
+  );
+}
+
+function PenaltyList({ org }: { org: OrgDetail }) {
   if (org.penalties.length === 0) {
     return (
       <EmptyState title="目前沒有收錄到受裁罰紀錄">
@@ -1470,6 +1488,70 @@ function PenaltyCard({ p }: { p: Penalty }) {
       <p className="mt-3">
         <SourceNote name={p.source_name} url={p.source_url} />
       </p>
+    </Card>
+  );
+}
+
+/** 監察院案件（LK-173）：主詞是監察院、對象是主管機關（被糾正機關），組織是事件發生地。 */
+function ControlYuanSection({ cases }: { cases: ControlYuanCase[] }) {
+  return (
+    <section aria-labelledby="control-yuan-title" className="space-y-3 border-t border-ink-200 pt-6">
+      <SectionHeading id="control-yuan-title">監察院案件</SectionHeading>
+      <p className="text-sm text-ink-700">
+        監察院就這間機構發生的事件糾正或調查主管機關。糾正對象是主管機關，不等於法院認定機構違法；不算裁罰，也不影響上面的分級。
+      </p>
+      <ul className="space-y-3">
+        {cases.map((c) => (
+          <li key={c.id}>
+            <ControlYuanCard c={c} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const TAG = "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset";
+
+function ControlYuanCard({ c }: { c: ControlYuanCase }) {
+  const subject =
+    c.case_type === "correction"
+      ? "監察院就這間機構發生的事件，糾正主管機關"
+      : c.case_type === "impeachment"
+        ? "監察院就這間機構發生的事件提案彈劾"
+        : "監察院調查報告寫到這間機構";
+  return (
+    <Card className="border-l-4 border-l-ink-300">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={`${TAG} bg-ink-100 text-ink-800 ring-ink-500/30`}>{c.case_type_label}</span>
+        <span className={`${TAG} bg-ink-100 text-ink-800 ring-ink-500/30`}>{c.event_category_label}</span>
+        {c.mention === "body" && (
+          <span className={`${TAG} bg-white text-ink-700 ring-ink-300`}>調查報告提及</span>
+        )}
+        <span className="text-sm font-semibold text-ink-800 tabular-nums">審議日期 {formatRocDate(c.decided_on)}</span>
+      </p>
+      <p className="mt-2 font-medium break-words text-ink-900">{subject}</p>
+      <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm text-ink-700 md:grid-cols-[auto_1fr]">
+        <dt className="text-ink-600">案號</dt>
+        <dd className="tabular-nums">{c.case_no}</dd>
+        {c.respondent && (
+          <>
+            <dt className="text-ink-600">被糾正機關</dt>
+            <dd className="break-words">{c.respondent}</dd>
+          </>
+        )}
+        {c.facility_name && (
+          <>
+            <dt className="text-ink-600">案文寫的機構</dt>
+            <dd className="break-words">{c.facility_name}</dd>
+          </>
+        )}
+      </dl>
+      {(c.pdf_url || c.page_url) && (
+        <p className="mt-3 text-xs text-ink-600">
+          來源：<TextLink href={c.pdf_url || c.page_url}>監察院{c.case_type_label}案文（原文）</TextLink>
+        </p>
+      )}
     </Card>
   );
 }
