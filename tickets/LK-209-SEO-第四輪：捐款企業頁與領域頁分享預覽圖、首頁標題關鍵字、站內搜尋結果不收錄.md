@@ -1,7 +1,7 @@
 ---
 id: LK-209
 title: SEO 第四輪：捐款企業頁與領域頁分享預覽圖、首頁標題關鍵字、站內搜尋結果不收錄
-status: 開發中
+status: 完成
 roles: [公眾/捐款人]
 owner: claude-cc-LK-209
 depends: []
