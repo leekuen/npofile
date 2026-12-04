@@ -1,0 +1,46 @@
+{
+"feed": {
+"entry": [
+{
+"title": {
+"type": "text",
+"$t": "你的國會資料什麼時候開放？"
+},
+"content": {
+"$t": "<h3 style=\"text-align: left;\">引言</h3>2024 年 5 月 17 日，立法院因院會處理「國會改革」等法案，爆發了一系列的肢體衝突，並且促使了一系列的公民行動在接續幾週發生。時間快轉到 7 月 19 日，憲法法庭於發出目前司法史上唯一一次的<a href=\"https://cons.judicial.gov.tw/docdata.aspx?fid=75&amp;id=353187\" target=\"_blank\">釋憲前暫時處分</a>，凍結國會改革法案部分規定，範圍涵蓋總統國情報告立委提問、反質詢、人事同意權、聽證調查及藐視國會罪的規定。同時稍早 7 月 16 日，院會第 11 屆第 1 會期告一段落，不僅需要等大法官最終釋憲結果，更需待至<a href=\"https://www.ly.gov.tw/Pages/List.aspx?nodeid=149\" target=\"_blank\">九月的第二會期</a>才會進一步討論。<br /><br />回到肢體中途發生時，我們早在當天之前就可以看到，<a href=\"https://www.jrf.org.tw/articles/2717\" target=\"_blank\">有公民團體</a>在立法院法案查詢的網頁的公佈欄上查到個別立委及黨團提案的《立法院職權行使法》24 個版本草案。但由於再修正動議是當天提出，因此議事處未能即時拿到並將動議附件公告，因此我們也沒辦法即時在當下看到這些再修正草案的版本。<br /><br />在近四年，我們可以從各方面都看到立法院國會在開放資料上的努力，也有越來越多人會多加利用這些資料加以監督政府。然而，我們也觀察到國會現場資訊更新的即時性對於公民監督的重要性。這些資訊若未能即時更新，可能會阻礙公民對於政府的信任及信心，甚至可能削弱公民參與的積極性。<br /><br />這篇文章便是針對「政府開放資料的時效性」為主題，從開放資料的定義、為何需要開放資料、時效性的討論，再到各個國家怎麼做、台灣怎麼做，最後提出可以從哪些層面努力，不僅可以讓公民科技社群及政府參考，也可以讓想要給想打造開放資料的如學生議會或是去中心化組織等自治組織參考。<h3 style=\"text-align: left;\">為什麼要有政府開放資料？</h3>相信各位在這些事件發生的同時，大家可能才開始知道<a href=\"https://ppg.ly.gov.tw/ppg/sittings/2024051509/details?meetingDate=113/05/17\" target=\"_blank\">立法院議事暨公報資訊網</a>的存在以及開始瀏覽在上面公開的文件。這些資料都是政府開放資料的一環，是政府為了提高透明度和問責性而主動公開的資訊之一。那政府為何需要做像這樣的資訊網呢？他們又怎麼決定要將哪些資訊公開？這些政府開放資料又是什麼？<br /><br />政府開放資料是指政府機關、公共部門或其他組織將其擁有的資料公開，並提供給公眾自由使用、修改和分享。這些開放資料能夠強化公民參與的可能性，促使政府更加透明，讓公民可以監督政府的行為和決策過程，提高公民對政府的信任程度。對象甚至不是只對於公民，當開放資料做得足夠完善，同為政府的其他組織也可以促進跨部門合作，讓整體同步性提高，讓政府得以應對各種突發狀況，讓政府運作的韌性提高。<br /><br />這些開放資料可以是你我都會用到的交通局的公車即時資訊、氣象署的天氣預報、水利署的水庫存量，這些和我們食衣住行需求高度相關的資料；但如果把開放資料拉到國會內，那就可以是國會議事記錄和投票結果，可以讓公民了解議員在各種議題上的立場和投票行為，進一步提升政府的問責性。<br /><br />但即便有這麼多好處，仍然有不少在推動政府開放資料時需要注意的方向。無論是政策及法律上的規範、政府和公民的技術能力或素養、隱私資料或國安問題的考慮，甚至於政治角力關係，在諸多方面都需要善加考慮。<div><br /></div><h3 style=\"text-align: left;\">各個國家怎麼做？</h3>即便我們了解政府開放資料有哪些好處，對於平常沒有接觸相關措施的公民，勢必對於他們可能不知道這些資料的存在，或是不清楚如何有效地利用這些資訊來參與公共議題。在這裡我們舉幾個例子來看各個國家如何去實施和推廣政府開放資料。<br /><br />歐盟可以說是政府開放資料的領頭羊。他們除了建置共通的<a href=\"https://hackmd.io/@donburids/rkULslmVA\" target=\"_blank\">跨國開放資料平台</a>，讓各個國家能夠將各自的政府開放資料整合進統一入口外，也從政策方面下手引領各國跟進。他們於 2003 年和 2019 年制定和更新<a href=\"https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32019L1024\" target=\"_blank\">《公共部門資訊再利用指令》</a>(The Directive on the re-use of public sector information, PSI Directive)，要求公共部門機構當將相關資料匯入系統內時，能夠主動更新動態資料給民眾存取。這些資料包括由公共部門機構產生和管理的，如社會、政治、經濟、法律等方面的資料。<br /><br />其中，<a href=\"https://developer.parliament.uk/\" target=\"_blank\">英國國會開放資料平台</a>則是對接開發者，提供一系列 API，讓大眾能夠查詢國會資料，如投票記錄、法案進展狀況、委員會報告等。這些 API 設計資料的即時更新，並且支援多個版本的 API 以確保資料的穩定性和可存取性。<br /><br />立陶宛則是從相關人員的參與政治行動的狀況下手。他們的 <a href=\"http://manoseimas.lt/\" target=\"_blank\">manoseimas.lt</a> 網站能夠查詢國會議員的行程，包括與利益團體和已註冊遊說者的會議也都會在其中列出。這樣不僅提高了政治過程的透明度，還讓公眾能夠更好地監督和了解哪些利益團體在影響政策制定的結果。<h3 style=\"text-align: left;\">國際間有哪些「政府開放資料」的參考標準？</h3>雖然政府開放資料聽起來有那麼多好處，剛剛也看到了不同國家各自交出了答案卷，但到底如何評估各國家的實施情形呢？其實有由不同組織發布的年度報告能夠參考。這些年度報告會根據他們認為開放資料重要的向度設計不同類型的指標，再彙整所有會員國的執行現況一一評分，整合成一份能夠看出所有會員國針對開放資料現況的報告。<br /><br />經濟合作暨發展組織 (Organisation for Economic Cooperation and Development，OECD) 是全球 38 個市場經濟國家組成的政府間國際組織，他們<a href=\"https://ww"
+},
+"link": [
+{
+"rel": "alternate",
+"type": "text/html",
+"href": "https://blog.ocf.tw/2024/12/opengov.html",
+"title": "你的國會資料什麼時候開放？"
+}
+],
+"published": {
+"$t": "2024-12-13T07:42:00.000-08:00"
+}
+},
+{
+"title": {
+"type": "text",
+"$t": "企業大開源時代"
+},
+"content": {
+"$t": "<p>&nbsp;</p><div class=\"separator\" style=\"clear: both; text-align: center;\"><a href=\"https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgaJpwAwavTQ-Z0oDFyiT1ikGWq0KZij5hPY-8o8Pp8ywwQ9EoO07zLtp2cQBQmo-svNFVUg-SrnoAtgDvYLMh7MjUWGskMN100dZJixD6Y9OU3-sBhZCF6vwFHbKc8IiIQKjsjy2pbZjLr-hPekyJTck0HQKZzZsIKB4H8UVx93MNMwg7dPYBK9Ix0eg/s1640/2%E6%9C%88%E9%9B%BB%E5%AD%90%E5%A0%B1%20-%20%E4%BC%81%E6%A5%AD%E9%96%8B%E6%BA%90%E6%96%B0%E6%99%82%E4%BB%A3.png\" imageanchor=\"1\" style=\"margin-left: 1em; margin-right: 1em;\"></a></div><p></p><p>新年恭喜、宏兔大展，在氣象萬新的開春時節，本期電子報統整出 Red Hat、Linux Foundation 年度報告中的企業開源治理工具，與企業夥伴們展望源力覺醒的新年度。</p><p>過去電子報中，我們介紹了個人及獨立團隊能如何取用開源工具進行開發協作，而在大型組織中，開源的專案開發流程亦是近年的企業趨勢。Linux Foundation 在 2022 年度報告中指出，截止去年底，全球已有超過六十萬名技術人員參與 Linux 相關的開源專案。根據開源解決方案供應商 Red Hat 的年度調查，吸引企業導入開源流程的優點，包括靈活社群治理（49%）、有助未來開發（48%）、有效排解技術問題（46%）等。</p><p>企業的開源應用情境多元，可粗分為開發流程更新及資源應用。2022 年 Linux 支援的 986 個開源社群中，七成以上開發者正鑽研開源應用程式。Red Hat 則在調查中進一步列出，去年企業正夯的開源應用情境包括基礎建設現代化（62%）、應用程式開發（52%）及數位轉型（54%）。</p><p>開源驅動的數位轉型，具體而言是什麼？舉例而言，想優化個人網銀 App 的金融業者，可導入 DevOps（Developer + Operation）開發模式，利用開源協作工具、預建 API 進行應用程式開發；想進行供應鏈數位轉型的製造業者，亦可採用混合雲端運算治理（Cloud Governce），利用開源協作工具管理。開源協作有「站上巨人肩膀」以及「滾動式修正」兩大優點，企業不需燒錢耗時從零開發，可以利用前人分享的微服務資源組建出自己的應用程式，在開發黃金期內迅速做出最小可行產品（MVP-Minimum Viable Product），並善用 Kubernetes 等容器及調度工具，進一步進行自動化部署及管理。</p><p>然而於此同時，市面上五花八門的開源解決方案，也讓許多企業不知從何著手。根據 Red Hat 的年度調查，在七成現已導入開源解方的企業中，許多正面臨「缺乏開源專案管理技術與支援」（32%）、「導入後缺乏諮詢支援」（36%）、「擔心程式碼外洩（資安風險）」（32%）等問題。Linux Foundation 的年報中，針對各領域及應用情境，介紹不同的開發者社群，其中 <a href=\"https://todogroup.org/\">TODO Group</a> 提出了「開源專案辦公室」（Open Source Program Office，OSPO）治理框架，提供豐富的免費線上資源供企業參考。</p><p>TODO 的官網羅列了開源專案在各階段的所需資源，<a href=\"https://todogroup.org/guides/#ospo-guides\">OSPO 工作手冊</a>中即說明了專案的建立、管理方法，並將執行所需工具整理在 <a href=\"https://github.com/todogroup/awesome-ospo\">GitHub</a>。為推廣 OSPO 這套工作架構，該組織也統整出「<a href=\"https://github.com/todogroup/ospo-career-path\">OSPO 101</a> 課程」，其中也包括了 OpenChain、OpenSSF、SDPX 等重要入門課程。無論是想導入開源架構的企業主、或想加入開源專案的開發者，都能從中受益。</p><p>此外，企業在使用自由開源軟體之餘，也應注意授權合規的問題。Linux Foundation 在 2016 年發起的 <a href=\"https://www.openchainproject.org/\">OpenChain</a> 認證能協助企業組織建立開源專案的管理流程，不僅能流暢管理各階段使用的原始碼及軟體清單，也可做好符合授權條款的資安防護。過去 OCF Lab 曾在<a href=\"https://lab.ocf.tw/2020/12/16/iso-openchain/\">專文</a>中簡介 OpenCahin 的實踐方法，<a href=\"https://www.openchainproject.org/resources\">規格書及線上檢測</a>也載明在其官方網站。</p><p>企業組織除了可自行探索以上資源，也可參考 OCF 的 OpenChain ISO/IEC 5230 認證顧問服務。去年八月，OCF 與 KKCompany 合作取得全台第一張 OpenChain 國際開源認證。KKCompany 營運長王献堂<a href=\"https://technews.tw/2022/08/01/kkcompany-gets-the-openchain-iso-iec-5230-for-open-source-license-compliance/\">表示</a>，取得開源認證「是公司落實對程式開發者創作權利的承諾。」OCF 作為 OpenChain  ISO/IEC 5230 的輔導顧問，能幫助企業在導入開源解方時釐清授權條款、降低營運風險，靈活管理軟體元件。想了解更多 OpenChain 的活動？加入 OpenChain 台灣社群：<a href=\"https://ocf.tw/p/openchain/\">https://ocf.tw/p/openchain/</a></p>"
+},
+"link": [
+{
+"rel": "alternate",
+"type": "text/html",
+"href": "https://blog.ocf.tw/2023/02/open-enterprise.html",
+"title": "企業大開源時代"
+}
+],
+"published": {
+"$t": "2023-02-14T21:38:00.000-08:00"
+}
+}
+]
+}
+}

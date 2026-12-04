@@ -272,6 +272,47 @@ class CombinedReportTests(TestCase):
         self.assertTrue(OrgDocument.objects.get().also_report)
 
 
+class DriveSameFileTests(TestCase):
+    """LK-206：同一個雲端檔案網址寫法不同（?usp=sharing、人工補的 /view）寫入時只留一筆。"""
+
+    def setUp(self):
+        self.source = CrawlerSource.objects.get(key="orgsite")
+        self.org = Organization.objects.create(ubn=UBN, name="財團法人開放文化基金會", website="https://ocf.tw/")
+        self.year = period.today().year - 1911 - 1
+
+    def item(self, url, kind="financial", title=None):
+        return Item("document", UBN, {"year": self.year, "doc_kind": kind, "title": title or f"【{self.year}年度】公開工作報告及財務報表",
+                                      "url": url, "found_on": "https://blog.ocf.tw/2025/07/113.html"},
+                    source_url="https://blog.ocf.tw/2025/07/113.html", external_id=url[-20:])
+
+    def test_manual_view_url_matches_crawled(self):
+        manual = "https://drive.google.com/file/d/1uVf1u6jm6S0dQU6VTfhgS8gArswEgWKy/view"
+        OrgDocument.objects.create(organization=self.org, year=self.year, kind="financial", also_report=True,
+                                   title=f"【{self.year}年度】公開工作報告及財務報表", url=manual, source_name="人工")
+        run_source(self.source, items=[self.item(manual)])
+        self.assertEqual(OrgDocument.objects.count(), 1)
+
+    def test_old_usp_url_merged_into_canonical(self):
+        old = "https://drive.google.com/file/d/K9/view?usp=sharing"
+        run_source(self.source, items=[self.item(old, kind="work", title=f"{self.year}《報導者》影響力報告")])
+        run_source(self.source, items=[self.item("https://drive.google.com/file/d/K9/view", kind="work",
+                                                 title=f"{self.year}《報導者》影響力報告")])
+        d = OrgDocument.objects.get()
+        self.assertEqual(d.url, "https://drive.google.com/file/d/K9/view")
+        self.assertEqual(d.kind, "work")
+
+    def test_web_report_trailing_slash_same(self):
+        OrgDocument.objects.create(organization=self.org, year=self.year, kind="work", title="開放文化基金會 2024 成果報告",
+                                   url="https://ocf.tw/p/2024/", source_name="人工")
+        run_source(self.source, items=[self.item("https://ocf.tw/p/2024", kind="work", title="2024 年成果報告")])
+        self.assertEqual(list(OrgDocument.objects.values_list("url", flat=True)), ["https://ocf.tw/p/2024"])
+
+    def test_other_file_not_merged(self):
+        run_source(self.source, items=[self.item("https://drive.google.com/file/d/K9/view")])
+        run_source(self.source, items=[self.item("https://drive.google.com/file/d/K99/view")])
+        self.assertEqual(OrgDocument.objects.count(), 2)
+
+
 class SiteUnreadableTests(TestCase):
     """官網無法自動讀取的標記（LK-146）：爬蟲回報就記原因與日期、讀得到就清掉；前台只拿到原因代碼，層級不變。"""
 

@@ -50,6 +50,7 @@
     <div class="pv-card"><div class="n">{{ s.visitors|intcomma }}</div><div class="l">不重複訪客（每天各算）</div></div>
     <div class="pv-card"><div class="n">{{ s.per_visitor }}</div><div class="l">每位訪客平均看幾頁</div></div>
     <div class="pv-card"><div class="n">{{ s.mobile_share }}%</div><div class="l">用手機看的比例</div></div>
+    <div class="pv-card"><div class="n">{{ s.bots.visitors|intcomma }}</div><div class="l">疑似連結預覽爬蟲（已含在訪客數，說明見頁尾）</div></div>
   </div>
 
   <div class="pv-box">
@@ -62,7 +63,82 @@
     <div class="pv-axis"><span>{{ s.start_day|date:"m/d" }}</span><span>{{ s.today|date:"m/d" }}</span></div>
   </div>
 
+  <div class="pv-box">
+    <h2>訪客走到哪一步（當天訪客，LK-207）</h2>
+    <table class="pv-table">
+      {% for r in s.funnel %}
+      <tr><td>{{ r.label }}<div class="pv-meter"><span style="width: {{ r.pct }}%"></span></div></td><td class="num">{{ r.n|intcomma }} 人次（{{ r.pct }}%）</td></tr>
+      {% endfor %}
+    </table>
+    <div class="pv-note">每一步算「當天有沒有做到」，不要求照順序（從 Google 直接進組織頁的人沒搜尋也算進後面幾步）；比例的分母是第一列「來訪」。不含疑似連結預覽爬蟲{% if s.bots.visitors %}（這段期間 {{ s.bots.visitors|intcomma }} 位）{% endif %}。「去官網捐款」是按了按鈕，不代表真的捐了。</div>
+  </div>
+
   <div class="pv-grid">
+    <div class="pv-box">
+      <h2>去官網捐款最多的組織（前 20）</h2>
+      {% if s.actions.donate_orgs %}
+      <table class="pv-table">
+        <tr><td class="pv-note">組織</td><td class="num pv-note">次數</td><td class="num pv-note">人次</td></tr>
+        {% for r in s.actions.donate_orgs %}
+        <tr><td><a href="/orgs/{{ r.org_ubn }}" target="_blank" rel="noopener">{{ r.name }}</a> <span class="pv-note">{{ r.org_ubn }}</span></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.v|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間還沒有人按「去官網捐款」。</div>{% endif %}
+      <div class="pv-note">組織頁「去官網捐款」按鈕（首屏與捐款區兩顆合計），共 {{ s.actions.donate_total|intcomma }} 次。同一位訪客同一組織 30 分鐘內只算一次。</div>
+    </div>
+
+    <div class="pv-box">
+      <h2>組織頁分頁點擊</h2>
+      <table class="pv-table">
+        <tr><td class="pv-note">分頁</td><td class="num pv-note">次數</td><td class="num pv-note">人次</td></tr>
+        {% for r in s.actions.tabs %}
+        <tr><td>{{ r.label }}<div class="pv-meter"><span style="width: {{ r.pct }}%"></span></div></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.v|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      <div class="pv-note">在組織頁站內換到這個分頁，共 {{ s.actions.tab_total|intcomma }} 次；直接開帶分頁的網址不算。「總覽」只算從別的分頁換回來的。</div>
+    </div>
+
+    <div class="pv-box">
+      <h2>搜尋結果點第幾筆</h2>
+      {% if s.actions.click_total %}
+      <table class="pv-table">
+        {% for r in s.actions.ranks %}
+        <tr><td>{{ r.label }}<div class="pv-meter"><span style="width: {{ r.pct }}%"></span></div></td><td class="num">{{ r.n|intcomma }}（{{ r.pct }}%）</td></tr>
+        {% endfor %}
+      </table>
+      <h2 style="margin-top: 14px">點擊最多的關鍵字（前 15）</h2>
+      <table class="pv-table">
+        <tr><td class="pv-note">關鍵字</td><td class="num pv-note">點擊</td><td class="num pv-note">平均第幾筆</td></tr>
+        {% for r in s.actions.click_terms %}
+        <tr><td class="path"><a href="/?q={{ r.detail|urlencode }}" target="_blank" rel="noopener">{{ r.detail }}</a></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.avg }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間還沒有人從搜尋結果點進組織。</div>{% endif %}
+      <div class="pv-note">有關鍵字的組織搜尋結果被點進組織頁，共 {{ s.actions.click_total|intcomma }} 次；第幾筆含翻頁（每頁 20 筆）。</div>
+    </div>
+
+    <div class="pv-box">
+      <h2>分享推薦小卡</h2>
+      <table class="pv-table">
+        {% for r in s.actions.share %}
+        <tr><td>{{ r.label }}</td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      <div class="pv-note">按了就算，不知道分享有沒有完成。同一位訪客同一組織同一種 30 分鐘內只算一次。</div>
+    </div>
+
+    <div class="pv-box">
+      <h2>其他外連（前 15）</h2>
+      {% if s.actions.outbound %}
+      <table class="pv-table">
+        {% for r in s.actions.outbound %}
+        <tr><td class="path">{{ r.detail }}</td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間還沒有人點外站連結。</div>{% endif %}
+      <div class="pv-note">點本站以外的連結（官網、許可文號、新聞…，不含去官網捐款），共 {{ s.actions.outbound_total|intcomma }} 次；只記網域。</div>
+    </div>
+
     <div class="pv-box">
       <h2>熱門組織（前 20）</h2>
       {% if s.top_orgs %}
@@ -194,8 +270,9 @@
 
   <p class="pv-note">
     開始記錄：{% if s.first_at %}{{ s.first_at|date:"Y/m/d H:i" }}，累計 {{ s.total_all_time|intcomma }} 次瀏覽{% else %}還沒有任何紀錄{% endif %}。
-    不存 IP、不設 cookie；機器人與 10 秒內重複的同一頁不算；瀏覽與搜尋紀錄都保留 400 天。<br>
-    自己人不算：登入後台的管理員看前台不記；任一瀏覽器打開一次 <code>/?notrack=1</code> 之後就不再記（<code>/?notrack=0</code> 恢復）。
+    不存 IP、不設 cookie；機器人與 10 秒內重複的同一頁不算；瀏覽、搜尋與關鍵動作紀錄都保留 400 天。<br>
+    自己人不算：登入後台的管理員看前台不記；任一瀏覽器打開一次 <code>/?notrack=1</code> 之後就不再記（<code>/?notrack=0</code> 恢復）。<br>
+    疑似連結預覽爬蟲：同一頁在前後 2 秒內，有 3 位以上「當天只看這一頁、沒有搜尋或其他動作」的訪客一起出現（分享到 Facebook 等時，對方從各國機房同時抓預覽）。只另外標示、不刪資料，上方瀏覽數與訪客數照樣含它們，只有「訪客走到哪一步」不算。
   </p>
 </div>
 {% endblock %}

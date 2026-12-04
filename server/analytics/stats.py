@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from orgs.models import Organization
 
-from .models import PageView, SearchQuery
+from .models import ActionEvent, PageView, SearchQuery
 
 PERIODS = (7, 30, 90)
 
@@ -160,6 +160,7 @@ def summary(days: int) -> dict:
     ai = ai_referrals(qs)
     badge = badge_referrals(qs)
     utm = utm_sources(qs)
+    bots = preview_bots(qs, start_day)
 
     # LK-134 訪客地區：國家按瀏覽數；城市連同國家一起列（同名城市不混）
     countries = list(
@@ -202,6 +203,9 @@ def summary(days: int) -> dict:
         "badge": badge,
         "utm": utm,
         "search": search_terms(start_day),
+        "funnel": funnel(qs, start_day, bots["visitors"]),
+        "actions": actions(start_day),
+        "bots": {"visitors": len(bots["visitors"]), "views": bots["views"]},
         "visitors": visitors,
         "per_visitor": round(views / visitors, 1) if visitors else 0,
         "mobile_share": mobile_share,
@@ -216,4 +220,150 @@ def summary(days: int) -> dict:
         "kinds": kind_rows,
         "total_all_time": PageView.objects.count(),
         "first_at": PageView.objects.order_by("created_at").values_list("created_at", flat=True).first(),
+    }
+
+
+# ---- 關鍵動作（LK-207） ----
+
+TAB_LABELS = {
+    "overview": "總覽",
+    "donations": "募款與捐款人",
+    "impact": "做了什麼",
+    "finance": "財務與年報",
+    "projects": "捐款專案",
+    "grants": "政府補助",
+    "penalties": "受裁罰紀錄",
+}
+SHARE_LABELS = {"open": "打開推薦小卡", "download": "下載圖片", "share": "手機分享", "copy": "複製連結"}
+RANK_BUCKETS = ((1, 1, "第 1 筆"), (2, 2, "第 2 筆"), (3, 3, "第 3 筆"), (4, 5, "第 4–5 筆"), (6, 10, "第 6–10 筆"), (11, None, "第 11 筆以後"))
+
+# 疑似連結預覽爬蟲：同一頁、前後相隔不超過 PREVIEW_GAP_SECONDS 秒、至少 PREVIEW_MIN_VISITORS 位「當天只看一頁、
+# 沒有任何搜尋或關鍵動作」的訪客一起出現。Meta 等分享預覽會從各國機房用一般瀏覽器資訊同時抓同一頁（12/3 實例）。
+PREVIEW_GAP_SECONDS = 2
+PREVIEW_MIN_VISITORS = 3
+
+
+def preview_bots(qs, start_day) -> dict:
+    """回 {"visitors": {(day, visitor), …}, "views": 筆數}。只標示，不刪資料。"""
+    pages = {}
+    for row in (
+        qs.annotate(day=TruncDate("created_at")).values("day", "visitor").annotate(n=Count("id")).filter(n=1)
+    ):
+        pages[(row["day"], row["visitor"])] = None
+    if not pages:
+        return {"visitors": set(), "views": 0}
+    active = set(
+        ActionEvent.objects.filter(day__gte=start_day).values_list("day", "visitor").distinct()
+    ) | set(SearchQuery.objects.filter(day__gte=start_day).values_list("day", "visitor").distinct())
+    singles = []
+    for pv in qs.filter(visitor__in={v for _, v in pages}).values("visitor", "path", "created_at"):
+        key = (timezone.localdate(pv["created_at"]), pv["visitor"])
+        if key in pages and key not in active:
+            singles.append((pv["path"], pv["created_at"], key))
+    singles.sort()
+    flagged: set = set()
+    group: list = []
+    for item in singles + [None]:
+        if group and (
+            item is None
+            or item[0] != group[-1][0]
+            or (item[1] - group[-1][1]).total_seconds() > PREVIEW_GAP_SECONDS
+        ):
+            if len({g[2] for g in group}) >= PREVIEW_MIN_VISITORS:
+                flagged |= {g[2] for g in group}
+            group = []
+        if item is not None:
+            group.append(item)
+    return {"visitors": flagged, "views": len(flagged)}
+
+
+def _pairs(qs, day_field="day") -> set:
+    if day_field == "created_at":
+        qs = qs.annotate(d=TruncDate("created_at"))
+        day_field = "d"
+    return set(qs.values_list(day_field, "visitor").distinct())
+
+
+def funnel(qs, start_day, bots: set) -> list:
+    """漏斗（當天訪客）：每一步各自算「當天有沒有做到」，不要求順序；分母是來訪（不含疑似爬蟲）。"""
+    landing = _pairs(qs, "created_at") - bots
+    events = ActionEvent.objects.filter(day__gte=start_day)
+    steps = [
+        ("來訪", landing),
+        (
+            "搜尋",
+            (_pairs(SearchQuery.objects.filter(day__gte=start_day)) | _pairs(qs.filter(kind=PageView.Kind.SEARCH), "created_at"))
+            & landing,
+        ),
+        ("看組織頁", _pairs(qs.filter(kind=PageView.Kind.ORG), "created_at") & landing),
+        ("切換分頁", _pairs(events.filter(kind=ActionEvent.Kind.TAB)) & landing),
+        ("去官網捐款", _pairs(events.filter(kind=ActionEvent.Kind.DONATE)) & landing),
+    ]
+    base = len(landing)
+    return [{"label": label, "n": len(s), "pct": round(len(s) * 100 / base) if base else 0} for label, s in steps]
+
+
+def actions(start_day) -> dict:
+    """分頁點擊、去官網捐款最多的組織、其他外連、分享推薦小卡、搜尋結果點擊（LK-207）。"""
+    events = ActionEvent.objects.filter(day__gte=start_day)
+
+    tab_rows = {
+        r["detail"]: r
+        for r in events.filter(kind=ActionEvent.Kind.TAB).values("detail").annotate(n=Count("id"))
+    }
+    tabs = [
+        {"label": label, "n": tab_rows.get(key, {}).get("n", 0)}
+        for key, label in TAB_LABELS.items()
+    ]
+    # 人次＝每天各算的不重複訪客加總
+    tab_people = {
+        key: len(_pairs(events.filter(kind=ActionEvent.Kind.TAB, detail=key))) for key in TAB_LABELS
+    }
+    for row, key in zip(tabs, TAB_LABELS):
+        row["v"] = tab_people[key]
+    tab_peak = max([t["n"] for t in tabs] + [1])
+    for t in tabs:
+        t["pct"] = round(t["n"] * 100 / tab_peak)
+
+    donate = events.filter(kind=ActionEvent.Kind.DONATE)
+    donate_orgs = list(donate.values("org_ubn").annotate(n=Count("id")).order_by("-n", "org_ubn")[:20])
+    names = dict(Organization.objects.filter(ubn__in=[r["org_ubn"] for r in donate_orgs]).values_list("ubn", "name"))
+    for r in donate_orgs:
+        r["name"] = names.get(r["org_ubn"], "（名冊查無）")
+        r["v"] = len(_pairs(donate.filter(org_ubn=r["org_ubn"])))
+
+    outbound = list(
+        events.filter(kind=ActionEvent.Kind.OUTBOUND).values("detail").annotate(n=Count("id")).order_by("-n", "detail")[:15]
+    )
+
+    share_counts = {
+        r["detail"]: r["n"] for r in events.filter(kind=ActionEvent.Kind.SHARE).values("detail").annotate(n=Count("id"))
+    }
+    share = [{"label": label, "n": share_counts.get(key, 0)} for key, label in SHARE_LABELS.items()]
+
+    clicks = events.filter(kind=ActionEvent.Kind.SEARCH_CLICK)
+    click_total = clicks.count()
+    ranks = []
+    for lo, hi, label in RANK_BUCKETS:
+        n = clicks.filter(rank__gte=lo, **({"rank__lte": hi} if hi else {})).count()
+        ranks.append({"label": label, "n": n, "pct": round(n * 100 / click_total) if click_total else 0})
+    click_terms = list(
+        clicks.values("detail").annotate(n=Count("id"), avg=Avg("rank")).order_by("-n", "detail")[:15]
+    )
+    for r in click_terms:
+        r["avg"] = round(r["avg"] or 0, 1)
+
+    return {
+        "total": events.count(),
+        "tabs": tabs,
+        "tab_total": sum(t["n"] for t in tabs),
+        "donate_total": donate.count(),
+        "donate_orgs": donate_orgs,
+        "outbound": outbound,
+        "outbound_total": events.filter(kind=ActionEvent.Kind.OUTBOUND).count(),
+        "share": share,
+        "share_total": sum(s["n"] for s in share),
+        "click_total": click_total,
+        "ranks": ranks,
+        "click_terms": click_terms,
     }

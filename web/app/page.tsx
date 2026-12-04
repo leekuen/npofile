@@ -4,9 +4,20 @@ import { Suspense } from "react";
 import { HomeGuide, HomeGuideSkeleton } from "@/components/home-guide";
 import { OrgSearch, OrgSearchSkeleton } from "@/components/org-search";
 import { StatsCards, StatsSkeleton } from "@/components/stats-cards";
+import { searchResultRobots } from "@/lib/page-seo";
+import { HOME_TITLE, SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE } from "@/lib/site";
 
-// LK-148：首頁 canonical 固定是 /（搜尋、篩選的 ?q=、?field= 都指回首頁）
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+// LK-148：首頁 canonical 固定是 /（篩選的 ?field=、分頁都指回首頁）。
+// LK-209：標題帶搜尋字；帶搜尋字 ?q= 的站內搜尋結果改成 noindex、不放 canonical。
+export async function generateMetadata({ searchParams }: PageProps<"/">): Promise<Metadata> {
+  const robots = searchResultRobots((await searchParams).q);
+  const shared = {
+    title: { absolute: HOME_TITLE },
+    openGraph: { type: "website" as const, siteName: SITE_NAME, locale: "zh_TW", title: HOME_TITLE, description: SITE_DESCRIPTION, images: [SITE_OG_IMAGE] },
+    twitter: { card: "summary_large_image" as const, title: HOME_TITLE, description: SITE_DESCRIPTION, images: [SITE_OG_IMAGE] },
+  };
+  return robots ? { ...shared, robots } : { ...shared, alternates: { canonical: "/" } };
+}
 
 type Search = Record<string, string | string[] | undefined>;
 

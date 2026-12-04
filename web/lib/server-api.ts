@@ -19,6 +19,7 @@ import type {
   OrgSuggestion,
   OrgSummary,
   Page,
+  SimilarOrgs,
   Stats,
   Taxonomy,
   Topics,
@@ -102,6 +103,12 @@ export const getOrg = cache(async (ubn: string) => {
   if (!/^\d{8}$/.test(ubn)) return null;
   return get<OrgDetail>(`/api/orgs/${ubn}`);
 });
+
+/** 組織頁「同樣做 XX 的組織」（LK-205）：沒有回 null */
+export async function getSimilarOrgs(ubn: string) {
+  if (!/^\d{8}$/.test(ubn)) return null;
+  return (await get<{ similar: SimilarOrgs | null }>(`/api/orgs/${ubn}/similar`))?.similar ?? null;
+}
 
 /** 分享預覽圖（LK-95）與推薦小卡（AGY-01）：只拿圖上要用的幾個欄位 */
 export async function getOrgShareCard(ubn: string) {

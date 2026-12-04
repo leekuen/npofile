@@ -114,6 +114,12 @@ class SearchQueryThrottle(IPRateThrottle):
     scope = "sq"
 
 
+class ActionEventThrottle(IPRateThrottle):
+    """前台關鍵動作（LK-207）：同一真實 IP 每分鐘最多 60 次，超過靜默不記。"""
+
+    scope = "ev"
+
+
 class CspReportThrottle(IPRateThrottle):
     """CSP 違規回報（LK-202）：同一真實 IP 每分鐘最多 30 次，超過靜默不記。"""
 

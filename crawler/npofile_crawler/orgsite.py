@@ -3,6 +3,7 @@
 從官網首頁出發，跟著「財務、年報、資訊公開、徵信」這類連結最多走兩層、每個網站最多讀 MAX_PAGES 頁，
 只在同一個網站裡往下走；遵守 robots.txt。找到的 PDF／Google 雲端檔案依標題與網址判斷年度與種類。
 年報／工作報告做成網頁的也收（網址就是那個網頁，不下載、不讀數字）；報告連結是短網址的，追一次轉址再判斷（LK-89）。
+同組織的部落格子網域（blog.）也走；Blogger 網站讀公開的文章 feed；<iframe> 嵌入的雲端檔案也收，雲端網址統一寫法（LK-206）。
 給了 extractor（financials.ClaudeExtractor 走 API、ClaudeCodeExtractor 走訂閱帳號）才會下載報告、讀出年度財務數字。
 
 Item 種類：
@@ -15,12 +16,14 @@ Item 種類：
 from __future__ import annotations
 
 import hashlib
+import html as html_lib
+import json
 import logging
 import re
 from datetime import date
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
-from urllib.parse import parse_qs, unquote, urljoin, urlparse
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -38,11 +41,18 @@ MAX_PAGES = 20
 MAX_DEPTH = 2
 MAX_PDF_BYTES = 20 * 1024 * 1024  # Claude 一個請求最多 32MB，base64 會再大三分之一
 
+# 組織自己聲明不准自動化探勘的官網（LK-213）：robots.txt 雖然放行，但使用者決定尊重聲明、不爬。
+# 官網報告、宗旨、影響力、標誌爬蟲都經過 is_crawlable_site，加在這裡就全部不碰；人工補的資料不受影響。
+NO_AUTOMATION_HOSTS = (
+    "twreporter.org",  # 報導者 42334269：robots.txt 檔頭註解「未經書面許可，禁止以自動化方式探勘內容」
+)
+
 # 社群、表單、短網址、第三方名錄頁（website.DIRECTORY_HOSTS）：不是組織自己的網站，不爬
 SKIP_HOSTS = (
     "facebook.com", "fb.com", "fb.me", "instagram.com", "line.me", "lin.ee", "youtube.com", "youtu.be",
     "twitter.com", "x.com", "linktr.ee", "forms.gle", "threads.net", "medium.com",
     *DIRECTORY_HOSTS,
+    *NO_AUTOMATION_HOSTS,
 )
 
 # 往下走的連結：導覽到「資訊公開」那一類頁面
@@ -89,6 +99,28 @@ NOT_LIST_LINK_RE = re.compile(r"芳名|得獎|獲獎|錄取|物資|物品|申請
 # 看不出方向的那種另外再嚴一點：用引號標出活動名稱（「萬點繁星」捐款人名冊）的是單一活動的名單，不是年度清冊（尤努斯，LK-166）
 CAMPAIGN_RE = re.compile(r"[「『].+?[」』]")
 DRIVE_FILE_RE = re.compile(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?)", re.I)
+# 雲端檔案的 id（LK-206）：同一份檔案有 /view?usp=sharing、/preview（iframe 嵌入）、open?id=、uc?id= 幾種寫法，
+# 一律存成 /file/d/<id>/view，人工補的與爬到的才對得上（寫入時也用 id 比對，見 ingest）
+DRIVE_ID_RE = re.compile(r"drive\.google\.com/(?:file/d/([\w-]+)|(?:open|uc)\?(?:[^#]*&)?id=([\w-]+))", re.I)
+# 連結字明講是報告／財務／資訊公開的導覽頁先讀（LK-206：報導者「影響力報告」在首頁頁尾，排在幾十篇文章後面就讀不到）
+STRONG_NAV_RE = re.compile(
+    r"財務|財報|年報|年度報告|徵信|資訊公開|公開資訊|資訊揭露|決算|工作報告|成果報告|影響力報告|"
+    r"annual[\s_-]*report|impact[\s_-]*report|financ|disclosure",
+    re.I,
+)
+# 同組織的部落格子網域（blog.ocf.tw）也走：報告常發在部落格文章裡（LK-206）；其他子網域（商店、活動）不走
+BLOG_HOST_RE = re.compile(r"^blog\.")
+# Blogger 網站（LK-206）：Dynamic Views 版型的文章內文是瀏覽器端從 feed 載入，靜態網頁讀不到；
+# robots.txt 不讓讀 /search，所以改讀公開的文章 feed 搜報告（每個網站一次、最多 BLOGGER_QUERIES 個請求）
+BLOGGER_RE = re.compile(
+    r"<meta[^>]+(?:content=['\"]blogger['\"][^>]+name=['\"]generator['\"]|name=['\"]generator['\"][^>]+content=['\"]blogger['\"])"
+    r"|name=['\"]blogger-template['\"]",
+    re.I,
+)
+BLOGGER_QUERIES = ("財務報表", "工作報告", "年報")
+BLOGGER_MAX_RESULTS = 25
+# 多項合訂的標題「工作報告及財務報表、接受補助清冊」：拆開來一段一段看（LK-206，只用在 iframe 嵌入的檔案）
+PARTS_RE = re.compile(r"[、，,；;及暨&＆]")
 # 電子書（LK-83）：報告放在 heyzine 翻頁電子書，官網只連到電子書頁（常常寫在頁面的資料區、不是 <a>）。
 # 電子書頁的 <title> 是報告名稱，頁裡有原始 PDF 的網址。
 FLIPBOOK_RE = re.compile(r"https?://(?:www\.)?heyzine\.com/flip-book/[\w-]+\.html", re.I)
@@ -230,6 +262,28 @@ def also_report(title: str) -> bool:
     return bool(ALSO_REPORT_RE.search(title)) and not NOT_REPORT_RE.search(title)
 
 
+def drive_id(url: str) -> str | None:
+    """Google 雲端檔案的 id；不是雲端檔案回 None。"""
+    m = DRIVE_ID_RE.search(url or "")
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def canonical_url(url: str) -> str:
+    """報告網址的統一寫法：雲端檔案一律 https://drive.google.com/file/d/<id>/view（LK-206），其他照舊。"""
+    file_id = drive_id(url)
+    return f"https://drive.google.com/file/d/{file_id}/view" if file_id else url
+
+
+def classify_parts(text: str) -> str | None:
+    """整段看不出（或被「清冊」「工作計畫」這段排除）時，拆成幾段各自看；有財報就是財報（LK-206）。
+    「115年度工作計畫及經費預算」每段都被排除 → 照樣不收。"""
+    kind = classify(text)
+    if kind is not None:
+        return kind
+    kinds = {k for part in PARTS_RE.split(text) if (k := classify(part))}
+    return min(kinds, key=KIND_PRIORITY.__getitem__) if kinds else None
+
+
 def is_list_file(url: str) -> bool:
     return bool(LIST_FILE_RE.search(urlparse(url).path)) or bool(DRIVE_FILE_RE.search(url))
 
@@ -314,6 +368,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
     list_nav：給了就把清冊頁的連結（同站、不是檔案；LK-166）加進去，_walk 另外給頁數去看。"""
     soup = BeautifulSoup(html, "html.parser")
     docs: dict[str, DocLink] = {}
+    strong: list[str] = []
     nav: list[str] = []
     for a in soup.find_all("a", href=True):
         href = a["href"].strip()
@@ -354,6 +409,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
                 and not NOT_LIST_LINK_RE.search(own) and not annual_donors.not_annual(own)):
             list_nav.append(url)
         if is_document_url(url):
+            url = canonical_url(url)  # 雲端檔案統一寫法（LK-206）
             if url in docs:
                 continue
             if EXCLUDE_RE.search(own_all):
@@ -372,9 +428,115 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
             web = _web_report(own, url_text, url, page_url)
             if web is not None:
                 docs[url] = web
-        if _host(url) == _host(page_url) and (NAV_RE.search(own) or NAV_RE.search(unquote(url))):
-            nav.append(url)  # 網頁形式的報告照樣往下走：報告頁裡常有財報檔
-    return list(docs.values()), nav
+        parts = urlparse(url)
+        if _host(url) == _host(page_url):
+            # 網址只看路徑與查詢字串，不看網域：twreporter.org 含「report」，不能讓整站每個連結都算導覽頁（LK-206）
+            if STRONG_NAV_RE.search(own):
+                strong.append(url)  # 明講是報告／財務的先讀
+            elif NAV_RE.search(own) or NAV_RE.search(unquote(f"{parts.path}?{parts.query}")):
+                nav.append(url)  # 網頁形式的報告照樣往下走：報告頁裡常有財報檔
+        elif BLOG_HOST_RE.match(_host(url)) and _same_org_site(url, page_url) and is_crawlable_site(url):
+            nav.append(f"{parts.scheme}://{parts.netloc}/")  # 同組織的部落格：從部落格首頁走（LK-206）
+    for d in _embedded_docs(soup, page_url):
+        docs.setdefault(d.url, d)
+    return list(docs.values()), strong + nav
+
+
+def _page_title(soup: BeautifulSoup) -> str:
+    """頁面（文章）標題：og:title、<title>、第一個 <h1>。"""
+    og = soup.find("meta", attrs={"property": "og:title"})
+    if og is not None and og.get("content"):
+        return _clean(og["content"])
+    if soup.title is not None and soup.title.get_text(strip=True):
+        return _clean(soup.title.get_text())
+    h1 = soup.find("h1")
+    return _clean(h1.get_text(" ")) if h1 is not None else ""
+
+
+def _embedded_docs(soup: BeautifulSoup, page_url: str) -> list[DocLink]:
+    """<iframe> 嵌入的雲端檔案（LK-206：開放文化基金會部落格文章裡只有 iframe、沒有連結）。
+    年度與種類看 iframe 的 title、往外幾層的文字，最後看文章標題；標題用文章標題（看得出種類時），否則用找到種類的那段字。"""
+    out: list[DocLink] = []
+    page_title: str | None = None
+    for frame in soup.find_all("iframe", src=True):
+        src = urljoin(page_url, frame["src"].strip())
+        if drive_id(src) is None:
+            continue
+        own = _clean(frame.get("title", ""))
+        texts = [own] if own else []
+        for depth, parent in enumerate(frame.parents):
+            if depth >= CONTEXT_LEVELS or parent.name in ("body", "html", "[document]"):
+                break
+            text = _clean(parent.get_text(" "))
+            if len(text) > CONTEXT_MAX:
+                break
+            if text:
+                texts.append(text)
+        if page_title is None:
+            page_title = _page_title(soup)
+        if page_title:
+            texts.append(page_title)
+        year = next((y for text in texts if (y := find_year(text)) is not None), None)
+        kind_text = next((text for text in texts if classify_parts(text)), None)
+        if year is None or kind_text is None:
+            continue
+        kind = classify_parts(kind_text)
+        if kind == "financial" and campaign_post(page_url):
+            kind = "work"  # 勸募活動結案文章（同 LK-170）
+        title = page_title if page_title and classify_parts(page_title) else (own or kind_text)
+        out.append(DocLink(year, kind, title[:200], canonical_url(src), page_url))
+    return out
+
+
+def is_blogger(html: str) -> bool:
+    return bool(BLOGGER_RE.search(html[:50000]))
+
+
+def blogger_feed_url(root: str, query: str) -> str:
+    """Blogger 公開的文章 feed（JSON），q 是站內搜尋字；root 是部落格首頁（結尾有 /）。"""
+    return f"{root}feeds/posts/default?alt=json&max-results={BLOGGER_MAX_RESULTS}&q={quote(query)}"
+
+
+def blogger_posts(text: str) -> list[tuple[str, str, str]]:
+    """feed 裡的文章：（標題, 文章網址, 內文 HTML）。讀不懂回空的。"""
+    try:
+        entries = json.loads(text).get("feed", {}).get("entry", [])
+    except (ValueError, AttributeError):
+        return []
+    posts = []
+    for e in entries:
+        try:
+            title = e["title"]["$t"]
+            content = e.get("content", {}).get("$t", "")
+            url = next(link["href"] for link in e.get("link", []) if link.get("rel") == "alternate")
+        except (KeyError, TypeError, StopIteration):
+            continue
+        posts.append((title, url, content))
+    return posts
+
+
+def blogger_docs(client: PoliteClient, robots, root: str, seen: set[str]) -> list[DocLink]:
+    """Blogger 網站：用 feed 搜報告文章，每篇文章當一頁解析（文章標題放 <title>）。同一個部落格只搜一次。"""
+    key = f"blogger:{root}"
+    if key in seen:
+        return []
+    seen.add(key)
+    found: list[DocLink] = []
+    for query in BLOGGER_QUERIES:
+        feed = blogger_feed_url(root, query)
+        if feed in seen or not robots.allowed(feed):
+            continue
+        seen.add(feed)
+        try:
+            resp = client.get(feed)
+        except Exception as exc:
+            log.info("orgsite: blogger feed skip %s (%s)", feed, exc)
+            continue
+        for title, url, content in blogger_posts(resp.text):
+            page = f"<html><head><title>{html_lib.escape(title)}</title></head><body><div>{content}</div></body></html>"
+            docs, _ = parse_links(page, url)
+            found.extend(docs)
+    return found
 
 
 def _web_report(own: str, url_text: str, url: str, page_url: str) -> DocLink | None:
@@ -452,6 +614,21 @@ class _Robots:
         return self.parser is None or self.parser.can_fetch(USER_AGENT, url)
 
 
+class _RobotsByHost:
+    """每個網域各自的 robots.txt（LK-206：會走到同組織的部落格子網域），第一次碰到那個網域才讀。"""
+
+    def __init__(self, client: PoliteClient):
+        self.client = client
+        self.hosts: dict[str, _Robots] = {}
+
+    def allowed(self, url: str) -> bool:
+        u = urlparse(url)
+        key = f"{u.scheme}://{u.netloc}"
+        if key not in self.hosts:
+            self.hosts[key] = _Robots(self.client, url)
+        return self.hosts[key].allowed(url)
+
+
 def is_challenge(resp: httpx.Response) -> bool:
     """回應是機器人驗證頁（LK-146）：Cloudflare 標頭 cf-mitigated: challenge，或頁面是驗證頁本身。"""
     if resp.headers.get("cf-mitigated", "").lower() == "challenge":
@@ -482,7 +659,7 @@ class _OffSite(Exception):
     """起點頁轉到臉書之類，不是組織自己的網站。"""
 
 
-def _walk(client: PoliteClient, robots: _Robots, start: str, since_roc: int | None, max_pages: int,
+def _walk(client: PoliteClient, robots: _RobotsByHost, start: str, since_roc: int | None, max_pages: int,
           seen: set[str], found: dict[str, DocLink], flipbooks: dict[str, str]) -> str | None:
     """從一個起點往下走；回傳起點頁讀不到的原因（讀到了是空字串、None 表示原因不算數）。
     清冊頁（LK-166）另外排一列、另外算頁數（LIST_PAGES），可以比一般頁多走一層。"""
@@ -528,6 +705,9 @@ def _walk(client: PoliteClient, robots: _Robots, start: str, since_roc: int | No
             raise _OffSite
         list_nav: list[str] = []
         docs, nav = parse_links(resp.text, page_url, list_nav)
+        if is_blogger(resp.text):
+            u = urlparse(page_url)
+            docs = docs + blogger_docs(client, robots, f"{u.scheme}://{u.netloc}/", seen)
         for d in docs:
             if since_roc is None or d.year >= since_roc:
                 found.setdefault(d.url, d)
@@ -546,7 +726,7 @@ def discover(client: PoliteClient, website: str, since_roc: int | None = None, m
 
     存的網址是深層頁時，先照舊從它走，再從同網域首頁另外走一輪（各自最多 max_pages 頁），原本找得到的照樣找得到（LK-146）。
     status：給了就寫 status["unreadable"]——起點頁全都讀不到時是 BLOCKED／UNREACHABLE，有一頁讀到就是空字串。"""
-    robots = _Robots(client, website)
+    robots = _RobotsByHost(client)
     seen: set[str] = set()
     found: dict[str, DocLink] = {}
     flipbooks: dict[str, str] = {}  # 電子書網址 → 在哪一頁看到
@@ -657,6 +837,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     skipped_docs：沒有 extractor（沒設讀取報告的金鑰）時，把「本來要讀數字、這次跳過」的報告份數加在 [0]（LK-53），
     給執行紀錄寫「跳過 N 份」。
     site_status：每家爬完呼叫一次 (統編, 讀不到的原因)，原因是 BLOCKED／UNREACHABLE，讀得到是空字串（LK-146）。"""
+    seen_docs = {canonical_url(u) for u in seen_docs}  # 舊紀錄的雲端網址寫法不同（LK-206）
     done = 0
     for ubn, website in targets:
         if limit is not None and done >= limit:

@@ -627,6 +627,13 @@ def _apply_document(d: dict, org: Organization, source_name: str) -> None:
     標題看得出合訂，或同一份檔案一邊說是財報、一邊說是年報／工作報告（例：組織在工具包說這份財報也是工作報告，LK-106）。"""
     url, kind, title = d["url"][:1000], d["doc_kind"], (d.get("title") or "")[:200]
     existing = OrgDocument.objects.filter(organization=org, url=url).first()
+    if existing is None and (file_id := orgsite.drive_id(url)):
+        # 同一個雲端檔案、網址寫法不同（?usp=sharing、人工補的 /view，LK-206）：更新那一筆、網址改成這次的寫法
+        existing = next((x for x in OrgDocument.objects.filter(organization=org, url__contains=file_id)
+                         if orgsite.drive_id(x.url) == file_id), None)
+    elif existing is None and "?" not in url:
+        # 網頁形式的報告只差結尾斜線（人工補的 ocf.tw/p/2024/、爬到的 /p/2024）也是同一份
+        existing = OrgDocument.objects.filter(organization=org, url=url[:-1] if url.endswith("/") else url + "/").first()
     also = kind == OrgDocument.Kind.FINANCIAL and orgsite.also_report(title)
     if existing is not None:
         kinds = {existing.kind, kind}
@@ -634,11 +641,12 @@ def _apply_document(d: dict, org: Organization, source_name: str) -> None:
             kind, also = OrgDocument.Kind.FINANCIAL, True
         elif existing.also_report and kind == OrgDocument.Kind.FINANCIAL:
             also = True  # 合過的不會因為下次爬到同一份財報又拆掉
-    OrgDocument.objects.update_or_create(
-        organization=org, url=url,
-        defaults={"year": d["year"], "kind": kind, "title": title, "also_report": also,
-                  "found_on": (d.get("found_on") or "")[:1000], "source_name": source_name},
-    )
+    defaults = {"year": d["year"], "kind": kind, "title": title, "also_report": also,
+                "found_on": (d.get("found_on") or "")[:1000], "source_name": source_name}
+    if existing is not None and existing.url != url:
+        OrgDocument.objects.filter(pk=existing.pk).update(url=url, **defaults)
+        return
+    OrgDocument.objects.update_or_create(organization=org, url=url, defaults=defaults)
 
 
 def _gift_donor(d: dict) -> Donor:
