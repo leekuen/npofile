@@ -88,3 +88,4 @@ updated: 2026-12-04
 - 走查（真人眼看）W4 /cite 按「組織頁」範本的複製 → 顯示「✓ 已複製」；掛假的 gtag 按第二個複製 → 送 `share`（method `copy_citation`、content_type `citation_template`）。推薦小卡、徽章、新聞室的複製是同一種改法（處理函式第一行加 `gaEvent`），沒有逐一點。
 - /privacy（設了 ID）〈Cookie 與瀏覽統計〉多 `_ga`／`_ga_*` 說明、`?notrack=1` 一併停用 GA、Google 停用外掛連結；〈會交給誰〉多一行 Google Analytics。
 - 2026-12-04 上 prod（3f967ac）：程式已上線，但正式機 .env 還沒有 GA_MEASUREMENT_ID，所以正式站目前不載 GA4（隱私權政策也維持原文）——驗證過組織頁 HTML 沒有 googletagmanager、CSP 已含 GA 網域。**等使用者建 GA4 資源、填評估 ID、重 build web，看到 GA4 即時報表有資料、donate_click 出現後才標完成。**
+- 2026-12-04 使用者給了 NPOFile 專用 GA4 資源的評估 ID：正式機 `~/npofile/.env` 加 `GA_MEASUREMENT_ID`（改前備份 `.env.bak-ga`），`docker compose up -d --build web` 重建。驗證：首頁 200；/privacy 出現 GA Cookie 說明；一般瀏覽器載入 `googletagmanager.com/gtag/js`、送出 `google-analytics.com/g/collect`；有 `npofile-notrack` 標記的瀏覽器 `ga-disable-<ID>=true`、不載 gtag。**剩使用者在 GA4 後台：即時報表看到資料、把 `donate_click` 標成關鍵事件、資料保留改 14 個月、連結 Search Console；`donate_click` 出現後標完成。**
