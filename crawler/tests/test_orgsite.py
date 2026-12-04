@@ -387,6 +387,19 @@ class WebReportTests(unittest.TestCase):
         web_only = orgsite.DocLink(110, "annual", "2021 年度報告", JUNYI + "reports/2021-annual-report/", JUNYI)
         fin = orgsite.DocLink(114, "financial", "2025 財報", DRIVE_2025, JUNYI)
         self.assertEqual(orgsite.pick_for_extraction([web, web_only, fin]), [fin])
+
+    def test_split_statements_pick_income_statement(self):
+        """LK-214：一年拆成四個檔（司改會），只有資產負債／淨值變動／現金流量的排最後；完整財報不算拆開的。"""
+        def fin(title, n):
+            return orgsite.DocLink(114, "financial", title, f"https://drive.google.com/file/d/f{n}/view", JUNYI)
+        net, cash, ie, bs = fin("2025 淨值變動決算表", 1), fin("2025 現金流量決算表", 2), \
+            fin("2025 收支營運決算表", 3), fin("2025 資產負債表", 4)
+        self.assertEqual(orgsite.pick_for_extraction([net, cash, ie, bs]), [ie])
+        self.assertEqual(orgsite.pick_for_extraction([bs, net]), [bs])  # 只有拆開的那幾份：照找到的順序
+        whole = fin("惠光113年度-工作報告、財務報表、財產目錄", 5)
+        self.assertEqual(orgsite.pick_for_extraction([whole, ie]), [whole])
+
+    def test_web_reports_not_counted_as_skipped(self):
         skipped = [0]
         list(orgsite.fetch(self.client(), targets=[("72818419", JUNYI)], skipped_docs=skipped))
         self.assertEqual(skipped, [3])  # 114、113 短網址財報＋112 直接連的財報；網頁年報不算
