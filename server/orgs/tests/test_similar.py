@@ -1,4 +1,5 @@
-"""組織頁「同樣做 XX 的組織」（LK-205）：比哪個領域、排序、排除自己與非營運中、沒有就 null、快取。"""
+"""組織頁「同樣做 XX 的組織」（LK-205）：比哪個領域、排序、排除自己與非營運中、沒有就 null、快取。
+官方勸募用途／管理員指定的分類優先（LK-216）。"""
 
 from django.core.cache import cache
 from django.db import connection
@@ -16,13 +17,16 @@ class SimilarOrgTests(TestCase):
         self.api = APIClient()
         self.n = 0
 
-    def org(self, name, *codes, city="臺北市", level=0, has_data=False, raised=0, status=Organization.Status.ACTIVE):
+    def org(self, name, *codes, city="臺北市", level=0, has_data=False, raised=0, status=Organization.Status.ACTIVE, official=()):
         self.n += 1
         o = Organization.objects.create(ubn=f"{self.n:08d}", name=name, city=city, status=status)
         # 揭露層級與有沒有資料是重算出來的欄位（editable=False），直接寫進去
         Organization.objects.filter(pk=o.pk).update(disclosure_level=level, has_data=has_data, public_raised_5y=raised)
         for c in codes:
             OrgCategory.objects.create(organization=o, code=c, source=OrgCategory.Source.INFERRED)
+        for c in official:  # (代號, 來源)：官方或管理員指定
+            code, src = c if isinstance(c, tuple) else (c, OrgCategory.Source.OFFICIAL)
+            OrgCategory.objects.create(organization=o, code=code, source=src)
         return o
 
     def get(self, org):
@@ -108,6 +112,67 @@ class SimilarOrgTests(TestCase):
         self.assertEqual(len(data["orgs"]), similar.LIMIT)
         self.assertNotIn("醫療0", self.names(data))
         self.assertFalse(any("ORDER BY" in q["sql"] and "has_data" in q["sql"] for q in ctx.captured_queries))
+
+    # ── LK-216：官方勸募用途與管理員指定優先 ──
+
+    def peers(self, code, n, **kw):
+        for i in range(n):
+            self.org(f"{code}-{i}", code, **kw)
+
+    def test_official_field_beats_inferred_sub(self):
+        # 世界展望會的情形：社會福利、國際是官方，就業與培力是依名稱推測
+        me = self.org("展望", "welfare.employment", official=("welfare", "international"))
+        self.peers("welfare.employment", similar.SUB_MIN)
+        self.peers("welfare", 2)
+        data = self.get(me)
+        self.assertEqual(data["code"], "welfare")
+        self.assertEqual(data["label"], "社會福利")
+
+    def test_official_sub_beats_official_field(self):
+        me = self.org("家扶", official=("welfare", "welfare.family"))
+        self.peers("welfare.family", similar.SUB_MIN)
+        self.assertEqual(self.get(me)["code"], "welfare.family")
+
+    def test_official_sub_too_few_falls_to_official_field(self):
+        me = self.org("本會", "welfare.elderly", official=("welfare", "welfare.family"))
+        self.org("家庭1", "welfare", "welfare.family")
+        for i in range(similar.SUB_MIN):
+            self.org(f"老人{i}", "welfare", "welfare.elderly")
+        self.assertEqual(self.get(me)["code"], "welfare")
+
+    def test_official_in_later_field_beats_inferred_main_field(self):
+        # 第一個大類（社會福利）只有推測的，後面的國際是官方
+        me = self.org("本會", "welfare", "welfare.family", official=("international",))
+        self.peers("welfare.family", similar.SUB_MIN)
+        self.peers("international", 1)
+        self.assertEqual(self.get(me)["code"], "international")
+
+    def test_admin_counts_as_official(self):
+        me = self.org("本會", "welfare", "welfare.family", official=(("education", OrgCategory.Source.ADMIN),))
+        self.peers("welfare.family", similar.SUB_MIN)
+        self.peers("education", 1)
+        self.assertEqual(self.get(me)["code"], "education")
+
+    def test_official_without_peers_falls_back_to_inferred(self):
+        me = self.org("本會", "welfare", "welfare.family", official=("animal",))
+        self.peers("welfare.family", similar.SUB_MIN)
+        self.assertEqual(self.get(me)["code"], "welfare.family")
+
+    def test_excluded_official_ignored(self):
+        me = self.org("本會", "welfare", official=("education",))
+        OrgCategory.objects.filter(organization=me, code="education").update(excluded=True)
+        self.peers("welfare", 1)
+        self.peers("education", 1)
+        self.assertEqual(self.get(me)["code"], "welfare")
+
+    def test_official_non_public_field_still_needs_sub(self):
+        bare = self.org("只有大類", official=("other",))
+        self.peers("other", 2)
+        self.assertIsNone(self.get(bare))
+        temple = self.org("某某宮", "other.trade", official=("other", "other.religion"))
+        self.peers("other.religion", 1)
+        self.peers("other.trade", similar.SUB_MIN)
+        self.assertEqual(self.get(temple)["code"], "other.religion")
 
     def test_unknown_ubn_404(self):
         self.assertEqual(self.api.get("/api/orgs/99999999/similar").status_code, 404)
