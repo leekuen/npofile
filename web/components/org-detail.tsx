@@ -487,8 +487,8 @@ function ContactFields({ org }: { org: OrgDetail }) {
       )}
       <Field label="負責人">{org.representative || NA}</Field>
       <Field label="勸募用途">{org.purposes || NA}</Field>
-      {org.registries.map((r) => (
-        <RegistryFields key={r.source_name} entry={r} />
+      {uniqueRegistries(org.registries).map((r, i) => (
+        <RegistryFields key={`${r.source_name}-${i}`} entry={r} />
       ))}
       <Field label="資料來源" wide>
         {sources.length ? (
@@ -507,7 +507,18 @@ function ContactFields({ org }: { org: OrgDetail }) {
   );
 }
 
-/** 主管機關名冊那幾行（LK-32）：每一行都是有資料才出現 */
+/** 同一份名冊對到同一個組織兩次（寺廟名冊偶有同一統編兩列，LK-191）：顯示的內容一樣就只列一次 */
+function uniqueRegistries(entries: RegistryEntry[]): RegistryEntry[] {
+  const seen = new Set<string>();
+  return entries.filter((r) => {
+    const key = [r.source_name, r.authority, r.founded_on, r.religion, r.registration, r.status, r.registered_assets].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** 主管機關名冊那幾行（LK-32；內政部名冊的成立日期、教別、登記別 LK-191）：每一行都是有資料才出現 */
 function RegistryFields({ entry }: { entry: RegistryEntry }) {
   const year = entry.data_date
     ? Number(entry.data_date.slice(0, 4)) - 1911
@@ -515,6 +526,9 @@ function RegistryFields({ entry }: { entry: RegistryEntry }) {
   return (
     <>
       {entry.authority && <Field label="主管機關">{entry.authority}</Field>}
+      {entry.founded_on && <Field label="成立日期">{formatRocDate(entry.founded_on)}</Field>}
+      {entry.religion && <Field label="教別">{entry.religion}</Field>}
+      {entry.registration && <Field label="登記別">{entry.registration}</Field>}
       {entry.registered_assets !== null && (
         <Field label="登記財產總額">
           {formatMoney(entry.registered_assets)}

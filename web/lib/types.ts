@@ -324,6 +324,10 @@ export interface RegistryEntry {
   status: string;
   service_targets: string;
   business_category: string;
+  /** 寺廟名冊的教別（LK-191）；其他名冊是空字串 */
+  religion: string;
+  /** 寺廟名冊的登記別：正式登記／補辦登記（LK-191） */
+  registration: string;
   /** 資料集最近更新日 */
   data_date: string | null;
   source_name: string;
