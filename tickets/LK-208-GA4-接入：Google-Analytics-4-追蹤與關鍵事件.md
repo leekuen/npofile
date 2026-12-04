@@ -1,7 +1,7 @@
 ---
 id: LK-208
 title: GA4 接入：Google Analytics 4 追蹤與關鍵事件
-status: 開發中
+status: 完成
 roles: [管理員]
 owner: claude-cc-LK-208
 depends: []

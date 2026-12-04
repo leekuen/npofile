@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('orgs', '0052_lk215_expenses_by_nature'),
+        ('orgs', '0053_lk172_penalty_child_welfare'),
     ]
 
     operations = [

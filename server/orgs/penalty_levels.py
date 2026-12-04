@@ -102,6 +102,28 @@ def subsidy_stop_note(content: str) -> str:
     return f"{note}（至 {dates[-1].isoformat()}）" if dates else note
 
 
+# 兒少權益（LK-172）：依處分條號分級。第 107 條（虐待、妨害身心健康、未通報、提供不安全設施）、
+# 第 108 條第 2 項（廢止設立許可）、處分內容寫到「停辦」→ 重大；其餘（第 105、108 條第 1 項、第 97 條…）一般。
+# 第 84 條第 3 項的法定說明本身就有「拒不遵從停辦或停辦屆滿未改」（評鑑丙丁等未改善），不算命令停辦，比對前先拿掉。
+CHILD_ARTICLE = re.compile(r"權益保障法第\s*(\d+)\s*條(?:第\s*(\d+)\s*項)?")
+CHILD_EVAL_PHRASE = re.compile(r"拒不遵從停辦或停辦屆滿未改(?:善)?")
+CHILD_VIOLATION = re.compile(r"：([^）]+)）")
+
+
+def child_welfare_level(content: str, reason: str, law: str) -> tuple[str, str]:
+    m = CHILD_ARTICLE.search(law or "")
+    article, para = (int(m.group(1)), int(m.group(2) or 0)) if m else (0, 0)
+    detail = CHILD_VIOLATION.search(law or "")
+    what = detail.group(1).strip() if detail else ""
+    if article == 107:
+        return MAJOR, f"{what or '虐待、妨害兒少身心健康或設施不安全'}（兒少權益法第 107 條）"
+    if article == 108 and para == 2:
+        return MAJOR, "兒少福利機構被廢止設立許可"
+    if "停辦" in CHILD_EVAL_PHRASE.sub("", f"{content}\n{reason}"):
+        return MAJOR, "兒少福利機構被命令停辦"
+    return GENERAL, ""
+
+
 def fundraising_notes(content: str, reason: str) -> list[str]:
     text = f"{content}\n{reason}"
     return [label for label, field, rx in FUNDRAISING_MAJOR if re.search(rx, content if field == "content" else text)]
@@ -114,6 +136,8 @@ def classify(category: str, content: str = "", reason: str = "", fine_text: str 
         return MAJOR, suspension_note(content)
     if category == "subsidy_stop":  # LK-67：薪資未全額給付、薪資回捐被停止補助，一律重大
         return MAJOR, subsidy_stop_note(content)
+    if category == "child_welfare":
+        return child_welfare_level(content, reason, law)
     if category == "fundraising":
         notes = fundraising_notes(content, reason)
         return (MAJOR, "、".join(notes)) if notes else (GENERAL, "")

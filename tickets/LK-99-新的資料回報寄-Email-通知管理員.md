@@ -1,13 +1,13 @@
 ---
 id: LK-99
 title: 新的資料回報寄 Email 通知管理員
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成        # 待開發 | 開發中 | 完成 | 作廢
 roles: [管理員]
 owner: claude-cc-LK-99
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-05
 ---
 
 <!-- roles 誰使用：填這個產品的角色，例 顧客 / 店員 / 管理員（清單見 docs/SPEC.md〈產品概述〉；可多個，未填 ticket-lint 會擋）；owner 動工時填；depends 填要用到哪幾張票的程式才做得出來／測得了（例：[AMY-03]，不是「主題相關」；做法見 tickets/README.md〈相依的票〉）；spec 換成這個功能在 SPEC 的章節錨點（SPEC 本身等合流 stage 那一次才寫，開票時不動它） -->
@@ -47,7 +47,7 @@ LK-96 走組織負責人更正流程時發現：前台「資料有誤回報」�
 
 - [x] 後端測試：有設定時寄一封、內容含組織／內文／頁面網址／後台連結；聯絡方式是 Email 才有 Reply-To；陷阱欄、沒設定都不寄；SMTP 失敗回報照存（community 29 個測試通過）
 - [x] W1 原有 DataReportTests 在「有設定寄信」下整組再跑一次都通過（DataReportNotifyTests 繼承）
-- [ ] prod：使用者在 .env 填好 SMTP 與收件人、`docker compose up -d` 後送一筆測試回報，信箱收到信、連結能進後台
+- [x] prod：使用者在 .env 填好 SMTP 與收件人、`docker compose up -d` 後送一筆測試回報，信箱收到信、連結能進後台（2026-12-05 agent 從均一 72818419 組織頁送標明「LK-99 測試」的回報，約 10 秒收到「[NPOFile] 新的資料回報：資料有錯｜財團法人均一平台教育基金會」，含頁面網址與後台連結 /admin/community/datareport/2/change/）
 
 ## 邊界（明確不做什麼）
 
