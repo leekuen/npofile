@@ -74,3 +74,14 @@ class RereadTests(TestCase):
         self.assertIn("要重讀的年度：1 個（1 個組織）", out.getvalue())
         with mock.patch("crawling.orgsite_targets.extractor", return_value=None), self.assertRaises(CommandError):
             call_command("reread_financials", stdout=StringIO())
+
+    def test_orgsite_year_matched_by_record_name(self):
+        """官網爬的年度記的來源是「組織官網」（記錄名稱），不是來源名稱「組織官網（年報與財務報告）」。"""
+        from crawling.ingest import record_source_name
+        site = CrawlerSource.objects.get(key="orgsite")
+        CrawlerSource.objects.filter(pk=site.pk).update(auto_approve=True)
+        FinancialYear.objects.filter(pk=self.fy.pk).update(method=M.AI, source_name=record_source_name(site))
+        self.assertNotEqual(record_source_name(site), site.name)
+        self.assertEqual(self.run_reread()["found"], 1)
+        self.fy.refresh_from_db()
+        self.assertEqual(self.fy.personnel_expenses, 17_806_166)
