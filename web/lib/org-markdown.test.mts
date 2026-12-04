@@ -46,8 +46,8 @@ test("Markdown 版有標題、摘要、各節表格與引用建議", () => {
 
 test("沒有裁罰時寫一句話", () => {
   const md = orgMarkdown({ ...org, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
-  assert.match(md, /## 裁罰紀錄\n\n本站查的 6 個裁罰來源沒有近 5 年重大或一般紀錄（查了哪些來源見\[資料從哪來\]\(https:\/\/x\/about#sources\)）。/);
+  assert.match(md, /## 裁罰紀錄\n\n本站查的 7 個裁罰來源沒有近 5 年重大或一般紀錄（查了哪些來源見\[資料從哪來\]\(https:\/\/x\/about#sources\)）。/);
   // LK-183：沒資料的組織
   const empty = orgMarkdown({ ...org, has_data: false, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
-  assert.match(empty, /## 裁罰紀錄\n\n本站查的 6 個裁罰來源都沒有找到紀錄/);
+  assert.match(empty, /## 裁罰紀錄\n\n本站查的 7 個裁罰來源都沒有找到紀錄/);
 });
