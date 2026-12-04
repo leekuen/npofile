@@ -22,7 +22,7 @@ from npofile_crawler.items import Item
 from orgs import period
 from orgs.models import FinancialYear
 
-from .ingest import run_source
+from .ingest import record_source_name, run_source
 from .models import CrawlerSource, CrawlRecord
 
 log = logging.getLogger(__name__)
@@ -54,7 +54,9 @@ def _external_id(source: CrawlerSource, fy: FinancialYear) -> str:
 
 def reread(extractor, limit: int | None = None, ubns: list[str] | None = None, client=None, out=print) -> dict:
     """回傳 {"read": 讀了幾份, "found": 有讀出數字的份數, "runs": [CrawlRun…]}。"""
+    # 年度財務記的是來源的「記錄名稱」（例：官網爬的記「組織官網」），不一定等於來源名稱
     sources = {s.name: s for s in CrawlerSource.objects.all()}
+    sources.update({record_source_name(s): s for s in sources.values()})
     items: dict[str, list[Item]] = defaultdict(list)
     read = found = 0
     own = client is None
@@ -83,6 +85,5 @@ def reread(extractor, limit: int | None = None, ubns: list[str] | None = None, c
     finally:
         if own:
             client.close()
-    by_key = {s.key: s for s in sources.values()}
-    runs = [run_source(by_key[key], items=rows) for key, rows in items.items()]
+    runs = [run_source(CrawlerSource.objects.get(key=key), items=rows) for key, rows in items.items()]
     return {"read": read, "found": found, "runs": runs}
