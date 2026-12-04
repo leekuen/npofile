@@ -162,6 +162,33 @@ class ReadTests(TestCase):
         self.assertEqual(urls, [f"{SITE}/files/{YEAR}fin.pdf", f"{SITE}/files/{YEAR}work.pdf"])  # 網頁本身不收
         self.assertEqual(sub.found, 2)
 
+    def test_work_submission_still_reads_split_income_statement(self):
+        """LK-214：組織選「工作」，那一頁有拆開的財報檔照樣讀數字——挑收支表；同一份讀過就不再讀。"""
+        page = f"{SITE}/articles/3174"
+        html = (f'<html><head><title>{YEAR}年度工作報告與財務報告</title></head><body>'
+                f'<a href="/files/{YEAR}-net.pdf">{YEAR}年度淨值變動決算表</a>'
+                f'<a href="/files/{YEAR}-bs.pdf">{YEAR}年度資產負債表</a>'
+                f'<a href="/files/{YEAR}-ie.pdf">{YEAR}年度收支營運決算表</a>'
+                f'<a href="/files/{YEAR}-work.pdf">{YEAR}年度工作報告</a></body></html>')
+        calls = []
+
+        def extractor(pdf, year, title):
+            calls.append(title)
+            return {"year": year, "total_revenue": 24_372_487, "total_expenses": 32_122_819}
+
+        self.submit(page, kind="work")
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4"):
+            self.run_queue({page: ("text/html", html)})
+            self.assertEqual(calls, [f"{YEAR}年度收支營運決算表"])
+            fin = CrawlRecord.objects.get(kind="financial")
+            self.assertEqual((fin.status, fin.payload["document_url"], fin.payload["total_expenses"]),
+                             ("pending", f"{SITE}/files/{YEAR}-ie.pdf", 32_122_819))
+
+            self.submit(page, kind="work")  # 再送一次：那份讀過了，不再花一次讀
+            self.run_queue({page: ("text/html", html)})
+            self.assertEqual(len(calls), 1)
+
     def test_web_report_page_itself(self):
         page = f"{SITE}/{YEAR}-impact"
         html = f"<html><head><title>{YEAR}年度影響力報告｜測試基金會</title></head><body>服務了 300 人</body></html>"
