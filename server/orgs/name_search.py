@@ -84,11 +84,28 @@ def alias_exact(q: str) -> Exists:
     return Exists(_alias_rows().filter(name_key=name_key(q)))
 
 
+MAX_WORDS = 5
+
+
+def words_of(q: str) -> list[str]:
+    """用空白（含全形空白）分開的詞，拿掉標點後還有字的才算，最多 5 個（LK-212）。只有一個詞回空清單。"""
+    words = [w for w in re.split(r"\s+", q.strip()) if name_key(w)]
+    return words[:MAX_WORDS] if len(words) >= 2 else []
+
+
 def search(qs: QuerySet, q: str) -> QuerySet:
     """組織搜尋（查資料庫與公開 API 共用）：名稱或別名含 q（比對寫法），或統編符合 ubn_q；加上 alias_exact 註記。
-    q 拿掉標點後什麼都不剩（例：只打「-」）就不比名稱。"""
+    q 拿掉標點後什麼都不剩（例：只打「-」）就不比名稱。
+
+    多個詞（LK-212）：用空白分開的每個詞都出現在名稱或別名裡也算，不必連在一起、不管順序——
+    「家扶 臺中」找得到「臺中市…家扶…」。整串黏起來包含的（「世界 展望」→ 世界展望）照舊算。"""
     key = name_key(q)
     cond = (Q(name_key__contains=key) | alias_contains(q)) if key else Q(pk__in=[])
+    if not digits_of(q) and (words := words_of(q)):  # 「9480 0552」是統編，不拆詞
+        every = Q()
+        for w in words:
+            every &= Q(name_key__contains=name_key(w)) | alias_contains(w)
+        cond |= every
     if (by_ubn := ubn_q(q)) is not None:
         cond |= by_ubn
     return qs.filter(cond).annotate(alias_exact=alias_exact(q))
