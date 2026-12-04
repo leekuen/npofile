@@ -25,7 +25,8 @@ ANON_RE = re.compile(
 COMPANY_RE = re.compile(r"公司|企業社|商行|商號|工作室|銀行|實業|事務所|診所|藥局|有限|股份|保險|證券|行號")
 GROUP_RE = re.compile(
     r"基金會|協會|學會|公會|扶輪社|獅子會|同濟會|青商會|教會|寺|宮|廟|禪|佛堂|功德會|學校|國小|國中|高中|高工|高商|大學|幼兒園|"
-    r"社區發展|里辦公處|聯誼會|校友會|合作社|農會|漁會|醫院|小學|中學|實驗教育"
+    r"社區發展|里辦公處|聯誼會|校友會|合作社|農會|漁會|醫院|小學|中學|實驗教育|"
+    r"總會|展望會|促進會|聯合會"  # 「高雄市慈善團體聯合總會」「台灣世界展望會」「藥學生聯合會」（LK-111）
 )
 COMPANY_EN_RE = re.compile(
     r"\b(plc|inc|ltd|llc|corp|corporation|company|co\.|holdings|limited|gmbh|bank|bhd|pte)\b", re.IGNORECASE

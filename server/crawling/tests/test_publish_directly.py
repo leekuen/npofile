@@ -61,7 +61,8 @@ class DirectPublishTests(TestCase):
         self.source = CrawlerSource.objects.get(key="orgsite")
 
     def test_every_source_publishes_directly(self):
-        self.assertFalse(CrawlerSource.objects.filter(auto_approve=False).exists())
+        # LK-173 監察院案件例外：一律待審核（always_review），其餘來源都直接上架
+        self.assertEqual(list(CrawlerSource.objects.filter(auto_approve=False).values_list("key", flat=True)), ["control_yuan"])
 
     def test_good_numbers_and_documents_go_live(self):
         run = run_source(self.source, items=[fin(113), doc(113)])

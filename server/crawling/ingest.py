@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
-from npofile_crawler import judicial, labor, orgsite
+from npofile_crawler import child_welfare, control_yuan, judicial, labor, orgsite
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -47,6 +47,8 @@ from orgs.models import (
     OrgLogo,
     OrgMission,
     OrgProgram,
+    CareEvaluation,
+    ControlYuanCase,
     CourtRegistration,
     Penalty,
     Project,
@@ -65,7 +67,8 @@ BATCH = 500
 STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
-              "mission": 13, "impact": 14, "logo": 15, "website": 16, "relief": 17, "partner": 18, "monthly_donations": 19}
+              "mission": 13, "impact": 14, "logo": 15, "website": 16, "relief": 17, "partner": 18, "monthly_donations": 19,
+              "cy_case": 20, "care_eval": 21}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "authority", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -97,7 +100,7 @@ def ensure_sources() -> None:
     for s in SOURCES.values():
         CrawlerSource.objects.get_or_create(
             key=s.key,
-            defaults={"name": s.name, "url": s.url, "auto_approve": True, "description": s.description,
+            defaults={"name": s.name, "url": s.url, "auto_approve": not s.always_review, "description": s.description,
                       "max_minutes": DEFAULT_MINUTES.get(s.key, 0)},
         )
 
@@ -175,6 +178,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values["since_date"] = since_last_success(source)
                     if "listed" in src.options:
                         values["listed"] = [0]
+                    if "stats" in src.options:  # 監察院案件（LK-173）：列表、候選、下載、對到幾案，寫進執行紀錄
+                        values["stats"] = control_yuan.Stats()
                     if "skipped" in src.options:  # 讀不到、略過的檔（例：下載到機器人驗證頁），原因寫進執行紀錄（LK-109）
                         values["skipped"] = []
                     if "seen_regs" in src.options:
@@ -230,6 +235,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
             store()
             if skipped:
                 run.note = "；".join(x for x in (run.note, f"跳過 {skipped} 筆（提案者不是收錄的組織）") if x)[:300]
+            if values.get("stats") is not None:
+                run.note = "；".join(x for x in (run.note, values["stats"].note()) if x)[:300]
             if values.get("skipped"):
                 run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key == "orgsite" and (note := orgsite_targets.skipped_note(values)):
@@ -279,7 +286,9 @@ def penalty_category(source_name: str, data: dict) -> str:
 
 
 # 不影響揭露層級與分類的資料：存了不用重算
-NO_SCORE_KINDS = {"court_reg", "logo"}  # 標誌（LK-68）不影響指數與分類
+NO_SCORE_KINDS = {"court_reg", "logo", "cy_case", "care_eval"}  # 標誌（LK-68）、監察院案件（LK-173，不算裁罰）、兒少安置機構評鑑（LK-174）不影響指數與分類
+# 對不到組織也照存、不算失敗的（法院公告 LK-31、兒少安置機構評鑑 LK-174）；跟名冊類不同的是有對到就掛在組織上
+ORG_OPTIONAL_KINDS = {"court_reg", "care_eval"}
 
 
 def court_registration_options() -> dict:
@@ -352,7 +361,8 @@ def _store_batch(source: CrawlerSource, run: CrawlRun, batch: list[Item], known:
     CrawlRecord.objects.bulk_create(fresh, ignore_conflicts=True)
     saved = list(CrawlRecord.objects.filter(source=source, run=run, content_hash__in=[r.content_hash for r in fresh]))
     run.created += len(saved)
-    if source.auto_approve:
+    src = SOURCES.get(source.key)
+    if source.auto_approve and not (src and src.always_review):  # 監察院案件（LK-173）：一律待審核
         # 統編空白＝名稱對不上組織（LK-29 勞動局處分）：不上架，留在審核清單等管理員指定組織或退回
         matched = [r for r in saved if r.ubn or r.kind in NO_SCORE_KINDS or r.kind in ORGLESS_KINDS]  # 法院公告、名冊對不到也照存（LK-31、LK-32）
         matched = hold_failed_checks(matched)  # LK-61：程式／AI 讀的數字自己對帳，對不上的留給管理員
@@ -434,9 +444,11 @@ def _apply_records(records: list[CrawlRecord], status: str, user) -> tuple[int, 
     ok = failed = 0
     for rec in records:
         org = orgs.get(rec.ubn) if rec.ubn else None
-        if rec.kind == "court_reg" or rec.kind in ORGLESS_KINDS:  # 對不到組織也照存（法院公告 LK-31、名冊 LK-32），不算失敗
+        if rec.kind in ORG_OPTIONAL_KINDS or rec.kind in ORGLESS_KINDS:  # 對不到組織也照存（法院公告 LK-31、名冊 LK-32），不算失敗
             if rec.kind == "court_reg":
                 _apply_court_registration(rec, org, record_source_name(sources[rec.source_id]))
+            elif rec.kind == "care_eval":
+                _apply_care_evaluation(rec, org, record_source_name(sources[rec.source_id]))
             elif rec.kind == "relief":
                 _apply_relief(rec, record_source_name(sources[rec.source_id]))
             else:
@@ -448,6 +460,9 @@ def _apply_records(records: list[CrawlRecord], status: str, user) -> tuple[int, 
             ok += 1
         elif not rec.ubn:
             rec.review_note = "名稱對不上組織：先在「對應組織」指定是哪個組織再核准；不是收錄的組織就退回"
+            failed += 1
+        elif rec.kind == "cy_case" and (rec.payload or {}).get("event_category") not in ControlYuanCase.EventCategory.values:
+            rec.review_note = "監察院案件要先在審核頁挑「事件類別」再核准（不是事件發生地就退回）"
             failed += 1
         elif org is None:
             rec.review_note = "找不到這個統一編號的組織，請先核准該組織的基本資料"
@@ -617,6 +632,8 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_website(rec, org)
     elif rec.kind == "partner":
         _apply_partner(rec, org, source_name)
+    elif rec.kind == "cy_case":
+        _apply_cy_case(rec, org, source_name)
 
 
 REPORT_KINDS = (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK)
@@ -743,6 +760,29 @@ def _relief_donor(d: dict) -> Donor:
         donor.ubn = ubn
         donor.save(update_fields=["ubn"])
     return donor
+
+
+def _apply_cy_case(rec: CrawlRecord, org: Organization, source_name: str) -> None:
+    """監察院案件（LK-173）：管理員核准（已挑事件類別）→ 組織頁「監察院案件」一筆。同組織同案號的再核准就更新。
+    不是裁罰：不建 Penalty，也不影響揭露層級（cy_case 在 NO_SCORE_KINDS）。"""
+    d = rec.payload
+    types = ControlYuanCase.CaseType.values
+    ControlYuanCase.objects.update_or_create(
+        organization=org, case_no=(d.get("case_no") or "")[:40],
+        defaults={
+            "case_type": d.get("case_type") if d.get("case_type") in types else ControlYuanCase.CaseType.INVESTIGATION,
+            "decided_on": _date(d.get("decided_on")),
+            "respondent": (d.get("respondent") or "")[:200],
+            "event_category": d["event_category"],
+            "facility_name": (d.get("org_name") or "")[:200],
+            "mention": ControlYuanCase.Mention.BODY if d.get("location") == "body" else ControlYuanCase.Mention.SUMMARY,
+            "pdf_url": d.get("pdf_url") or "",
+            "page_url": d.get("page_url") or "",
+            "status": ControlYuanCase.Status.PUBLISHED,
+            "source_name": source_name,
+            "reviewed_at": timezone.now(),
+        },
+    )
 
 
 def _apply_relief(rec: CrawlRecord, source_name: str) -> None:
@@ -1154,6 +1194,8 @@ def _penalty_hit(matcher: OrgMatcher, d: dict):
     hit = matcher.match(name) if name else None
     if hit is None and (op := labor.operator_name(name)):
         hit = matcher.match(op)
+    if hit is None and (parent := child_welfare.parent_name(name)):  # 兒少機構「某某團契附設…」歸母法人（LK-172）
+        hit = matcher.match(parent)
     return hit
 
 
@@ -1327,3 +1369,24 @@ def _apply_court_registration(rec: CrawlRecord, org: Organization | None, source
         if not reg.org_manual and org is not None:
             reg.organization = org
         reg.save()
+
+
+CARE_EVAL_FIELDS = ("seq", "grade", "recheck", "recheck_passed", "note", "city", "authority", "file_url")
+
+
+def _apply_care_evaluation(rec: CrawlRecord, org: Organization | None, source_name: str) -> None:
+    """兒少安置機構評鑑（LK-174）：同一筆＝年度＋機構名稱；管理員指定過組織的不改組織。只寫這張表，不碰裁罰與揭露指數。"""
+    d = rec.payload
+    values = {f: d.get(f) for f in CARE_EVAL_FIELDS}
+    for f, size in (("note", 100), ("city", 10), ("authority", 50), ("file_url", 500)):
+        values[f] = (values[f] or "")[:size]
+    values.update(source_name=source_name, source_url=rec.source_url)
+    ev, created = CareEvaluation.objects.get_or_create(
+        year=d["year"], name=d["name"][:200], defaults={**values, "organization": org},
+    )
+    if not created:
+        for k, v in values.items():
+            setattr(ev, k, v)
+        if not ev.org_manual:
+            ev.organization = org
+        ev.save()

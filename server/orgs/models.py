@@ -467,6 +467,7 @@ class Penalty(SourceMixin):
         ENVIRONMENT = "environment", "環境保護"
         PROCUREMENT = "procurement", "政府採購停權"
         SUBSIDY_STOP = "subsidy_stop", "社福補助停止"  # LK-67
+        CHILD_WELFARE = "child_welfare", "兒少權益"  # LK-172
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="penalties", verbose_name="組織")
     external_id = models.CharField("來源編號", max_length=50, blank=True)
@@ -689,6 +690,51 @@ class CourtRegistration(models.Model):
 
     def __str__(self):
         return f"{self.posted_on or '日期不明'} {self.court} {self.name} {self.get_case_type_display()}"
+
+
+class CareEvaluation(models.Model):
+    """兒少安置及教養機構評鑑結果（LK-174）：主管機關依兒少權益法第 84 條定期評鑑、公布的等第，一個年度一家一筆（年度＋機構名稱）。
+
+    只當參考資訊顯示在組織頁：丙、丁等不是裁罰、不進揭露指數（不寫進 Penalty，scoring 不讀這張表）。
+    名單沒有統編：機構名稱或「某某附設」的某某跟組織名稱完全相同才自動對到；附設機構對到母法人。
+    對不到的也存（organization 空白、前台不顯示），後台可手動指定；指定過的重新匯入不會改掉。"""
+
+    class Grade(models.TextChoices):
+        EXCELLENT = "優", "優等"
+        A = "甲", "甲等"
+        B = "乙", "乙等"
+        C = "丙", "丙等"
+        D = "丁", "丁等"
+
+    organization = models.ForeignKey(
+        Organization, on_delete=models.SET_NULL, null=True, blank=True, related_name="care_evaluations",
+        verbose_name="組織",
+    )
+    org_manual = models.BooleanField(
+        "組織由管理員指定", default=False, help_text="管理員指定（或清掉）過組織就會勾起；重新匯入不會改掉。"
+    )
+    year = models.PositiveSmallIntegerField("評鑑年度（民國）", db_index=True)
+    seq = models.PositiveSmallIntegerField("來源上的序號")
+    name = models.CharField("機構名稱", max_length=200, db_index=True)
+    grade = models.CharField("等第", max_length=1, choices=Grade.choices)
+    recheck = models.BooleanField("有複評", null=True, blank=True, help_text="來源沒寫是空白。")
+    recheck_passed = models.BooleanField("複評通過", null=True, blank=True)
+    note = models.CharField("等第說明", max_length=100, blank=True, help_text="來源等第後面括號裡的說明，例：106年臺北市自行辦理。")
+    city = models.CharField("所在縣市", max_length=10, blank=True)
+    authority = models.CharField("主管機關", max_length=50, blank=True)
+    source_name = models.CharField("來源名稱", max_length=100, blank=True)
+    source_url = HttpURLField("公告網址", max_length=500, blank=True)
+    file_url = HttpURLField("結果檔案網址", max_length=500, blank=True)
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "兒少安置機構評鑑"
+        verbose_name_plural = "兒少安置機構評鑑"
+        ordering = ["-year", "seq"]
+        constraints = [models.UniqueConstraint(fields=["year", "name"], name="uniq_care_evaluation")]
+
+    def __str__(self):
+        return f"{self.year} 年度 {self.name} {self.grade}"
 
 
 class RegistryEntry(SourceMixin):
@@ -1066,3 +1112,59 @@ class OrgPartner(models.Model):
 
     def __str__(self):
         return f"{self.organization_id} {self.display_name}"
+
+
+class ControlYuanCase(models.Model):
+    """監察院案件（LK-173）：監察院就兒少安置機構發生的事件糾正主管機關、或調查報告寫到這間機構。
+
+    主詞是監察院、對象是主管機關（被糾正機關），組織是事件發生地——**不是裁罰**：不進 Penalty、不影響揭露層級與裁罰分級。
+    爬蟲找到的候選一律先進審核佇列（爬蟲資料 kind=cy_case），管理員確認機構是事件發生地、挑好事件類別、核准後才建這一筆。
+    案由與案文原文不存（常有人名、姓氏），只存結構化欄位；原文看 PDF 連結。"""
+
+    class CaseType(models.TextChoices):
+        CORRECTION = "correction", "糾正"
+        INVESTIGATION = "investigation", "調查"
+        IMPEACHMENT = "impeachment", "彈劾"
+
+    class EventCategory(models.TextChoices):
+        SEXUAL = "sexual", "性侵／性騷擾"
+        ABUSE = "abuse", "不當管教／虐待"
+        UNREPORTED = "unreported", "未依法通報"
+        SUPERVISION = "supervision", "督導不周"
+        OTHER = "other", "其他"
+
+    class Mention(models.TextChoices):
+        SUMMARY = "summary", "案由"
+        BODY = "body", "只在案文"
+
+    class Status(models.TextChoices):
+        PUBLISHED = "published", "已上架"
+        HIDDEN = "hidden", "已下架"
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="control_yuan_cases",
+                                     verbose_name="對到的組織")
+    case_no = models.CharField("案號", max_length=40, help_text="例：114社正0010、111社調0002。")
+    case_type = models.CharField("案件類型", max_length=15, choices=CaseType.choices)
+    decided_on = models.DateField("審議日期", null=True, blank=True)
+    respondent = models.CharField("被糾正機關", max_length=200, blank=True,
+                                  help_text="糾正案文「壹、被糾正機關」寫的機關；調查報告、彈劾案沒有這一項。")
+    event_category = models.CharField("事件類別", max_length=15, choices=EventCategory.choices)
+    facility_name = models.CharField("案文裡的機構名稱", max_length=200, blank=True)
+    mention = models.CharField("提及位置", max_length=10, choices=Mention.choices, default=Mention.SUMMARY,
+                               help_text="「只在案文」的前台標「調查報告提及」。")
+    pdf_url = HttpURLField("原文 PDF", max_length=500, blank=True)
+    page_url = HttpURLField("監察院網頁", max_length=500, blank=True)
+    status = models.CharField("審核狀態", max_length=10, choices=Status.choices, default=Status.PUBLISHED, db_index=True,
+                              help_text="核准後是「已上架」；改成「已下架」前台就不顯示（不用刪）。")
+    source_name = models.CharField("來源名稱", max_length=100, blank=True)
+    reviewed_at = models.DateTimeField("核准時間", null=True, blank=True)
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "監察院案件"
+        verbose_name_plural = "監察院案件"
+        ordering = ["-decided_on", "-id"]
+        constraints = [models.UniqueConstraint(fields=["organization", "case_no"], name="uniq_control_yuan_case")]
+
+    def __str__(self):
+        return f"{self.case_no} {self.get_case_type_display()}（{self.organization_id}）"

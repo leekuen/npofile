@@ -10,6 +10,8 @@ from . import mission as org_mission
 
 from .models import (
     AnnualFundraising,
+    CareEvaluation,
+    ControlYuanCase,
     CourtRegistration,
     Donation,
     DonationCode,
@@ -112,7 +114,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
 
 class PenaltySerializer(serializers.ModelSerializer):
-    # 類別存在資料表（LK-36）：fundraising 公益勸募／labor 勞動法令／environment 環境保護／procurement 政府採購停權／subsidy_stop 社福補助停止（LK-67）
+    # 類別存在資料表（LK-36）：fundraising 公益勸募／labor 勞動法令／environment 環境保護／procurement 政府採購停權／subsidy_stop 社福補助停止（LK-67）／child_welfare 兒少權益（LK-172）
     # 等級（LK-57）：major／general／minor；shown＝組織頁直接顯示（任何時期重大＋近 5 年一般），其餘收在「其他紀錄」
     shown = serializers.SerializerMethodField()
 
@@ -127,6 +129,21 @@ class PenaltySerializer(serializers.ModelSerializer):
         if obj.level == Penalty.Level.MAJOR:
             return True
         return obj.level == Penalty.Level.GENERAL and obj.decided_on is not None and obj.decided_on >= scoring.five_years_ago()
+
+
+class ControlYuanCaseSerializer(serializers.ModelSerializer):
+    """監察院案件（LK-173）：管理員核准、上架中的才給。不是裁罰；主詞是監察院、對象是被糾正機關（主管機關）。
+    mention＝summary（案由寫到這間機構）｜body（只在案文，前台標「調查報告提及」）。"""
+
+    case_type_label = serializers.CharField(source="get_case_type_display")
+    event_category_label = serializers.CharField(source="get_event_category_display")
+
+    class Meta:
+        model = ControlYuanCase
+        fields = (
+            "id", "case_no", "case_type", "case_type_label", "decided_on", "respondent", "event_category",
+            "event_category_label", "facility_name", "mention", "pdf_url", "page_url",
+        )
 
 
 class GrantSerializer(serializers.ModelSerializer):
@@ -163,6 +180,20 @@ class CourtRegistrationSerializer(serializers.ModelSerializer):
         fields = (
             "id", "posted_on", "registered_on", "court", "case_no", "reg_no", "category", "category_label",
             "case_type", "case_label", "property_total", "change_items", "source_name", "source_url",
+        )
+
+
+class CareEvaluationSerializer(serializers.ModelSerializer):
+    """兒少安置機構評鑑（LK-174）：主管機關公告的等第，只當參考資訊（不是裁罰、不影響揭露指數）。
+    name 是評鑑名單上的機構名稱（附設機構跟組織名稱不同）。"""
+
+    grade_label = serializers.CharField(source="get_grade_display")
+
+    class Meta:
+        model = CareEvaluation
+        fields = (
+            "year", "name", "grade", "grade_label", "recheck", "recheck_passed", "note", "authority",
+            "source_name", "source_url", "file_url",
         )
 
 
@@ -227,10 +258,14 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     documents = OrgDocumentSerializer(many=True)
     projects = ProjectSerializer(many=True)
     penalties = PenaltySerializer(many=True)
+    # 監察院案件（LK-173）：只給已上架的（views 預先載入時就篩好）；不算進裁罰筆數與分級
+    control_yuan_cases = ControlYuanCaseSerializer(many=True)
     grants = serializers.SerializerMethodField()
     donation_trend = serializers.SerializerMethodField()
     court_registrations = CourtRegistrationSerializer(many=True)
     court_dissolution = serializers.SerializerMethodField()
+    # 兒少安置機構評鑑（LK-174）：新到舊；沒有是空陣列
+    care_evaluations = CareEvaluationSerializer(many=True)
     registries = RegistryEntrySerializer(source="registry_entries", many=True)
     donation_codes = serializers.SerializerMethodField()
     donations = serializers.SerializerMethodField()
@@ -265,7 +300,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "ubn", "name", "org_type", "representative", "registered_address", "contact_address", "phone",
             "website", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
-            "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
+            "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
             "spending", "mission", "impact", "partners", "news", "news_gifts", "updates", "logo", "photos", "site_unreadable", "updated_at", "has_data",
         )

@@ -12,6 +12,8 @@ import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES, noPenaltyText, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type {
+  CareEvaluation,
+  ControlYuanCase,
   CourtRegistration,
   Grant,
   OrgDetail,
@@ -57,7 +59,7 @@ import { SocialLinks } from "./org-updates";
 import { CiteCopy } from "./cite-copy";
 import { PenaltyNote } from "./disclaimer-note";
 import { PenaltyLevelTag } from "./penalty-level";
-import { Card, EmptyState, ErrorBox, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
+import { Card, EmptyState, ErrorBox, SectionHeading, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
 
 // 基本資料改放右側欄（LK-11），分頁只留資料；舊連結 ?tab=basic 會落到預設分頁。
 // LK-77 參照 Candid 組織頁的 Summary：預設分頁改成「總覽」，每一區給一小段、再連到完整的分頁
@@ -122,7 +124,12 @@ export async function OrgDetailView({
     projects: { count: org.projects.length ? formatNumber(org.projects.length) : null, dim: !org.projects.length },
     grants: { count: null, dim: !org.grants.length },
     // 只數直接顯示的（LK-57），輕微不算
-    penalties: { count: org.penalty_count_5y ? formatNumber(org.penalty_count_5y) : null, alert: true, dim: !org.penalties.length },
+    // 監察院案件（LK-173）不算裁罰、不算進筆數；只有它時分頁不變淡
+    penalties: {
+      count: org.penalty_count_5y ? formatNumber(org.penalty_count_5y) : null,
+      alert: true,
+      dim: !org.penalties.length && !org.control_yuan_cases?.length,
+    },
   };
 
   return (
@@ -631,6 +638,58 @@ function CourtRegistrationsCard({ regs }: { regs: CourtRegistration[] }) {
       </summary>
       <div className="mt-1 pb-1">
         <CourtRegistrationsBody regs={regs} />
+      </div>
+    </details>
+  );
+}
+
+function careRecheckText(e: CareEvaluation) {
+  if (!e.recheck) return "";
+  return e.recheck_passed ? "複評通過" : "複評未通過";
+}
+
+/** 兒少安置機構評鑑（LK-174）：主管機關的評鑑等第只是參考資訊——不是裁罰、不影響揭露層級，所以放總覽、不放裁罰分頁。
+ * 有資料才出現；收起時標題列就看得到最近一個年度的等第（附設好幾家的寫家數） */
+function CareEvaluationsCard({ evals, orgName }: { evals: CareEvaluation[]; orgName: string }) {
+  if (evals.length === 0) return null;
+  const latestYear = evals[0].year;
+  const latest = evals.filter((e) => e.year === latestYear);
+  const headline =
+    latest.length === 1 ? `${latestYear} 年度 ${latest[0].grade_label}` : `${latestYear} 年度 ${latest.length} 家機構`;
+  return (
+    <details className="group surface px-4 py-3 sm:px-5">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-display font-bold text-ink-900">
+        <span>
+          兒少安置機構評鑑
+          <span className="ml-2 text-sm font-normal text-ink-600">{headline}</span>
+        </span>
+        <span aria-hidden className="text-ink-500 transition-transform group-open:rotate-90">
+          ›
+        </span>
+      </summary>
+      <div className="mt-1 pb-1">
+        <ul className="mt-3 space-y-2 text-sm">
+          {evals.map((e) => (
+            <li key={`${e.year}-${e.name}`} className="border-t border-ink-100 pt-2 first:border-t-0 first:pt-0">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <span className="font-medium text-ink-900">
+                  {e.year} 年度：{e.grade_label}
+                  {careRecheckText(e) && <span className="ml-1 font-normal text-ink-700">（{careRecheckText(e)}）</span>}
+                </span>
+                {e.source_url && (
+                  <TextLink href={e.source_url} className="text-xs">
+                    {e.file_url.endsWith(".csv") ? "開放資料" : "衛福部公告"}
+                  </TextLink>
+                )}
+              </p>
+              {e.name !== orgName && <p className="text-xs text-ink-600">{e.name}</p>}
+              {e.note && <p className="text-xs text-ink-600">{e.note}</p>}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 border-t border-ink-100 pt-3 text-xs leading-relaxed text-ink-600">
+          衛福部與地方政府依兒少權益法定期評鑑兒少安置及教養機構，等第由高到低為優、甲、乙、丙、丁。這是評鑑結果，不是裁罰。
+        </p>
       </div>
     </details>
   );
@@ -1414,6 +1473,18 @@ function GrantsTab({ grants }: { grants: Grant[] }) {
 }
 
 function PenaltiesTab({ org }: { org: OrgDetail }) {
+  const cases = org.control_yuan_cases ?? [];
+  if (!cases.length) return <PenaltyList org={org} />;
+  // 監察院案件（LK-173）：放在裁罰列表下方、用分隔線與自己的標題隔開，不算裁罰
+  return (
+    <div className="space-y-8">
+      <PenaltyList org={org} />
+      <ControlYuanSection cases={cases} />
+    </div>
+  );
+}
+
+function PenaltyList({ org }: { org: OrgDetail }) {
   if (org.penalties.length === 0) {
     return (
       // LK-183：查不到不等於沒有，寫出查了哪些來源
@@ -1501,6 +1572,70 @@ function PenaltyCard({ p }: { p: Penalty }) {
       <p className="mt-3">
         <SourceNote name={p.source_name} url={p.source_url} />
       </p>
+    </Card>
+  );
+}
+
+/** 監察院案件（LK-173）：主詞是監察院、對象是主管機關（被糾正機關），組織是事件發生地。 */
+function ControlYuanSection({ cases }: { cases: ControlYuanCase[] }) {
+  return (
+    <section aria-labelledby="control-yuan-title" className="space-y-3 border-t border-ink-200 pt-6">
+      <SectionHeading id="control-yuan-title">監察院案件</SectionHeading>
+      <p className="text-sm text-ink-700">
+        監察院就這間機構發生的事件糾正或調查主管機關。糾正對象是主管機關，不等於法院認定機構違法；不算裁罰，也不影響上面的分級。
+      </p>
+      <ul className="space-y-3">
+        {cases.map((c) => (
+          <li key={c.id}>
+            <ControlYuanCard c={c} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const TAG = "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset";
+
+function ControlYuanCard({ c }: { c: ControlYuanCase }) {
+  const subject =
+    c.case_type === "correction"
+      ? "監察院就這間機構發生的事件，糾正主管機關"
+      : c.case_type === "impeachment"
+        ? "監察院就這間機構發生的事件提案彈劾"
+        : "監察院調查報告寫到這間機構";
+  return (
+    <Card className="border-l-4 border-l-ink-300">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={`${TAG} bg-ink-100 text-ink-800 ring-ink-500/30`}>{c.case_type_label}</span>
+        <span className={`${TAG} bg-ink-100 text-ink-800 ring-ink-500/30`}>{c.event_category_label}</span>
+        {c.mention === "body" && (
+          <span className={`${TAG} bg-white text-ink-700 ring-ink-300`}>調查報告提及</span>
+        )}
+        <span className="text-sm font-semibold text-ink-800 tabular-nums">審議日期 {formatRocDate(c.decided_on)}</span>
+      </p>
+      <p className="mt-2 font-medium break-words text-ink-900">{subject}</p>
+      <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm text-ink-700 md:grid-cols-[auto_1fr]">
+        <dt className="text-ink-600">案號</dt>
+        <dd className="tabular-nums">{c.case_no}</dd>
+        {c.respondent && (
+          <>
+            <dt className="text-ink-600">被糾正機關</dt>
+            <dd className="break-words">{c.respondent}</dd>
+          </>
+        )}
+        {c.facility_name && (
+          <>
+            <dt className="text-ink-600">案文寫的機構</dt>
+            <dd className="break-words">{c.facility_name}</dd>
+          </>
+        )}
+      </dl>
+      {(c.pdf_url || c.page_url) && (
+        <p className="mt-3 text-xs text-ink-600">
+          來源：<TextLink href={c.pdf_url || c.page_url}>監察院{c.case_type_label}案文（原文）</TextLink>
+        </p>
+      )}
     </Card>
   );
 }
@@ -1609,7 +1744,7 @@ function KindCard({ kind, org, wide, index }: { kind: CardKind; org: OrgDetail; 
 }
 
 /** 總覽（LK-104）：④ 主卡「錢從哪來」→ ⑤ 小卡（捐款專案、錢怎麼用、紀錄、政府補助）→ 做了什麼、新聞（有資料才出）
- * → 揭露檢核表 → 淺灰一列：層級補充、資料更新與回報、一句話重點（LK-79）→ 法院登記異動 */
+ * → 揭露檢核表 → 淺灰一列：層級補充、資料更新與回報、一句話重點（LK-79）→ 兒少安置機構評鑑（有資料才出，LK-174）→ 法院登記異動 */
 function OverviewTab({ org }: { org: OrgDetail }) {
   const news = org.news ?? [];
   const hasMoney = raisedByYear(org).some((r) => r.amount > 0);
@@ -1655,6 +1790,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
           <CiteCopy text={orgCitation(org, absoluteUrl(`/orgs/${org.ubn}`))} />
         </div>
       </div>
+      <CareEvaluationsCard evals={org.care_evaluations ?? []} orgName={org.name} />
       <CourtRegistrationsCard regs={org.court_registrations} />
     </div>
   );

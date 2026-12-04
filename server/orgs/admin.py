@@ -11,7 +11,9 @@ from .models import (
     AnnualDonorList,
     DonorListUrl,
     AnnualFundraising,
+    CareEvaluation,
     CompanyESG,
+    ControlYuanCase,
     OrgAlias,
     CourtRegistration,
     DisasterDonation,
@@ -707,6 +709,53 @@ class CourtRegistrationAdmin(admin.ModelAdmin):
         self.message_user(request, f"重新比對完成：{n} 筆的組織有變動。內頁還沒讀過的，下次排程會用 match_court_registrations 補抓。", messages.SUCCESS)
 
 
+@admin.register(CareEvaluation)
+class CareEvaluationAdmin(admin.ModelAdmin):
+    """兒少安置機構評鑑（LK-174）：等第來自主管機關公告、不能改；只能指定（或清掉）對到的組織。
+    篩「對到組織：沒對到」就是對不上組織的機構清單。"""
+
+    list_display = ("year", "seq", "name", "grade", "recheck_label", "organization", "org_manual")
+    list_filter = (MatchedFilter, "year", "grade", "org_manual")
+    search_fields = ("name", "organization__name", "organization__ubn")
+    autocomplete_fields = ("organization",)
+    list_select_related = ("organization",)
+    readonly_fields = (
+        "year", "seq", "name", "grade", "recheck", "recheck_passed", "note", "city", "authority",
+        "source_name", "source_link", "file_link", "updated_at",
+    )
+    fields = ("organization", "org_manual", *readonly_fields)
+    actions = ["rematch"]
+
+    @admin.display(description="複評")
+    def recheck_label(self, obj):
+        if not obj.recheck:
+            return "—"
+        return "通過" if obj.recheck_passed else "不通過"
+
+    @admin.display(description="公告網址")
+    def source_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.source_url, obj.source_url) if obj.source_url else "—"
+
+    @admin.display(description="結果檔案")
+    def file_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.file_url, obj.file_url) if obj.file_url else "—"
+
+    def has_add_permission(self, request):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        if "organization" in form.changed_data:
+            obj.org_manual = True  # 管理員指定（或清掉）過，重新匯入與重新比對都不改
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description="重新比對組織（管理員指定過的不動）")
+    def rematch(self, request, queryset):
+        from .care_eval import rematch
+
+        n = rematch(queryset)
+        self.message_user(request, f"重新比對完成：{n} 筆的組織有變動。", messages.SUCCESS)
+
+
 @admin.register(CompanyESG)
 class CompanyESGAdmin(admin.ModelAdmin):
     """LK-39：公司自己申報的內容，管理員不能改；對錯捐款人時用「解除對應」。"""
@@ -756,7 +805,6 @@ class OrgPartnerAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
 
-
 @admin.register(OrgMedia)
 class OrgMediaAdmin(admin.ModelAdmin):
     """組織自己上傳的標誌與活動照片（LK-70）。授權聲明紀錄（勾選人、時間、IP）只在這裡看得到。
@@ -781,3 +829,29 @@ class OrgMediaAdmin(admin.ModelAdmin):
         from .media import image_url
 
         return format_html('<img src="{}" style="max-height:80px;max-width:160px" alt="">', image_url(obj.organization.ubn, obj))
+
+
+@admin.register(ControlYuanCase)
+class ControlYuanCaseAdmin(admin.ModelAdmin):
+    """監察院案件（LK-173）：審核佇列（爬蟲資料）核准後才有。這裡只改事件類別、提及位置、上下架；
+    新的一律從審核佇列進來（不在這裡新增）。"""
+
+    list_display = ("decided_on", "case_no", "case_type", "organization", "event_category", "mention", "status")
+    list_filter = ("status", "case_type", "event_category", "mention")
+    search_fields = ("case_no", "facility_name", "organization__name", "organization__ubn")
+    autocomplete_fields = ("organization",)
+    list_select_related = ("organization",)
+    readonly_fields = ("case_no", "case_type", "decided_on", "respondent", "facility_name", "pdf_link", "page_link",
+                       "source_name", "reviewed_at", "updated_at")
+    fields = ("organization", "status", "event_category", "mention", *readonly_fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="原文 PDF")
+    def pdf_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.pdf_url, obj.pdf_url) if obj.pdf_url else "—"
+
+    @admin.display(description="監察院網頁")
+    def page_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.page_url, obj.page_url) if obj.page_url else "—"

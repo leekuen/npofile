@@ -80,6 +80,24 @@ class RuleTests(SimpleTestCase):
         self.assertEqual(self.level("subsidy_stop", "停止補助：薪資回捐"), ("major", "薪資回捐，被停止政府補助"))
         self.assertEqual(self.level("subsidy_stop", ""), ("major", "被停止政府補助"))
 
+    def test_child_welfare(self):
+        """LK-172：第 107 條、第 108 條第 2 項、處分寫到停辦 → 重大；評鑑丙丁等未改善（法定說明含「停辦」字樣）、未立案 → 一般。"""
+        law = "兒童及少年福利與權益保障法第{}（違反{}）"
+        abuse = law.format("107條第1項", "第83條第1款：虐待或妨害兒少身心健康")
+        self.assertEqual(self.level("child_welfare", "托育人員不當對待", law=abuse),
+                         ("major", "虐待或妨害兒少身心健康（兒少權益法第 107 條）"))
+        revoke = law.format("108條第2項", "第83條第5款：違反法令或捐助章程")
+        self.assertEqual(self.level("child_welfare", "經處罰仍不改善", law=revoke), ("major", "兒少福利機構被廢止設立許可"))
+        evaluation = law.format("108條第1項", "第84條第3項：經評鑑丙等或丁等，拒不遵從停辦或停辦屆滿未改")
+        self.assertEqual(self.level("child_welfare", "機構評鑑複評未通過且未能聘足專業人力", law=evaluation), ("general", ""))
+        # 摘要是「無」時 content 用法定說明，說明裡的「停辦」也不算
+        self.assertEqual(self.level("child_welfare", "經評鑑丙等或丁等，拒不遵從停辦或停辦屆滿未改", law=evaluation),
+                         ("general", ""))
+        self.assertEqual(self.level("child_welfare", "命其停辦一年", law=evaluation), ("major", "兒少福利機構被命令停辦"))
+        unregistered = law.format("105條第1項", "第82條第1項前段：未立案辦理兒少福利機構")
+        self.assertEqual(self.level("child_welfare", "未經設立許可收托", law=unregistered), ("general", ""))
+        self.assertEqual(self.level("child_welfare", "受傷", law="兒童及少年福利與權益保障法第97條"), ("general", ""))
+
     def test_unknown_category_is_general(self):
         self.assertEqual(self.level("newsource", "什麼都有"), ("general", ""))
 
