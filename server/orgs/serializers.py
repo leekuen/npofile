@@ -10,6 +10,7 @@ from . import mission as org_mission
 
 from .models import (
     AnnualFundraising,
+    ControlYuanCase,
     CourtRegistration,
     Donation,
     DonationCode,
@@ -129,6 +130,21 @@ class PenaltySerializer(serializers.ModelSerializer):
         return obj.level == Penalty.Level.GENERAL and obj.decided_on is not None and obj.decided_on >= scoring.five_years_ago()
 
 
+class ControlYuanCaseSerializer(serializers.ModelSerializer):
+    """監察院案件（LK-173）：管理員核准、上架中的才給。不是裁罰；主詞是監察院、對象是被糾正機關（主管機關）。
+    mention＝summary（案由寫到這間機構）｜body（只在案文，前台標「調查報告提及」）。"""
+
+    case_type_label = serializers.CharField(source="get_case_type_display")
+    event_category_label = serializers.CharField(source="get_event_category_display")
+
+    class Meta:
+        model = ControlYuanCase
+        fields = (
+            "id", "case_no", "case_type", "case_type_label", "decided_on", "respondent", "event_category",
+            "event_category_label", "facility_name", "mention", "pdf_url", "page_url",
+        )
+
+
 class GrantSerializer(serializers.ModelSerializer):
     class Meta:
         model = Grant
@@ -227,6 +243,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     documents = OrgDocumentSerializer(many=True)
     projects = ProjectSerializer(many=True)
     penalties = PenaltySerializer(many=True)
+    # 監察院案件（LK-173）：只給已上架的（views 預先載入時就篩好）；不算進裁罰筆數與分級
+    control_yuan_cases = ControlYuanCaseSerializer(many=True)
     grants = serializers.SerializerMethodField()
     donation_trend = serializers.SerializerMethodField()
     court_registrations = CourtRegistrationSerializer(many=True)
@@ -265,7 +283,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "ubn", "name", "org_type", "representative", "registered_address", "contact_address", "phone",
             "website", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
-            "penalties", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
+            "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
             "spending", "mission", "impact", "partners", "news", "news_gifts", "updates", "logo", "photos", "site_unreadable", "updated_at", "has_data",
         )

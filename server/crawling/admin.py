@@ -1,6 +1,7 @@
 import json
 
 from django.conf import settings
+from django import forms
 from django.contrib import admin, messages
 from django.http import HttpResponseRedirect
 from django.urls import reverse
@@ -8,7 +9,7 @@ from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from npofile_crawler.financials import AMOUNT_FIELDS
 
-from orgs.models import FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
+from orgs.models import ControlYuanCase, FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
 
 from . import progress
 from .ingest import apply_records, recompute_ubns, run_source
@@ -240,6 +241,54 @@ def _impact_table(rec):
     )
 
 
+CY_TYPE_LABELS = dict(ControlYuanCase.CaseType.choices)
+CY_CATEGORY_LABELS = dict(ControlYuanCase.EventCategory.choices)
+
+
+def _cy_case_table(rec):
+    """監察院案件（LK-173）：只有結構化欄位（案由、案文原文不存，常有人名）；核准前打開原文確認機構是事件發生地。"""
+    p = rec.payload
+    location = "案由" if p.get("location") == "summary" else "只在案文（前台會標「調查報告提及」）"
+    pages = "、".join(str(n) for n in p.get("pages") or []) or "—"
+    rows = [
+        ("案號", p.get("case_no") or "—"),
+        ("案件類型", CY_TYPE_LABELS.get(p.get("case_type"), p.get("case_type") or "—")),
+        ("審議日期", p.get("decided_on") or "—"),
+        ("被糾正機關", p.get("respondent") or "—（調查報告、彈劾案沒有這一項）"),
+        ("案文裡的機構名稱", p.get("org_name") or "—"),
+        ("附設單位", p.get("facility") or "—"),
+        ("提及位置", location),
+        ("出現在案文第幾頁", pages),
+        ("這份案文寫到幾間機構", f"{p.get('facilities_in_case') or 1} 間" + ("（很多間的多半是列表或統計，不是事件發生地）" if (p.get("facilities_in_case") or 1) >= 4 else "")),
+        ("事件類別", CY_CATEGORY_LABELS.get(p.get("event_category"), "（還沒挑，核准前在下方挑）")),
+    ]
+    body = format_html_join("", "<tr><th style='text-align:left;padding-right:1em'>{}</th><td>{}</td></tr>", rows)
+    return format_html(
+        "<p>{}　{}</p><p>請打開原文確認：這間機構是<b>事件發生地</b>（不是履勘、座談、統計表順帶提到的）。"
+        "是的話在下方挑「事件類別」再按「核准並上架」；不是就退回。對到的組織不對（例：該歸母法人），在「對應組織」改。"
+        "前台主詞是監察院、對象是被糾正機關，不算裁罰。</p><table>{}</table>",
+        _ext_link(p.get("pdf_url"), "打開原文 PDF"), _ext_link(p.get("page_url"), "監察院網頁"), body,
+    )
+
+
+class CrawlRecordForm(forms.ModelForm):
+    """審核頁的表單：監察院案件多一個「事件類別」（存進 payload，核准時寫進監察院案件）。"""
+
+    event_category = forms.ChoiceField(
+        label="事件類別", required=False, choices=[("", "（請挑）"), *ControlYuanCase.EventCategory.choices],
+        help_text="監察院案件才有：管理員看過原文後挑，核准時一定要有。",
+    )
+
+    class Meta:
+        model = CrawlRecord
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["event_category"].initial = (self.instance.payload or {}).get("event_category", "")
+
+
 class MatchFilter(admin.SimpleListFilter):
     """名稱對不上組織的（統編空白，LK-29 勞動局處分）：管理員指定組織後核准，或退回略過。
     LK-61 起資料直接上架，待審核只剩自動檢查沒過的與對不上組織的；預設只看對得到組織的（真的要人看的），
@@ -280,13 +329,28 @@ class CrawlRecordAdmin(admin.ModelAdmin):
     fields = readonly_fields + ("review_note",)
     autocomplete_fields = ("organization",)
     actions = ["approve", "reject"]
+    form = CrawlRecordForm
+
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        if obj is not None and obj.kind == CrawlRecord.Kind.CY_CASE and obj.status == CrawlRecord.Status.PENDING:
+            return (*[f for f in fields if f != "event_category"], "event_category")
+        return [f for f in fields if f != "event_category"]
+
+    def save_model(self, request, obj, form, change):
+        if obj.kind == CrawlRecord.Kind.CY_CASE and obj.status == CrawlRecord.Status.PENDING:
+            category = form.cleaned_data.get("event_category") or ""
+            obj.payload = {**(obj.payload or {}), "event_category": category}
+            if obj.organization_id and obj.organization.ubn != obj.ubn:  # 管理員改了對應組織（例：歸母法人）
+                obj.ubn = obj.organization.ubn
+        super().save_model(request, obj, form, change)
 
     def has_add_permission(self, request):
         return False
 
     def get_readonly_fields(self, request, obj=None):
         # 對不上組織、還沒審的：可以在「對應組織」指定組織，按「核准並上架」就掛到那個組織
-        if obj is not None and not obj.ubn and obj.status == CrawlRecord.Status.PENDING:
+        if obj is not None and obj.status == CrawlRecord.Status.PENDING and (not obj.ubn or obj.kind == CrawlRecord.Kind.CY_CASE):
             return tuple(f for f in self.readonly_fields if f != "organization")
         return self.readonly_fields
 
@@ -300,6 +364,8 @@ class CrawlRecordAdmin(admin.ModelAdmin):
             return f"{p.get('year')} 年 {DOC_KIND_LABELS.get(p.get('doc_kind'), '')}：{p.get('title', '')}"[:60]
         if obj.kind == CrawlRecord.Kind.MISSION:
             return (p.get("summary") or "")[:60]
+        if obj.kind == CrawlRecord.Kind.CY_CASE:
+            return f"{p.get('case_no', '')} {CY_TYPE_LABELS.get(p.get('case_type'), '')}：{p.get('org_name', '')}"[:60]
         if obj.kind == CrawlRecord.Kind.PENALTY and p.get("org_name"):
             return f"{p['org_name']}：{p.get('content', '')}"[:60]
         return str(p.get("name") or p.get("content") or p.get("title") or p.get("year") or "")[:40]
@@ -320,6 +386,8 @@ class CrawlRecordAdmin(admin.ModelAdmin):
             return _mission_table(obj)
         if obj.kind == CrawlRecord.Kind.IMPACT:
             return _impact_table(obj)
+        if obj.kind == CrawlRecord.Kind.CY_CASE:
+            return _cy_case_table(obj)
         if obj.kind == CrawlRecord.Kind.DOCUMENT:
             return format_html(
                 "<table><tr><th>年度</th><td>民國 {} 年</td></tr><tr><th>種類</th><td>{}</td></tr>"

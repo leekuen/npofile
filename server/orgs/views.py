@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring, search_suggest, similar
 from . import logo as org_logo
 from . import mission as org_mission
-from .models import AnnualFundraising, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
+from .models import AnnualFundraising, ControlYuanCase, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
 from .serializers import (
     DonorDetailSerializer,
     DonorListSerializer,
@@ -113,6 +113,8 @@ def organization_detail(request, ubn):
             Prefetch("documents", queryset=OrgDocument.objects.filter(period.annual_q())),
             Prefetch("projects", queryset=Project.objects.filter(period.project_q())),
             "penalties",
+            # 監察院案件（LK-173）：只有上架中的；審核佇列裡還沒核准的根本不在這張表
+            Prefetch("control_yuan_cases", queryset=ControlYuanCase.objects.filter(status=ControlYuanCase.Status.PUBLISHED)),
             Prefetch("grants", queryset=Grant.objects.filter(period.grant_q())),
             # 法院登記公告全部保留（組織歷史，跟裁罰一樣不篩年度）；新到舊，第一筆決定頁首的解散標示
             Prefetch("court_registrations", queryset=CourtRegistration.objects.order_by("-posted_on", "-id")),

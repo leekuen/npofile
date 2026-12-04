@@ -12,6 +12,7 @@ from .models import (
     DonorListUrl,
     AnnualFundraising,
     CompanyESG,
+    ControlYuanCase,
     OrgAlias,
     CourtRegistration,
     DisasterDonation,
@@ -756,7 +757,6 @@ class OrgPartnerAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
 
-
 @admin.register(OrgMedia)
 class OrgMediaAdmin(admin.ModelAdmin):
     """組織自己上傳的標誌與活動照片（LK-70）。授權聲明紀錄（勾選人、時間、IP）只在這裡看得到。
@@ -781,3 +781,29 @@ class OrgMediaAdmin(admin.ModelAdmin):
         from .media import image_url
 
         return format_html('<img src="{}" style="max-height:80px;max-width:160px" alt="">', image_url(obj.organization.ubn, obj))
+
+
+@admin.register(ControlYuanCase)
+class ControlYuanCaseAdmin(admin.ModelAdmin):
+    """監察院案件（LK-173）：審核佇列（爬蟲資料）核准後才有。這裡只改事件類別、提及位置、上下架；
+    新的一律從審核佇列進來（不在這裡新增）。"""
+
+    list_display = ("decided_on", "case_no", "case_type", "organization", "event_category", "mention", "status")
+    list_filter = ("status", "case_type", "event_category", "mention")
+    search_fields = ("case_no", "facility_name", "organization__name", "organization__ubn")
+    autocomplete_fields = ("organization",)
+    list_select_related = ("organization",)
+    readonly_fields = ("case_no", "case_type", "decided_on", "respondent", "facility_name", "pdf_link", "page_link",
+                       "source_name", "reviewed_at", "updated_at")
+    fields = ("organization", "status", "event_category", "mention", *readonly_fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="原文 PDF")
+    def pdf_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.pdf_url, obj.pdf_url) if obj.pdf_url else "—"
+
+    @admin.display(description="監察院網頁")
+    def page_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.page_url, obj.page_url) if obj.page_url else "—"
