@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (bank_gifts, care_evaluations, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, local_permits, logo, mission,
+from . import (bank_gifts, care_evaluations, child_welfare, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, local_permits, logo, mission,
                moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
@@ -167,6 +167,14 @@ SOURCES = {
                "停補期間已過的也收（內容寫停止補助期間）。只收名稱像非營利組織或對得上站上組織的；"
                "名稱像非營利組織但對不上的，進審核清單（統編空白）等管理員指定組織或退回；每 30 天整份重抓一次",
                options=("orgs", "listed"), every_days=30),
+        # LK-172：社家署兒少法裁罰專區（縣市政府依兒少權益法處分的兒少福利機構；人名不存）
+        Source(child_welfare.KEY, child_welfare.SOURCE_NAME, child_welfare.LIST_PAGE, True, child_welfare.fetch,
+               "政府公開資料：各縣市政府依兒童及少年福利與權益保障法處分兒少福利機構（安置機構、育幼院、托嬰中心等），"
+               "登錄在衛福部社家署兒少權益保障資訊網的裁罰專區；只收對象是機構的，行為人（個人）不收，"
+               "機構欄寫的是個人姓名（未立案收托）的整筆不收；負責人、行為人姓名不存，事實摘要裡的姓名換成○○○。"
+               "附設機構歸母法人；對不上組織的進審核清單（統編空白）等管理員指定組織或退回。"
+               "每天只讀列表第 1 頁、沒讀過的詳情（第一次整份回補）；「每次最多抓幾筆」算的是詳情頁數",
+               options=("orgs", "have", "listed", "skipped")),
         # LK-174：兒少安置機構評鑑等第只當參考資訊（不是裁罰、不進揭露指數）；評鑑約 3 年一次，每 30 天查一次有沒有新年度
         Source(care_evaluations.KEY, care_evaluations.SOURCE_NAME, care_evaluations.SITE + "/lp-18-1.html", True,
                care_evaluations.fetch,

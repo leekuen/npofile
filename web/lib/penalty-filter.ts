@@ -13,6 +13,7 @@ export const PENALTY_TYPES = [
   { value: "environment", label: "環境保護" },
   { value: "procurement", label: "政府採購停權" },
   { value: "subsidy_stop", label: "社福補助停止" },
+  { value: "child_welfare", label: "兒少權益" },
 ] as const;
 
 export function hasPenaltyType(penalty: string) {

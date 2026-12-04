@@ -1,13 +1,13 @@
 ---
 id: LK-178
 title: SEO／GEO 第三階段：給 AI 助理的 MCP 伺服器（查組織、查捐款企業）
-status: 開發中
+status: 完成
 roles: [AI 助理, 公眾/捐款人]
 owner: claude-cc-LK-178
 depends: [LK-176]
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-02
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 ## 目的（要解決什麼問題）
@@ -67,7 +67,7 @@ SEO／GEO 第三階段。越來越多人在 Claude、ChatGPT 等 AI 助理裡直
 - [x] 用 MCP Inspector 連 stage 的 `/mcp`：列得出 5 個工具，每個都能呼叫成功
 - [x] `get_organization 72818419` 的內容跟 summary.md 一致、附組織頁網址
 - [x] 查無統編回中文訊息；連續呼叫超過限次回「請稍後再試」
-- [ ] 用 Claude（自訂連接器）加入 stage 網址，問「均一平台教育基金會有被裁罰嗎」，回答有引用本站連結（agent 走查或使用者實測）
+- [x] 用 Claude（自訂連接器）加入 stage 網址，問「均一平台教育基金會有被裁罰嗎」，回答有引用本站連結（agent 走查或使用者實測）（2026-12-05 agent 在使用者的 claude.ai 加入正式站 https://npofile.leekuen.com/mcp：自動偵測名稱「NPOFile 非營利檔案」、免登入、連線成功；新對話提問後 Claude 呼叫 NPOFile 工具，回答近 5 年 6 個裁罰來源無重大或一般紀錄、資料截至 115/11/28，並附 /orgs/72818419 連結）
 - [x] W2 `/developers` 有 MCP 段落、llms.txt 有 MCP 網址；W3 其他頁照常
 
 ## 邊界（明確不做什麼）

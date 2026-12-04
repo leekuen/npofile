@@ -85,7 +85,7 @@ const junyi = {
 test("均一：兩顆徽章、數字帶 3 格（募款、達成、年報）", () => {
   assert.deepEqual(
     statusBadges(junyi, NO_PERMIT_DAY).map((b) => b.text),
-    ["近 5 年 5 次勸募成果都已備查", "本站查的 6 個裁罰來源沒有近 5 年重大或一般紀錄"],
+    ["近 5 年 5 次勸募成果都已備查", "本站查的 7 個裁罰來源沒有近 5 年重大或一般紀錄"],
   );
   assert.deepEqual(
     statusBadges(junyi, NO_PERMIT_DAY).map((b) => b.tone),
@@ -143,7 +143,7 @@ test("raisedByYear 從第一個有錢的年度起，中間的 0 年保留", () =
 test("沒資料的組織：裁罰徽章灰色、寫查了幾個來源", () => {
   const empty = { ...junyi, has_data: false, projects: [], levels: { results_due: 0, results_filed: 0 } as never };
   assert.deepEqual(statusBadges(empty, NO_PERMIT_DAY), [
-    { key: "penalty", text: "本站查的 6 個裁罰來源都沒有找到紀錄", tab: "penalties", tone: "neutral" },
+    { key: "penalty", text: "本站查的 7 個裁罰來源都沒有找到紀錄", tab: "penalties", tone: "neutral" },
   ]);
 });
 
