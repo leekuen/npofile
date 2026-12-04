@@ -22,7 +22,7 @@ def seed(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("orgs", "0052_lk215_expenses_by_nature")]
+    dependencies = [("orgs", "0053_lk172_penalty_child_welfare")]
 
     operations = [
         migrations.AlterField(
