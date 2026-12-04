@@ -7,9 +7,10 @@ import { orgPageJsonLd } from "@/lib/structured-data";
 import { absoluteUrl, PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
 import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
+import { LEVEL_DISCLAIMER } from "@/lib/disclaimers";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
-import { GRANT_AGENCIES } from "@/lib/sources";
+import { GRANT_AGENCIES, noPenaltyText, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type {
   CourtRegistration,
   Grant,
@@ -23,6 +24,7 @@ import type {
 
 import { OrgCategoryTags } from "./categories";
 import { OrgAvatar } from "./org-avatar";
+import { OrgGive, OrgGiveButton } from "./org-give";
 import { Comments } from "./comments";
 import { ReportForm } from "./report-form";
 import { FinancialChart, TrendChart } from "./financial-chart";
@@ -34,6 +36,8 @@ import { ImpactTab, MetricCard } from "./impact-tab";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { OrgTabs } from "./org-tabs";
+import { RecommendCardButton } from "./recommend-card-modal";
+import { canRecommendOrg } from "@/lib/recommend-card";
 import { financeFigures, latestContributions, raisedByYear } from "@/lib/org-highlights";
 import {
   FinanceCard,
@@ -47,8 +51,11 @@ import {
   StatusBadges,
 } from "./org-overview";
 import { PeerFunders } from "./peer-funders";
+import { OrgCrumb } from "./list-origin";
+import { SimilarOrgs } from "./similar-orgs";
 import { SocialLinks } from "./org-updates";
 import { CiteCopy } from "./cite-copy";
+import { PenaltyNote } from "./disclaimer-note";
 import { PenaltyLevelTag } from "./penalty-level";
 import { Card, EmptyState, ErrorBox, SourceNote, StatusBadge, TextLink, PageLoader } from "./ui";
 
@@ -94,7 +101,7 @@ export async function OrgDetailView({
   }
   if (!org) notFound();
 
-  // 分頁列（LK-104）：有資料的標筆數、沒資料的變淡（仍可點）；裁罰筆數照舊紅色
+  // 分頁列（LK-104／LK-197）：有資料的標筆數；沒資料的不列進分頁列，但網址仍可直接訪問（見下方 OrgTabs 的 filter）；裁罰筆數照舊紅色
   const lists = org.annual_donor_lists ?? [];
   const tabMeta: Record<TabKey, { count: string | null; alert?: boolean; dim?: boolean }> = {
     overview: { count: null },
@@ -143,9 +150,11 @@ export async function OrgDetailView({
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:items-start lg:gap-8">
           <div className="min-w-0 space-y-3">
             <nav aria-label="位置" className="text-sm text-ink-600">
-              <Link href="/" className="inline-flex min-h-11 items-center underline-offset-2 hover:text-brand-800 hover:underline md:min-h-0">
-                組織
-              </Link>
+              {/* 從列表點進來的換成「‹ 回到搜尋結果」（LK-205）；從外部直接進來的維持「組織」 */}
+              <OrgCrumb
+                ubn={org.ubn}
+                className="inline-flex min-h-11 items-center underline-offset-2 hover:text-brand-800 hover:underline md:min-h-0"
+              />
             </nav>
             {/* 手機：頭像＋名稱一列、徽章換到下一列整列寬；桌機徽章緊貼名稱下方 */}
             <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:gap-x-4">
@@ -168,6 +177,11 @@ export async function OrgDetailView({
             </div>
             {org.mission && <MissionBlurb mission={org.mission} />}
             <BasicInfo org={org} />
+            {/* 首屏只放出口；許可文號、收據提醒在分頁內容之後的捐款區（LK-200） */}
+            <div className="flex flex-wrap items-start gap-2 pt-0.5">
+              <OrgGiveButton org={org} />
+              {canRecommendOrg(org) && <RecommendCardButton ubn={org.ubn} orgName={org.name} />}
+            </div>
             {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
             {org.court_dissolution && (
               <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-red-900">
@@ -195,7 +209,7 @@ export async function OrgDetailView({
       <div className="min-w-0">
         <OrgTabs
           active={tab}
-          tabs={TABS.map((t) => ({
+          tabs={TABS.filter((t) => t.key === DEFAULT_TAB || !tabMeta[t.key].dim).map((t) => ({
             key: t.key,
             label: t.label,
             href: t.key === DEFAULT_TAB ? `/orgs/${org.ubn}` : `/orgs/${org.ubn}?tab=${t.key}`,
@@ -221,6 +235,10 @@ export async function OrgDetailView({
         </div>
       </div>
 
+      {/* 看完紀錄才決定要不要捐：捐款區放在分頁內容之後（LK-200），每個分頁都有 */}
+      <OrgGive org={org} />
+      {/* 看完不是死路（LK-205）：同領域的其他組織；沒有就整段不出 */}
+      <SimilarOrgs ubn={org.ubn} />
       <OrgFaq org={org} />
       <DataNotice ubn={org.ubn} report={sp.report === "image" ? "image" : sp.report === "wrong" ? "wrong" : undefined} />
       <Comments ubn={org.ubn} />
@@ -262,7 +280,7 @@ function reportHref(ubn: string, tab: TabKey) {
 function LogoCredit({ logo, reportHref }: { logo: OrgLogo; reportHref: string }) {
   return (
     <p className="text-xs text-ink-500">
-      標誌權利屬於該組織
+      {logo.uploaded ? "標誌由組織提供" : "標誌權利屬於該組織"}
       {logo.page_url && (
         <>
           ｜來源：<TextLink href={logo.page_url}>官網</TextLink>
@@ -367,7 +385,7 @@ function LevelNotes({ org }: { org: OrgDetail }) {
           </ul>
         </div>
       )}
-      <p className="text-xs text-ink-600">層級只代表公開了多少資料，不代表本站背書或評價；受裁罰紀錄不影響層級，另外標示。</p>
+      <p className="text-xs text-ink-600">{LEVEL_DISCLAIMER}；受裁罰紀錄不影響層級，另外標示。</p>
       {/* LK-42：給組織承辦人的入口（徽章與升級建議） */}
       <p>
         <TextLink href={`/orgs/${org.ubn}/kit`}>你是這個組織？取得徽章與升級建議</TextLink>
@@ -1202,6 +1220,9 @@ function ProjectsTab({ org }: { org: OrgDetail }) {
             <CrowdfundingCard p={p} />
           ) : (
             <Card>
+              {p.authority && (
+                <p className="mb-1 text-xs font-medium text-brand-700">{p.authority}核准</p>
+              )}
               <h3 className="font-semibold break-words text-ink-900">
                 {p.name}
               </h3>
@@ -1215,15 +1236,17 @@ function ProjectsTab({ org }: { org: OrgDetail }) {
                 </div>
                 <div>
                   <dt className="text-ink-600">實募金額</dt>
-                  <dd className="tabular-nums">{formatMoney(p.raised)}</dd>
+                  <dd className="tabular-nums">
+                    {p.raised == null && p.authority ? "未提供" : formatMoney(p.raised)}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-ink-600">成果備查</dt>
-                  <FilingStatus filedOn={p.result_filed_on} done={p.result_done} late={p.result_late} dueOn={p.result_due_on} />
+                  <FilingStatus filedOn={p.result_filed_on} done={p.result_done} late={p.result_late} dueOn={p.result_due_on} local={!!p.authority} />
                 </div>
                 <div>
                   <dt className="text-ink-600">結案備查</dt>
-                  <FilingStatus filedOn={p.closed_filed_on} done={p.closed_done} late={p.closed_late} dueOn={p.closed_due_on} />
+                  <FilingStatus filedOn={p.closed_filed_on} done={p.closed_done} late={p.closed_late} dueOn={p.closed_due_on} local={!!p.authority} />
                 </div>
                 {(p.start_date || p.end_date) && (
                   <div className="col-span-2">
@@ -1250,6 +1273,11 @@ function ProjectsTab({ org }: { org: OrgDetail }) {
               {p.description && (
                 <p className="mt-3 text-sm whitespace-pre-line text-ink-800">
                   {p.description}
+                </p>
+              )}
+              {p.authority && p.raised == null && (
+                <p className="mt-3 text-xs text-ink-600">
+                  社會局的許可案件表還沒寫實募金額，所以顯示「未提供」，也不算進近 5 年公開募款。
                 </p>
               )}
               <p className="mt-3">
@@ -1388,8 +1416,9 @@ function GrantsTab({ grants }: { grants: Grant[] }) {
 function PenaltiesTab({ org }: { org: OrgDetail }) {
   if (org.penalties.length === 0) {
     return (
-      <EmptyState title="目前沒有收錄到受裁罰紀錄">
-        已查過的來源沒有這個組織的裁罰公告；收錄範圍以頁尾列出的資料來源為準。
+      // LK-183：查不到不等於沒有，寫出查了哪些來源
+      <EmptyState title={noPenaltyText(false)}>
+        本站沒有收錄的機關公告不在內。<TextLink href={PENALTY_SOURCES_HREF}>查了哪些來源</TextLink>
       </EmptyState>
     );
   }
@@ -1405,6 +1434,8 @@ function PenaltiesTab({ org }: { org: OrgDetail }) {
           怎麼分級
         </Link>
       </p>
+      {/* LK-158：處分可能還在救濟中或已撤銷，旁邊就寫、並給被收錄的組織回報入口 */}
+      <PenaltyNote ubn={org.ubn} />
       {ordered.length > 0 ? (
         <ul className="space-y-3">
           {ordered.map((p) => (
@@ -1414,7 +1445,7 @@ function PenaltiesTab({ org }: { org: OrgDetail }) {
           ))}
         </ul>
       ) : (
-        <p className="surface px-4 py-3 font-medium text-ink-900">近 5 年沒有重大或一般的裁罰紀錄</p>
+        <p className="surface px-4 py-3 font-medium text-ink-900">{noPenaltyText(true)}</p>
       )}
       {others.length > 0 && (
         <details className="group/others surface px-4 py-3">
@@ -1480,7 +1511,8 @@ export function OrgDetailSkeleton() {
 
 /** 成果／結案備查一格（LK-43）：有日期寫日期；活動頁看得到已備查寫「已備查」；還沒備查寫期限，過了期限標紅字「逾期未備查」。
  * 逾期才補交的加註「逾期」。期限是公益勸募條例的法定期限（成果＝期滿後 30 日，結案＝財物用完後 30 日）。 */
-function FilingStatus({ filedOn, done, late, dueOn }: { filedOn: string | null; done: boolean | null; late: boolean; dueOn: string | null }) {
+/** local：地方核准的勸募（LK-170）只有社會局表上的備查文號，沒寫不代表沒備查，顯示「未提供」 */
+function FilingStatus({ filedOn, done, late, dueOn, local = false }: { filedOn: string | null; done: boolean | null; late: boolean; dueOn: string | null; local?: boolean }) {
   const lateNote = late ? <span className="ml-1 text-xs text-ink-600">（逾期）</span> : null;
   if (filedOn || done) {
     return (
@@ -1503,7 +1535,7 @@ function FilingStatus({ filedOn, done, late, dueOn }: { filedOn: string | null; 
       </dd>
     );
   }
-  return <dd className="tabular-nums">尚未備查</dd>;
+  return <dd className="tabular-nums">{local ? "未提供" : "尚未備查"}</dd>;
 }
 
 

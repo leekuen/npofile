@@ -31,6 +31,8 @@ class PageView(models.Model):
     # LK-134：Cloudflare 依 IP 推的國家（2 碼）與城市；IP 本身不存。沒有標頭或未知就留白。
     country = models.CharField("國家", max_length=2, blank=True, db_index=True)
     city = models.CharField("城市", max_length=80, blank=True)
+    # LK-180：落地網址的 utm_source（只在訪客這一趟的第一頁記），算「徽章帶來」；沒帶或格式不對就留白
+    utm_source = models.CharField("utm 來源", max_length=40, blank=True)
 
     class Meta:
         verbose_name = "瀏覽紀錄"
@@ -39,3 +41,89 @@ class PageView(models.Model):
 
     def __str__(self):
         return f"{self.created_at:%Y-%m-%d %H:%M} {self.path}"
+
+
+class SearchQuery(models.Model):
+    """前台的一次關鍵字搜尋（LK-182）：拿來看大家搜什麼、哪些搜不到。
+
+    同 PageView 不存 IP、不設 cookie，`visitor` 沿用當天雜湊。同一位訪客同一天同一關鍵字只記一次
+    （翻頁、換篩選、重新整理都不重複），結果筆數是當天第一次搜的那一次。只有管理員在後台流量統計頁看得到。
+    """
+
+    created_at = models.DateTimeField("時間", auto_now_add=True, db_index=True)
+    day = models.DateField("日期")
+    query = models.CharField("關鍵字", max_length=100)
+    result_count = models.PositiveIntegerField("結果筆數")
+    device = models.CharField("裝置", max_length=10, choices=PageView.Device.choices, default=PageView.Device.DESKTOP)
+    visitor = models.CharField("當天訪客代號", max_length=16)
+
+    class Meta:
+        verbose_name = "搜尋紀錄"
+        verbose_name_plural = "搜尋紀錄"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["day", "visitor", "query"], name="uniq_search_per_visitor_day"),
+        ]
+
+    def __str__(self):
+        return f"{self.day} {self.query}（{self.result_count}）"
+
+
+class CspReport(models.Model):
+    """瀏覽器回報的 CSP 違規（LK-202），拿來判斷 Report-Only 能不能改成正式擋（LK-153 驗收第 3 條）。
+
+    只存「哪條規則、被擋的來源網域、哪一頁」，同一天同一組合只留一列、累加次數；
+    不存 IP、瀏覽器資訊、完整網址（被擋的網址只留 scheme＋網域，頁面只留路徑，查詢參數都不存）。
+    """
+
+    day = models.DateField("日期", db_index=True)
+    directive = models.CharField("違反的規則", max_length=40)
+    blocked = models.CharField("被擋的來源", max_length=200)
+    page = models.CharField("頁面", max_length=200)
+    count = models.PositiveIntegerField("次數", default=1)
+    last_seen = models.DateTimeField("最後一次", auto_now=True)
+
+    class Meta:
+        verbose_name = "CSP 違規回報"
+        verbose_name_plural = "CSP 違規回報"
+        ordering = ["-day", "-count"]
+        constraints = [
+            models.UniqueConstraint(fields=["day", "directive", "blocked", "page"], name="uniq_csp_report_per_day"),
+        ]
+
+    def __str__(self):
+        return f"{self.day} {self.directive} {self.blocked}（{self.count}）"
+
+
+class ActionEvent(models.Model):
+    """前台的一次「關鍵動作」（LK-207）：換分頁、去官網捐款、其他外連、分享推薦小卡、搜尋結果點擊。
+
+    同 PageView 不存 IP、不設 cookie，`visitor` 沿用當天雜湊（可跟同一天的瀏覽、搜尋對起來算漏斗）。
+    外連只存目標網域、不存完整網址。只有管理員在後台流量統計頁看得到。
+    """
+
+    class Kind(models.TextChoices):
+        TAB = "tab", "切換分頁"
+        DONATE = "donate", "去官網捐款"
+        OUTBOUND = "outbound", "其他外連"
+        SHARE = "share", "分享推薦小卡"
+        SEARCH_CLICK = "search_click", "搜尋結果點擊"
+
+    created_at = models.DateTimeField("時間", auto_now_add=True, db_index=True)
+    day = models.DateField("日期", db_index=True)
+    kind = models.CharField("動作", max_length=12, choices=Kind.choices)
+    org_ubn = models.CharField("組織統編", max_length=8, blank=True)
+    # 分頁代號／目標網域／分享方式／搜尋關鍵字（依動作而定）
+    detail = models.CharField("細節", max_length=200, blank=True)
+    rank = models.PositiveIntegerField("第幾筆", null=True, blank=True)
+    device = models.CharField("裝置", max_length=10, choices=PageView.Device.choices, default=PageView.Device.DESKTOP)
+    visitor = models.CharField("當天訪客代號", max_length=16)
+
+    class Meta:
+        verbose_name = "關鍵動作"
+        verbose_name_plural = "關鍵動作"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["day", "kind"], name="action_day_kind")]
+
+    def __str__(self):
+        return f"{self.day} {self.get_kind_display()} {self.org_ubn} {self.detail}"

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from collections.abc import Iterator
 
 from django.conf import settings
 from django.db.models import Exists, F, OuterRef, Subquery
 from django.utils import timezone
 from npofile_crawler import mission, orgsite
+
+from npofile import ai
 
 from orgs.models import Organization, OrgMission, RegistryEntry
 
@@ -49,7 +50,7 @@ def targets(redo_first: bool = False, only: list[str] | None = None) -> Iterator
 
 def summarizer():
     """整理介紹用的 Claude（LK-65）：有 ANTHROPIC_API_KEY 走 API；否則有 CLAUDE_CODE_OAUTH_TOKEN 而且裝了 Claude Code
-    就走 `claude -p`（訂閱帳號，正式站用這個）；都沒有回 None，一句話介紹改取原文第一句。每次最多 MISSION_SUMMARY_MAX_PER_RUN 家。"""
+    就走 `claude -p`（訂閱帳號，只給本機開發用；正式站用 API 金鑰，LK-160）；都沒有回 None，一句話介紹改取原文第一句。每次最多 MISSION_SUMMARY_MAX_PER_RUN 家。"""
     max_calls = settings.MISSION_SUMMARY_MAX_PER_RUN or None
     if settings.ANTHROPIC_API_KEY:
         try:
@@ -59,12 +60,8 @@ def summarizer():
             return None
         return mission.ClaudeSummarizer(anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY),
                                         model=settings.MISSION_SUMMARY_MODEL, max_calls=max_calls)
-    if not settings.CLAUDE_CODE_OAUTH_TOKEN:
-        return None
-    command = shutil.which(settings.FINANCIAL_EXTRACT_CLI)
+    command = ai.claude_cli("orgsite_mission")
     if command is None:
-        log.warning("orgsite_mission: 設了 CLAUDE_CODE_OAUTH_TOKEN 但找不到 %s 指令，一句話介紹改取原文第一句",
-                    settings.FINANCIAL_EXTRACT_CLI)
         return None
     return mission.ClaudeCodeSummarizer(command, model=settings.MISSION_SUMMARY_MODEL, max_calls=max_calls)
 

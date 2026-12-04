@@ -5,7 +5,7 @@
 .PHONY: help check ticket-lint dup-lint migration-lint new-ticket next-framework-version \
         worktree worktree-list worktree-clean ticket-handoff \
         walkthrough-lint confirm-lint confirm-lint-prod hooks \
-        setup-dev dev-db test-server test-crawler test-deploy test-web lint-web build-web
+        setup-dev dev-db lock-python test-server test-crawler test-deploy test-web lint-web build-web
 
 # 後端 Python：Windows 的 venv 在 Scripts/，其他平台在 bin/
 PY := $(abspath $(firstword $(wildcard server/.venv/Scripts/python.exe server/.venv/bin/python)))
@@ -35,6 +35,10 @@ dev-db: ## 本機 PostgreSQL：這棵工作樹的資料庫還沒有就從範本�
 
 test-crawler: ## 爬蟲解析測試（用存下來的真實網頁，不連網）
 	cd crawler && $(PY) -m unittest discover -s tests
+
+lock-python: ## 重產 server/requirements.lock（正式映像用、固定版本＋雜湊；改了 requirements.txt 或 crawler 相依套件後跑；LK-156）
+	$(PY) -m pip install -q "uv>=0.9"
+	cd server && $(PY) -m uv pip compile requirements-lock.in --universal --python-version 3.12 --generate-hashes --no-emit-package npofile-crawler -o requirements.lock
 
 test-server: ## 後端測試（組織、爬蟲匯入與審核、捐款人與留言）
 	cd server && $(PY) manage.py test

@@ -1,11 +1,14 @@
 import re
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from npofile_crawler import donor_list_sites
 from npofile_crawler import donors as donor_names
 
 from .fields import HttpURLField
+from .name_key import NameKey
 
 ubn_validator = RegexValidator(r"^\d{8}$", "統一編號必須是 8 碼數字")
 
@@ -33,6 +36,10 @@ class Organization(models.Model):
 
     ubn = models.CharField("統一編號", max_length=8, unique=True, validators=[ubn_validator])
     name = models.CharField("名稱", max_length=200, db_index=True)
+    # 搜尋比對用（LK-204）：去空白、標點，全形英數轉半形、轉大寫、台換臺；資料庫自己算，bulk_create 也不會漏（orgs/name_key.py）
+    name_key = models.GeneratedField(
+        expression=NameKey("name"), output_field=models.CharField(max_length=200), db_persist=True, db_index=True
+    )
     org_type = models.CharField("團體類型", max_length=50, blank=True)
     representative = models.CharField("負責人", max_length=100, blank=True)
     registered_address = models.CharField("登記地址", max_length=300, blank=True)
@@ -262,6 +269,8 @@ class Project(SourceMixin):
     target = models.BigIntegerField("預募金額", null=True, blank=True)
     raised = models.BigIntegerField("實募金額", null=True, blank=True)
     permit_no = models.CharField("許可文號", max_length=100, blank=True)
+    # LK-170：地方政府（社會局）核准的勸募，衛福部系統裡沒有；空白＝衛福部
+    authority = models.CharField("核准機關", max_length=50, blank=True, help_text="空白＝衛生福利部；地方核准的寫社會局名稱")
     region = models.CharField("活動地區", max_length=100, blank=True)
     result_filed_on = models.DateField("成果備查日期", null=True, blank=True)
     closed_filed_on = models.DateField("結案備查日期", null=True, blank=True)
@@ -393,6 +402,10 @@ class AnnualDonorList(models.Model):
         return self.SOURCE_LABELS[self.direction]
 
 
+# 清冊網址的站別讀法（LK-124）：爬蟲 npofile_crawler/donor_list_sites.py 的 READERS
+READER_CHOICES = [(key, r.label) for key, r in donor_list_sites.READERS.items()]
+
+
 class DonorListUrl(models.Model):
     """清冊網址（LK-111）：管理員確認過的年度捐贈名單清冊所在頁（或檔案），爬蟲定期回去看有沒有新年度的檔。
     只在後台出現；讀出來的清冊與捐款跟官網找到的一樣（AnnualDonorList）。"""
@@ -400,6 +413,10 @@ class DonorListUrl(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="donor_list_urls", verbose_name="組織")
     url = HttpURLField("網址", max_length=1000, help_text="清冊所在的網頁（列出各年度清冊的那一頁）或清冊檔案")
     note = models.CharField("備註", max_length=300, blank=True)
+    reader = models.CharField(
+        "讀法", max_length=30, blank=True, choices=READER_CHOICES,
+        help_text="通用讀法找不到清冊或看不出接受／支付的網站，選該站的專屬讀法（LK-124）；空白＝通用讀法",
+    )
     active = models.BooleanField("啟用", default=True, help_text="取消勾選：爬蟲不再去看這個網址（已讀進的清冊保留）")
     created_at = models.DateTimeField("建立時間", auto_now_add=True)
     updated_at = models.DateTimeField("更新時間", auto_now=True)
@@ -588,6 +605,10 @@ class FinancialYear(models.Model):
     program_expenses = models.BigIntegerField("業務／服務支出", null=True, blank=True)
     admin_expenses = models.BigIntegerField("行政管理支出", null=True, blank=True)
     fundraising_expenses = models.BigIntegerField("募款支出", null=True, blank=True)
+    # 按費用性質分類（LK-215）：報表只分人事、辦公、活動業務，沒有分業務／行政／募款時，「每 100 元」照這個畫
+    personnel_expenses = models.BigIntegerField("人事費", null=True, blank=True)
+    office_expenses = models.BigIntegerField("辦公（行政）費", null=True, blank=True)
+    activity_expenses = models.BigIntegerField("會議、活動與業務費", null=True, blank=True)
     # 餘絀與資產負債
     surplus = models.BigIntegerField("本期餘絀", null=True, blank=True)
     total_assets = models.BigIntegerField("年底資產總額", null=True, blank=True)
@@ -761,6 +782,9 @@ class OrgAlias(models.Model):
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="aliases", verbose_name="組織")
     name = models.CharField("別名", max_length=50)
+    name_key = models.GeneratedField(
+        expression=NameKey("name"), output_field=models.CharField(max_length=50), db_persist=True, db_index=True
+    )
     source = models.CharField("來源", max_length=20, choices=Source.choices, default=Source.ADMIN)
     source_url = HttpURLField("出處網址", max_length=500, blank=True)
 
@@ -818,6 +842,46 @@ class OrgLogo(models.Model):
     @property
     def visible(self) -> bool:
         return self.status == self.Status.SHOWN and bool(self.sha256)
+
+
+
+class OrgMedia(models.Model):
+    """組織自己上傳的標誌與活動照片（LK-70）。只有該組織已核准的管理者（LK-193）與管理員能上傳、刪除。
+
+    圖一律在伺服器重新編碼成 WebP（依 EXIF 轉正後丟掉 EXIF，GPS 定位、機型、時間都不留），原檔不存。
+    上傳時必勾兩個授權聲明；勾選人、時間、IP 只有管理員在後台看得到，任何 API 都不回傳。"""
+
+    class Kind(models.TextChoices):
+        LOGO = "logo", "標誌"
+        PHOTO = "photo", "活動照片"
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="media", verbose_name="組織")
+    kind = models.CharField("種類", max_length=10, choices=Kind.choices)
+    image = models.BinaryField("圖（WebP）", editable=False)
+    sha256 = models.CharField("圖雜湊", max_length=64, editable=False)
+    width = models.PositiveSmallIntegerField("寬", default=0, editable=False)
+    height = models.PositiveSmallIntegerField("高", default=0, editable=False)
+    caption = models.CharField("說明", max_length=100, blank=True)
+    photographer = models.CharField("攝影者", max_length=50, blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="上傳（勾選聲明）的帳號"
+    )
+    consent_rights = models.BooleanField("聲明：本單位有權授權本站使用", default=False, editable=False)
+    consent_people = models.BooleanField("聲明：可辨識的人已同意公開（未成年人已取得法定代理人同意）", default=False, editable=False)
+    consent_at = models.DateTimeField("勾選聲明時間", editable=False)
+    consent_ip = models.GenericIPAddressField("勾選聲明的 IP", null=True, blank=True, editable=False)
+    created_at = models.DateTimeField("上傳時間", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "組織上傳的圖"
+        verbose_name_plural = "組織上傳的圖"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization"], condition=models.Q(kind="logo"), name="uniq_org_media_logo"),
+        ]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.get_kind_display()} #{self.pk}"
 
 
 class DonationCode(SourceMixin):

@@ -42,6 +42,8 @@ cp .env.example .env
 | `CLOUDFLARE_TUNNEL_TOKEN` | 見下方〈Cloudflare Tunnel〉 |
 | `INTERNAL_API_TOKEN` | 建議填：前台伺服器端打 API 帶這串，不算進公開 API 限次。`python3 -c "import secrets;print(secrets.token_urlsafe(32))"`；留空時沒有 `CF-Connecting-IP` 的請求當站內（LK-151） |
 | `GOOGLE_CLIENT_ID` | 選填：捐款人用 Google 帳號登入留言（LK-163）的用戶端 ID（公開值）。後端驗證與前台按鈕共用；前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝登入按鈕不顯示、留言暫停 |
+| `GA_MEASUREMENT_ID` | 選填：Google Analytics 4 評估 ID（LK-208，公開值，例 `G-ABC123XYZ`）。前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝不載入 GA4。GA4 後台設定見下方〈Google Analytics 4〉 |
+| `GOOGLE_LOGIN_REDIRECT` | 選填：設 `1`＝手機一般瀏覽器改用 Google 登入的 redirect 模式（LK-210；電腦版照樣是彈出視窗）。**設之前**要先在 Google Cloud Console 的 OAuth 用戶端「已授權的重新導向 URI」加 `https://<DOMAIN>/api/auth/google/redirect`，否則手機按了會被 Google 擋。前台 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝手機也用彈出視窗 |
 | `PG_DATA_DIR` | PostgreSQL 資料夾，例 `/Volumes/外接硬碟/npofile/postgres` |
 | `BACKUP_DIR_HOST` | 每天備份放哪，例 `/Volumes/外接硬碟/npofile/backups` |
 | `LOG_DIR_HOST` | 排程紀錄放哪，例 `/Volumes/外接硬碟/npofile/logs` |
@@ -85,6 +87,21 @@ Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」�
 
 排程、爬蟲、前台都不經過 `/admin/`，不受影響。之後要加管理員，改第 4 步的信箱清單。
 
+## Google Analytics 4（LK-208）
+
+1. [analytics.google.com](https://analytics.google.com) → 管理 → 建立資源（時區台北、幣別台幣）→ 資料串流選「網站」，網址填正式網址。
+2. 串流頁上的「評估 ID」（`G-` 開頭）填進 `.env` 的 `GA_MEASUREMENT_ID`，`docker compose up -d --build web`。
+3. 同一個串流頁的「加強型評估」**保持開啟**，而且「網頁瀏覽 → 依瀏覽器記錄事件計算網頁變化」要勾著：
+   本站是站內換頁不重載，前台程式刻意不自己送 page_view（自己送會重複算），靠這個設定算換頁。
+   「站內搜尋」的查詢參數加上 `q`（預設已含）；外連點擊、檔案下載保持開啟。
+4. 管理 → 資料收集和修改 → 資料保留：改成 14 個月。
+5. 管理 → 事件：等 `donate_click` 出現後（有人按過「去官網捐款」，約一天內），把它標成「關鍵事件」。
+6. 管理 → 產品連結 → Search Console 連結：連到 `leekuen.com` 網域資源，就能在 GA4 看搜尋字詞與落地頁。
+
+前台送的自訂事件：`donate_click`（參數 `org_id` 統編、`location` = `hero` 首屏／`give` 頁面下方捐款區）、
+`share`（`method` = `native` 系統分享／`copy_link`／`copy_citation`／`copy_badge`／`copy_press`，`content_type`、`item_id`）。
+關掉 Google signals 與廣告個人化；開過 `?notrack=1` 的瀏覽器不載入 GA4。自建的網站流量統計（LK-94）照常並行。
+
 ## 匯入既有資料（從舊主機的備份）
 
 舊主機每天的備份是 `pg_dump --format=custom` 的檔案（`npofile-日期.dump`）。第一次啟動後：
@@ -108,6 +125,13 @@ docker compose start backend web scheduler
   或 `manage.py crawl`、`run_crawl_requests` 在跑時，重建會把它砍掉，所以延後到下一輪再看，log 寫
   「有新版，但排程工作還在跑，先不更新」。每晚的爬蟲常跑到早上，這段時間推的 `prod` 會等它跑完才上線。
   最多等 12 小時（`AUTO_UPDATE_MAX_WAIT`，秒），超過就照樣更新。急著上線又不在乎中斷：手動更新（見下）。
+- **只部署 CI 綠燈的版本**（LK-202）：有新版時先問 GitHub 那個 commit 的 CI（公開 repo 不用金鑰）。
+  還在跑 → log「CI 還沒跑完，等綠燈再更新」；沒過 → 「CI 沒過，不更新」（修好推新版、或在 GitHub 重跑通過就會更新；
+  ARM 抓不到套件這類偶發失敗用 `gh run rerun --failed`）；GitHub 不通 → 先不更新、下次再試。
+  這段新提交都沒動到 CI 會跑的路徑（例如只改票）就不用等 CI。急用或 GitHub 長時間不通時，
+  `.env` 設 `AUTO_UPDATE_REQUIRE_CI=0` 再 `docker compose up -d updater` 暫時關掉。
+  改了 `docker/auto-update.sh` 或 `updater.Dockerfile` 後，updater 不會重建自己：要手動
+  `docker compose --profile autoupdate up -d --build updater` 才生效。
 - 看它在做什麼：`docker compose logs -f updater`。
 - **不要在這台上直接改程式檔**（`.env` 與資料夾不算）：本機有改過的檔案或跟 `prod` 分岔時，它會停下來不更新、在 log 裡說原因。
   要還原成 GitHub 上的版本：`git fetch origin && git reset --hard origin/prod`。
@@ -126,7 +150,7 @@ docker compose up -d --build
 
 | 時間 | 工作 |
 |---|---|
-| 02:00 | 備份資料庫到 `BACKUP_DIR_HOST`，留 14 天（`BACKUP_KEEP_DAYS`） |
+| 02:00 | 備份資料庫到 `BACKUP_DIR_HOST`，留 14 天（`BACKUP_KEEP_DAYS`）；有設異地就加密上傳 R2、留 30 天（見〈異地備份〉） |
 | 02:30 | 爬所有啟用中的來源 |
 | 05:30 | 清掉近 5 年以外的資料、重算揭露指數 |
 | 每分鐘 | 看有沒有後台按的「排入完整爬取」，有就在背景跑完（紀錄在 `crawl-requests.log`；進度看後台「完整爬取請求」） |
@@ -141,11 +165,22 @@ docker compose up -d --build
 
 環境部裁處（`moenv_penalties`）：`.env` 設 `MOENV_API_KEY`（到 data.moenv.gov.tw 免費申請），改完 `docker compose up -d` 讓容器吃到。
 
-組織官網財報讀數字（`orgsite`，LK-17）：映像檔裡已經裝了 Claude Code。在任何一台登入過 Claude Code 的電腦跑 `claude setup-token`，
-把權杖貼到 `.env` 的 `CLAUDE_CODE_OAUTH_TOKEN`，改完 `docker compose up -d`。之後每次爬取最多讀 `FINANCIAL_EXTRACT_MAX_PER_RUN` 份（預設 10），
-用的是訂閱額度、不另外付費；讀出的數字一律進待審核。確認讀得到：
-`docker compose exec -u app scheduler claude -p "回答 OK" --tools ""`（印出 OK 就通了）。
-AI 金鑰（`ANTHROPIC_API_KEY`、`CLAUDE_CODE_OAUTH_TOKEN`）只給 scheduler、不給對外的 backend（LK-155），
+AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞捐贈、銀行捐贈頁；LK-160）：用 **Anthropic API 金鑰**，照用量付費。
+不要用個人 Claude 訂閱的權杖（`CLAUDE_CODE_OAUTH_TOKEN`）跑正式站：消費者條款不允許拿訂閱做自動化服務，
+被限制會連你自己日常用的 Claude 一起停。
+
+1. 到 https://platform.claude.com → Settings → Workspaces 開一個 `npofile` workspace。
+2. https://platform.claude.com/settings/spend-limits → Workspace limits 選 `npofile`，設 **Monthly spend limit**（建議 50 美元）並開 Email 通知。
+   到上限後 API 會拒絕，爬蟲照「沒讀到」處理、隔月或調高上限後接著讀，不會中斷其他抓取。
+3. Billing 先儲值（最低 5 美元，可開自動儲值）。
+4. 在 `npofile` workspace 裡建 API key（名稱例：`npofile-prod`），貼到主機 `.env` 的 `ANTHROPIC_API_KEY`，
+   **同時把 `CLAUDE_CODE_OAUTH_TOKEN=` 那一行刪掉或清空**，然後 `docker compose up -d`。
+5. 確認通了：`docker compose exec -u app scheduler claude -p "回答 OK" --tools ""`（印出 OK 就通了）；
+   `docker compose exec -u app scheduler claude auth status` 應顯示用 API key。隔天到 Console 的 Usage 看得到 `npofile` 的用量。
+
+費用上限靠兩層：Console 的每月上限，以及每次最多處理幾筆（`FINANCIAL_EXTRACT_MAX_PER_RUN` 預設 10 份財報、
+`MISSION_SUMMARY_MAX_PER_RUN`、`IMPACT_EXTRACT_MAX_PER_RUN`、`PARTNER_EXTRACT_MAX_PER_RUN`、`NEWS_GIFTS_MAX_PER_RUN`）。
+讀出的數字一律進待審核。AI 金鑰只給 scheduler、不給對外的 backend（LK-155），
 所以要在 scheduler 裡試；後台「立即試跑」在 backend 跑，不會讀 AI。
 
 記憶體上限（LK-155）：backend、web 各 1g，scheduler 2g（`compose.yaml` 的 `mem_limit`）。
@@ -159,6 +194,72 @@ docker compose logs -f web              # Next.js
 docker compose logs -f scheduler        # 排程（每個工作的完整輸出在 LOG_DIR_HOST）
 docker compose logs -f cloudflared
 ```
+
+## 異地備份（LK-161）
+
+本機備份跟資料庫在同一台機器上：硬碟壞、VM 毀損、被入侵勒索時會一起不見。設好之後，每晚 02:00 本機備份完，
+會用 rclone crypt **加密**再上傳一份到 Cloudflare R2（備份含會員 Email 與密碼雜湊），留 30 天。
+
+- 邊讀邊加密直接上傳，主機上不另存加密檔（磁碟不會多佔）；上傳超過 20 分鐘就放棄，不拖到 02:30 的爬蟲。
+- 上傳後核對雲端檔案大小；30 天以上的雲端舊檔在上傳成功後才刪。
+- 每次結果（成功或失敗在哪一步）記在後台 → **爬蟲執行紀錄**，來源篩「資料庫備份」。
+  有設 `HEALTHCHECKS_PING_KEY` 的話失敗另外寄信（`npofile-backup`）。
+- 雲端上的檔名是 `db/npofile-日期.dump.bin`（日期看得到，內容加密）；**沒有兩段加密密碼就解不開**。
+- 費用：每份約 50MB × 30 份 ≈ 1.5GB，在 R2 每月免費的 10GB 內；下載不收流量費。
+
+### 第一次設定（使用者本人做，約 15 分鐘）
+
+1. Cloudflare 後台 → **R2 Object Storage**（第一次用要啟用 R2，可能要先綁付款方式；10GB 內不收費）。
+2. **Create bucket**：名稱 `npofile-backups`，位置選 Automatic。
+3. （建議）bucket → Settings → **Bucket lock rules** → Add rule：prefix `db/`、保留 **29 天**。
+   萬一主機被入侵、金鑰被偷，對方也刪不掉 29 天內的備份（同一天手動重跑第二次會上傳失敗，屬正常）。
+4. R2 首頁 → **Manage API tokens** → Create API token：權限 **Object Read & Write**、
+   **只限 `npofile-backups` 這個 bucket**、不設到期。建好畫面上會顯示 Access Key ID、Secret Access Key
+   （只顯示一次），R2 首頁右側有 Account ID。
+5. 在主機產生兩段加密密碼（各跑一次）：`openssl rand -base64 32`。
+6. **把 R2 的三個值與兩段密碼一起存進你的密碼管理器**：主機整台壞掉時，只有它們能把備份拿回來、解開。
+7. 編輯主機的 `.env`（`~/npofile/.env`）填上：
+   ```
+   BACKUP_R2_ACCOUNT_ID=…
+   BACKUP_R2_ACCESS_KEY_ID=…
+   BACKUP_R2_SECRET_ACCESS_KEY=…
+   BACKUP_CRYPT_PASSWORD=…（第 5 步第一段）
+   BACKUP_CRYPT_SALT=…（第 5 步第二段）
+   ```
+   存檔後 `docker compose up -d`（新版映像檔才有 rclone：要等這版上 prod、自動更新換好之後）。
+8. 手動跑一次確認：
+   `docker compose exec -u app scheduler /app/deploy/run-job.sh backup /app/deploy/backup-db.sh`
+   → 最後印「已加密上傳」；後台爬蟲執行紀錄「資料庫備份」多一筆成功；Cloudflare 的 bucket 裡看得到 `db/npofile-今天.dump.bin`。
+
+只設了位置、沒設兩段密碼：**不上傳、記成失敗**（不會把沒加密的備份傳出去），本機備份照常。
+不用 R2 時可以改設 `BACKUP_RCLONE_REMOTE`（自己用 rclone 設好的位置），一樣會先加密。
+
+### 從異地拿回備份
+
+```bash
+docker compose exec -u app scheduler /app/deploy/backup-db.sh list                         # 雲端有哪幾天
+docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /backups/restore  # 或指定檔名 npofile-2026-12-02.dump
+# 檔案在 $BACKUP_DIR_HOST/restore/ 底下，已解密並確認讀得出組織資料；接著照下面〈從備份還原〉
+```
+
+**整台機器沒了**：在新機器照本文件裝好 repo，`.env` 填回密碼管理器裡的 R2 三個值與兩段密碼，然後
+`docker compose up -d db`、`docker compose run --rm --no-deps -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh fetch latest /backups/restore`，
+再照〈從備份還原〉把那份還原進去。
+
+### 還原演練（每季一次，還原到另一個空資料庫，不碰正式的）
+
+```bash
+docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /backups/restore
+docker compose exec db createdb -U npofile npofile_restore_test
+docker compose exec -T db pg_restore -U npofile -d npofile_restore_test --no-owner --no-privileges < "$BACKUP_DIR_HOST"/restore/npofile-*.dump
+docker compose exec db psql -U npofile -d npofile_restore_test -tAc "select count(*) from orgs_organization"   # 跟正式站比
+docker compose exec db psql -U npofile -d npofile -tAc "select count(*) from orgs_organization"
+docker compose exec db dropdb -U npofile npofile_restore_test && rm -rf "$BACKUP_DIR_HOST"/restore
+```
+
+2026-12-02 演練紀錄（LK-161，本機）：43MB 的備份加密上傳到假的雲端位置（rclone local）→ 刪掉本機那份 →
+`fetch latest` 下載解密 → 還原到新資料庫，組織 102,079、捐款紀錄 7,750、捐款人 1,894、審核佇列 216,739、帳號 3，
+與原資料庫完全相同；錯的密碼解不開；雲端上的檔案開頭是 `RCLONE`（加密），不是 PostgreSQL 的 `PGDMP`。
 
 ## 從備份還原
 

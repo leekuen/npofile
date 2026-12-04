@@ -136,6 +136,91 @@ class PdfRowTests(unittest.TestCase):
         ])
         self.assertEqual([(r.name, r.amount) for r in rows], [("龔○莉", 200)])
 
+    # 惠光原檔的表頭位置：名稱置中、資料靠左，名稱欄比表頭字寬
+    HG_HEADER = [(37, 57, "項次"), (79, 119, "收據日期"), (175, 215, "捐款金額"), (284, 420, "捐款人"), (500, 520, "備註")]
+
+    def test_interleaved_amount_and_name(self):
+        """LK-135 惠光 112 年：長名稱跟金額的字疊在一起拼成一格，挑出有千分位的完整金額，其餘還給名稱。"""
+        rows = ad.rows_from_pdf_lines([
+            self.HG_HEADER,
+            line((54, "2372"), (103, "4月17日"), (189, "$4,0財00團法人新北市私立瀚邦國際社會福利慈善事業基金會")),
+            line((54, "4451"), (103, "7月20日"), (183, "$國15際,60扶輪0社中華民國總社臺灣省新北市新東扶輪社(統編95926847)")),
+            line((54, "6896"), (101, "10月16日"), (183, "$54,00財0團法人臺中市私立華盛頓國民小學(統編19271018)")),
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [
+            ("財團法人新北市私立瀚邦國際社會福利慈善事業基金會", 4000),
+            ("國際扶輪社中華民國總社臺灣省新北市新東扶輪社(統編95926847)", 15600),
+            ("財團法人臺中市私立華盛頓國民小學(統編19271018)", 54000),
+        ])
+
+    def test_interleaved_without_thousands_is_not_split(self):
+        """LK-135：「$3重00慶國小…」湊不出千分位（分不出 300 還是 3,00x）：不拆、整列不收，也不拿序號 2182 當金額。"""
+        rows = ad.rows_from_pdf_lines([
+            self.HG_HEADER,
+            line((54, "2182"), (103, "3月31日"), (201, "$3重00慶國小呂紀萱.黃詠瑱")),
+            line((54, "2183"), (103, "3月31日"), (201, "$500"), (340, "善心人士")),
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [("善心人士", 500)])
+
+    def test_glued_amount_without_dollar_in_amount_column(self):
+        """LK-135 盲人重建院 112 年：金額欄裡沒有「$」的黏字「600社團法人…」與疊字「3,0永00慶…」。"""
+        rows = ad.rows_from_pdf_lines([
+            line((40, "項次"), (100, "收據日期"), (190, "捐贈金額"), (300, "捐款人"), (500, "備註")),
+            line((46, "4093"), (102, "08月31日"), (200, "600社團法人台灣盲人福利協進會全國總會(統編52014167)")),
+            line((46, "3617"), (102, "07月31日"), (188, "3,0永00慶不動產高雄巨蛋圓盛加盟店")),
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [
+            ("社團法人台灣盲人福利協進會全國總會(統編52014167)", 600), ("永慶不動產高雄巨蛋圓盛加盟店", 3000),
+        ])
+
+    def test_title_number_is_not_glued_amount(self):
+        """LK-135：頁首「112年度收據明細表」落在金額欄附近，不能拆成 112 元。"""
+        rows = ad.rows_from_pdf_lines([
+            self.HG_HEADER,
+            line((180, "112年度收據明細表")),
+            line((54, "1"), (103, "1月2日"), (201, "$100"), (340, "徐慧伶")),
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [("徐慧伶", 100)])
+
+    def test_amount_split_by_comma_is_joined(self):
+        """LK-135：千分位逗點掉到別列，「$1」「500」、「1」「600」被切成兩格，接回去。"""
+        rows = ad.rows_from_pdf_lines([
+            self.HG_HEADER,
+            [(57, 70, "566"), (104, 130, "1月31日"), (189, 198, "$1"), (208, 226, "500"), (340, 370, "郭侑承")],
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [("郭侑承", 1500)])
+        # 後半跟名稱黏在一起（惠光 111 年「$3」「000林口社大…」）：先拆再接
+        rows = ad.rows_from_pdf_lines([
+            self.HG_HEADER,
+            [(54, 77, "1812"), (103, 141, "3月30日"), (195, 206, "$3"), (214, 372, "000林口社大週二佛朗明哥班")],
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [("林口社大週二佛朗明哥班", 3000)])
+
+    def test_in_kind_amount_header_split_over_two_lines(self):
+        """LK-135 惠光捐物明細：金額欄表頭折成「估價金」「額」上下兩列；「1」「600」接回 1,600。"""
+        rows = ad.rows_from_pdf_lines([
+            self.HG_HEADER,
+            line((54, "1"), (103, "1月2日"), (201, "$100"), (340, "徐慧伶")),
+            [(750, 780, "估價金")],
+            [(50, 70, "項次"), (93, 133, "收據日期"), (237, 267, "捐款人"), (535, 555, "品名")],
+            [(757, 767, "額")],
+            [(61, 71, "11"), (100, 130, "3月26日"), (150, 250, "鍾慶貿易股份有限公司"), (373, 500, "犬貓食用肉餅"), (763, 800, "18,000")],
+            [(61, 71, "25"), (103, 130, "5月3日"), (150, 250, "鍾慶貿易股份有限公司"), (393, 500, "魔法小餅各包5"),
+             (769, 775, "1"), (779, 797, "600")],
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [
+            ("徐慧伶", 100), ("鍾慶貿易股份有限公司", 18000), ("鍾慶貿易股份有限公司", 1600),
+        ])
+
+    def test_no_amount_in_amount_column_skips_row(self):
+        """LK-135：「序號｜日期｜金額｜名稱」的表，金額欄讀不到金額時整列不收，不拿最左邊的序號（欄名沒寫序號也一樣）當金額。"""
+        rows = ad.rows_from_pdf_lines([
+            line((37, "NO"), (79, "日期"), (175, "金額"), (284, "捐款人")),
+            line((54, "5141"), (103, "8月16日"), (284, "財團法人範例基金會")),
+            line((54, "5142"), (103, "8月16日"), (189, "1,200"), (284, "王小明")),
+        ])
+        self.assertEqual([(r.name, r.amount) for r in rows], [("王小明", 1200)])
+
     def test_real_text_pdf(self):
         parsed = ad.parse("x.pdf", (FX / "annual_list_pts_114.pdf").read_bytes())
         self.assertEqual((parsed.format, parsed.scanned, len(parsed.rows)), ("pdf", False, 9))

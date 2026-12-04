@@ -4,6 +4,7 @@ import { formatMoney, formatRocDate } from "@/lib/format";
 import { ApiUnavailableError, getDiscover, getFieldPicks, type OrgQuery } from "@/lib/server-api";
 import type { DiscoverEnding, DiscoverGift, DiscoverPenalty } from "@/lib/types";
 
+import { LevelPenaltyNote } from "./disclaimer-note";
 import { DiscoverTabs } from "./discover-tabs";
 import { PenaltyLevelTag } from "./penalty-level";
 import { PickCard, pickItem, pickRow } from "./pick-card";
@@ -160,7 +161,8 @@ export async function FieldPicksSection({ query }: { query: OrgQuery }) {
       <h2 id="picks-title" className="font-display text-lg font-bold text-balance text-ink-900 sm:text-xl">
         {picks.label}：沒有重大裁罰、有公益勸募紀錄的組織
       </h2>
-      <p className="mt-1 text-sm text-ink-500">名稱看得出相關的排前面。揭露層級只看資料公開了多少，不代表本站背書。</p>
+      <p className="mt-1 text-sm text-ink-500">名稱看得出相關的排前面。</p>
+      <LevelPenaltyNote className="mt-1" />
       {picks.orgs.length ? (
         <ul className={`mt-4 ${pickRow}`}>
           {picks.orgs.map((o) => (

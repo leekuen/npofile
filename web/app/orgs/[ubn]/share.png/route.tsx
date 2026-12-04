@@ -7,11 +7,13 @@ import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { ImageResponse } from "next/og";
 
-import { levelMedal, levelName } from "@/components/ui";
+import { levelCaption, levelMedal } from "@/components/ui";
+import { shareImageFooter } from "@/lib/disclaimers";
 import { nameFontSize, OG_MEDAL_COLORS, raisedText } from "@/lib/og-card";
 import { penaltyCategoryText, penaltyLevelText } from "@/lib/org-highlights";
 import { getOrgShareCard } from "@/lib/server-api";
 import { SITE_URL } from "@/lib/site";
+import { PENALTY_SOURCE_COUNT } from "@/lib/sources";
 
 const INK = "#0F3A42";
 const MIST = "#EDF6F4";
@@ -53,13 +55,18 @@ async function renderShareImage(ubn: string): Promise<Uint8Array | null> {
   const url = `${new URL(SITE_URL).host}/orgs/${org.ubn}`;
   const nameSize = nameFontSize(org.name);
   const penalized = org.penalty_count_5y > 0;
-  // 裁罰寫出等級與類型（LK-143）：「一般 1 筆」＋小字「勞動法令」；沒有裁罰維持「0 筆」
+  // 裁罰寫出等級與類型（LK-143）：「一般 1 筆」＋小字「勞動法令」；沒有裁罰寫「0 筆」＋小字查了幾個來源
+  // （LK-183：跟組織頁「本站查的 N 個裁罰來源…」同一個 N，查不到不寫成斷言）
   const penaltyValue = penalized ? penaltyLevelText(org.penalty_count_5y, org.penalty_major_count ?? 0) : "0 筆";
-  const penaltyCategory = penalized ? penaltyCategoryText(org.penalty_categories ?? []) : "";
+  const penaltyCategory = penalized
+    ? penaltyCategoryText(org.penalty_categories ?? [])
+    : `查了 ${PENALTY_SOURCE_COUNT} 個來源`;
   const penaltyColor = !penalized ? INK : (org.penalty_major_count ?? 0) > 0 ? ALERT : WARN;
 
+  const footer = shareImageFooter(penalized); // LK-158：圖被轉傳出去也看得到來源與「以原機關公告為準」
+
   const strong = ` ${org.name}${levelMedal(level)}${raised ?? ""}${penaltyValue}`;
-  const regular = ` 揭露層級${levelName(level)}近 5 年公開募款裁罰非營利檔案${url}${penaltyCategory}`;
+  const regular = ` 揭露層級${levelCaption(level)}近 5 年公開募款裁罰非營利檔案${url}${penaltyCategory}${footer}`;
   const [black, bold, medium, wordmark] = await Promise.all([
     loadFont(org.name, 900),
     loadFont(strong, 700),
@@ -147,7 +154,7 @@ async function renderShareImage(ubn: string): Promise<Uint8Array | null> {
               >
                 {levelMedal(level)}
               </span>
-              <span style={{ marginLeft: 14 }}>{levelName(level)}</span>
+              <span style={{ marginLeft: 14 }}>{levelCaption(level)}</span>
             </div>
             <div
               style={{
@@ -169,8 +176,12 @@ async function renderShareImage(ubn: string): Promise<Uint8Array | null> {
               {raised && stat("近 5 年公開募款", raised)}
               {stat("裁罰", penaltyValue, penaltyColor, penaltyCategory)}
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 40 }}>
-              <div style={{ fontSize: 26, fontWeight: 500, color: "#5f7276" }}>{url}</div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 24 }}>
+              {/* LK-158：網址下多一行來源小字；上方間距從 40 縮成 24，兩行名稱時才不會貼到數字 */}
+              <div style={{ display: "flex", flexDirection: "column", fontWeight: 500, color: "#5f7276" }}>
+                <div style={{ fontSize: 26 }}>{url}</div>
+                <div style={{ fontSize: 20, marginTop: 6 }}>{footer}</div>
+              </div>
               <div style={{ display: "flex", alignItems: "center" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- 產圖引擎只認 <img> */}
                 <img src={wordmarkSrc} width={234} height={60} alt="NPOFile" />

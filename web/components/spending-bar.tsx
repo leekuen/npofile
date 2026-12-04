@@ -13,6 +13,10 @@ const COLORS: Record<string, string> = {
   service: "#0f3a42",
   admin: "#c2610f",
   fundraising: "#0f8a6c",
+  // 照報告科目性質（LK-215）：跟服務／行政／募款不同的顏色，免得被當成同一種分類比較
+  personnel: "#3f5f9a",
+  office: "#8a5a1c",
+  activity: "#2f7d5b",
   other: "#90a5a7",
 };
 
@@ -77,6 +81,7 @@ export function SpendingBar({ years }: { years: YearSpending[] }) {
       <p className="text-xs text-ink-600">
         {s.year} 年{s.source_label}・總支出 {formatMoney(s.total)}
         {s.source === "fundraising" && `・只含公益勸募募到的錢（${s.project_count} 個活動加總）`}
+        {s.basis === "nature" && "・報告只按科目分，沒有分業務、行政、募款"}
         {s.unlisted.length > 0 && `・沒有分開列${s.unlisted.join("、")}`}
         {s.document_url && (
           <>

@@ -139,6 +139,50 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(logo.candidates(html, SITE)[0].url, "https://npo.example.org/real-logo.png")
 
 
+OEN_SITE = "https://twsea420.oen.tw/"
+OEN_HOME = """<html><head>
+<link rel="apple-touch-icon" href="/touch-icon.png">
+<meta property="og:image" content="https://static-assets.oen.tw/images/cover.jpg">
+</head><body>
+<img src="https://maps.googleapis.com/maps/api/staticmap?size=668x238" alt="社團法人台灣綠草安全教育協會">
+<script>self.__next_f.push([1,"[\\"isOfferGoods\\",true,\\"avatarUrl\\",\\"https://static-assets.oen.tw/images/avatar.jpg\\",\\"title\\"]"])</script>
+</body></html>"""
+
+
+class PlatformTests(unittest.TestCase):
+    """LK-177：架站／募款平台自己的圖不是組織的標誌（oen 應援的閃電圖示）。"""
+
+    def test_oen_page_uses_avatar_not_platform_icons_or_map(self):
+        got = [(c.method, c.url) for c in logo.candidates(OEN_HOME, OEN_SITE, "社團法人台灣綠草安全教育協會")]
+        self.assertEqual(got, [("platform_avatar", "https://static-assets.oen.tw/images/avatar.jpg")])
+
+    def test_oen_page_without_avatar_has_no_candidate(self):
+        html = OEN_HOME.replace("https://static-assets.oen.tw/images/avatar.jpg", "")
+        self.assertEqual(logo.candidates(html, OEN_SITE, "社團法人台灣綠草安全教育協會"), [])
+
+    def test_known_platform_assets_skipped(self):
+        for url in ("https://www.wix.com/favicon.ico",
+                    "https://www.gstatic.com/images/branding/productlogos/sites_2026/v3/ico/sites_2026_64dp.ico",
+                    "https://static-assets.strikinglycdn.com/images/ecommerce/ecommerce-footer-logo.png",
+                    "https://s0.wp.com/i/blank.jpg",
+                    "https://karma.eoffering.org.tw/assets/views_ugiving/images/favicon/apple-touch-icon-144x144.png?v=0"):
+            html = f'<html><head><link rel="apple-touch-icon" href="{url}"></head><body><img class="logo" src="{url}"></body></html>'
+            self.assertEqual([c.url for c in logo.candidates(html, SITE) if c.url == url], [], url)
+
+    def test_own_upload_on_platform_cdn_still_ok(self):
+        url = "https://static.wixstatic.com/media/abc~mv2.png"
+        html = f'<html><body><img class="logo" src="{url}"></body></html>'
+        self.assertEqual(logo.candidates(html, "https://npo.wixsite.com/home")[0].url, url)
+
+    def test_avatar_photo_rejected_and_stored_as_logo_img(self):
+        img = logo.open_image(photo(300, 300))
+        self.assertIn("照片", logo.rejection(img, "platform_avatar"))
+        client = FakeClient(pages={OEN_SITE: OEN_HOME},
+                            files={"https://static-assets.oen.tw/images/avatar.jpg": png(400, 400)})
+        got = logo.pick(client, OEN_SITE, "社團法人台灣綠草安全教育協會")
+        self.assertEqual((got.method, got.image_url), ("logo_img", "https://static-assets.oen.tw/images/avatar.jpg"))
+
+
 class RejectionTests(unittest.TestCase):
     def open(self, data):
         return logo.open_image(data)

@@ -68,6 +68,32 @@ class PublicApiThrottle(IPRateThrottle):
         return super().allow_request(request, view)
 
 
+class V1Throttle(IPRateThrottle):
+    """公開唯讀 API v1（LK-176）：跟前台用的 api 分開一組，依真實 IP 計次；站內 SSR 請求不算（同 PublicApiThrottle）。"""
+
+    def allow_request(self, request, view):
+        if is_internal(request):
+            return True
+        return super().allow_request(request, view)
+
+    def usage(self) -> tuple[int, int, int] | None:
+        """這次請求之後的（上限、剩餘、幾秒後重置）；站內請求沒計次回 None。"""
+        history = getattr(self, "history", None)
+        if history is None:
+            return None
+        remaining = max(0, self.num_requests - len(history))
+        reset = int(self.duration - (self.timer() - history[-1])) if history else int(self.duration)
+        return self.num_requests, remaining, max(0, reset)
+
+
+class V1MinuteThrottle(V1Throttle):
+    scope = "v1_min"
+
+
+class V1DayThrottle(V1Throttle):
+    scope = "v1_day"
+
+
 class AuthThrottle(IPRateThrottle):
     scope = "auth"
 
@@ -82,8 +108,38 @@ class PageViewThrottle(IPRateThrottle):
     scope = "pv"
 
 
+class SearchQueryThrottle(IPRateThrottle):
+    """前台搜尋紀錄（LK-182）：同一真實 IP 每分鐘最多 30 次，超過靜默不記。"""
+
+    scope = "sq"
+
+
+class ActionEventThrottle(IPRateThrottle):
+    """前台關鍵動作（LK-207）：同一真實 IP 每分鐘最多 60 次，超過靜默不記。"""
+
+    scope = "ev"
+
+
+class CspReportThrottle(IPRateThrottle):
+    """CSP 違規回報（LK-202）：同一真實 IP 每分鐘最多 30 次，超過靜默不記。"""
+
+    scope = "csp"
+
+
 class CommentCreateThrottle(RealIPMixin, UserRateThrottle):
     scope = "comment_create"
+
+
+class MediaUploadThrottle(RealIPMixin, UserRateThrottle):
+    """組織上傳圖片（LK-70）：每個帳號每小時 30 張。"""
+
+    scope = "media_upload"
+
+
+class ClaimSendThrottle(RealIPMixin, UserRateThrottle):
+    """組織認領送出申請／重寄驗證碼（LK-193）：每個帳號每小時 5 次。"""
+
+    scope = "claim_send"
 
 
 def check(throttle_class, request) -> SimpleRateThrottle | None:

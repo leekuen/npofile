@@ -204,3 +204,47 @@ class AdminLoginAttempt(models.Model):
 
     def __str__(self):
         return f"{self.username} {'成功' if self.success else '失敗'}"
+
+
+class OrgClaim(models.Model):
+    """組織認領（LK-193）：某個登入帳號申請當某個組織頁的管理者。
+
+    只存申請人姓名、要驗證的信箱、狀態與時間（不存電話、職稱、IP）；驗證碼只存雜湊。
+    權限判斷只看 community/claims.py 的 can_manage。撤回＝刪掉這筆。
+    """
+
+    class Method(models.TextChoices):
+        DOMAIN = "domain", "官網網域信箱（驗證碼）"
+        MANUAL = "manual", "管理員人工核准"
+
+    class Status(models.TextChoices):
+        PENDING_CODE = "pending_code", "等輸入驗證碼"
+        PENDING_REVIEW = "pending_review", "等管理員確認"
+        APPROVED = "approved", "已核准"
+        REJECTED = "rejected", "已退回"
+        REVOKED = "revoked", "已撤銷"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="org_claims", verbose_name="帳號")
+    organization = models.ForeignKey("orgs.Organization", on_delete=models.CASCADE, related_name="claims", verbose_name="組織")
+    name = models.CharField("申請人姓名", max_length=30)
+    email = models.EmailField("單位信箱", max_length=254)
+    method = models.CharField("驗證方式", max_length=10, choices=Method.choices)
+    status = models.CharField("狀態", max_length=20, choices=Status.choices, db_index=True)
+    code_hash = models.CharField("驗證碼雜湊", max_length=64, blank=True, editable=False)
+    code_sent_at = models.DateTimeField("驗證碼寄出時間", null=True, blank=True, editable=False)
+    code_attempts = models.PositiveSmallIntegerField("驗證碼錯誤次數", default=0, editable=False)
+    reason = models.CharField("退回／撤銷原因", max_length=300, blank=True, help_text="申請人看得到。")
+    created_at = models.DateTimeField("申請時間", auto_now_add=True)
+    decided_at = models.DateTimeField("核准／退回／撤銷時間", null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="處理的管理員"
+    )
+
+    class Meta:
+        verbose_name = "組織認領"
+        verbose_name_plural = "組織認領"
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "organization"], name="uniq_org_claim_user_org")]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.name}（{self.get_status_display()}）"

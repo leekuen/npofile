@@ -217,7 +217,7 @@ class MissionSourcesTests(TestCase):
     def test_subscription_token_uses_claude_cli(self):
         from npofile_crawler import mission
 
-        with mock.patch("crawling.mission_targets.shutil.which", return_value="/usr/bin/claude"):
+        with mock.patch("shutil.which", return_value="/usr/bin/claude"):
             s = mission_targets.summarizer()
         self.assertIsInstance(s, mission.ClaudeCodeSummarizer)
 

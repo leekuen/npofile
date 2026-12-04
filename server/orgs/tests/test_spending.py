@@ -112,3 +112,39 @@ class ApiTests(TestCase):
         self.assertEqual(s["year"], year())
         self.assertEqual(s["document_url"], "https://example.org/a.pdf")
         self.assertEqual([p["per100"] for p in s["parts"]], [75, 25])
+
+
+class NatureTests(TestCase):
+    """LK-215：沒有用途分類時照報告科目性質畫（司改會 20081965 114 年度收支營運決算表）。"""
+
+    def setUp(self):
+        self.org = make_org()
+
+    def fy(self, **kw):
+        values = dict(organization=self.org, year=year(), total_expenses=32_122_819, method=M.MANUAL)
+        values.update(kw)
+        return FinancialYear.objects.create(**values)
+
+    def test_nature_breakdown_when_no_purpose_split(self):
+        self.fy(personnel_expenses=18_417_877, office_expenses=5_666_370, activity_expenses=5_530_826)
+        [s] = spending.by_year(self.org)
+        d = s.as_dict()
+        self.assertEqual(d["basis"], "nature")
+        self.assertEqual([p["key"] for p in d["parts"]], ["personnel", "office", "activity", "other"])
+        self.assertEqual(d["parts"][3]["amount"], 32_122_819 - 18_417_877 - 5_666_370 - 5_530_826)
+        self.assertEqual(sum(p["per100"] for p in d["parts"]), 100)
+        self.assertEqual(d["unlisted"], [])
+        self.assertTrue(s.line().startswith("每 100 元（照報告科目）：人事 57／辦公行政 18／活動與業務 17／其他 8"))
+
+    def test_purpose_split_wins_over_nature(self):
+        self.fy(program_expenses=20_000_000, admin_expenses=10_000_000, personnel_expenses=18_417_877,
+                office_expenses=5_666_370)
+        [s] = spending.by_year(self.org)
+        self.assertEqual(s.basis, "purpose")
+
+    def test_needs_two_nature_lines_and_not_over_total(self):
+        self.fy(personnel_expenses=18_417_877)
+        self.assertEqual(spending.by_year(self.org), [])
+        FinancialYear.objects.all().delete()
+        self.fy(personnel_expenses=30_000_000, office_expenses=5_000_000)  # 加起來比總支出多：讀錯了
+        self.assertEqual(spending.by_year(self.org), [])

@@ -1,13 +1,13 @@
 ---
 id: LK-139
 title: 資料顯示-扶輪社誤判家庭支持與捐款用途無NA
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成          # 待開發 | 開發中 | 完成 | 作廢
 roles: [捐款人]
 owner: claude-cc-LK-139
 depends: []
 spec: docs/SPEC.md#36-組織分類兩層領域服務對象
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 ## 目的（要解決什麼問題）

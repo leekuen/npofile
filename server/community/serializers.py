@@ -189,3 +189,14 @@ class DonationSubmissionSerializer(serializers.ModelSerializer):
         if data.get("recipient_ubn"):
             data["organization"] = Organization.objects.filter(ubn=data["recipient_ubn"]).first()
         return super().create(data)
+
+
+class OrgClaimSerializer(serializers.Serializer):
+    """組織認領申請（LK-193）：只收姓名與單位信箱。"""
+
+    name = serializers.CharField(min_length=1, max_length=30, trim_whitespace=True,
+                                 error_messages={"blank": "請填姓名", "max_length": "姓名最多 30 字"})
+    email = serializers.EmailField(max_length=254, error_messages={"invalid": "信箱格式不對", "blank": "請填單位信箱"})
+
+    def validate_email(self, value):
+        return value.strip().lower()

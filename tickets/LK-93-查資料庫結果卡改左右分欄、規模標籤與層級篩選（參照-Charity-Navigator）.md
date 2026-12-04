@@ -23,7 +23,7 @@ CN 搜尋結果的每張卡分左右兩欄：
 
 ### 參照畫面
 
-使用者 2026-11-30：要求研究 charitynavigator.org 的標籤格式、呈現方式和畫面，接著要「搭配你看到的畫面」開票，並平行開發。截圖放在 `docs/reference/charitynavigator/`（本機原檔：`C:\Users\Leekuen\Projects\donorhelps\reference-cn\`）。開發分支要把本票用到的截圖一起提交。
+使用者 2026-11-30：要求研究 charitynavigator.org 的標籤格式、呈現方式和畫面，接著要「搭配你看到的畫面」開票，並平行開發。截圖只留在本機 `donorhelps/reference-cn/`（第三方網站截圖不放公開 repo，LK-159 移出）。開發分支要把本票用到的截圖一起提交。
 
 - `cn-07-search-filters-card.jpg`：篩選列（Cause、Ratings、Beacons、State、More Filters）、結果筆數、排序，以及第一張卡。
 - `cn-08-search-cards.jpg`：結果卡左右分欄、規模標籤、右側的評等大塊。

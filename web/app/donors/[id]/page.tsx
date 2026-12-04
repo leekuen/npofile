@@ -21,12 +21,17 @@ export async function generateMetadata({ params }: PageProps<"/donors/[id]">): P
   const title = donorTitle(donor);
   const description = donorMetaDescription(donor);
   const canonical = `/donors/${donor.id}`;
+  // LK-209：近 5 年有公開捐款的才有專屬分享圖（同 share.png 的條件），其他用全站共用圖
+  const image =
+    "donation_count" in donor && donor.donation_count > 0
+      ? { url: `/donors/${donor.id}/share.png`, width: 1200, height: 630, alt: `${donor.name}的公開捐款紀錄` }
+      : SITE_OG_IMAGE;
   return {
     title,
     description,
     alternates: { canonical },
-    openGraph: { type: "website", title, description, url: canonical, locale: "zh_TW", images: [SITE_OG_IMAGE] },
-    twitter: { card: "summary_large_image", title, description, images: [SITE_OG_IMAGE] },
+    openGraph: { type: "website", title, description, url: canonical, locale: "zh_TW", images: [image] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 

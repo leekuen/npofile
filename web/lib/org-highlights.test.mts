@@ -23,6 +23,8 @@ import {
 } from "./org-highlights.ts";
 
 const TODAY = "2026-11-30";
+// 徽章的舊測試不看「現在合法募款中」（LK-200）：拿一個所有許可都已結束的日子
+const NO_PERMIT_DAY = "2099-01-01";
 
 function project(o: Record<string, unknown>) {
   return {
@@ -77,12 +79,17 @@ const junyi = {
   financials: [],
   grants: [],
   since_roc_year: 111,
+  has_data: true,
 };
 
 test("均一：兩顆徽章、數字帶 3 格（募款、達成、年報）", () => {
   assert.deepEqual(
-    statusBadges(junyi).map((b) => b.text),
-    ["近 5 年 5 次勸募成果都已備查", "近 5 年沒有重大或一般裁罰"],
+    statusBadges(junyi, NO_PERMIT_DAY).map((b) => b.text),
+    ["近 5 年 5 次勸募成果都已備查", "本站查的 7 個裁罰來源沒有近 5 年重大或一般紀錄"],
+  );
+  assert.deepEqual(
+    statusBadges(junyi, NO_PERMIT_DAY).map((b) => b.tone),
+    ["ok", "ok"],
   );
   const cells = statCells(junyi, TODAY);
   assert.deepEqual(cells.map((c) => c.key), ["raised", "goals", "docs"]);
@@ -132,13 +139,21 @@ test("raisedByYear 從第一個有錢的年度起，中間的 0 年保留", () =
   assert.deepEqual(rows.map((r) => r.year), [111, 112, 113]);
 });
 
+// LK-183：沒資料的組織（正式站 9 成以上）查不到裁罰，不打綠勾、不寫成「沒有裁罰」
+test("沒資料的組織：裁罰徽章灰色、寫查了幾個來源", () => {
+  const empty = { ...junyi, has_data: false, projects: [], levels: { results_due: 0, results_filed: 0 } as never };
+  assert.deepEqual(statusBadges(empty, NO_PERMIT_DAY), [
+    { key: "penalty", text: "本站查的 7 個裁罰來源都沒有找到紀錄", tab: "penalties", tone: "neutral" },
+  ]);
+});
+
 test("有逾期備查：不出備查徽章，紀錄卡寫 N 次中 M 次逾期備查", () => {
   const org = {
     ...junyi,
     projects: [project({ result_late: true }), project({})],
     levels: { results_due: 2, results_filed: 2 } as never,
   };
-  assert.deepEqual(statusBadges(org).map((b) => b.key), ["penalty"]);
+  assert.deepEqual(statusBadges(org, NO_PERMIT_DAY).map((b) => b.key), ["penalty"]);
   assert.deepEqual(filingLine(org), { ok: false, text: "2 次勸募成果中 1 次逾期備查" });
   const unfiled = { ...org, projects: [], levels: { results_due: 3, results_filed: 1 } as never };
   assert.deepEqual(filingLine(unfiled), { ok: false, text: "3 次勸募成果中 2 次還沒備查" });
@@ -152,14 +167,14 @@ test("有裁罰：沒有裁罰徽章、數字帶第一格是裁罰；有重大�
     { category: "labor", shown: true, level: "general", content: "勞基法第38條；未給特休", level_note: "" },
   ] as never;
   const org = { ...junyi, penalty_count_5y: 3, penalty_major_count: 1, penalties };
-  assert.deepEqual(statusBadges(org).map((b) => b.key), ["filing"]);
+  assert.deepEqual(statusBadges(org, NO_PERMIT_DAY).map((b) => b.key), ["filing"]);
   const cells = statCells(org, TODAY);
   assert.equal(cells[0].key, "penalty");
   assert.equal(cells[0].tone, "alert");
   assert.equal(cells[0].sub, "重大 1 筆・一般 2 筆・勞動法令等 2 類");
   assert.equal(cells[0].note, undefined);
-  assert.equal(statusBadges({ ...junyi, status: "dissolved" as never }).length, 0);
-  assert.equal(statusBadges({ ...junyi, court_dissolution: {} as never }).length, 0);
+  assert.equal(statusBadges({ ...junyi, status: "dissolved" as never }, NO_PERMIT_DAY).length, 0);
+  assert.equal(statusBadges({ ...junyi, court_dissolution: {} as never }, NO_PERMIT_DAY).length, 0);
 });
 
 test("只有一般 1 筆（LK-143，家扶那一筆）：警示色、寫等級與類型＋事由摘要", () => {
@@ -275,4 +290,21 @@ test("bigMoney：億取到小數 2 位、萬取整數", () => {
   assert.deepEqual(bigMoney(200000000), { value: "2", unit: "億元" });
   assert.deepEqual(bigMoney(59326574), { value: "5,933", unit: "萬元" });
   assert.deepEqual(bigMoney(500), { value: "500", unit: "元" });
+});
+
+test("LK-200：期間內有勸募許可 → 第一顆徽章「現在合法募款中・N 案」，連到頁面下方捐款區", () => {
+  const org = {
+    ...junyi,
+    projects: [
+
+      project({ start_date: "2026-05-01", end_date: "2027-04-30" }),
+      project({ start_date: "2026-09-01", end_date: "2027-08-31" }),
+      project({ start_date: "2027-01-01", end_date: "2027-12-31" }), // 還沒開始，不算
+    ],
+  };
+  const b = statusBadges(org, TODAY);
+  assert.equal(b[0].key, "permit");
+  assert.equal(b[0].text, "現在合法募款中・2 案");
+  assert.equal(b[0].href, "#give");
+  assert.equal(statusBadges({ ...org, status: "dissolved" } as never, TODAY).length, 0);
 });

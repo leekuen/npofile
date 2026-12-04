@@ -13,15 +13,19 @@ import type {
   Filters,
   Guide,
   GuidePool,
+  OpenData,
   OrgDetail,
   OrgShareCard,
+  OrgSuggestion,
   OrgSummary,
   Page,
+  SimilarOrgs,
   Stats,
   Taxonomy,
   Topics,
   YearRanking,
 } from "./types";
+import type { PressDetail, PressIndex } from "./press";
 
 const API_BASE = process.env.API_BASE ?? "http://127.0.0.1:8000";
 // LK-151：伺服器端產生頁面打的 API 帶站內密鑰，後端不算進公開 API 限次（全站流量都從這裡出去，算進去會被自己擋掉）
@@ -46,6 +50,12 @@ async function get<T>(path: string): Promise<T | null> {
 
 export async function getStats() {
   return (await get<Stats>("/api/stats"))!;
+}
+
+/** 開放資料目前這一版（LK-175）；還沒產生過回 null */
+export async function getOpenData() {
+  const d = await get<OpenData>("/api/open-data");
+  return d && d.available ? d : null;
 }
 
 export async function getFilters() {
@@ -78,16 +88,50 @@ export async function listOrgs(query: OrgQuery) {
   return page ?? { count: 0, next: null, previous: null, results: [] };
 }
 
+/** 搜尋零結果時的「你可能在找」（LK-204）：放寬比對最多 5 筆；讀不到就當沒有，不擋整頁 */
+export async function getOrgSuggestions(q: string): Promise<OrgSuggestion[]> {
+  try {
+    const d = await get<{ results: OrgSuggestion[] }>(`/api/orgs-suggest?${new URLSearchParams({ q })}`);
+    return d?.results ?? [];
+  } catch {
+    return [];
+  }
+}
+
 // 同一次請求裡 generateMetadata 與頁面都要讀（LK-79）：用 React cache 只打一次後端
 export const getOrg = cache(async (ubn: string) => {
   if (!/^\d{8}$/.test(ubn)) return null;
   return get<OrgDetail>(`/api/orgs/${ubn}`);
 });
 
-/** 分享預覽圖（LK-95）：只拿圖上要用的幾個欄位 */
+/** 組織頁「同樣做 XX 的組織」（LK-205）：沒有回 null */
+export async function getSimilarOrgs(ubn: string) {
+  if (!/^\d{8}$/.test(ubn)) return null;
+  return (await get<{ similar: SimilarOrgs | null }>(`/api/orgs/${ubn}/similar`))?.similar ?? null;
+}
+
+/** 分享預覽圖（LK-95）與推薦小卡（AGY-01）：只拿圖上要用的幾個欄位 */
 export async function getOrgShareCard(ubn: string) {
   if (!/^\d{8}$/.test(ubn)) return null;
   return get<OrgShareCard>(`/api/orgs/${ubn}/share`);
+}
+
+/** 組織標誌 PNG（AGY-01 產圖用）：向後端要 ?format=png 轉好的 PNG，轉成 data URI；拿不到回 null 讓小卡退回字母章 */
+export async function getOrgLogoPngDataUri(logoUrl: string | null | undefined): Promise<string | null> {
+  if (!logoUrl || !logoUrl.startsWith("/api/orgs/")) return null;
+  const sep = logoUrl.includes("?") ? "&" : "?";
+  try {
+    const res = await fetch(`${API_BASE}${logoUrl}${sep}format=png`, {
+      headers: INTERNAL_API_TOKEN ? { "X-Internal-Token": INTERNAL_API_TOKEN } : undefined,
+    });
+    if (!res.ok) return null;
+    const ct = res.headers.get("content-type") ?? "";
+    if (!ct.includes("image/png")) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return `data:image/png;base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
 }
 
 /** sitemap.xml 用（LK-79）：有資料的組織統編與更新時間 */
@@ -163,4 +207,15 @@ export async function getFieldPicks(query: OrgQuery) {
   const params = new URLSearchParams();
   for (const k of ["field", "sub", "target", "city", "status"] as const) if (query[k]) params.set(k, query[k]!);
   return (await get<{ picks: FieldPicks | null }>(`/api/home/picks?${params}`))?.picks ?? null;
+}
+
+/** 新聞室（LK-189）：已發布的新聞稿＋媒體素材文字 */
+export async function getPressIndex() {
+  return (await get<PressIndex>("/api/press"))!;
+}
+
+/** 單篇新聞稿；草稿或不存在回 null（頁面回 404） */
+export async function getPressRelease(slug: string) {
+  if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  return get<PressDetail>(`/api/press/${slug}`);
 }
