@@ -47,6 +47,7 @@ from orgs.models import (
     OrgLogo,
     OrgMission,
     OrgProgram,
+    CareEvaluation,
     ControlYuanCase,
     CourtRegistration,
     Penalty,
@@ -67,7 +68,7 @@ STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
               "mission": 13, "impact": 14, "logo": 15, "website": 16, "relief": 17, "partner": 18, "monthly_donations": 19,
-              "cy_case": 20}
+              "cy_case": 20, "care_eval": 21}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "authority", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -285,7 +286,9 @@ def penalty_category(source_name: str, data: dict) -> str:
 
 
 # 不影響揭露層級與分類的資料：存了不用重算
-NO_SCORE_KINDS = {"court_reg", "logo", "cy_case"}  # 標誌（LK-68）、監察院案件（LK-173，不算裁罰）不影響指數與分類
+NO_SCORE_KINDS = {"court_reg", "logo", "cy_case", "care_eval"}  # 標誌（LK-68）、監察院案件（LK-173，不算裁罰）、兒少安置機構評鑑（LK-174）不影響指數與分類
+# 對不到組織也照存、不算失敗的（法院公告 LK-31、兒少安置機構評鑑 LK-174）；跟名冊類不同的是有對到就掛在組織上
+ORG_OPTIONAL_KINDS = {"court_reg", "care_eval"}
 
 
 def court_registration_options() -> dict:
@@ -441,9 +444,11 @@ def _apply_records(records: list[CrawlRecord], status: str, user) -> tuple[int, 
     ok = failed = 0
     for rec in records:
         org = orgs.get(rec.ubn) if rec.ubn else None
-        if rec.kind == "court_reg" or rec.kind in ORGLESS_KINDS:  # 對不到組織也照存（法院公告 LK-31、名冊 LK-32），不算失敗
+        if rec.kind in ORG_OPTIONAL_KINDS or rec.kind in ORGLESS_KINDS:  # 對不到組織也照存（法院公告 LK-31、名冊 LK-32），不算失敗
             if rec.kind == "court_reg":
                 _apply_court_registration(rec, org, record_source_name(sources[rec.source_id]))
+            elif rec.kind == "care_eval":
+                _apply_care_evaluation(rec, org, record_source_name(sources[rec.source_id]))
             elif rec.kind == "relief":
                 _apply_relief(rec, record_source_name(sources[rec.source_id]))
             else:
@@ -1364,3 +1369,24 @@ def _apply_court_registration(rec: CrawlRecord, org: Organization | None, source
         if not reg.org_manual and org is not None:
             reg.organization = org
         reg.save()
+
+
+CARE_EVAL_FIELDS = ("seq", "grade", "recheck", "recheck_passed", "note", "city", "authority", "file_url")
+
+
+def _apply_care_evaluation(rec: CrawlRecord, org: Organization | None, source_name: str) -> None:
+    """兒少安置機構評鑑（LK-174）：同一筆＝年度＋機構名稱；管理員指定過組織的不改組織。只寫這張表，不碰裁罰與揭露指數。"""
+    d = rec.payload
+    values = {f: d.get(f) for f in CARE_EVAL_FIELDS}
+    for f, size in (("note", 100), ("city", 10), ("authority", 50), ("file_url", 500)):
+        values[f] = (values[f] or "")[:size]
+    values.update(source_name=source_name, source_url=rec.source_url)
+    ev, created = CareEvaluation.objects.get_or_create(
+        year=d["year"], name=d["name"][:200], defaults={**values, "organization": org},
+    )
+    if not created:
+        for k, v in values.items():
+            setattr(ev, k, v)
+        if not ev.org_manual:
+            ev.organization = org
+        ev.save()

@@ -10,6 +10,7 @@ from . import mission as org_mission
 
 from .models import (
     AnnualFundraising,
+    CareEvaluation,
     ControlYuanCase,
     CourtRegistration,
     Donation,
@@ -182,6 +183,20 @@ class CourtRegistrationSerializer(serializers.ModelSerializer):
         )
 
 
+class CareEvaluationSerializer(serializers.ModelSerializer):
+    """兒少安置機構評鑑（LK-174）：主管機關公告的等第，只當參考資訊（不是裁罰、不影響揭露指數）。
+    name 是評鑑名單上的機構名稱（附設機構跟組織名稱不同）。"""
+
+    grade_label = serializers.CharField(source="get_grade_display")
+
+    class Meta:
+        model = CareEvaluation
+        fields = (
+            "year", "name", "grade", "grade_label", "recheck", "recheck_passed", "note", "authority",
+            "source_name", "source_url", "file_url",
+        )
+
+
 def court_dissolution(regs: list) -> dict | None:
     """最新一筆是解散或清算終結登記 → 頁首標示用的日期、法院；否則 None。regs 要已照新到舊排好。"""
     latest = regs[0] if regs else None
@@ -249,6 +264,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     donation_trend = serializers.SerializerMethodField()
     court_registrations = CourtRegistrationSerializer(many=True)
     court_dissolution = serializers.SerializerMethodField()
+    # 兒少安置機構評鑑（LK-174）：新到舊；沒有是空陣列
+    care_evaluations = CareEvaluationSerializer(many=True)
     registries = RegistryEntrySerializer(source="registry_entries", many=True)
     donation_codes = serializers.SerializerMethodField()
     donations = serializers.SerializerMethodField()
@@ -283,7 +300,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "ubn", "name", "org_type", "representative", "registered_address", "contact_address", "phone",
             "website", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
-            "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "registries", "donation_codes", "donation_trend", "donations",
+            "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
             "spending", "mission", "impact", "partners", "news", "news_gifts", "updates", "logo", "photos", "site_unreadable", "updated_at", "has_data",
         )

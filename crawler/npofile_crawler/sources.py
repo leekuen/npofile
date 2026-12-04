@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (bank_gifts, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, local_permits, logo, mission,
+from . import (bank_gifts, care_evaluations, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, local_permits, logo, mission,
                moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
@@ -178,6 +178,14 @@ SOURCES = {
                "附設機構歸母法人；對不上組織的進審核清單（統編空白）等管理員指定組織或退回。"
                "每天只讀列表第 1 頁、沒讀過的詳情（第一次整份回補）；「每次最多抓幾筆」算的是詳情頁數",
                options=("orgs", "have", "listed", "skipped")),
+        # LK-174：兒少安置機構評鑑等第只當參考資訊（不是裁罰、不進揭露指數）；評鑑約 3 年一次，每 30 天查一次有沒有新年度
+        Source(care_evaluations.KEY, care_evaluations.SOURCE_NAME, care_evaluations.SITE + "/lp-18-1.html", True,
+               care_evaluations.fetch,
+               "政府公開資料：衛福部兒少安置及教養機構評鑑等第（優、甲、乙、丙、丁）。107 年度讀開放資料 CSV，"
+               "111 年度起讀衛福部公告的結果一覽表 PDF（每次看公告列表前 10 頁，有新年度的結果公告就一起讀）。"
+               "機構名稱跟組織名稱完全相同、或「某某附設」的某某跟組織名稱完全相同才對到組織；"
+               "對不上的照存（組織空白），在後台「兒少安置機構評鑑」指定組織。不影響揭露指數；每 30 天整份重抓一次",
+               options=("orgs", "listed"), every_days=30),
         Source("judicial", judicial.SOURCE_NAME, judicial.LIST_PAGE, True, judicial.fetch,
                "政府公開資料：司法院每天公告的社團法人、財團法人設立、變更、解散、清算登記（108-12-09 起全部保留）；"
                "法人名稱跟組織名稱完全相同且唯一才連（同名的用法院所在縣市挑），對不到的記下不顯示、後台可手動指定；"

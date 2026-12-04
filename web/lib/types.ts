@@ -313,6 +313,23 @@ export interface CourtDissolution {
   source_url: string;
 }
 
+/** 兒少安置機構評鑑（LK-174）：主管機關公告的等第，只是參考資訊（不是裁罰、不影響揭露層級） */
+export interface CareEvaluation {
+  year: number;
+  /** 評鑑名單上的機構名稱（附設機構跟組織名稱不同） */
+  name: string;
+  grade: "優" | "甲" | "乙" | "丙" | "丁";
+  grade_label: string;
+  /** 有沒有複評；來源沒寫是 null */
+  recheck: boolean | null;
+  recheck_passed: boolean | null;
+  note: string;
+  authority: string;
+  source_name: string;
+  source_url: string;
+  file_url: string;
+}
+
 export interface Grant {
   id: number;
   year: number;
@@ -466,6 +483,7 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   donation_trend: DonationTrendRow[];
   court_registrations: CourtRegistration[];
   court_dissolution: CourtDissolution | null;
+  care_evaluations: CareEvaluation[];
   /** 主管機關名冊與發票捐贈碼（LK-32）：沒有資料是空陣列 */
   registries: RegistryEntry[];
   donation_codes: DonationCode[];

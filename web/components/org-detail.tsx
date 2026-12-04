@@ -12,6 +12,7 @@ import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES, noPenaltyText, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type {
+  CareEvaluation,
   ControlYuanCase,
   CourtRegistration,
   Grant,
@@ -637,6 +638,58 @@ function CourtRegistrationsCard({ regs }: { regs: CourtRegistration[] }) {
       </summary>
       <div className="mt-1 pb-1">
         <CourtRegistrationsBody regs={regs} />
+      </div>
+    </details>
+  );
+}
+
+function careRecheckText(e: CareEvaluation) {
+  if (!e.recheck) return "";
+  return e.recheck_passed ? "複評通過" : "複評未通過";
+}
+
+/** 兒少安置機構評鑑（LK-174）：主管機關的評鑑等第只是參考資訊——不是裁罰、不影響揭露層級，所以放總覽、不放裁罰分頁。
+ * 有資料才出現；收起時標題列就看得到最近一個年度的等第（附設好幾家的寫家數） */
+function CareEvaluationsCard({ evals, orgName }: { evals: CareEvaluation[]; orgName: string }) {
+  if (evals.length === 0) return null;
+  const latestYear = evals[0].year;
+  const latest = evals.filter((e) => e.year === latestYear);
+  const headline =
+    latest.length === 1 ? `${latestYear} 年度 ${latest[0].grade_label}` : `${latestYear} 年度 ${latest.length} 家機構`;
+  return (
+    <details className="group surface px-4 py-3 sm:px-5">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-display font-bold text-ink-900">
+        <span>
+          兒少安置機構評鑑
+          <span className="ml-2 text-sm font-normal text-ink-600">{headline}</span>
+        </span>
+        <span aria-hidden className="text-ink-500 transition-transform group-open:rotate-90">
+          ›
+        </span>
+      </summary>
+      <div className="mt-1 pb-1">
+        <ul className="mt-3 space-y-2 text-sm">
+          {evals.map((e) => (
+            <li key={`${e.year}-${e.name}`} className="border-t border-ink-100 pt-2 first:border-t-0 first:pt-0">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <span className="font-medium text-ink-900">
+                  {e.year} 年度：{e.grade_label}
+                  {careRecheckText(e) && <span className="ml-1 font-normal text-ink-700">（{careRecheckText(e)}）</span>}
+                </span>
+                {e.source_url && (
+                  <TextLink href={e.source_url} className="text-xs">
+                    {e.file_url.endsWith(".csv") ? "開放資料" : "衛福部公告"}
+                  </TextLink>
+                )}
+              </p>
+              {e.name !== orgName && <p className="text-xs text-ink-600">{e.name}</p>}
+              {e.note && <p className="text-xs text-ink-600">{e.note}</p>}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 border-t border-ink-100 pt-3 text-xs leading-relaxed text-ink-600">
+          衛福部與地方政府依兒少權益法定期評鑑兒少安置及教養機構，等第由高到低為優、甲、乙、丙、丁。這是評鑑結果，不是裁罰。
+        </p>
       </div>
     </details>
   );
@@ -1691,7 +1744,7 @@ function KindCard({ kind, org, wide, index }: { kind: CardKind; org: OrgDetail; 
 }
 
 /** 總覽（LK-104）：④ 主卡「錢從哪來」→ ⑤ 小卡（捐款專案、錢怎麼用、紀錄、政府補助）→ 做了什麼、新聞（有資料才出）
- * → 揭露檢核表 → 淺灰一列：層級補充、資料更新與回報、一句話重點（LK-79）→ 法院登記異動 */
+ * → 揭露檢核表 → 淺灰一列：層級補充、資料更新與回報、一句話重點（LK-79）→ 兒少安置機構評鑑（有資料才出，LK-174）→ 法院登記異動 */
 function OverviewTab({ org }: { org: OrgDetail }) {
   const news = org.news ?? [];
   const hasMoney = raisedByYear(org).some((r) => r.amount > 0);
@@ -1737,6 +1790,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
           <CiteCopy text={orgCitation(org, absoluteUrl(`/orgs/${org.ubn}`))} />
         </div>
       </div>
+      <CareEvaluationsCard evals={org.care_evaluations ?? []} orgName={org.name} />
       <CourtRegistrationsCard regs={org.court_registrations} />
     </div>
   );

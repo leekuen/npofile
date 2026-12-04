@@ -78,6 +78,7 @@ class CrawlRecord(models.Model):
         PARTNER = "partner", "企業與基金會夥伴"
         MONTHLY_DONATIONS = "monthly_donations", "每月捐款徵信"
         CY_CASE = "cy_case", "監察院案件"  # LK-173：一律待審核，管理員挑事件類別後才上架
+        CARE_EVAL = "care_eval", "兒少安置機構評鑑"
 
     class Status(models.TextChoices):
         PENDING = "pending", "待審核"

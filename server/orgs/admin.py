@@ -11,6 +11,7 @@ from .models import (
     AnnualDonorList,
     DonorListUrl,
     AnnualFundraising,
+    CareEvaluation,
     CompanyESG,
     ControlYuanCase,
     OrgAlias,
@@ -706,6 +707,53 @@ class CourtRegistrationAdmin(admin.ModelAdmin):
 
         n = rematch(queryset)
         self.message_user(request, f"重新比對完成：{n} 筆的組織有變動。內頁還沒讀過的，下次排程會用 match_court_registrations 補抓。", messages.SUCCESS)
+
+
+@admin.register(CareEvaluation)
+class CareEvaluationAdmin(admin.ModelAdmin):
+    """兒少安置機構評鑑（LK-174）：等第來自主管機關公告、不能改；只能指定（或清掉）對到的組織。
+    篩「對到組織：沒對到」就是對不上組織的機構清單。"""
+
+    list_display = ("year", "seq", "name", "grade", "recheck_label", "organization", "org_manual")
+    list_filter = (MatchedFilter, "year", "grade", "org_manual")
+    search_fields = ("name", "organization__name", "organization__ubn")
+    autocomplete_fields = ("organization",)
+    list_select_related = ("organization",)
+    readonly_fields = (
+        "year", "seq", "name", "grade", "recheck", "recheck_passed", "note", "city", "authority",
+        "source_name", "source_link", "file_link", "updated_at",
+    )
+    fields = ("organization", "org_manual", *readonly_fields)
+    actions = ["rematch"]
+
+    @admin.display(description="複評")
+    def recheck_label(self, obj):
+        if not obj.recheck:
+            return "—"
+        return "通過" if obj.recheck_passed else "不通過"
+
+    @admin.display(description="公告網址")
+    def source_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.source_url, obj.source_url) if obj.source_url else "—"
+
+    @admin.display(description="結果檔案")
+    def file_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', obj.file_url, obj.file_url) if obj.file_url else "—"
+
+    def has_add_permission(self, request):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        if "organization" in form.changed_data:
+            obj.org_manual = True  # 管理員指定（或清掉）過，重新匯入與重新比對都不改
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description="重新比對組織（管理員指定過的不動）")
+    def rematch(self, request, queryset):
+        from .care_eval import rematch
+
+        n = rematch(queryset)
+        self.message_user(request, f"重新比對完成：{n} 筆的組織有變動。", messages.SUCCESS)
 
 
 @admin.register(CompanyESG)
