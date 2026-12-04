@@ -164,6 +164,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         have = CrawlRecord.objects.filter(source=source)
                         if src.parser_version:  # 舊版規則解析的報告不算收過，重新下載再解析一次（LK-74）
                             have = have.filter(payload__parser__gte=src.parser_version)
+                        if "list_urls" in src.options:  # 後來才設站別讀法的組織：之前用別的讀法收的檔不算收過，用新讀法重讀一次（LK-111：聯徵中心 4 份 0 筆）
+                            have = have.exclude(stale_reader_q())
                         values["have"] = set(have.values_list("external_id", flat=True))
                         if "have_ubns" in src.options:  # 收過的檔記在哪些組織名下（LK-124：記錯組織的要能重抓改記）
                             owners: dict[str, set[str]] = {}
@@ -289,6 +291,15 @@ def penalty_category(source_name: str, data: dict) -> str:
 NO_SCORE_KINDS = {"court_reg", "logo", "cy_case", "care_eval"}  # 標誌（LK-68）、監察院案件（LK-173，不算裁罰）、兒少安置機構評鑑（LK-174）不影響指數與分類
 # 對不到組織也照存、不算失敗的（法院公告 LK-31、兒少安置機構評鑑 LK-174）；跟名冊類不同的是有對到就掛在組織上
 ORG_OPTIONAL_KINDS = {"court_reg", "care_eval"}
+
+
+def stale_reader_q() -> Q:
+    """清冊網址來源裡，組織設了站別讀法、這份檔卻不是用那個讀法讀的紀錄（LK-111）。
+    例：聯徵中心的清冊 12-01 用通用讀法收進來 0 筆，12-05 設了 jcic 讀法；不排除的話會一直被當成收過、不再讀。"""
+    q = Q(pk__in=[])
+    for ubn, reader in DonorListUrl.objects.filter(active=True).exclude(reader="").values_list("organization__ubn", "reader"):
+        q |= Q(ubn=ubn) & (Q(payload__reader__isnull=True) | ~Q(payload__reader=reader))
+    return q
 
 
 def court_registration_options() -> dict:

@@ -174,6 +174,39 @@ class SiteReaderTests(TestCase):
         counted = Donation.objects.filter(period.donation_q(), organization=self.taker)
         self.assertEqual(list(counted.values_list("donor_name", "amount")), [(self.giver.name, 500000)])
 
+    def test_file_read_before_reader_was_set_is_read_again(self):
+        """LK-111 正式站聯徵中心 0 筆：同一個組織的檔先用通用讀法收過（0 筆），之後設了站別讀法，
+        這份檔不算收過、用新讀法重讀一次；讀過之後再跑就不再下載。"""
+        from npofile_crawler import orgsite
+
+        source = CrawlerSource.objects.get(key="donor_list_urls")
+        uid = orgsite.url_id(FILE)
+        first = pay_list()
+        first.external_id = uid
+        run_source(source, items=[first])  # 通用讀法收過（payload 沒有 reader）
+        DonorListUrl.objects.create(organization=self.giver, url="https://www.giver.example.org/about/credit", reader="jcic")
+        seen = []
+
+        def fake_fetch(client, limit=None, since_roc=None, list_urls=(), have=(), have_ubns=None):
+            seen.append(uid in set(have))
+            for ubn, _url, reader in list_urls:
+                if uid in have:
+                    continue
+                item = pay_list()
+                item.ubn, item.external_id = ubn, uid
+                item.data["reader"] = reader
+                yield item
+
+        original = SOURCES["donor_list_urls"]
+        SOURCES["donor_list_urls"] = original.__class__(**{**original.__dict__, "fetch": fake_fetch})
+        try:
+            run_source(source, client=object())
+            run_source(source, client=object())
+        finally:
+            SOURCES["donor_list_urls"] = original
+        self.assertEqual(seen, [False, True])
+        self.assertEqual(AnnualDonorList.objects.count(), 1)
+
     def test_generic_reader_leaves_sibling_org_alone(self):
         """沒有站別讀法（通用讀法）時照 LK-111：不動別的組織名下的清冊。"""
         wrong = pay_list()
