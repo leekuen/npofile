@@ -10,6 +10,7 @@ import { categoryPageJsonLd } from "@/lib/structured-data";
 import { topicPath } from "@/lib/topics";
 import type { CategoryOverview } from "@/lib/types";
 
+import { ListOriginTracker } from "./list-origin";
 import { PenaltyLevelTag } from "./penalty-level";
 import { Card, EmptyState, ErrorBox, PageHeader, LevelBadge, SectionHeading, Stat, TextLink, PageLoader } from "./ui";
 
@@ -37,7 +38,8 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
       : [];
 
   return (
-    <div className="space-y-8">
+    // 頁上點進組織後，組織頁可以「‹ 回到〈領域〉」（LK-205）
+    <ListOriginTracker label={c.dimension === "target" ? `服務${c.label}的組織` : c.label} className="space-y-8">
       {/* LK-148：領域頁的結構化資料（清單頁、麵包屑、募款較多的組織） */}
       <script
         type="application/ld+json"
@@ -162,7 +164,7 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
           </ul>
         )}
       </Section>
-    </div>
+    </ListOriginTracker>
   );
 }
 

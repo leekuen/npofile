@@ -22,6 +22,7 @@ urlpatterns = [
     path("orgs/<str:ubn>/media/<int:pk>", media_views.org_media_item, name="org-media-item"),
     path("orgs/<str:ubn>/peer-funders", views.organization_peer_funders, name="org-peer-funders"),
     path("orgs/<str:ubn>/peer-funders/records", views.organization_peer_funder_records, name="org-peer-funder-records"),
+    path("orgs/<str:ubn>/similar", views.organization_similar, name="org-similar"),
     path("orgs/<str:ubn>/exists", views.organization_exists, name="org-exists"),
     path("orgs/<str:ubn>", views.organization_detail, name="org-detail"),
     path("donors", views.DonorList.as_view(), name="donor-list"),

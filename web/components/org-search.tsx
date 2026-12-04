@@ -11,6 +11,7 @@ import type { OrgSummary } from "@/lib/types";
 import { CategoryBrowser, CategoryChip, INFERRED_CATEGORY_NOTE } from "./categories";
 import { CollapsibleFilters } from "./collapsible-filters";
 import { LevelPenaltyNote } from "./disclaimer-note";
+import { ListOriginTracker } from "./list-origin";
 import { PenaltyFilter } from "./penalty-filter";
 import { SearchRescue } from "./search-rescue";
 import { SearchTracker } from "./search-tracker";
@@ -287,7 +288,10 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
             fields={taxonomy.fields}
           />
         ) : (
-          <OrgRows orgs={page.results} penaltyDetail={Boolean(query.penalty || query.ordering === "penalties")} />
+          // 點進組織後，組織頁可以「‹ 回到搜尋結果」回到這個網址（LK-205）
+          <ListOriginTracker label="搜尋結果">
+            <OrgRows orgs={page.results} penaltyDetail={Boolean(query.penalty || query.ordering === "penalties")} />
+          </ListOriginTracker>
         )}
       </Swap>
 
