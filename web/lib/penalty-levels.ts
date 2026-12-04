@@ -19,6 +19,7 @@ export const PENALTY_LEVELS: Record<
       "服務對象受到傷害，被命令停辦",
       "被停止參加政府採購（停權）",
       "薪資沒有全額給付或要員工回捐薪資，被衛福部停止補助",
+      "兒少福利機構虐待或妨害兒少身心健康、設施不安全，或被命令停辦、廢止許可",
     ],
   },
   general: {
@@ -30,6 +31,7 @@ export const PENALTY_LEVELS: Record<
       "勞動法令罰款 2 萬元以上（投保手續類除外）",
       "環保罰款 10 萬元以上",
       "募款結束後沒有按時公開收支與成果，被警告後仍沒改善",
+      "兒少福利機構評鑑丙、丁等沒有改善，或違反法令、捐助章程",
     ],
   },
   minor: {
@@ -59,6 +61,7 @@ export const PENALTY_CATEGORIES = {
   environment: "環境保護",
   procurement: "政府採購停權",
   subsidy_stop: "社福補助停止",
+  child_welfare: "兒少權益",
 } as const;
 
 export type PenaltyCategory = keyof typeof PENALTY_CATEGORIES;
