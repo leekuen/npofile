@@ -809,18 +809,31 @@ def download_pdf(client: PoliteClient, url: str) -> bytes | None:
 
 
 KIND_PRIORITY = {"financial": 0, "annual": 1, "work": 2}
+# 財報拆成好幾個檔放（LK-214，例：司改會一年放收支、資產負債、淨值變動、現金流量四個檔）：
+# 只有資產負債表／淨值變動表／現金流量表／財產目錄／附註的那份讀不到收入和支出，同一年有別份就不挑它
+PARTIAL_STATEMENT_RE = re.compile(r"資產負債|淨值變動|現金流量|財產目錄|附註")
+WHOLE_STATEMENT_RE = re.compile(r"收支|損益|餘絀|收入|財務報[表告]|財報|決算報告|查核|財簽")
+
+
+def _partial_statement(title: str) -> bool:
+    return bool(PARTIAL_STATEMENT_RE.search(title)) and not WHOLE_STATEMENT_RE.search(title)
 
 
 def pick_for_extraction(docs: Iterable[DocLink]) -> list[DocLink]:
-    """每年挑一份來讀數字：財務報告優先，其次年報；工作／成果報告通常沒有完整報表，不讀。"""
+    """每年挑一份來讀數字：財務報告優先，其次年報；工作／成果報告通常沒有完整報表，不讀。
+    同種類有好幾份時，只有資產負債表這類（讀不到收支）的排最後，其餘照找到的順序（LK-214）。"""
     best: dict[int, DocLink] = {}
+
+    def rank(d: DocLink) -> tuple[int, bool]:
+        return KIND_PRIORITY[d.doc_kind], _partial_statement(d.title)
+
     for d in docs:
         if d.doc_kind not in KIND_PRIORITY:  # 工作／成果報告通常沒有完整報表；捐贈名單清冊另外讀
             continue
         if not d.is_file:  # 網頁形式的年報（LK-89）不下載、不讀數字
             continue
         cur = best.get(d.year)
-        if cur is None or KIND_PRIORITY[d.doc_kind] < KIND_PRIORITY[cur.doc_kind]:
+        if cur is None or rank(d) < rank(cur):
             best[d.year] = d
     return [best[y] for y in sorted(best, reverse=True)]
 

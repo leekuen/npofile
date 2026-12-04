@@ -3,7 +3,7 @@
 - 網址是 PDF／Google 雲端檔：就是那份報告（年度、種類照組織填的）。
 - 網址是網頁：從那頁出發照官網爬蟲（orgsite）的規則找報告（同站、最多 MAX_PAGES 頁）；
   沒找到組織說的那一份（同年度同種類），而且網頁標題或網址看得出是報告，就把網頁本身當成網頁形式的報告。
-- 財務報告 PDF、主機設了讀報告的金鑰：順便讀出財務數字，一樣待審核。
+- 組織說的那一年找得到財報／年報檔、主機設了讀報告的金鑰：順便讀出財務數字，一樣待審核（LK-214 起不限組織選的種類）。
 - 只讀公開網路：網址（含轉址後）的主機解析到 localhost、私有網段等內部位址就不讀，免得被拿來探內網。
 
 來源「組織提供」不自動上架、也不進每晚的 crawl all；管理員在審核佇列核准才寫進組織資料。
@@ -113,8 +113,13 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]
         docs.extend(d for d in found if d.url != page_url)
     items = [d.item(ubn) for d in docs]
 
-    if extractor is not None and sub.kind == "financial":
-        target = next((d for d in docs if d.is_file and d.doc_kind == "financial" and d.year == sub.year), None)
+    # 讀財務數字（LK-214）：不論組織選的是哪一種，組織說的那一年找得到財報／年報檔就讀；
+    # 一年拆成好幾個檔時照官網爬蟲的挑法（收支表優先）；這份檔已經讀過數字（任何來源）就不再讀
+    if extractor is not None:
+        target = next(iter(orgsite.pick_for_extraction(d for d in docs if d.year == sub.year)), None)
+        if target and CrawlRecord.objects.filter(kind=CrawlRecord.Kind.FINANCIAL, ubn=ubn,
+                                                 payload__document_url=target.url).exists():
+            target = None
         pdf = orgsite.download_pdf(client, target.url) if target else None
         data = extractor(pdf, target.year, target.title) if pdf else None
         if data:
@@ -188,6 +193,6 @@ def process_queued(limit: int = BATCH) -> list[OrgSubmission]:
         return []
     # 先標「讀取中」：讀財報數字可能超過一分鐘，下一輪排程不會再拿到同一筆
     OrgSubmission.objects.filter(pk__in=[s.pk for s in subs]).update(status=OrgSubmission.Status.READING)
-    extractor = orgsite_targets.extractor() if any(s.kind == "financial" for s in subs) else None
+    extractor = orgsite_targets.extractor()  # 不論組織選哪一種都可能找到財報（LK-214）；沒設金鑰是 None
     with safe_client() as client:
         return [process(s, client, extractor) for s in subs]
