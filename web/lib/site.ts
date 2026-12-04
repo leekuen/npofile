@@ -7,6 +7,9 @@ export const SITE_URL = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_UR
 
 export const SITE_NAME = "非營利檔案 NPOFile";
 
+/** 首頁標題（LK-209）：品牌在前、搜尋字在後；分享卡片的標題同一句 */
+export const HOME_TITLE = `${SITE_NAME}｜查台灣非營利組織募款、捐款與裁罰紀錄`;
+
 export const SITE_DESCRIPTION =
   "免費查詢台灣非營利組織的公益勸募、受捐紀錄、政府補助、財務報告與受裁罰紀錄。資料來自衛福部、財政部等政府公開資料，捐款前先查一下。";
 

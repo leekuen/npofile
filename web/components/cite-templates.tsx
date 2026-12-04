@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { gaEvent } from "@/lib/ga";
+
 import { type CiteTemplate, citeTemplates, taipeiToday } from "@/lib/cite";
 
 /** 「引用與媒體」頁的引用範本（LK-180）：每種格式一行字＋一顆「複製」。
@@ -55,6 +57,7 @@ function FormatRow({ label, text, disabled }: { label: string; text: string; dis
   }, [state]);
 
   async function copy() {
+    gaEvent("share", { method: "copy_citation", content_type: "citation_template" }); // LK-208
     try {
       await navigator.clipboard.writeText(text);
       setState("copied");
