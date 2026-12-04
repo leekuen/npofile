@@ -113,6 +113,19 @@ class ClassifyTests(unittest.TestCase):
                     "https://org.twincn.com/item.aspx?no=18253168"):
             self.assertFalse(orgsite.is_crawlable_site(url), url)
 
+    def test_no_automation_sites_skipped(self):
+        """LK-213：報導者聲明不准自動化探勘，主網域與子網域都不爬；名字相近的別家照爬。"""
+        for url in ("https://www.twreporter.org/", "https://twreporter.org/a/impact-and-annual-report",
+                    "https://blog.twreporter.org/"):
+            self.assertFalse(orgsite.is_crawlable_site(url), url)
+        self.assertTrue(orgsite.is_crawlable_site("https://www.nottwreporter.org/"))
+
+    def test_no_automation_site_not_fetched(self):
+        """--ubn 指定報導者也一樣：fetch 一頁都不抓（robots.txt 也不讀）。"""
+        client = AnyPageClient({})
+        self.assertEqual(list(orgsite.fetch(client, targets=[("42334269", "https://www.twreporter.org/")])), [])
+        self.assertEqual(client.requested, [])
+
 
 class ParseLinksTests(unittest.TestCase):
     def test_documents_and_nav(self):
