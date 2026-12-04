@@ -93,6 +93,13 @@ class ExpenseTests(unittest.TestCase):
         toks = rows(("捐款收入", "5, 988, 224"), ("收入净额", "10,129,864"), ("支出合計", "(9,855,038)"))
         self.assertEqual(twnpos.pick_values(toks, row_tol=5)["income_total"], 10_129_864)
 
+    def test_cpa_report_funding_totals(self):
+        # LK-214 司改會 20081965 111 年度會計師報告：「經費收入合計／經費支出合計」（辨識常認成簡體）
+        toks = rows(("捐贈收入", "36,608,275", "95"), ("經費收入合計", "38,375,174", "99"),
+                    ("活動支出", "9,166,989"), ("经费支出合计", "37,029,761", "96"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5),
+                         {"donation": 36_608_275, "income_total": 38_375_174, "expense_total": 37_029_761})
+
     def test_label_notes_are_ignored(self):
         # 48718777：「捐贈收入（附註三及十五）」
         toks = rows(("捐贈收入（附註三及十五）", "58,700,000"), ("收入合計", "60,599,671"), ("支出合計", "57,160,011"))

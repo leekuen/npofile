@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -24,6 +23,8 @@ from django.utils import timezone
 from npofile_crawler import donors as donor_names
 from npofile_crawler import news as feeds
 from npofile_crawler import news_gifts as ng
+
+from npofile import ai
 
 from orgs.models import Donor, Organization
 
@@ -84,12 +85,9 @@ class Roster:
 
 
 def reader_from_settings() -> ng.Reader | None:
-    """走 `claude -p`（CLAUDE_CODE_OAUTH_TOKEN 訂閱帳號，不用 API 金鑰）；沒有權杖或找不到指令回 None。"""
-    if not settings.CLAUDE_CODE_OAUTH_TOKEN:
-        return None
-    command = shutil.which(settings.FINANCIAL_EXTRACT_CLI)
+    """走 `claude -p`（正式站用 ANTHROPIC_API_KEY，本機可用 CLAUDE_CODE_OAUTH_TOKEN，LK-160）；兩個都沒設或找不到指令回 None。"""
+    command = ai.claude_cli("news_gifts")
     if command is None:
-        log.warning("news_gifts: 設了 CLAUDE_CODE_OAUTH_TOKEN 但找不到 %s 指令", settings.FINANCIAL_EXTRACT_CLI)
         return None
     return ng.ClaudeCodeReader(command, model=settings.NEWS_GIFTS_MODEL)
 

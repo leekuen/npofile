@@ -2,6 +2,7 @@
 // 純函式，不碰 React，方便測試；數字口徑跟頁面上的摘要卡一樣（近 5 年公開募款、政府補助、直接顯示的裁罰筆數）。
 import { formatMoney, formatRocDate } from "./format.ts";
 import { penaltyCategoryText, penaltyLevelText, shownPenaltyCategories } from "./org-highlights.ts";
+import { noPenaltyText } from "./sources.ts";
 import type { OrgDetail } from "./types.ts";
 
 type SeoOrg = Pick<
@@ -21,6 +22,7 @@ type SeoOrg = Pick<
   | "penalty_major_count"
   | "penalties"
   | "updated_at"
+  | "has_data"
 >;
 
 // 跟組織頁裁罰卡同一套寫法（LK-143）：寫出等級與類型。口徑同 LK-57：近 5 年的一般＋任何時期的重大，輕微不算；
@@ -28,7 +30,7 @@ type SeoOrg = Pick<
 function penaltyText(org: SeoOrg): string {
   const count = org.penalty_count_5y;
   const major = org.penalty_major_count;
-  if (count <= 0) return "近 5 年沒有重大或一般裁罰紀錄";
+  if (count <= 0) return noPenaltyText(org.has_data); // LK-183：查不到不寫成斷言
   const category = penaltyCategoryText(shownPenaltyCategories(org.penalties ?? []));
   const text = `${penaltyLevelText(count, major)}${category ? `（${category}）` : ""}`;
   return major > 0 ? `裁罰紀錄${text}` : `近 5 年裁罰紀錄${text}`;
@@ -72,13 +74,13 @@ export function orgFaq(org: FaqOrg): FaqItem[] {
       a:
         org.penalty_count_5y > 0
           ? `有，${penalty}。處分日期、機關與事由列在本頁「受裁罰紀錄」。`
-          : `${n}${penalty}（輕微的行政手續類不列）。`,
+          : `${n}：${penalty}${org.has_data ? "（輕微的行政手續類不列）" : ""}。本站沒有收錄的機關公告不在內，查了哪些來源見本站「資料從哪來」。`,
     },
     {
       q: `${n}近 5 年募了多少錢？`,
       a:
         (raised > 0 ? `${since}公開募款實募 ${formatMoney(raised)}${grantText}。` : `${since}沒有公開募款紀錄${grantText}。`) +
-        "這裡只算衛福部公益勸募與群眾集資等公開募款紀錄；定期定額、會員、企業等不必申請勸募許可的捐款不在內，實際捐款可能更多，可參考財報的捐款收入。",
+        "這裡只算衛福部與臺北市社會局許可的公益勸募、群眾集資等公開募款紀錄；定期定額、會員、企業等不必申請勸募許可的捐款不在內，實際捐款可能更多，可參考財報的捐款收入。",
     },
     {
       q: `${n}的揭露層級是幾級？`,
@@ -86,7 +88,7 @@ export function orgFaq(org: FaqOrg): FaqItem[] {
         ? `${n}目前狀態為「${org.status_label}」，不分揭露層級。`
         : lv.level > 0
           ? `${n}的揭露層級是${lv.medal}級（${lv.name}），${lv.layers.length} 層已達 ${met} 層。層級只代表公開了多少資料，不代表本站背書或評價。`
-          : `${n}目前未分級（${lv.name}）。層級只代表公開了多少資料，不代表本站背書或評價。`,
+          : `${n}的揭露層級目前是資料不足（還沒到銅級）。層級只代表公開了多少資料，不代表本站背書或評價。`,
     },
     {
       q: `${n}的統一編號是多少？`,

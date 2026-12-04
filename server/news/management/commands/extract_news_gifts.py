@@ -1,7 +1,7 @@
 """新聞提到的捐贈（LK-116）：把 fetch_news 放進待整理的新聞交給 Claude 讀，對到名冊的存成「新聞提到的捐贈」。
 
 排程：每天一次（docker/crontab、deploy/crontab），排在最後一輪 fetch_news 之後；跟 fetch_news 分開跑，不拖慢讀新聞。
-沒有 CLAUDE_CODE_OAUTH_TOKEN 或找不到 claude 指令：只報待整理幾則就結束（不算失敗），待整理的留到下次（最多留 7 天）。
+沒有 ANTHROPIC_API_KEY／CLAUDE_CODE_OAUTH_TOKEN 或找不到 claude 指令：只報待整理幾則就結束（不算失敗），待整理的留到下次（最多留 7 天）。
 
 --from-articles：把已收的新聞（NewsArticle，只有標題，前言當初沒存）裡有關鍵字的也放進待整理；試跑舊資料用。
 """
@@ -28,7 +28,7 @@ class Command(BaseCommand):
         pending = NewsGiftPending.objects.count()
         reader = gifts.reader_from_settings()
         if reader is None:
-            self.stdout.write(f"待整理 {pending} 則；沒有 CLAUDE_CODE_OAUTH_TOKEN 或 claude 指令，這次不讀")
+            self.stdout.write(f"待整理 {pending} 則；沒有 ANTHROPIC_API_KEY／CLAUDE_CODE_OAUTH_TOKEN 或 claude 指令，這次不讀")
             return
         limit = limit if limit is not None else (settings.NEWS_GIFTS_MAX_PER_RUN or None)
 

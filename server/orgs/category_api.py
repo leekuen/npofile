@@ -22,8 +22,13 @@ def code_counts() -> dict[str, int]:
 
 @api_view(["GET"])
 def taxonomy_tree(request):
+    return Response(taxonomy_data())
+
+
+def taxonomy_data() -> dict:
+    """分類樹（含組織數）；公開 API v1 的 /api/v1/taxonomy 也讀這支（LK-176）。"""
     counts = code_counts()
-    return Response(
+    return (
         {
             "fields": [
                 {

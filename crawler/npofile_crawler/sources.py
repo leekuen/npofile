@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (bank_gifts, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, logo, mission,
+from . import (bank_gifts, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, local_permits, logo, mission,
                moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
@@ -79,6 +79,13 @@ SOURCES = {
                True, violations.fetch,
                "政府公開資料：所有年度的裁處（團體頁只列近五年）；「每次最多抓幾筆」算的是公告筆數",
                data_name=mohw.SOURCE_NAME, options=("since_roc",)),
+        # LK-170：只在一個縣市辦的勸募由地方政府許可，衛福部系統沒有；先接臺北市（六都盤點見 tickets/LK-170）
+        Source("tpe_permits", local_permits.TPE_SOURCE_NAME, local_permits.TPE_PAST_LIST, True, local_permits.fetch_taipei,
+               "政府公開資料：臺北市政府社會局「歷年度許可案件」每年一份統計表（PDF）與「本年度許可案件」一案一頁；"
+               "近 5 年核准的活動（含早一年核准、跨進近 5 年的），許可文號、期間、實籌款、成果／結案備查；"
+               "表上只有名稱，對組織時名稱可省略法人類別但要唯一，對不上的進審核清單（統編空白）；"
+               "實籌款 0 或空白存成「未提供」，不算進近 5 年公開募款；跟衛福部同組織、同期間、同名的活動只留衛福部那筆",
+               options=("since_roc", "orgs")),
         Source("wabay", wabay.SOURCE_NAME, wabay.BASE + "/projects", False, wabay.fetch,
                "群眾集資平台：非營利組織在挖貝提的集資專案（依提案者統編對組織；只收收錄的組織）；"
                "每天抓進行中的專案，結束後 14 天內再回頭看；不影響揭露指數",
@@ -214,7 +221,7 @@ SOURCES = {
                "每月另外排程在離峰時段跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是頁數（抽樣用，沒讀完的月份下次照樣重抓）",
                options=("orgs", "have", "listed"), known_orgs_only=True, own_schedule=True),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
-               "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 Claude Code 權杖（CLAUDE_CODE_OAUTH_TOKEN，走訂閱）或 ANTHROPIC_API_KEY 才會讀出報告裡的數字，讀出的數字一律先待審核"
+               "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 ANTHROPIC_API_KEY 才會讀出報告裡的數字（照用量付費，每次最多讀 FINANCIAL_EXTRACT_MAX_PER_RUN 份），讀出的數字一律先待審核"
                "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",
                data_name=orgsite.SOURCE_NAME, options=("since_roc", "targets", "extractor", "seen_docs", "skipped_docs", "site_status")),
         Source("orgsite_mission", "組織官網（成立宗旨與一句話介紹）", "", False, mission.fetch,
@@ -226,7 +233,7 @@ SOURCES = {
         Source("orgsite_impact", "組織官網（服務計畫與成果數字）", "", False, impact.fetch,
                "組織自己官網「成果、影響力、年度報告、服務、計畫、關於」這類網頁（只讀網頁、不讀 PDF），用 Claude 整理成服務計畫與成果數字；"
                "只找有資料又有官網的組織。成果數字要附原文那一句、而且那一句真的在原頁上才收。要設 ANTHROPIC_API_KEY（會產生 API 費用）"
-               "或 CLAUDE_CODE_OAUTH_TOKEN（走訂閱）才會整理，都沒設就只記跳過幾家；一律先待審核，核准後才在組織頁「做了什麼」顯示。"
+               "才會整理，沒設就只記跳過幾家；一律先待審核，核准後才在組織頁「做了什麼」顯示。"
                "網頁文字跟上次一樣的不再整理、不再送審。每週日另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
                data_name=impact.SOURCE_NAME,
                options=("impact_targets", "impact_extractor", "impact_seen", "impact_counts", "mohw_probe"), own_schedule=True),
@@ -236,7 +243,7 @@ SOURCES = {
                "工作／成果報告 PDF 裡的感謝頁，用 Claude 整理出支持它的企業與基金會。名稱要能在原文逐字找到才收；"
                "只收對得到站上組織、上市櫃公司、站上既有企業／團體捐款人或商工登記（公司全名完全相同）的法人，"
                "對不到但像公司或團體的只記名稱在後台，個人姓名一律不收不存。金額原文有寫、那一句對得上才留；"
-               "沒有金額的不算捐款金額與筆數。要設 CLAUDE_CODE_OAUTH_TOKEN 而且裝了 Claude Code（走訂閱，不用 API 金鑰）才會整理，"
+               "沒有金額的不算捐款金額與筆數。要設 ANTHROPIC_API_KEY 而且裝了 Claude Code（會產生 API 費用）才會整理，"
                "沒有就只記跳過幾家；整理出來直接上架、前台標示 AI 整理。網頁文字跟上次一樣、報告讀過的不再讀。"
                "每週日另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是組織數",
                options=("partner_targets", "partner_extractor", "partner_seen", "partner_resolver", "partner_counts", "partner_gcis"),
@@ -268,7 +275,7 @@ SOURCES = {
                "管理員在後台「清冊網址」登記的年度捐贈名單清冊所在頁（或檔案）：每 7 天回去看一次，頁上新出現的清冊檔才下載；"
                "讀檔、分類、個人門檻與去重同官網的年度清冊（同一份檔官網爬蟲已收過的，覆蓋同一份、不重複）；"
                "停用的網址不看。「每次最多抓幾筆」算的是網址數",
-               data_name=orgsite.SOURCE_NAME, options=("since_roc", "list_urls", "have"), every_days=7),
+               data_name=orgsite.SOURCE_NAME, options=("since_roc", "list_urls", "have", "have_ubns"), every_days=7),
         Source("swft", swft.SOURCE_NAME, swft.SITE_URL, True, swft.fetch,
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",

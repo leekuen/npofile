@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { api } from "@/lib/client-api";
+import { useTurnstile } from "./turnstile";
 
 /**
  * 組織工具包：「已經放上官網了？」（LK-106）。組織貼報告網址，系統先讀一遍放進審核佇列，管理員核准後上架、層級重算。
@@ -36,13 +37,14 @@ export function OrgSubmitForm({ ubn, defaultKind = "work" }: { ubn: string; defa
   const [year, setYear] = useState(latest - 1);
   const [contact, setContact] = useState("");
   const [website, setWebsite] = useState(""); // 給機器人填的陷阱，畫面上藏起來
+  const human = useTurnstile(); // LK-152
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
 
   const trimmed = url.trim();
   const urlOk = isUrl(trimmed);
-  const canSend = urlOk && !sending;
+  const canSend = urlOk && !sending && human.ready;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -52,7 +54,7 @@ export function OrgSubmitForm({ ubn, defaultKind = "work" }: { ubn: string; defa
     try {
       await api(`/api/orgs/${ubn}/submissions`, {
         method: "POST",
-        body: { url: trimmed, kind, year, contact: contact.trim(), website },
+        body: { url: trimmed, kind, year, contact: contact.trim(), website, turnstile: human.token },
       });
       setSent(true);
       setUrl("");
@@ -60,6 +62,7 @@ export function OrgSubmitForm({ ubn, defaultKind = "work" }: { ubn: string; defa
       setError((err as Error).message);
     } finally {
       setSending(false);
+      human.reset(); // token 只能用一次
     }
   }
 
@@ -127,6 +130,7 @@ export function OrgSubmitForm({ ubn, defaultKind = "work" }: { ubn: string; defa
         網站
         <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
       </label>
+      {human.widget}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-ink-500">
           {trimmed && !urlOk ? "請貼完整網址（https:// 開頭）" : "管理員確認後才會上架"}

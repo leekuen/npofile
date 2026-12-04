@@ -3,6 +3,7 @@
 import { formatMoney, formatRocDate } from "./format.ts";
 import { orgCitation, orgSummarySentence } from "./org-seo.ts";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS } from "./penalty-levels.ts";
+import { noPenaltyText, PENALTY_SOURCES_HREF } from "./sources.ts";
 import type { OrgDetail } from "./types.ts";
 
 type MdOrg = Pick<
@@ -28,6 +29,7 @@ type MdOrg = Pick<
   | "corporate_donors"
   | "categories"
   | "since_roc_year"
+  | "has_data"
 >;
 
 const TOP = 10;
@@ -136,7 +138,7 @@ export function orgMarkdown(org: MdOrg, pageUrl: string): string {
               p.fine_text,
             ]),
           )}`
-        : "近 5 年沒有重大或一般裁罰紀錄。"),
+        : `${noPenaltyText(org.has_data)}（查了哪些來源見[資料從哪來](${new URL(PENALTY_SOURCES_HREF, pageUrl).href})）。`),
   );
 
   out.push(

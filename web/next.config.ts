@@ -27,18 +27,26 @@ const isDev = process.env.NODE_ENV === "development";
 const TURNSTILE = "https://challenges.cloudflare.com";
 // LK-163：Google 登入按鈕（GIS）的 script、樣式、iframe 與 FedCM 請求都在這個路徑下
 const GOOGLE_GSI = "https://accounts.google.com/gsi/";
+// LK-208：Google Analytics 4（有設評估 ID 才載入）：gtag.js 在 googletagmanager，資料送到 (region).google-analytics.com
+const GA_SCRIPT = "https://www.googletagmanager.com";
+const GA_CONNECT = "https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com";
+const GA_IMG = "https://*.google-analytics.com https://*.googletagmanager.com";
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE} ${GOOGLE_GSI}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE} ${GOOGLE_GSI} ${GA_SCRIPT}`,
   `style-src 'self' 'unsafe-inline' ${GOOGLE_GSI}`,
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob: ${GA_IMG}`,
   "font-src 'self' data:",
-  `connect-src 'self' ${TURNSTILE} ${GOOGLE_GSI}`,
+  `connect-src 'self' ${TURNSTILE} ${GOOGLE_GSI} ${GA_CONNECT}`,
   `frame-src https://www.youtube-nocookie.com ${TURNSTILE} ${GOOGLE_GSI}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+  // LK-202：違規送回本站收集（後台「CSP 違規回報」），看一段時間沒有誤擋再改正式。
+  // report-to 給新瀏覽器（配下面的 Reporting-Endpoints），report-uri 給還不支援的。
+  "report-uri /api/csp-report",
+  "report-to csp",
 ].join("; ");
 
 const nextConfig: NextConfig = {
@@ -58,7 +66,11 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: [...SECURITY_HEADERS, { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY }],
+        headers: [
+          ...SECURITY_HEADERS,
+          { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY },
+          { key: "Reporting-Endpoints", value: 'csp="/api/csp-report"' },
+        ],
       },
     ];
   },
@@ -72,7 +84,11 @@ const nextConfig: NextConfig = {
   },
   // 瀏覽器端的 /api/* 轉給 Django：同源，登入 cookie 與 CSRF 才會生效
   rewrites() {
-    return [{ source: "/api/:path*", destination: `${API_BASE}/api/:path*` }];
+    return [
+      { source: "/api/:path*", destination: `${API_BASE}/api/:path*` },
+      // LK-175：開放資料下載檔（永遠是最新一版）；後端只認清單上的檔名，不受 API 限次
+      { source: "/data/:file([\\w.-]+\\.(?:csv|json|md|zip))", destination: `${API_BASE}/api/open-data/files/:file` },
+    ];
   },
 };
 

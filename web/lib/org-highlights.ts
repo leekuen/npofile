@@ -1,7 +1,9 @@
 // 組織頁首屏的重點（LK-104）：狀態徽章、深色數字帶、總覽卡片的結論句。
 // 只陳述數字、不用評價詞，全部由程式依規則組句（票〈數字口徑〉），不用 AI。
 import { formatCompact, formatMoney, formatNumber } from "./format.ts";
+import { activePermits, GIVE_ID, taipeiTodayIso } from "./give.ts";
 import { PENALTY_CATEGORIES, type PenaltyCategory } from "./penalty-levels.ts";
+import { noPenaltyText } from "./sources.ts";
 import type { FinancialYear, OrgDetail, Penalty, Project } from "./types.ts";
 
 type Org = Pick<
@@ -19,6 +21,7 @@ type Org = Pick<
   | "grants"
   | "court_dissolution"
   | "since_roc_year"
+  | "has_data"
 >;
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -47,16 +50,31 @@ export function filingFacts(org: Pick<Org, "levels" | "projects">) {
   return { due, filed, late, unfiled: Math.max(0, due - filed) };
 }
 
-/** 頁首 ✓ 徽章（只放「全部都準時」這種可驗證的事實；負面事實不上頁首） */
-export function statusBadges(org: Org): { key: "filing" | "penalty"; text: string; tab: string }[] {
+export type StatusBadge = {
+  key: "permit" | "filing" | "penalty";
+  text: string;
+  tab: string;
+  /** 有就連這裡（同頁錨點），不連分頁 */
+  href?: string;
+  /** ok＝綠色 ✓；neutral＝灰色、不打勾（LK-183：沒資料的組織查不到裁罰，不當成好消息） */
+  tone: "ok" | "neutral";
+};
+
+/** 頁首徽章（只放「全部都準時」這種可驗證的事實；負面事實不上頁首） */
+export function statusBadges(org: Org, today = taipeiTodayIso()): StatusBadge[] {
   if (org.status !== "active" || org.court_dissolution) return [];
-  const out: { key: "filing" | "penalty"; text: string; tab: string }[] = [];
+  const out: StatusBadge[] = [];
+  // 現在合法募款中（LK-200）：首屏只放這顆徽章，許可文號與去官網捐款在頁面下方的捐款區（#give）
+  const permits = activePermits(org.projects, today);
+  if (permits.length) {
+    out.push({ key: "permit", text: `現在合法募款中・${formatNumber(permits.length)} 案`, tab: "projects", href: `#${GIVE_ID}`, tone: "ok" });
+  }
   const f = filingFacts(org);
   if (f.due > 0 && f.unfiled === 0 && f.late === 0) {
-    out.push({ key: "filing", text: `近 5 年 ${formatNumber(f.due)} 次勸募成果都已備查`, tab: "projects" });
+    out.push({ key: "filing", text: `近 5 年 ${formatNumber(f.due)} 次勸募成果都已備查`, tab: "projects", tone: "ok" });
   }
   if (org.penalty_count_5y === 0) {
-    out.push({ key: "penalty", text: "近 5 年沒有重大或一般裁罰", tab: "penalties" });
+    out.push({ key: "penalty", text: noPenaltyText(org.has_data), tab: "penalties", tone: org.has_data ? "ok" : "neutral" });
   }
   return out;
 }

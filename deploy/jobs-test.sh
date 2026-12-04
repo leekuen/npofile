@@ -82,9 +82,19 @@ cat >"$bin/pg_restore" <<'EOF'
 #!/usr/bin/env bash
 cat "$2"; echo "; TABLE DATA public crawling_crawlrun"
 EOF
+# 假的 rclone：記下參數與加密層設定；obscure 讀 stdin；size 回報 FAKE_SIZE_FILE 的大小（FAKE_SIZE 可以故意給錯）
 cat >"$bin/rclone" <<'EOF'
 #!/usr/bin/env bash
-echo "rclone $*" >>"$FAKE_LOG"
+echo "rclone $* | crypt=${RCLONE_CONFIG_NPOFILECRYPT_REMOTE:-} fn=${RCLONE_CONFIG_NPOFILECRYPT_FILENAME_ENCRYPTION:-} r2=${RCLONE_CONFIG_NPOFILER2_ENDPOINT:-}" >>"$FAKE_LOG"
+case $1 in
+  obscure) echo "obscured-$(cat | wc -c)" ;;
+  size) echo "{\"count\":1,\"bytes\":${FAKE_SIZE:-$(wc -c <"$FAKE_SIZE_FILE" | tr -d ' ')},\"sizeless\":0}" ;;
+esac
+EOF
+# 假的後台紀錄：記下收到的參數
+cat >"$bin/record" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$RECORD_LOG"
 EOF
 chmod +x "$bin"/*
 export PATH="$bin:$PATH" FAKE_LOG="$work/fake.log"
@@ -111,13 +121,48 @@ code=$?
 check "空資料庫：算失敗" '[ "$code" -ne 0 ]'
 check "空資料庫：不留下不算數的備份" '[ ! -e "$today" ] && ! ls "$bdir"/*.partial >/dev/null 2>&1'
 
-printf 'BACKUP_RCLONE_REMOTE=spaces:bk/db\n' >>"$APP_ENV"
-: >"$FAKE_LOG"
+export RECORD_LOG="$work/record.log" BACKUP_RECORD_CMD="record" FAKE_SIZE_FILE="$today"
+base_env=$(cat "$APP_ENV")
+printf '%s\nBACKUP_RCLONE_REMOTE=spaces:bk/db\n' "$base_env" >"$APP_ENV"
+: >"$FAKE_LOG"; : >"$RECORD_LOG"
+out=$(bash "$here/backup-db.sh" 2>&1)
+code=$?
+check "機器外沒設加密密碼：算失敗（含會員 Email，不加密不上傳）" '[ "$code" -ne 0 ] && grep -q "不加密不上傳" <<<"$out"'
+check "機器外沒設加密密碼：不上傳" '! grep -q "rclone copy" "$FAKE_LOG"'
+check "機器外沒設加密密碼：本機備份照樣留著" '[ -s "$today" ]'
+check "機器外沒設加密密碼：後台記一筆失敗，寫出卡在哪一步" 'grep -q -- "--status failed --note 失敗在「加密設定」" "$RECORD_LOG"'
+
+printf '%s\nBACKUP_RCLONE_REMOTE=spaces:bk/db\nBACKUP_CRYPT_PASSWORD=pw-秘密-1\nBACKUP_CRYPT_SALT=salt-秘密-2\n' "$base_env" >"$APP_ENV"
+: >"$FAKE_LOG"; : >"$RECORD_LOG"
 bash "$here/backup-db.sh" >/dev/null 2>&1
 code=$?
 check "機器外：成功" '[ "$code" -eq 0 ]'
-check "機器外：複製今天的檔案過去" 'grep -q "rclone copy $today spaces:bk/db" "$FAKE_LOG"'
-check "機器外：刪掉機器外 60 天以上的" 'grep -q "rclone delete --min-age 60d" "$FAKE_LOG"'
+check "機器外：經過加密層上傳今天的檔案（加密層接在 spaces:bk/db 上，檔名不加密）" 'grep -q "rclone copy .* $today npofilecrypt: | crypt=spaces:bk/db fn=off" "$FAKE_LOG"'
+check "機器外：密碼不出現在 rclone 的參數裡" '! grep -q "秘密" "$FAKE_LOG"'
+check "機器外：上傳後核對大小" 'grep -q "rclone size --json --include npofile-$(date +%F).dump npofilecrypt:" "$FAKE_LOG"'
+check "機器外：刪掉機器外 30 天以上的" 'grep -q "rclone delete --min-age 30d --include npofile-\*.dump npofilecrypt:" "$FAKE_LOG"'
+check "機器外：後台記一筆成功，寫出上傳了哪個檔" 'grep -q -- "--status success --note .*已加密上傳 npofile-$(date +%F).dump（留 30 天）" "$RECORD_LOG"'
+
+: >"$FAKE_LOG"; : >"$RECORD_LOG"
+FAKE_SIZE=1 bash "$here/backup-db.sh" >/dev/null 2>&1
+code=$?
+check "機器外大小對不上：算失敗" '[ "$code" -ne 0 ]'
+check "機器外大小對不上：不刪機器外的舊備份" '! grep -q "rclone delete" "$FAKE_LOG"'
+check "機器外大小對不上：後台記失敗在「確認機器外的檔案」" 'grep -q "失敗在「確認機器外的檔案」" "$RECORD_LOG"'
+
+: >"$FAKE_LOG"
+BACKUP_RECORD_CMD="false" bash "$here/backup-db.sh" >/dev/null 2>&1
+check "後台紀錄寫不進去：備份本身照樣算成功" '[ $? -eq 0 ]'
+
+printf '%s\nBACKUP_R2_ACCOUNT_ID=acct123\nBACKUP_R2_ACCESS_KEY_ID=k\nBACKUP_R2_SECRET_ACCESS_KEY=s\nBACKUP_CRYPT_PASSWORD=p\nBACKUP_CRYPT_SALT=q\n' "$base_env" >"$APP_ENV"
+: >"$FAKE_LOG"
+bash "$here/backup-db.sh" >/dev/null 2>&1
+check "R2：設了帳號 ID 就上傳到 R2 的 npofile-backups/db（經過加密層）" 'grep -q "rclone copy .*npofilecrypt: | crypt=npofiler2:npofile-backups/db fn=off r2=https://acct123.r2.cloudflarestorage.com" "$FAKE_LOG"'
+
+: >"$FAKE_LOG"
+bash "$here/backup-db.sh" list >/dev/null 2>&1
+check "還原：list 列出機器外的備份" 'grep -q "rclone lsl --include npofile-\*.dump npofilecrypt:" "$FAKE_LOG"'
+unset BACKUP_RECORD_CMD
 
 printf 'DATABASE_URL=\n' >"$APP_ENV"
 bash "$here/backup-db.sh" >/dev/null 2>&1
