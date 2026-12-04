@@ -46,6 +46,15 @@ class FinancialCheckTests(TestCase):
         self.assertTrue(mission_problems({"text": "短", "summary": ""}))
 
 
+class NatureLinesCheckTests(TestCase):
+    def test_nature_lines_over_total_flagged(self):
+        """LK-215：人事、辦公、活動業務加起來比總支出多＝讀錯了，留審核。"""
+        p = {"year": 112, "total_expenses": 1_000_000, "personnel_expenses": 900_000, "office_expenses": 500_000}
+        self.assertTrue(any("人事、辦公、活動業務" in x for x in financial_problems(p)))
+        p["office_expenses"] = 50_000
+        self.assertEqual(financial_problems(p), [])
+
+
 class DirectPublishTests(TestCase):
     def setUp(self):
         self.org = Organization.objects.create(ubn=UBN, name="自閉症基金會", website="https://npo.example.org/")

@@ -88,6 +88,7 @@ FINANCIAL_ADMIN_FIELDS = (
     ("total_revenue", "contributions", "government_grants"),
     ("program_service_revenue", "investment_income", "other_revenue"),
     ("total_expenses", "program_expenses", "admin_expenses", "fundraising_expenses"),
+    ("personnel_expenses", "office_expenses", "activity_expenses"),  # 按費用性質分類（LK-215）
     ("surplus", "total_assets", "total_liabilities", "net_assets"),
     ("audited", "method", "locked"),
     ("document_title", "document_url"),

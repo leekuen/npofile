@@ -604,6 +604,10 @@ class FinancialYear(models.Model):
     program_expenses = models.BigIntegerField("業務／服務支出", null=True, blank=True)
     admin_expenses = models.BigIntegerField("行政管理支出", null=True, blank=True)
     fundraising_expenses = models.BigIntegerField("募款支出", null=True, blank=True)
+    # 按費用性質分類（LK-215）：報表只分人事、辦公、活動業務，沒有分業務／行政／募款時，「每 100 元」照這個畫
+    personnel_expenses = models.BigIntegerField("人事費", null=True, blank=True)
+    office_expenses = models.BigIntegerField("辦公（行政）費", null=True, blank=True)
+    activity_expenses = models.BigIntegerField("會議、活動與業務費", null=True, blank=True)
     # 餘絀與資產負債
     surplus = models.BigIntegerField("本期餘絀", null=True, blank=True)
     total_assets = models.BigIntegerField("年底資產總額", null=True, blank=True)

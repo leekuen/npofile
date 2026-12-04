@@ -24,7 +24,9 @@ DEFAULT_MODEL = "claude-opus-5-5"
 # 金額欄位（元）：順序就是後台與 API 的順序
 REVENUE_FIELDS = ("total_revenue", "contributions", "government_grants", "program_service_revenue",
                   "investment_income", "other_revenue")
-EXPENSE_FIELDS = ("total_expenses", "program_expenses", "admin_expenses", "fundraising_expenses")
+EXPENSE_FIELDS = ("total_expenses", "program_expenses", "admin_expenses", "fundraising_expenses",
+                  # 按性質分類的支出（LK-215）：報表只分人事費、辦公費、會議活動費、沒分業務／行政／募款時用
+                  "personnel_expenses", "office_expenses", "activity_expenses")
 BALANCE_FIELDS = ("surplus", "total_assets", "total_liabilities", "net_assets")
 AMOUNT_FIELDS = REVENUE_FIELDS + EXPENSE_FIELDS + BALANCE_FIELDS
 
@@ -39,6 +41,9 @@ _DESCRIPTIONS = {
     "program_expenses": "業務支出／服務支出／公益支出（直接用在宗旨業務的支出）",
     "admin_expenses": "行政管理支出（管理費用、人事行政）",
     "fundraising_expenses": "募款支出（勸募、募款活動、勸募成本）",
+    "personnel_expenses": "人事費（薪資、加班費、退休金、保險等人力成本合計；只在報表按費用性質分類時填）",
+    "office_expenses": "辦公（行政）費（文具、印刷、水電、旅運、郵電、租金、修繕、公關等辦公費用合計；只在報表按費用性質分類時填）",
+    "activity_expenses": "會議、活動與業務費（場地、宣導、講課鐘點、出版、其他業務費等辦活動、做業務的費用合計；只在報表按費用性質分類時填）",
     "surplus": "本期餘絀（收入減支出；短絀用負數）",
     "total_assets": "年底資產總額",
     "total_liabilities": "年底負債總額",
@@ -70,6 +75,10 @@ PROMPT = f"""這是一個台灣非營利組織公開的報告（標題：{{title
 - 分類欄位報告沒有小計時，可以把同一類的明細加總：例如支出只列「教育推廣、日間作業、社區家園、管理費用」，
   program_expenses 就是管理費用、募款費用以外各項業務／服務計畫支出的和（評價損失、兌換損失這類業務外支出不算）；
   利息、股利、處分投資利益、兌換利益加總成 investment_income。有加總的寫進 notes。
+- 支出有兩種分法：按用途（業務／服務、行政管理、募款）填 program_expenses、admin_expenses、fundraising_expenses；
+  只按費用性質（人事費、辦公費、會議與活動費、業務費、折舊…）列的，這三格填 null，不要自己把人事費拆給業務或行政，
+  改填 personnel_expenses、office_expenses、activity_expenses（報表有小計就抄小計，沒有就把明細加總，寫進 notes）。
+  折舊、購置、捐贈這類不屬於這三類的不用填，網站會用總支出減掉。兩種都有列就兩種都填。
 - 報告沒有列、也加不出來的欄位填 null，不要填 0。
 - 表格常同時有「本年度」與「上年度」兩欄，只取本年度。
 - 單位換算成新臺幣「元」：表頭寫「單位：千元」就乘以 1000，寫「萬元」就乘以 10000。

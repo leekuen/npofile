@@ -824,7 +824,8 @@ export interface FieldPicks {
 
 /** 經費怎麼花（LK-53）：一年一筆，財報優先、沒有才用勸募活動；口徑見 server/orgs/spending.py */
 export type SpendingPart = {
-  key: "service" | "admin" | "fundraising" | "other";
+  /** purpose：服務／行政／募款；nature（LK-215）：人事／辦公行政／活動與業務 */
+  key: "service" | "admin" | "fundraising" | "personnel" | "office" | "activity" | "other";
   label: string;
   hint: string;
   amount: number;
@@ -835,6 +836,8 @@ export type YearSpending = {
   year: number;
   source: "financial" | "fundraising";
   source_label: string;
+  /** purpose＝按用途（服務／行政／募款）；nature＝報告只按科目性質分，照報告科目畫（LK-215） */
+  basis: "purpose" | "nature";
   total: number;
   parts: SpendingPart[];
   unlisted: string[];

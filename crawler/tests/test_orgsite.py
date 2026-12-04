@@ -413,6 +413,16 @@ class CleanTests(unittest.TestCase):
         self.assertIsNone(d["fundraising_expenses"])
         self.assertEqual(d["method"], "ai")
 
+    def test_expenses_by_nature(self):
+        """LK-215：只按費用性質分類的報表，讀人事／辦公／活動業務，不硬拆業務、行政。"""
+        raw = {**RAW, "program_expenses": None, "admin_expenses": None, "personnel_expenses": 18_417_877,
+               "office_expenses": 5_666_370, "activity_expenses": -1}
+        d = financials.clean(raw, 114)
+        self.assertEqual((d["personnel_expenses"], d["office_expenses"]), (18_417_877, 5_666_370))
+        self.assertIsNone(d["activity_expenses"])  # 支出不會是負的
+        self.assertIn("personnel_expenses", financials.SCHEMA["required"])
+        self.assertIn("不要自己把人事費拆給業務或行政", financials.PROMPT)
+
     def test_no_statement_or_bad_values(self):
         self.assertIsNone(financials.clean({**RAW, "has_statement": False}, 113))
         d = financials.clean({**RAW, "total_revenue": -5, "fiscal_year_roc": 2024}, 112)
