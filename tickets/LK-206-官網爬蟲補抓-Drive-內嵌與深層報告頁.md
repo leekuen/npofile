@@ -1,7 +1,7 @@
 ---
 id: LK-206
 title: 官網爬蟲補抓 Drive 內嵌與深層報告頁
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成          # 待開發 | 開發中 | 完成 | 作廢
 roles: [爬蟲]
 owner: claude-lk206
 depends: []
@@ -72,3 +72,4 @@ updated: 2026-12-04
 - 報導者 robots.txt：`User-agent: *` `Allow: /`，但檔頭註解聲明「未經書面許可，禁止以自動化方式探勘內容」（列舉 TDM、AI 訓練、提供封存資料集、商業用途）。本專案只記報告連結與標題，爬蟲照 robots.txt 走；要不要把報導者排除，請使用者決定。
 走查（HTTP 腳本）W1 其他組織的官網爬取：畫面沒改，改的是爬蟲；以 PoliteClient 對 ocf.tw、twreporter.org 實網跑 discover，加上既有爬蟲測試 642 條、server 931 條全綠
 走查（HTTP 腳本）W2 正式站已有的文件：讀正式站 /api/orgs/38552170、42334269 的文件網址，與實網 discover 的結果逐一比對（雲端 id 相同；OCF 成果報告網頁差結尾斜線），寫入合併由 DriveSameFileTests 驗證
+- 正式站驗收（2026-12-04，prod f8862ea，只 cherry-pick LK-206 到 LK-210 之上；CI 綠、updater 10:40 更新完成）：正式機 `crawl orgsite --ubn 38552170`／`42334269` 第一次「新資料 9／6」是爬取紀錄的內容雜湊因網址統一而改變，不是文件；人工補的 8 份 OCF、4 份報導者都對上原本那筆（網址改成 /view 統一寫法），文件只多 3 份真正新的：OCF 114 成果報告網頁 ocf.tw/p/2025、報導者 113 勸募成果報告書與明細。立刻再跑一次兩家都「新資料 0、上架 0」，文件數維持 9／6，沒有重複。
