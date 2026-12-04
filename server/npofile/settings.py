@@ -186,6 +186,7 @@ REST_FRAMEWORK = {
         "report_create": "10/hour",
         "pv": "60/min",
         "sq": "30/min",
+        "ev": "60/min",  # 前台關鍵動作（LK-207）
         "csp": "30/min",  # CSP 違規回報（LK-202）
         # 公開唯讀 API v1（LK-176）：每個 IP 每分鐘 60、每天 5,000
         "v1_min": "60/min",
