@@ -43,6 +43,7 @@ cp .env.example .env
 | `INTERNAL_API_TOKEN` | 建議填：前台伺服器端打 API 帶這串，不算進公開 API 限次。`python3 -c "import secrets;print(secrets.token_urlsafe(32))"`；留空時沒有 `CF-Connecting-IP` 的請求當站內（LK-151） |
 | `GOOGLE_CLIENT_ID` | 選填：捐款人用 Google 帳號登入留言（LK-163）的用戶端 ID（公開值）。後端驗證與前台按鈕共用；前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝登入按鈕不顯示、留言暫停 |
 | `GA_MEASUREMENT_ID` | 選填：Google Analytics 4 評估 ID（LK-208，公開值，例 `G-ABC123XYZ`）。前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝不載入 GA4。GA4 後台設定見下方〈Google Analytics 4〉 |
+| `GOOGLE_LOGIN_REDIRECT` | 選填：設 `1`＝手機一般瀏覽器改用 Google 登入的 redirect 模式（LK-210；電腦版照樣是彈出視窗）。**設之前**要先在 Google Cloud Console 的 OAuth 用戶端「已授權的重新導向 URI」加 `https://<DOMAIN>/api/auth/google/redirect`，否則手機按了會被 Google 擋。前台 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝手機也用彈出視窗 |
 | `PG_DATA_DIR` | PostgreSQL 資料夾，例 `/Volumes/外接硬碟/npofile/postgres` |
 | `BACKUP_DIR_HOST` | 每天備份放哪，例 `/Volumes/外接硬碟/npofile/backups` |
 | `LOG_DIR_HOST` | 排程紀錄放哪，例 `/Volumes/外接硬碟/npofile/logs` |
