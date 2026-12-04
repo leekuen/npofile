@@ -41,11 +41,18 @@ MAX_PAGES = 20
 MAX_DEPTH = 2
 MAX_PDF_BYTES = 20 * 1024 * 1024  # Claude 一個請求最多 32MB，base64 會再大三分之一
 
+# 組織自己聲明不准自動化探勘的官網（LK-213）：robots.txt 雖然放行，但使用者決定尊重聲明、不爬。
+# 官網報告、宗旨、影響力、標誌爬蟲都經過 is_crawlable_site，加在這裡就全部不碰；人工補的資料不受影響。
+NO_AUTOMATION_HOSTS = (
+    "twreporter.org",  # 報導者 42334269：robots.txt 檔頭註解「未經書面許可，禁止以自動化方式探勘內容」
+)
+
 # 社群、表單、短網址、第三方名錄頁（website.DIRECTORY_HOSTS）：不是組織自己的網站，不爬
 SKIP_HOSTS = (
     "facebook.com", "fb.com", "fb.me", "instagram.com", "line.me", "lin.ee", "youtube.com", "youtu.be",
     "twitter.com", "x.com", "linktr.ee", "forms.gle", "threads.net", "medium.com",
     *DIRECTORY_HOSTS,
+    *NO_AUTOMATION_HOSTS,
 )
 
 # 往下走的連結：導覽到「資訊公開」那一類頁面
