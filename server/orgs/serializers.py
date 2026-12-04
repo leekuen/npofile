@@ -206,7 +206,7 @@ class RegistryEntrySerializer(serializers.ModelSerializer):
         model = RegistryEntry
         fields = (
             "authority", "registry_name", "permit_no", "founded_on", "registered_assets", "status",
-            "service_targets", "business_category", "data_date", "source_name", "source_url",
+            "service_targets", "business_category", "religion", "registration", "data_date", "source_name", "source_url",
         )
 
 

@@ -692,11 +692,11 @@ class CourtRegistration(models.Model):
 
 
 class RegistryEntry(SourceMixin):
-    """主管機關名冊上的一家（LK-32；目前只有教育部主管的教育財團法人）。
+    """主管機關名冊上的一家（LK-32 教育部主管的教育財團法人；LK-191 內政部的寺廟、宗教基金會、全國性人民團體）。
 
-    名冊沒有統編：名稱跟組織名稱完全相同且唯一才自動連起來，對不上的照樣存（organization 留空、前台不顯示），
+    寺廟名冊有統編的用統編對；其餘名冊沒有統編：名稱跟組織名稱完全相同且唯一才自動連起來，對不上的照樣存（organization 留空、前台不顯示），
     管理員在後台指定組織後勾 org_manual，之後重新匯入不再改它對到哪個組織。
-    名冊上的董事長、執行長、聯絡人姓名與聯絡方式不存。"""
+    名冊上的董事長、執行長、理事長、負責人、聯絡人姓名與聯絡方式、地址都不存。"""
 
     organization = models.ForeignKey(
         Organization, on_delete=models.SET_NULL, null=True, blank=True, related_name="registry_entries",
@@ -717,6 +717,8 @@ class RegistryEntry(SourceMixin):
     service_targets = models.CharField("服務對象", max_length=300, blank=True)
     business_category = models.CharField("主要業務類別", max_length=300, blank=True)
     status = models.CharField("名冊狀態", max_length=20, blank=True)
+    religion = models.CharField("教別", max_length=30, blank=True, help_text="寺廟名冊（LK-191）。")
+    registration = models.CharField("登記別", max_length=20, blank=True, help_text="寺廟名冊：正式登記／補辦登記（LK-191）。")
     data_date = models.DateField("名冊資料日期", null=True, blank=True, help_text="資料集最近更新日。")
     updated_at = models.DateTimeField("更新時間", auto_now=True)
 

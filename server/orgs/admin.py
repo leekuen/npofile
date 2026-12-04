@@ -295,16 +295,18 @@ class MatchedFilter(admin.SimpleListFilter):
 
 @admin.register(RegistryEntry)
 class RegistryEntryAdmin(admin.ModelAdmin):
-    """主管機關名冊（LK-32）：名稱對不上的列在這裡，管理員指定組織後重新匯入不會改掉。"""
+    """主管機關名冊（LK-32、LK-191）：名稱對不上的列在這裡，管理員指定組織後重新匯入不會改掉。
+    內政部三份名冊合計三萬多列：依「來源」篩選，清單一頁 100 列、組織一起查出來。"""
 
-    list_display = ("registry_name", "authority", "organization", "status", "registered_assets", "org_manual")
-    list_filter = (MatchedFilter, "authority", "status", "org_manual")
+    list_display = ("registry_name", "authority", "source_name", "organization", "status", "religion", "org_manual")
+    list_filter = (MatchedFilter, "source_name", "authority", "status", "registration", "org_manual")
+    list_select_related = ("organization",)
     search_fields = ("registry_name", "permit_no", "organization__name", "organization__ubn")
     autocomplete_fields = ("organization",)
     fields = (
         "organization", "org_manual", "authority", "registry_name", "permit_no", "founded_on", "permitted_assets",
-        "registered_assets", "status", "purpose", "main_business", "service_targets", "business_category",
-        "data_date", "source_name", "source_url",
+        "registered_assets", "status", "religion", "registration", "purpose", "main_business", "service_targets",
+        "business_category", "data_date", "source_name", "source_url",
     )
 
     def save_model(self, request, obj, form, change):

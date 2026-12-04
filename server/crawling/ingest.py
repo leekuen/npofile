@@ -999,7 +999,9 @@ def _apply_registry(rec: CrawlRecord, org: Organization | None, source_name: str
         "purpose": d.get("purpose") or "", "main_business": d.get("main_business") or "",
         "service_targets": (d.get("service_targets") or "")[:300],
         "business_category": (d.get("business_category") or "")[:300],
-        "status": (d.get("status") or "")[:20], "data_date": _date(d.get("data_date")), "source_url": rec.source_url,
+        "status": (d.get("status") or "")[:20], "religion": (d.get("religion") or "")[:30],
+        "registration": (d.get("registration") or "")[:20], "data_date": _date(d.get("data_date")),
+        "source_url": rec.source_url,
     }
     entry = RegistryEntry.objects.filter(source_name=source_name, external_id=rec.external_id).first()
     if entry is None:
