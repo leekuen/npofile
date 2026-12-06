@@ -71,6 +71,25 @@ class StoreTest(TestCase):
         self.assertEqual((stub.from_funds, stub.label, stub.in_office, stub.title, stats["from_funds_merged"]),
                          (False, "", True, "前臺中市議員", 1))
 
+    def test_roster_includes_funds_stubs_ranked_last(self):
+        """LK-237：政治獻金申報建檔的人也進新聞比對；同一人名冊上也有時連名冊那筆，隱藏的不收。"""
+        from django.utils import timezone
+
+        services.store([person(), person("林四", term="115", standing=pc.CANDIDATE)])
+        now = timezone.now()
+        lone = Politician.objects.create(name="陳落選", role="councilor", area="嘉義市", term="111", source_url="https://x/",
+                                         in_office=False, last_seen=now, from_funds=True, label="111年嘉義市議員參選人")
+        dup = Politician.objects.create(name="林四", role="councilor", area="臺北市", term="107", source_url="https://x/",
+                                        in_office=False, last_seen=now, from_funds=True, label="107年臺北市議員參選人")
+        Politician.objects.create(name="藏起來", role="councilor", area="臺北市", term="107", source_url="https://x/",
+                                  in_office=False, last_seen=now, from_funds=True, hidden=True)
+        roster = services.roster()
+        self.assertNotIn("藏起來", roster)
+        self.assertEqual(pc.pick("嘉義市議員參選人陳落選捐款給家扶", "陳落選", roster["陳落選"]), lone.pk)
+        real = Politician.objects.get(name="林四", from_funds=False)
+        self.assertEqual(pc.pick("臺北市議員參選人林四捐款", "林四", roster["林四"]), real.pk)
+        self.assertNotEqual(real.pk, dup.pk)
+
     def test_news_links_current_row_of_same_person(self):
         services.store([person(), person(term="111", standing=pc.FORMER)])
         current = Politician.objects.get(term="115")
