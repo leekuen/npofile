@@ -241,6 +241,8 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "") or EMAIL_HOST_USER or "webmaster@localhost"
+# 申請收錄核准／退回時寄結果通知信給申請人（LK-223）；預設開，設 0 關掉（只靠進度頁）。還要有 EMAIL_HOST 才會寄
+ORG_APPLICATION_NOTIFY = env_bool("ORG_APPLICATION_NOTIFY", True)
 FINANCIAL_EXTRACT_MODEL = os.environ.get("FINANCIAL_EXTRACT_MODEL", "claude-opus-5-5")
 # 只限本機開發：沒有 API 金鑰時用自己的 Claude Code 權杖（`claude setup-token`）跑 `claude -p`。正式站不要設（LK-160）。
 # FINANCIAL_EXTRACT_MAX_PER_RUN：每次爬取最多讀幾份財報 PDF，API 與權杖都適用（0＝不限）

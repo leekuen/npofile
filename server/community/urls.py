@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import application_progress, views
 
 urlpatterns = [
     path("auth/csrf", views.csrf, name="auth-csrf"),
@@ -18,4 +18,6 @@ urlpatterns = [
     path("orgs/<str:ubn>/submissions", views.org_submission, name="org-submission"),
     path("orgs/<str:ubn>/claim", views.org_claim, name="org-claim"),
     path("orgs/<str:ubn>/claim/verify", views.org_claim_verify, name="org-claim-verify"),
+    path("org-applications/mine", application_progress.mine, name="org-applications-mine"),
+    path("org-applications/<int:pk>", application_progress.application, name="org-application"),
 ]

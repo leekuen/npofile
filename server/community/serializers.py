@@ -22,6 +22,8 @@ def me_payload(user, request=None) -> dict:
         "google": hasattr(user, "google_account"),
         "needs_display_name": profile is None and not user.is_staff,
         "suggested_name": "",
+        # 頁首「我的申請」只在送過申請收錄時出現（LK-223）
+        "has_org_applications": user.org_applications.exists(),
     }
     if payload["needs_display_name"] and request is not None:
         # 第一次登入時預填 Google 名字：只放在 session，不存進資料庫
