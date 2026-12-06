@@ -366,7 +366,7 @@ export function LandingSources() {
 
 export function LandingInstagram() {
   return (
-    // LK-226：官方 IG。白底外框卡，跟下面淺青底的「給組織」分得開；外連開新分頁
+    // LK-228：官方 IG。白底外框卡，跟下面淺青底的「給組織」分得開；外連開新分頁
     <section
       aria-labelledby="landing-ig"
       className="reveal mt-14 flex flex-col gap-4 rounded-2xl border border-ink-200 bg-white px-6 py-6 md:mt-20 md:flex-row md:items-center md:gap-8 md:px-8 md:py-7"
