@@ -1,0 +1,201 @@
+{
+ "gui": {
+  "head": {
+   "vars": [
+    "item",
+    "gui"
+   ]
+  },
+  "results": {
+   "bindings": [
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "15415013"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "42754199"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "50816675"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "53558413"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q65059983"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "53558413"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "54015819"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "55911024"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "55928094"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "60299530"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "66629312"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "69421836"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "70377703"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q15906317"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "42611616"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q717899"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "94800552"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q1"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "1234-567"
+     }
+    }
+   ]
+  }
+ },
+ "npo": {
+  "head": {
+   "vars": [
+    "item",
+    "names",
+    "gui"
+   ]
+  },
+  "results": {
+   "bindings": [
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q717899"
+     },
+     "names": {
+      "type": "literal",
+      "value": "慈濟基金會||慈济基金会||慈濟基金會||慈濟基金會||慈濟基金會||慈济会||慈濟功德會||財團法人中華民國佛教慈濟慈善事業基金會||財團法人台灣佛教慈濟慈善事業基金會||慈濟功德會||慈濟功德會"
+     },
+     "gui": {
+      "type": "literal",
+      "value": "94800552"
+     }
+    },
+    {
+     "item": {
+      "type": "uri",
+      "value": "http://www.wikidata.org/entity/Q10915300"
+     },
+     "names": {
+      "type": "literal",
+      "value": "台灣世界展望會||台灣世界展望會"
+     }
+    }
+   ]
+  }
+ }
+}

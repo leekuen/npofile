@@ -14,6 +14,7 @@ const base = {
   status_label: "營運中",
   registered_address: "臺北市中正區某路 1 號",
   website: "https://example.org",
+  wikidata_qid: "",
   mission: null,
   public_raised: { total: 1234567, permit: 1234567, crowdfunding: 0, crowdfunding_counted: 0 },
   grants: [{ amount: 1000 }, { amount: 2000 }] as never,
@@ -76,6 +77,19 @@ test("JSON-LD 帶統編與地址，字串化時擋掉 </script>", () => {
   assert.equal(ld.taxID, "00969129");
   assert.deepEqual(ld.sameAs, ["https://example.org"]);
   assert.doesNotMatch(jsonLdString(ld), /<\/script>/);
+});
+
+test("JSON-LD sameAs：有 Wikidata 對照就加在官網後面，沒官網也照加（LK-238）", () => {
+  const url = "https://npofile.example/orgs/00969129";
+  assert.deepEqual(orgJsonLd({ ...base, wikidata_qid: "Q717899" }, url).sameAs, [
+    "https://example.org",
+    "https://www.wikidata.org/wiki/Q717899",
+  ]);
+  assert.deepEqual(orgJsonLd({ ...base, website: "", wikidata_qid: "Q717899" }, url).sameAs, [
+    "https://www.wikidata.org/wiki/Q717899",
+  ]);
+  // 兩樣都沒有：不出現 sameAs（跟改之前一樣）
+  assert.equal("sameAs" in orgJsonLd({ ...base, website: "" }, url), false);
 });
 
 test("理念句結尾已有句號時不會變成「。。」（LK-148）", () => {

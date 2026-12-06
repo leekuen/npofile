@@ -65,6 +65,9 @@ class Organization(models.Model):
         "政策性捐助受贈單位", default=False, db_index=True,
         help_text="勾選後，捐給這個組織的錢在「捐款企業」排行預設不算（可切換納入），企業頁另外標「政策性捐助」。例：信用保證基金。",
     )
+    # Wikidata 項目編號（LK-238）：只給組織頁 JSON-LD 的 sameAs。由 sync_wikidata 每週寫入
+    # （Wikidata P7729 統編相同＋orgs/data/wikidata_manual.csv 人工確認的），後台不能改
+    wikidata_qid = models.CharField("Wikidata 項目", max_length=20, blank=True, editable=False)
     created_at = models.DateTimeField("建立時間", auto_now_add=True)
     updated_at = models.DateTimeField("更新時間", auto_now=True)
 

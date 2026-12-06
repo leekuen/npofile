@@ -48,7 +48,7 @@ function webPageLd(
   };
 }
 
-type PageOrg = Parameters<typeof orgFaq>[0] & Pick<OrgDetail, "categories" | "logo">;
+type PageOrg = Parameters<typeof orgFaq>[0] & Pick<OrgDetail, "categories" | "logo" | "wikidata_qid">;
 
 /** 組織頁：WebPage＋麵包屑（首頁 › 主要領域 › 組織）＋NGO＋常見問答（LK-162，跟頁面下方那一區同一份） */
 export function orgPageJsonLd(org: PageOrg, pageUrl: string, title: string): Record<string, unknown> {

@@ -116,7 +116,7 @@ export function orgTitle(org: Pick<OrgDetail, "name" | "ubn">): string {
 }
 
 /** schema.org NGO：讓搜尋引擎與 AI 認得「這一頁是在講哪個組織」，統編放 taxID */
-export function orgJsonLd(org: SeoOrg, pageUrl: string): Record<string, unknown> {
+export function orgJsonLd(org: SeoOrg & Pick<OrgDetail, "wikidata_qid">, pageUrl: string): Record<string, unknown> {
   const ld: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "NGO",
@@ -136,7 +136,9 @@ export function orgJsonLd(org: SeoOrg, pageUrl: string): Record<string, unknown>
       ...(org.registered_address ? { streetAddress: org.registered_address } : {}),
     };
   }
-  if (org.website) ld.sameAs = [org.website];
+  // LK-238：Wikidata 項目（統編相同或人工確認過的才有），讓搜尋引擎與 AI 把本頁連到同一個實體
+  const sameAs = [org.website, org.wikidata_qid ? `https://www.wikidata.org/wiki/${org.wikidata_qid}` : ""].filter(Boolean);
+  if (sameAs.length) ld.sameAs = sameAs;
   return ld;
 }
 
