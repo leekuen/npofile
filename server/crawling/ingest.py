@@ -852,8 +852,9 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
 
 
 def website_needed(only: list[str] | None = None) -> set[str]:
-    """還沒有能爬的官網的組織（空白、或只有臉書這類社群頁）；管理員改過官網的不算。"""
-    qs = Organization.objects.all()
+    """還沒有能爬的官網的組織（空白、或只有臉書這類社群頁）；管理員改過官網的不算。
+    只替營運中的找：已註銷、撤銷、歇業的組織找官網沒有意義（LK-219 條件確認，使用者 2026-12-06）。"""
+    qs = Organization.objects.filter(status=Organization.Status.ACTIVE)
     if only:
         qs = qs.filter(ubn__in=only)
     out = set()
