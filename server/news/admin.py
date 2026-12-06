@@ -48,9 +48,10 @@ class NewsGiftAdmin(admin.ModelAdmin):
     list_filter = ("hidden", "media", "published_at")
     search_fields = ("donor_name", "recipient_name", "organization__name", "organization__ubn", "donor__name")
     date_hierarchy = "published_at"
-    raw_id_fields = ("organization", "donor", "donor_org")
+    raw_id_fields = ("organization", "donor", "donor_org", "politician")
     readonly_fields = ("recipient_name", "donor_name", "published_at", "url", "media", "created_at")
-    fields = ("organization", "recipient_name", "donor_name", "donor", "donor_org", "amount", "amount_text", "goods",
+    fields = ("organization", "recipient_name", "donor_name", "donor", "donor_org", "politician", "amount", "amount_text",
+              "goods",
               "gift_date", "published_at", "media", "url", "created_at", "hidden", "hidden_note")
     actions = ["hide", "unhide"]
 

@@ -1,7 +1,7 @@
 ---
 id: LK-228
 title: 首頁加 Instagram 追蹤區塊
-status: 開發中
+status: 完成
 roles: [公眾／捐款人]
 owner: claude-cc-LK-225
 depends: []
@@ -47,7 +47,7 @@ LK-225 只在頁尾放了 IG 連結；使用者要首頁也有一塊明顯的 IG
 - [x] W1 1280px 首頁：IG 卡在「每一筆都有出處」與「給組織」之間，左右對齊、不破版
 - [x] W1 375px 首頁：scrollWidth=375，按鈕 44px 高、滿版
 - [x] W2 頁尾 IG 連結仍在
-- [ ] 正式站首頁看得到 IG 卡、按鈕連到 instagram.com/npofile
+- [x] 正式站首頁看得到 IG 卡、按鈕連到 instagram.com/npofile
 
 ## 邊界（明確不做什麼）
 
@@ -59,3 +59,4 @@ LK-225 只在頁尾放了 IG 連結；使用者要首頁也有一塊明顯的 IG
 - 走查（真人眼看）W1 本機 next build（API_BASE=正式站）1280px 首頁截圖：IG 卡在出處與給組織卡之間，按鈕在右、圖示方塊在左。
 - 走查（HTML 檢查）W1 375px：卡寬 343、按鈕 293×44、scrollWidth=375、圖示方塊隱藏、按鈕內圖示顯示，與給組織卡間距 24。
 - 走查（HTML 檢查）W2 本機首頁 HTML 有 2 個 instagram.com/npofile（首頁卡＋頁尾）。
+- 2026-12-06 正式站驗收：prod d9370d8 上線，首頁 HTML 有 landing-ig 區塊，instagram.com/npofile 連結 2 個（首頁卡＋頁尾）。
