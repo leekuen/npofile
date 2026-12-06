@@ -91,11 +91,12 @@ def record_source_name(source: CrawlerSource) -> str:
 # twnpos：自律聯盟財報要影像辨識，很慢（LK-25）；orgsite：整份官網名單一晚爬不完（約 6 小時），最久沒爬的先、隔天接著爬（LK-60）
 # orgsite_impact：每週日一次，每次 90 分鐘，接著上次最久沒找的組織（LK-59）
 # org_websites：每週一次，下載幾份公開名冊、逐一連上候選官網驗證（LK-121）
+# tpe_foundations：每週一次，兩百多家明細＋少量下載與讀財報，30 分鐘封頂（LK-236）
 # orgsite_partners：每週日 13:30 一次，每次 90 分鐘，接著上次最久沒找的組織（LK-115；排在理念 07:00、成果 11:00 之後）
 # orgsite_logo：每週六一次，每次 180 分鐘（約兩千家、每家三到五個請求、每秒一個），沒跑完的下週接著（LK-68）
 DEFAULT_MINUTES = {"mohw_activities": 120, "moe_donor_lists": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
                    "orgsite_impact": 90, "orgsite_logo": 180, "orgsite_partners": 90,
-                   "org_websites": 60}
+                   "org_websites": 60, "tpe_foundations": 30}
 
 
 def ensure_sources() -> None:
@@ -174,6 +175,10 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                             for ext, ubn in have.values_list("external_id", "ubn"):
                                 owners.setdefault(ext, set()).add(ubn)
                             values["have_ubns"] = owners
+                    if "have_hashes" in src.options:  # 收過的清冊檔內容（LK-236：平台把同一份檔重傳到別的年度）
+                        payloads = CrawlRecord.objects.filter(source=source, kind=CrawlRecord.Kind.ANNUAL_LIST).values_list(
+                            "payload", flat=True)
+                        values["have_hashes"] = {h for p in payloads for h in (p.get("sha256"), p.get("signature")) if h}
                     if "orgs_city" in src.options:
                         values["orgs_city"] = Organization.objects.values_list("ubn", "name", "city").iterator(chunk_size=5000)
                     if "moenv_api_key" in src.options:
@@ -197,6 +202,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values["list_urls"] = list(urls.order_by("id").values_list("organization__ubn", "url", "reader"))
                     if source.key == "orgsite":
                         values.update(orgsite_targets.options(source, only_ubns))
+                    if source.key == "tpe_foundations":  # 讀財報數字跟官網財報同一套（LK-236）
+                        values.update(orgsite_targets.read_options())
                     if source.key == "orgsite_mission":
                         values.update(mission_targets.options(source, only_ubns))
                     if source.key == "orgsite_impact":
@@ -243,7 +250,7 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                 run.note = "；".join(x for x in (run.note, values["stats"].note()) if x)[:300]
             if values.get("skipped"):
                 run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
-            if source.key == "orgsite" and (note := orgsite_targets.skipped_note(values)):
+            if source.key in ("orgsite", "tpe_foundations") and (note := orgsite_targets.skipped_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "orgsite_impact" and (note := impact_targets.run_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
