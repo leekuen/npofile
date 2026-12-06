@@ -5,6 +5,7 @@ import { ApiUnavailableError, listPoliticians } from "@/lib/server-api";
 import type { PoliticianListRow } from "@/lib/types";
 
 import { HeroSearch } from "./page-hero";
+import { PartyTag } from "./party-tag";
 import { EmptyState, ErrorBox, Skeleton, TextLink } from "./ui";
 
 type Search = Record<string, string | string[] | undefined>;
@@ -24,7 +25,7 @@ export async function PoliticianSearchForm({ searchParams }: { searchParams: Pro
   );
 }
 
-/** 一列：名字（連政治人物頁）、稱呼・政黨、各來源筆數（0 筆不寫）。不寫金額、不排名次 */
+/** 一列：名字（連政治人物頁）、稱呼、政黨標籤（LK-230）、各來源筆數（0 筆不寫）。不寫金額、不排名次 */
 function Row({ p }: { p: PoliticianListRow }) {
   const counts = [p.fund_count > 0 && `政治獻金 ${formatNumber(p.fund_count)} 筆`, p.news_count > 0 && `新聞 ${formatNumber(p.news_count)} 筆`].filter(Boolean);
   return (
@@ -33,7 +34,8 @@ function Row({ p }: { p: PoliticianListRow }) {
         <Link href={`/politicians/${p.id}`} className="font-semibold text-brand-800 underline-offset-2 hover:text-brand-950 hover:underline">
           {p.name}
         </Link>
-        <span className="ml-2 text-sm text-ink-700">{[p.title, p.party].filter(Boolean).join("・")}</span>
+        {p.title && <span className="ml-2 text-sm text-ink-700">{p.title}</span>}
+        <PartyTag party={p.party} className="ml-2" />
       </p>
       <p className="mt-0.5 shrink-0 text-sm text-ink-600 tabular-nums md:mt-0">{counts.join("、")}</p>
     </li>

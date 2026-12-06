@@ -20,6 +20,7 @@ import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
 import { Swap } from "./motion";
 import { ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge, LoadingHint, TextLink } from "./ui";
+import { PartyTag } from "./party-tag";
 
 const PAGE_SIZE = 20;
 
@@ -274,6 +275,7 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
             <span key={p.id}>
               {i > 0 && "、"}
               <TextLink href={`/politicians/${p.id}`}>{p.name}</TextLink>（{p.title}）
+              <PartyTag party={p.party} className="ml-1" />
             </span>
           ))}
         </p>

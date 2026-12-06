@@ -4,6 +4,7 @@ import { ApiUnavailableError, getPolitician } from "@/lib/server-api";
 import type { PoliticianDetail } from "@/lib/types";
 
 import { PoliticianFundGifts } from "./fund-gifts";
+import { PartyTag } from "./party-tag";
 import { RecipientNewsGifts } from "./news-gifts";
 import { ErrorBox, PageHeader, PageLoader, SourceNote } from "./ui";
 
@@ -35,7 +36,14 @@ export async function PoliticianDetailView({ params }: { params: Promise<{ id: s
 
   return (
     <div className="space-y-8">
-      <PageHeader crumbs={[{ href: "/politicians", label: "政治人物" }]} title={p.name} description={politicianLine(p)}>
+      <PageHeader crumbs={[{ href: "/politicians", label: "政治人物" }]} title={p.name}
+        description={
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {p.title && <span>{p.title}</span>}
+            <PartyTag party={p.party} />
+          </p>
+        }
+      >
         <SourceNote name={rosterSource(p)} url={p.source_url} />
       </PageHeader>
       {p.fund_gifts.length > 0 && <PoliticianFundGifts gifts={p.fund_gifts} />}
