@@ -35,7 +35,7 @@ export async function PoliticianDetailView({ params }: { params: Promise<{ id: s
 
   return (
     <div className="space-y-8">
-      <PageHeader crumbs={[{ label: "政治人物" }]} title={p.name} description={politicianLine(p)}>
+      <PageHeader crumbs={[{ href: "/politicians", label: "政治人物" }]} title={p.name} description={politicianLine(p)}>
         <SourceNote name={rosterSource(p)} url={p.source_url} />
       </PageHeader>
       {p.fund_gifts.length > 0 && <PoliticianFundGifts gifts={p.fund_gifts} />}

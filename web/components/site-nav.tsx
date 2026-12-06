@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 
 const ITEMS = [
   { href: "/", label: "組織", match: (p: string) => p === "/" || p.startsWith("/orgs") },
-  { href: "/donors", label: "捐款企業", match: (p: string) => p.startsWith("/donors") },
+  // LK-229：企業與政治人物同一個入口，兩種頁面分開
+  { href: "/donors", label: "捐款人", match: (p: string) => p.startsWith("/donors") || p.startsWith("/politicians") },
   { href: "/about", label: "資料說明", match: (p: string) => p.startsWith("/about") },
 ];
 
