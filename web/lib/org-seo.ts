@@ -15,7 +15,6 @@ type SeoOrg = Pick<
   | "status_label"
   | "registered_address"
   | "website"
-  | "wikidata_qid"
   | "mission"
   | "public_raised"
   | "grants"
@@ -117,7 +116,7 @@ export function orgTitle(org: Pick<OrgDetail, "name" | "ubn">): string {
 }
 
 /** schema.org NGO：讓搜尋引擎與 AI 認得「這一頁是在講哪個組織」，統編放 taxID */
-export function orgJsonLd(org: SeoOrg, pageUrl: string): Record<string, unknown> {
+export function orgJsonLd(org: SeoOrg & Pick<OrgDetail, "wikidata_qid">, pageUrl: string): Record<string, unknown> {
   const ld: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "NGO",
