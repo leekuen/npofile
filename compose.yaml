@@ -32,6 +32,8 @@ x-app-env: &app-env
   EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
   EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
   DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
+  # 申請收錄結果通知信（LK-223）；設 0 關掉
+  ORG_APPLICATION_NOTIFY: ${ORG_APPLICATION_NOTIFY:-1}
   BACKUP_DIR: /backups
   # LK-175：開放資料下載檔，scheduler 寫、backend 讀（同一個 volume）
   OPEN_DATA_DIR: /open-data
