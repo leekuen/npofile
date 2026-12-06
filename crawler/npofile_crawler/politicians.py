@@ -3,6 +3,7 @@
 LK-231 擴大：鄉鎮市長、直轄市山地原住民區長；前一屆（上一次地方選舉當選人、上一屆立委）標「前任」；
 最近一次選舉的未當選參選人（立委、地方）標「參選人」。不分區立委落選名單中選會只有政黨票、沒有人名，不收。
 LK-241：再加村里長、鄉鎮市民代表、直轄市山地原住民區民代表（現任、參選人、前任，規則同上）。
+LK-242：上一次地方選舉（111 年）沒當選的也收，標「參選人」（屆別寫 111，稱呼帶年份）。
 
 只存姓名、身分、選區或縣市、政黨、屆別與出處；出生年、學歷、照片、得票數一律不存。
 名冊只拿來判斷「新聞裡以公職身分出現的人是誰」（LK-227），以及政治獻金申報人的頁面（LK-226）。
@@ -246,7 +247,8 @@ def fetch_local_winners(client: PoliteClient, session: int | None = None) -> lis
 
 
 def fetch_local(client: PoliteClient, session: int | None = None) -> list[Person]:
-    """LK-231：最近一次地方選舉的當選人（現任）與未當選參選人（參選人）＋上一次的當選人（前任）。"""
+    """LK-231：最近一次地方選舉的當選人（現任）與未當選參選人（參選人）＋上一次的當選人（前任）。
+    LK-242：上一次沒當選的也收，標參選人（同一人兩次都沒當選時，新聞連到較新那筆，見 best）。"""
     themes = local_themes(client)
     sessions = local_sessions(themes)
     session = session or (sessions[0] if sessions else None)
@@ -257,7 +259,7 @@ def fetch_local(client: PoliteClient, session: int | None = None) -> list[Person
         if t.session == session:
             out += [replace(p, standing=CURRENT if won else CANDIDATE) for p, won in results(client, t)]
         elif t.session == previous:
-            out += [replace(p, standing=FORMER) for p, won in results(client, t) if won]
+            out += [replace(p, standing=FORMER if won else CANDIDATE) for p, won in results(client, t)]
     return out
 
 

@@ -142,7 +142,8 @@ class ExpandedRosterTest(unittest.TestCase):
         self.assertEqual(got, {
             ("楊縣長", pc.MAYOR, "新竹縣", "115", pc.CURRENT),
             ("落選甲", pc.MAYOR, "新竹縣", "115", pc.CANDIDATE),
-            ("楊縣長", pc.MAYOR, "新竹縣", "111", pc.FORMER),  # 上一次只收當選人，落選乙不收
+            ("楊縣長", pc.MAYOR, "新竹縣", "111", pc.FORMER),
+            ("落選乙", pc.MAYOR, "新竹縣", "111", pc.CANDIDATE),  # LK-242：上一次沒當選的也收
             ("鄭鎮長", pc.TOWNSHIP, "新竹縣竹北市", "115", pc.CURRENT),
             ("林參選", pc.TOWNSHIP, "新竹縣竹北市", "115", pc.CANDIDATE),
             ("鄭鎮長", pc.TOWNSHIP, "新竹縣竹北市", "111", pc.FORMER),
@@ -202,6 +203,14 @@ class ExpandedPickTest(unittest.TestCase):
         cands = [(1, P("王小明", pc.COUNCILOR, "臺北市", "某黨", "111", pc.CEC_PAGE, pc.FORMER)), council("王小明", "高雄市", 2)]
         self.assertIsNone(pc.pick("議員王小明捐款", "王小明", cands))
         self.assertEqual(pc.pick("高雄市議員王小明捐款", "王小明", cands), 2)
+
+    def test_lost_twice_links_newer_candidate(self):
+        """LK-242：115、111 兩次都沒當選，新聞連 115 那筆；111 落選、115 當選的連現任。"""
+        old = (1, P("林參選", pc.TOWNSHIP, "新竹縣竹北市", "", "111", pc.CEC_PAGE, pc.CANDIDATE))
+        new = (2, P("林參選", pc.TOWNSHIP, "新竹縣竹北市", "", "115", pc.CEC_PAGE, pc.CANDIDATE))
+        self.assertEqual(pc.pick("竹北市長參選人林參選捐款", "林參選", [old, new]), 2)
+        won = (3, P("林參選", pc.TOWNSHIP, "新竹縣竹北市", "", "115", pc.CEC_PAGE, pc.CURRENT))
+        self.assertEqual(pc.pick("竹北市長林參選捐款", "林參選", [old, won]), 3)
 
     def test_candidate_matches_with_candidate_word(self):
         cands = [(3, P("林參選", pc.TOWNSHIP, "新竹縣竹北市", "", "115", pc.CEC_PAGE, pc.CANDIDATE))]
