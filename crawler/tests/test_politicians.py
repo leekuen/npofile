@@ -119,6 +119,9 @@ LOCAL_PAGES = {
     f"{B}/list/ELC_T2.json": [{"theme_items": []}],
     f"{B}/list/ELC_D1.json": [{"theme_items": []}],
     f"{B}/list/ELC_D2.json": [{"theme_items": [_theme(115, "d115", "D"), _theme(111, "d111", "D")]}],
+    f"{B}/list/ELC_V0.json": [{"theme_items": []}],
+    f"{B}/list/ELC_R1.json": [{"theme_items": []}],
+    f"{B}/list/ELC_R2.json": [{"theme_items": []}],
     f"{B}/data/tickets/ELC/C2/00/c115/C/00_000_00_000_0000.json": {"x": [_row("楊縣長", "新竹縣", True),
                                                                             _row("落選甲", "新竹縣", False)]},
     f"{B}/data/tickets/ELC/C2/00/c111/C/00_000_00_000_0000.json": {"x": [_row("楊縣長", "新竹縣", True),
@@ -204,6 +207,60 @@ class ExpandedPickTest(unittest.TestCase):
         cands = [(3, P("林參選", pc.TOWNSHIP, "新竹縣竹北市", "", "115", pc.CEC_PAGE, pc.CANDIDATE))]
         self.assertEqual(pc.pick("竹北市長參選人林參選捐款", "林參選", cands), 3)
         self.assertIsNone(pc.pick("林參選捐款", "林參選", cands))
+
+
+# ── LK-241：村里長、鄉鎮市民代表 ─────────────────────────────────────
+
+VILLAGE_PAGES = {
+    **{k: v for k, v in LOCAL_PAGES.items() if "/list/" in k and "V0" not in k and "R2" not in k},
+    f"{B}/list/ELC_C2.json": [{"theme_items": [_theme(115, "c115", "C")]}],
+    f"{B}/list/ELC_D2.json": [{"theme_items": []}],
+    f"{B}/data/tickets/ELC/C2/00/c115/C/00_000_00_000_0000.json": {"x": [_row("楊縣長", "新竹縣", True)]},
+    f"{B}/list/ELC_V0.json": [{"theme_items": [_theme(115, "v115", "L")]}],
+    f"{B}/list/ELC_R2.json": [{"theme_items": [_theme(115, "r115", "A", "R1")]}],
+    f"{B}/data/areas/ELC/V0/00/v115/C/00_000_00_000_0000.json": AREA_LIST,
+    f"{B}/data/areas/ELC/V0/00/v115/D/10_004_00_000_0000.json":
+        {"10_004_00_000_0000": [{"dept_code": "010", "area_name": "竹北市"}, {"dept_code": "020", "area_name": "湖口鄉"}]},
+    f"{B}/data/tickets/ELC/V0/00/v115/L/10_004_00_000_0000.json": {
+        "10_004_00_010_0000": [_row("陳里長", "中正里", True, ""), _row("黃落選", "中正里", False, "")],
+        "10_004_00_020_0000": [_row("劉村長", "長安村", True, "")],
+        "10_004_00_999_0000": [_row("沒對到", "某某里", True, "")],  # 鄉鎮市區對不到 → 不收
+    },
+    f"{B}/data/areas/ELC/R2/R1/r115/C/00_000_00_000_0000.json": AREA_LIST,
+    f"{B}/data/tickets/ELC/R2/R1/r115/A/10_004_00_000_0000.json": {"x": [_row("蔡代表", "竹北市第01選舉區", True),
+                                                                            _row("許參選", "湖口鄉第02選舉區", False)]},
+}
+
+
+class VillageDelegateTest(unittest.TestCase):
+    def test_fetch_village_and_delegate(self):
+        people = pc.fetch_local(FakeClient(VILLAGE_PAGES))
+        got = {(p.name, p.role, p.area, p.standing) for p in people if p.role in (pc.VILLAGE, pc.DELEGATE)}
+        self.assertEqual(got, {
+            ("陳里長", pc.VILLAGE, "新竹縣竹北市中正里", pc.CURRENT),
+            ("黃落選", pc.VILLAGE, "新竹縣竹北市中正里", pc.CANDIDATE),
+            ("劉村長", pc.VILLAGE, "新竹縣湖口鄉長安村", pc.CURRENT),
+            ("蔡代表", pc.DELEGATE, "新竹縣竹北市第01選舉區", pc.CURRENT),
+            ("許參選", pc.DELEGATE, "新竹縣湖口鄉第02選舉區", pc.CANDIDATE),
+        })
+
+    def test_place_and_town(self):
+        v = P("陳里長", pc.VILLAGE, "臺北市松山區莊敬里", "", "115", pc.CEC_PAGE)
+        self.assertEqual((v.county, v.town, v.place), ("臺北市", "松山區", "莊敬里"))
+        d = P("蔡代表", pc.DELEGATE, "新竹縣竹北市第01選舉區", "", "115", pc.CEC_PAGE)
+        self.assertEqual((d.county, d.place), ("新竹縣", "竹北市"))
+        self.assertEqual(P("許代表", pc.DELEGATE, "臺東縣蘭嶼鄉選舉區", "", "115", pc.CEC_PAGE).place, "蘭嶼鄉")
+
+    def test_pick_village_chief_and_delegate(self):
+        v1 = (1, P("王小明", pc.VILLAGE, "臺北市松山區莊敬里", "", "115", pc.CEC_PAGE))
+        v2 = (2, P("王小明", pc.VILLAGE, "臺南市東區大學里", "", "115", pc.CEC_PAGE))
+        d = (3, P("林大同", pc.DELEGATE, "新竹縣竹北市第01選舉區", "", "115", pc.CEC_PAGE))
+        self.assertEqual(pc.pick("莊敬里長王小明捐贈白米給家扶", "王小明", [v1, v2]), 1)
+        self.assertEqual(pc.pick("松山區里長王小明捐款", "王小明", [v1, v2]), 1)
+        self.assertIsNone(pc.pick("里長王小明捐款", "王小明", [v1, v2]))  # 分不出是哪一位
+        self.assertEqual(pc.pick("竹北市民代表林大同捐款", "林大同", [d]), 3)
+        self.assertIsNone(pc.pick("公司代表林大同捐款", "林大同", [d]))  # 單獨的「代表」不算身分字
+        self.assertIsNone(pc.pick("議員王小明捐款", "王小明", [v1]))  # 身分字對不上
 
 
 if __name__ == "__main__":

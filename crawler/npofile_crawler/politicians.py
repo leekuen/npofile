@@ -2,6 +2,7 @@
 
 LK-231 擴大：鄉鎮市長、直轄市山地原住民區長；前一屆（上一次地方選舉當選人、上一屆立委）標「前任」；
 最近一次選舉的未當選參選人（立委、地方）標「參選人」。不分區立委落選名單中選會只有政黨票、沒有人名，不收。
+LK-241：再加村里長、鄉鎮市民代表、直轄市山地原住民區民代表（現任、參選人、前任，規則同上）。
 
 只存姓名、身分、選區或縣市、政黨、屆別與出處；出生年、學歷、照片、得票數一律不存。
 名冊只拿來判斷「新聞裡以公職身分出現的人是誰」（LK-227），以及政治獻金申報人的頁面（LK-226）。
@@ -25,14 +26,21 @@ CEC_PAGE = "https://db.cec.gov.tw/ElecTable/Election"
 
 LEGISLATOR, MAYOR, COUNCILOR = "legislator", "mayor", "councilor"
 TOWNSHIP, DISTRICT = "township", "district"  # LK-231 鄉鎮市長、直轄市山地原住民區長
+VILLAGE, DELEGATE = "village", "delegate"  # LK-241 村里長、鄉鎮市民代表（含直轄市山地原住民區民代表）
 # 中選會的選舉類別：C1 直轄市長、C2 縣市長、T1 直轄市議員、T2 縣市議員（議員各有區域／平原／山原三個 legislator_type）；
 # LK-231：D1 直轄市（山地原住民）區長、D2 鄉鎮市長、L0 立委（L1 區域、L2 平地原住民、L3 山地原住民；L4 不分區只有政黨票）
-CEC_SUBJECTS = {"C1": MAYOR, "C2": MAYOR, "T1": COUNCILOR, "T2": COUNCILOR, "D1": DISTRICT, "D2": TOWNSHIP}
+# LK-241：V0 村里長（開票檔一個縣市一份、列的是村里名，鄉鎮市區名另讀 D 層區域檔）、R1 直轄市區民代表、R2 鄉鎮市民代表
+CEC_SUBJECTS = {"C1": MAYOR, "C2": MAYOR, "T1": COUNCILOR, "T2": COUNCILOR, "D1": DISTRICT, "D2": TOWNSHIP,
+                "V0": VILLAGE, "R1": DELEGATE, "R2": DELEGATE}
 LOCAL_HEADS = ("C1", "C2")  # 用首長選舉判斷「最近一次地方選舉」是哪一年
 CEC_LEGISLATOR_AREA = {"L2": "平地原住民", "L3": "山地原住民"}
 # 名冊上的身分狀態（LK-231）：現任＝最近一次當選；前任＝上一次當選；參選人＝最近一次沒當選
 CURRENT, FORMER, CANDIDATE = "current", "former", "candidate"
 STANDING_ORDER = {CURRENT: 0, FORMER: 1, CANDIDATE: 2}
+
+
+_SELECT_RE = re.compile(r"(?:第\d+)?選舉區$")  # 金門、連江、蘭嶼一鄉一區，寫「金城鎮選舉區」
+_VILLAGE_RE = re.compile(r"^(.+?[鄉鎮市區])(.+[村里])$")
 
 
 @dataclass(frozen=True)
@@ -53,8 +61,25 @@ class Person:
 
     @property
     def place(self) -> str:
-        """鄉鎮市長、區長的鄉鎮市區名（「新竹縣竹北市」→「竹北市」）；其他身分是空字串。"""
-        return self.area.removeprefix(self.county) if self.role in (TOWNSHIP, DISTRICT) else ""
+        """新聞裡拿來分同名的人的地名；其他身分是空字串。
+        鄉鎮市長、區長：鄉鎮市區名（「新竹縣竹北市」→「竹北市」）；
+        LK-241 代表：鄉鎮市區名（「宜蘭縣宜蘭市第01選舉區」→「宜蘭市」）；村里長：村里名（「臺北市松山區莊敬里」→「莊敬里」）。"""
+        if self.role in (TOWNSHIP, DISTRICT):
+            return self.area.removeprefix(self.county)
+        if self.role == DELEGATE:
+            return _SELECT_RE.sub("", self.area.removeprefix(self.county))
+        if self.role == VILLAGE:
+            m = _VILLAGE_RE.match(self.area.removeprefix(self.county))
+            return m.group(2) if m else ""
+        return ""
+
+    @property
+    def town(self) -> str:
+        """村里長所在的鄉鎮市區（「臺北市松山區莊敬里」→「松山區」）；其他身分同 place 的鄉鎮市區名或空字串。"""
+        if self.role == VILLAGE:
+            m = _VILLAGE_RE.match(self.area.removeprefix(self.county))
+            return m.group(1) if m else ""
+        return self.place if self.role in (TOWNSHIP, DISTRICT, DELEGATE) else ""
 
     @property
     def same_person_key(self) -> tuple[str, str, str]:
@@ -177,9 +202,29 @@ def _results(client: PoliteClient, t: Theme) -> list[tuple[Person, bool]]:
                                     t.session):
             if t.subject in ("T1", "T2"):
                 p = replace(p, area=county)
-            elif t.subject in ("D1", "D2") and not p.area.startswith(county):
+            elif t.subject in ("D1", "D2", "R1", "R2") and not p.area.startswith(county):
                 p = replace(p, area=county + p.area)
             out.append((p, won))
+    return out
+
+
+def _village_results(client: PoliteClient, t: Theme) -> list[tuple[Person, bool]]:
+    """LK-241 村里長：開票檔一個縣市一份，分組鍵是鄉鎮市區（「63_000_00_010_0000」），列的 area_name 只有村里名；
+    鄉鎮市區名讀同一場選舉的 D 層區域檔，地區寫成「縣市＋鄉鎮市區＋村里」。"""
+    path = f"ELC/{t.subject}/{t.legislator_type}/{t.theme_id}"
+    out = []
+    for a in _json(client, f"{CEC_BASE}/data/areas/{path}/C/00_000_00_000_0000.json")["00_000_00_000_0000"]:
+        key = f"{a['prv_code']}_{a['city_code']}_00_000_0000"
+        county = (a.get("area_name") or "").strip()
+        towns = {x.get("dept_code"): (x.get("area_name") or "").strip()
+                 for x in _json(client, f"{CEC_BASE}/data/areas/{path}/D/{key}.json").get(key, [])}
+        data = _json(client, f"{CEC_BASE}/data/tickets/{path}/{t.level}/{key}.json")
+        for group, rows in data.items():
+            parts = group.split("_")
+            town = towns.get(parts[3] if len(parts) > 3 else "", "")
+            for p, won in parse_results(t.subject, {group: rows}, t.session):
+                if town:  # 對不到鄉鎮市區的不收（地區不完整就分不出同名的人）
+                    out.append((replace(p, area=county + town + p.area), won))
     return out
 
 
@@ -196,7 +241,8 @@ def fetch_local_winners(client: PoliteClient, session: int | None = None) -> lis
     """最近一次（或指定民國年）地方選舉的直轄市長、縣市長、議員、鄉鎮市長、原住民區長當選人。"""
     themes = local_themes(client)
     session = session or latest_session(t for t in themes if t.subject in LOCAL_HEADS)
-    return [p for t in themes if t.session == session for p, won in _results(client, t) if won]
+    return [p for t in themes if t.session == session
+            for p, won in (_village_results if t.subject == "V0" else _results)(client, t) if won]
 
 
 def fetch_local(client: PoliteClient, session: int | None = None) -> list[Person]:
@@ -207,10 +253,11 @@ def fetch_local(client: PoliteClient, session: int | None = None) -> list[Person
     previous = max((s for s in sessions if session and s < session), default=None)
     out: list[Person] = []
     for t in themes:
+        results = _village_results if t.subject == "V0" else _results
         if t.session == session:
-            out += [replace(p, standing=CURRENT if won else CANDIDATE) for p, won in _results(client, t)]
+            out += [replace(p, standing=CURRENT if won else CANDIDATE) for p, won in results(client, t)]
         elif t.session == previous:
-            out += [replace(p, standing=FORMER) for p, won in _results(client, t) if won]
+            out += [replace(p, standing=FORMER) for p, won in results(client, t) if won]
     return out
 
 
@@ -230,6 +277,10 @@ ROLE_WORDS = {
     COUNCILOR: ("市議員", "縣議員", "議員"),
     TOWNSHIP: ("鄉長", "鎮長", "市長"),  # 縣轄市長（竹北市長）也叫市長，靠縣市、鄉鎮市名分
     DISTRICT: ("區長",),
+    # LK-241；單獨的「代表」太常見（公司代表、學生代表），不算
+    VILLAGE: ("里長", "村長"),
+    DELEGATE: ("鄉民代表", "鎮民代表", "市民代表", "區民代表", "鄉代表", "鎮代表", "市代表", "區代表",
+               "代表會主席", "代表會副主席", "鄉代", "鎮代"),
 }
 ANY_ROLE = ("參選人", "候選人", "當選人")
 _ROLE_ALTERNATION = "|".join(sorted({w for ws in ROLE_WORDS.values() for w in ws} | set(ANY_ROLE), key=len, reverse=True))
@@ -261,7 +312,7 @@ def pick(text: str, name: str, candidates: list[tuple[int, Person]]) -> int | No
     candidates：(名冊 id, Person)。規則（LK-227〈需求細節〉）：
     1. 名字旁邊要有身分字；身分字是「立委、議員、市長」這類時，只留身分對得上的人。
     2. 同一個人的不同屆（同名、同身分、同縣市）合成一筆，連到現任那筆（LK-231）。
-    3. 剩兩人以上，看新聞裡有沒有其中恰好一人的縣市（鄉鎮市長、區長也看鄉鎮市區名）；還是分不出就不收。
+    3. 剩兩人以上，看新聞裡有沒有其中恰好一人的縣市（鄉鎮市長、區長、代表也看鄉鎮市區名；村里長看村里名與鄉鎮市區名，LK-241）；還是分不出就不收。
     """
     roles = roles_mentioned(text, name)
     if not roles:
@@ -272,7 +323,8 @@ def pick(text: str, name: str, candidates: list[tuple[int, Person]]) -> int | No
         folded = _fold(text)
         local = [(pk, p) for pk, p in pool if p.county and _fold(p.county) in folded
                  or p.role != LEGISLATOR and _fold(p.area) in folded
-                 or p.place and _fold(p.place) in folded]
+                 or p.place and _fold(p.place) in folded
+                 or p.role == VILLAGE and p.town and _fold(p.town) in folded]
         pool = local
     return pool[0][0] if len(pool) == 1 else None
 
