@@ -11,7 +11,7 @@ import { Suspense } from "react";
 import { LevelPenaltyNote } from "./disclaimer-note";
 import { FieldIcon } from "./field-icon";
 import { FieldPhoto } from "./field-photo";
-import { LandingEntries, LandingForOrgs, LandingHero, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
+import { LandingEntries, LandingForOrgs, LandingHero, LandingInstagram, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
 import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
 import { heroBand } from "./page-hero";
@@ -365,6 +365,7 @@ export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: st
         <LandingStats />
       </Suspense>
       <LandingSources />
+      <LandingInstagram />
       <LandingForOrgs />
     </div>
   );

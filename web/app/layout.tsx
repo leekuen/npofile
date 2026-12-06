@@ -13,6 +13,7 @@ import { PageViewTracker } from "@/components/page-view-tracker";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 import { jsonLdString } from "@/lib/org-seo";
 import { SITE_DESCRIPTION, SITE_INSTAGRAM_URL, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
+import { InstagramIcon } from "@/components/instagram-icon";
 import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
@@ -72,17 +73,6 @@ export const metadata: Metadata = {
 /** 品牌字標（LK-85）：NPOFile 是轉外框的 SVG，不靠字體載入；寬高比 3174:813 */
 function Wordmark({ className }: { className: string }) {
   return <Image src="/brand/npofile-wordmark.svg" alt="NPOFile" width={3174} height={813} priority className={className} />;
-}
-
-/** Instagram 圖示（LK-225）：單色線條，跟著文字色 */
-function InstagramIcon({ className }: { className: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
-      <rect x="3" y="3" width="18" height="18" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" />
-    </svg>
-  );
 }
 
 // LK-79：全站一份 WebSite（含站內搜尋）與 Organization，讓搜尋引擎與 AI 認得這個網站是誰、怎麼搜
