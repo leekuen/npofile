@@ -25,11 +25,12 @@ FORM = {
     "public_contact": "02-1234-5678", "intro": "我們幫助人", "report_url": "",
     "evidence_urls": ["https://good.org.tw/about"],
     "applicant_name": "王小明", "applicant_email": "staff@good.org.tw", "relation": "staff", "relation_note": "",
+    "confirm": True,
 }
 
 
 def make_app(user, **kw):
-    data = {k: v for k, v in FORM.items() if k != "founded_on"}
+    data = {k: v for k, v in FORM.items() if k not in ("founded_on", "confirm")}
     data.update(ubn="12345675", email_verified=True)
     data.update(kw)
     return OrgApplication.objects.create(user=user, **data)
@@ -59,7 +60,7 @@ class MineApiTests(Base):
         make_app(self.user, ubn="11111111", name="已核准協會", status="approved", organization=org)
         make_app(self.user, ubn="22222222", name="退回協會", status="rejected", reject_reason="佐證網址打不開")
         make_app(self.user, ubn="33333333", name="撤回協會", status="withdrawn")
-        make_app(self.user, ubn="44444444", name="審核中協會", email_verified=False)
+        make_app(self.user, ubn="44444444", name="審核中協會", email_verified=False, code_hash="x")
         make_app(self.other, ubn="55555555", name="別人的協會")
 
         rows = self.client.get("/api/org-applications/mine").json()["results"]
@@ -119,10 +120,53 @@ class ResubmitTests(Base):
         self.assertTrue(app.email_verified)  # 信箱沒改，驗證保留
 
     def test_changing_email_needs_verification_again(self):
-        app = make_app(self.user, status="rejected", reject_reason="x")
-        self.client.patch(f"/api/org-applications/{app.pk}", {**FORM, "applicant_email": "new@good.org.tw"}, format="json")
+        app = make_app(self.user, status="rejected", reject_reason="x", code_hash="old")
+        with override_settings(EMAIL_HOST=""):  # 沒設 SMTP：不寄碼，只清掉驗證
+            self.client.patch(f"/api/org-applications/{app.pk}", {**FORM, "applicant_email": "new@good.org.tw"},
+                              format="json")
         app.refresh_from_db()
         self.assertFalse(app.email_verified)
+        self.assertEqual(app.code_hash, "")
+
+    @override_settings(**SMTP)
+    def test_changed_email_on_site_domain_gets_new_code(self):
+        app = make_app(self.user, status="rejected", reject_reason="x")
+        r = self.client.patch(f"/api/org-applications/{app.pk}", {**FORM, "applicant_email": "New@Good.org.tw"},
+                              format="json")
+        self.assertTrue(r.json()["needs_verification"])
+        app.refresh_from_db()
+        self.assertEqual(app.applicant_email, "new@good.org.tw")
+        self.assertFalse(app.email_verified)
+        self.assertTrue(app.code_hash)
+        self.assertEqual([m.to for m in mail.outbox], [["new@good.org.tw"]])
+        self.assertIn("驗證碼", mail.outbox[0].subject)
+
+    @override_settings(**SMTP)
+    def test_changed_email_off_domain_no_code(self):
+        app = make_app(self.user, status="rejected", reject_reason="x")
+        r = self.client.patch(f"/api/org-applications/{app.pk}", {**FORM, "applicant_email": "me@gmail.com"}, format="json")
+        self.assertFalse(r.json()["needs_verification"])  # 免費信箱：不寄碼，等管理員核對
+        self.assertEqual(mail.outbox, [])
+
+    @override_settings(**SMTP)
+    def test_changing_website_resets_verification(self):
+        app = make_app(self.user, status="rejected", reject_reason="x")
+        body = {**FORM, "website": "https://other.org.tw", "applicant_email": "staff@other.org.tw"}
+        self.client.patch(f"/api/org-applications/{app.pk}", body, format="json")
+        app.refresh_from_db()
+        self.assertFalse(app.email_verified)
+
+    @override_settings(**SMTP)
+    def test_unchanged_verified_email_sends_nothing(self):
+        app = make_app(self.user, status="rejected", reject_reason="x")
+        self.client.patch(f"/api/org-applications/{app.pk}", FORM, format="json")
+        self.assertEqual(mail.outbox, [])
+
+    def test_original_snapshot_follows_resubmission(self):
+        app = make_app(self.user, status="rejected", reject_reason="x", original={"name": "舊名協會"})
+        self.client.patch(f"/api/org-applications/{app.pk}", {**FORM, "name": "新名協會"}, format="json")
+        app.refresh_from_db()
+        self.assertEqual((app.original["name"], app.original["ubn"]), ("新名協會", "12345675"))
 
     def test_other_account_rejected(self):
         app = make_app(self.user, status="rejected", reject_reason="x")
@@ -139,7 +183,7 @@ class ResubmitTests(Base):
         app = make_app(self.user, status="rejected", reject_reason="x")
         make_app(self.other, status="pending")
         r = self.client.patch(f"/api/org-applications/{app.pk}", FORM, format="json")
-        self.assertEqual(r.json()["code"], "pending_exists")
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "pending_exists"))
 
     def test_validation(self):
         app = make_app(self.user, status="rejected", reject_reason="x")
@@ -155,6 +199,8 @@ class ResubmitTests(Base):
         self.assertIn("name", bad(name="某某股份有限公司"))
         self.assertIn("website", bad(website="ftp://x.org"))
         self.assertIn("relation_note", bad(relation="other", relation_note=""))
+        self.assertIn("confirm", bad(confirm=False))  # 同 LK-221 表單：要勾確認
+        self.assertIn("city", bad(city="火星"))
 
 
 @override_settings(**SMTP)

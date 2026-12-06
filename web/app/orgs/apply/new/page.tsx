@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { OrgApplyForm } from "@/components/org-apply-form";
 import { PageHeader } from "@/components/ui";
@@ -14,7 +15,10 @@ export default function OrgApplyNewPage() {
         title="申請收錄"
         description="站上查不到你的組織？填這張表，管理員核對後就會建立組織頁。"
       />
-      <OrgApplyForm />
+      {/* ?edit=<id>（LK-223 退回後修改重送）用 useSearchParams，要包 Suspense */}
+      <Suspense fallback={<span className="skeleton-shine block h-40 w-full rounded-2xl bg-ink-100" aria-hidden />}>
+        <OrgApplyForm />
+      </Suspense>
     </div>
   );
 }

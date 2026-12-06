@@ -12,7 +12,7 @@ import logging
 from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import transaction
-from rest_framework import serializers, status
+from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
@@ -20,6 +20,7 @@ from rest_framework.response import Response
 
 from npofile.ratelimit import PublicApiThrottle
 
+from . import applications
 from .models import OrgApplication
 
 logger = logging.getLogger(__name__)
@@ -63,8 +64,8 @@ def summary(app: OrgApplication) -> dict:
         "reject_reason": app.reject_reason if app.status == S.REJECTED else "",
         "applicant_email": app.applicant_email,
         "email_verified": app.email_verified,
-        # 只在待審核還沒驗證時要驗信箱；撤回或審完就不必了
-        "needs_verification": app.status == S.PENDING and not app.email_verified and bool(app.applicant_email),
+        # 待審核、沒驗證、而且有寄過驗證碼（信箱網域對得上官網）才顯示輸入框；對不上的只能等管理員核對
+        "needs_verification": applications.code_pending(app),
         "can_withdraw": app.status == S.PENDING,
         "can_edit": app.status == S.REJECTED,
         **org_links(app),
@@ -90,55 +91,9 @@ def _mine(request, pk, *, lock=False) -> OrgApplication:
     return app
 
 
-# ── 修改重送的欄位檢查 ──────────────────────────────────────────
-
-
-class OrgApplicationEditSerializer(serializers.ModelSerializer):
-    """退回後修改重送：欄位同 LK-221 申請表單，統編不能改（送了也忽略）。"""
-
-    class Meta:
-        model = OrgApplication
-        fields = EDITABLE_FIELDS
-        extra_kwargs = {
-            "name": {"min_length": 2, "error_messages": {"blank": "請填組織正式全名", "min_length": "組織全名至少 2 個字"}},
-            "authority": {"error_messages": {"blank": "請填主管機關"}},
-            "registration_no": {"error_messages": {"blank": "請填立案或登記字號"}},
-            "address": {"error_messages": {"blank": "請填登記地址"}},
-            "city": {"error_messages": {"blank": "請選所在縣市"}},
-            "applicant_name": {"error_messages": {"blank": "請填你的姓名"}},
-            "applicant_email": {"error_messages": {"blank": "請填單位信箱", "invalid": "信箱格式好像不對"}},
-        }
-
-    def validate_name(self, value):
-        from crawling import out_of_scope
-
-        value = value.strip()
-        label = out_of_scope.category(value)
-        if label:
-            raise serializers.ValidationError(f"這個名稱看起來是「{label}」，不在收錄範圍")
-        return value
-
-    def validate_evidence_urls(self, value):
-        if not isinstance(value, list):
-            raise serializers.ValidationError("佐證網址格式不對")
-        urls = [str(u).strip() for u in value if str(u).strip()]
-        if not 1 <= len(urls) <= 3:
-            raise serializers.ValidationError("請放 1～3 個佐證網址")
-        field = serializers.URLField(max_length=1000)
-        for u in urls:
-            field.run_validation(u)
-            if not u.lower().startswith(("http://", "https://")):
-                raise serializers.ValidationError("佐證網址要是 http 或 https 開頭")
-        return urls
-
-    def validate(self, attrs):
-        for f in ("website", "report_url"):
-            u = attrs.get(f, "")
-            if u and not u.lower().startswith(("http://", "https://")):
-                raise serializers.ValidationError({f: "網址要是 http 或 https 開頭"})
-        if attrs.get("relation") == OrgApplication.Relation.OTHER and not attrs.get("relation_note", "").strip():
-            raise serializers.ValidationError({"relation_note": "選「其他」請說明跟組織的關係"})
-        return attrs
+def _error(code: str, message: str, http_status: int) -> Response:
+    """同 views._error 的格式，前端 api() 讀 error.message。"""
+    return Response({"error": {"code": code, "message": message, "fields": {}}}, status=http_status)
 
 
 # ── API ─────────────────────────────────────────────────────────
@@ -166,8 +121,7 @@ def application(request, pk):
         with transaction.atomic():
             app = _mine(request, pk, lock=True)
             if app.status != S.PENDING:
-                return Response({"code": "not_pending", "message": "只有審核中的申請可以撤回"},
-                                status=status.HTTP_409_CONFLICT)
+                return _error("not_pending", "只有審核中的申請可以撤回", status.HTTP_409_CONFLICT)
             app.status = S.WITHDRAWN
             for f in PERSONAL_FIELDS:
                 setattr(app, f, "")
@@ -176,18 +130,26 @@ def application(request, pk):
             app.save()
         return Response(summary(app))
 
-    ser = OrgApplicationEditSerializer(data=request.data)
+    # 欄位檢查跟 LK-221 申請表單同一份；統編不能改：一律用這筆原本的統編，送來的忽略
+    from .serializers import OrgApplicationSerializer
+
+    current = _mine(request, pk)
+    if current.status != S.REJECTED:  # 先擋狀態，免得對審核中的申請報一堆欄位錯
+        return _error("not_rejected", "只有被退回的申請可以修改重送", status.HTTP_409_CONFLICT)
+    body = {k: v for k, v in request.data.items() if k != "ubn"} if hasattr(request.data, "items") else {}
+    ser = OrgApplicationSerializer(data={**body, "ubn": current.ubn})
     ser.is_valid(raise_exception=True)
+    data = {k: v for k, v in ser.validated_data.items() if k != "ubn"}
     with transaction.atomic():
         app = _mine(request, pk, lock=True)
         if app.status != S.REJECTED:
-            return Response({"code": "not_rejected", "message": "只有被退回的申請可以修改重送"},
-                            status=status.HTTP_409_CONFLICT)
+            return _error("not_rejected", "只有被退回的申請可以修改重送", status.HTTP_409_CONFLICT)
         if OrgApplication.objects.filter(ubn=app.ubn, status=S.PENDING).exclude(pk=app.pk).exists():
-            return Response({"code": "pending_exists", "message": "這個組織已有人申請、審核中"},
-                            status=status.HTTP_409_CONFLICT)
-        email_changed = ser.validated_data["applicant_email"].strip().lower() != app.applicant_email.strip().lower()
-        for f, v in ser.validated_data.items():
+            return _error("pending_exists", "這個組織已有人申請、審核中", status.HTTP_409_CONFLICT)
+        # 驗證碼證明「信箱網域＝官網網域」：信箱或官網改了，之前的驗證就不算
+        recheck = (data["applicant_email"] != app.applicant_email.strip().lower()
+                   or (data.get("website") or "") != (app.website or ""))
+        for f, v in data.items():
             setattr(app, f, v)
         # 上一次的退回原因留給管理員看（不吃每天 3 件的額度：改的是同一筆）
         if app.reject_reason:
@@ -195,10 +157,14 @@ def application(request, pk):
         app.reject_reason = ""
         app.status = S.PENDING
         app.decided_at, app.decided_by = None, None
-        if email_changed:
+        app.original = applications.snapshot(app)  # 管理員對照的「申請人送來的原值」換成這次重送的
+        if recheck:
             app.email_verified = False
             app.code_hash, app.code_sent_at, app.code_attempts = "", None, 0
         app.save()
+    # 跟送出時一樣：沒驗證、信箱網域對得上官網就寄新驗證碼（寄不出去申請照樣在審核）
+    if not app.email_verified and applications.can_verify_by_code(app):
+        applications.send_code(app)
     return Response(detail(app))
 
 

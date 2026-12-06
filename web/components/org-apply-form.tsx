@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { ApiError, api } from "@/lib/client-api";
-import type { OrgSuggestion } from "@/lib/types";
+import type { OrgApplicationDetail, OrgSuggestion } from "@/lib/types";
 
 import { useAuth } from "./auth-provider";
 import { DisplayNameForm } from "./display-name-form";
@@ -16,6 +17,9 @@ import { TextLink } from "./ui";
  * 1 統編預查（已收錄／審核中／打錯 → 停在這一步）→ 2 組織資料 → 3 申請人 → 送出；
  * 送出後官網網域信箱要輸入驗證碼（同組織認領 LK-193）。
  * 必填與選填只標一邊：照站上既有表單，只標「（選填）」。
+ *
+ * ?edit=<id>（LK-223 退回後修改重送）：讀這筆申請預填、統編鎖住不預查，送出改 PATCH 同一筆，
+ * 成功回到 /orgs/apply/mine 看進度（改了信箱、對得上官網網域的話，那裡輸入新的驗證碼）。
  */
 
 const FIELD =
@@ -111,6 +115,8 @@ function StepHeading({ n, children }: { n: number; children: ReactNode }) {
 export function OrgApplyForm() {
   const { user, loading } = useAuth();
   const [submitted, setSubmitted] = useState<Submitted | null>(null);
+  const editParam = useSearchParams().get("edit");
+  const editId = editParam && /^\d+$/.test(editParam) ? Number(editParam) : null;
 
   if (loading) return <span className="skeleton-shine block h-40 w-full rounded-2xl bg-ink-100" aria-hidden />;
 
@@ -140,34 +146,59 @@ export function OrgApplyForm() {
     );
   }
 
+  if (editId !== null) return <EditApplication key={editId} id={editId} />;
   if (submitted) return <Done app={submitted} onChange={setSubmitted} />;
   return <ApplyForm onSubmitted={setSubmitted} />;
 }
 
-function ApplyForm({ onSubmitted }: { onSubmitted: (s: Submitted) => void }) {
-  // 1 統編預查
-  const [ubn, setUbn] = useState("");
+/** 退回後修改重送：讀本人這筆申請；不是退回狀態（已重送、審完、撤回）就只給回進度頁的路 */
+function EditApplication({ id }: { id: number }) {
+  const router = useRouter();
+  const [app, setApp] = useState<OrgApplicationDetail | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api<OrgApplicationDetail>(`/api/org-applications/${id}`).then(setApp, (e) => setError((e as Error).message));
+  }, [id]);
+
+  if (error || (app && !app.can_edit)) {
+    return (
+      <section className="surface space-y-2 p-4 sm:p-5">
+        <p role="alert" className="text-sm text-ink-800">
+          {error || `「${app?.name}」目前是「${app?.status_label}」，不能修改。`}
+        </p>
+        <TextLink href="/orgs/apply/mine">看我的申請</TextLink>
+      </section>
+    );
+  }
+  if (!app) return <span className="skeleton-shine block h-40 w-full rounded-2xl bg-ink-100" aria-hidden />;
+  return <ApplyForm edit={app} onSubmitted={() => router.push("/orgs/apply/mine")} />;
+}
+
+function ApplyForm({ onSubmitted, edit }: { onSubmitted: (s: Submitted) => void; edit?: OrgApplicationDetail }) {
+  // 1 統編預查（修改重送時統編鎖住，不必再查）
+  const [ubn, setUbn] = useState(edit?.ubn ?? "");
   const [check, setCheck] = useState<Precheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState("");
   // 2 組織資料
-  const [name, setName] = useState("");
-  const [orgType, setOrgType] = useState("");
-  const [authority, setAuthority] = useState("");
-  const [registrationNo, setRegistrationNo] = useState("");
-  const [foundedOn, setFoundedOn] = useState("");
-  const [address, setAddress] = useState("");
-  const [city, setCity] = useState("");
-  const [website, setWebsite] = useState("");
-  const [publicContact, setPublicContact] = useState("");
-  const [intro, setIntro] = useState("");
-  const [reportUrl, setReportUrl] = useState("");
-  const [evidence, setEvidence] = useState<string[]>([""]);
+  const [name, setName] = useState(edit?.name ?? "");
+  const [orgType, setOrgType] = useState(edit?.org_type ?? "");
+  const [authority, setAuthority] = useState(edit?.authority ?? "");
+  const [registrationNo, setRegistrationNo] = useState(edit?.registration_no ?? "");
+  const [foundedOn, setFoundedOn] = useState(edit?.founded_on ?? "");
+  const [address, setAddress] = useState(edit?.address ?? "");
+  const [city, setCity] = useState(edit?.city ?? "");
+  const [website, setWebsite] = useState(edit?.website ?? "");
+  const [publicContact, setPublicContact] = useState(edit?.public_contact ?? "");
+  const [intro, setIntro] = useState(edit?.intro ?? "");
+  const [reportUrl, setReportUrl] = useState(edit?.report_url ?? "");
+  const [evidence, setEvidence] = useState<string[]>(edit?.evidence_urls.length ? edit.evidence_urls : [""]);
   // 3 申請人
-  const [applicantName, setApplicantName] = useState("");
-  const [applicantEmail, setApplicantEmail] = useState("");
-  const [relation, setRelation] = useState("");
-  const [relationNote, setRelationNote] = useState("");
+  const [applicantName, setApplicantName] = useState(edit?.applicant_name ?? "");
+  const [applicantEmail, setApplicantEmail] = useState(edit?.applicant_email ?? "");
+  const [relation, setRelation] = useState(edit?.relation ?? "");
+  const [relationNote, setRelationNote] = useState(edit?.relation_note ?? "");
   const [confirm, setConfirm] = useState(false);
 
   const [sending, setSending] = useState(false);
@@ -177,7 +208,7 @@ function ApplyForm({ onSubmitted }: { onSubmitted: (s: Submitted) => void }) {
   const [suggested, setSuggested] = useState<{ q: string; items: OrgSuggestion[] }>({ q: "", items: [] });
 
   const digits = normalizeUbn(ubn);
-  const open = check?.result === "available" && check.ubn === digits;
+  const open = !!edit || (check?.result === "available" && check.ubn === digits);
   const suggestions = open && suggested.q === name.trim() ? suggested.items : [];
 
   // 你可能在找（LK-204 orgs-suggest）：用第 2 步填的名稱即時查，提醒可能已用別的統編收錄
@@ -244,10 +275,10 @@ function ApplyForm({ onSubmitted }: { onSubmitted: (s: Submitted) => void }) {
     setError("");
     setServerFields({});
     try {
-      const r = await api<Submitted>("/api/org-applications", {
-        method: "POST",
+      const r = await api<Submitted>(edit ? `/api/org-applications/${edit.id}` : "/api/org-applications", {
+        method: edit ? "PATCH" : "POST",
         body: {
-          ubn: digits,
+          ...(edit ? {} : { ubn: digits }),
           name: name.trim(),
           org_type: orgType,
           authority: authority.trim(),
@@ -275,7 +306,7 @@ function ApplyForm({ onSubmitted }: { onSubmitted: (s: Submitted) => void }) {
         // 送出鈕在最下面：捲到第一個出錯的欄位，不然看不到是哪一格
         setTimeout(() => document.querySelector<HTMLElement>("main [aria-invalid=true]")?.scrollIntoView({ block: "center" }), 0);
         // 送出前一刻統編狀態變了（別人剛送出、或剛收錄）：重查一次，第 1 步顯示新的結果
-        if (e.status === 409) {
+        if (e.status === 409 && !edit) {
           api<Precheck>(`/api/org-applications/precheck?ubn=${digits}`).then(setCheck, () => {});
         }
       }
@@ -287,27 +318,40 @@ function ApplyForm({ onSubmitted }: { onSubmitted: (s: Submitted) => void }) {
 
   return (
     <div className="space-y-6">
+      {edit ? (
+        <section className="surface space-y-3 p-4 sm:p-5">
+          <StepHeading n={1}>統一編號</StepHeading>
+          <p className="text-sm text-ink-800">
+            <span className="font-num">{edit.ubn}</span>
+            <span className="ml-2 text-xs text-ink-600">修改重送不能改統編；統編填錯請撤掉這筆、重新申請</span>
+          </p>
+          <p role="note" className="rounded-xl bg-red-50 p-3 text-sm whitespace-pre-line text-red-800 ring-1 ring-red-100">
+            需要補正：{edit.reject_reason || "管理員沒有寫原因"}
+          </p>
+        </section>
+      ) : (
       <section className="surface space-y-3 p-4 sm:p-5">
-        <StepHeading n={1}>統一編號</StepHeading>
-        <form onSubmit={precheck} className="flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
-          <label className="block flex-1 text-sm">
-            <span className="sr-only">統一編號</span>
-            <input
-              value={ubn}
-              onChange={(e) => setUbn(e.target.value)}
-              inputMode="numeric"
-              maxLength={12}
-              placeholder="8 碼數字"
-              aria-invalid={check?.result === "format" || check?.result === "checksum" || undefined}
-              className={`${FIELD} font-num`}
-            />
-          </label>
-          <button type="submit" disabled={checking || !digits} className={PRIMARY}>
-            {checking ? "查詢中…" : "查詢"}
-          </button>
-        </form>
-        <PrecheckResult check={check && check.ubn === digits ? check : null} error={checkError} />
-      </section>
+          <StepHeading n={1}>統一編號</StepHeading>
+          <form onSubmit={precheck} className="flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
+            <label className="block flex-1 text-sm">
+              <span className="sr-only">統一編號</span>
+              <input
+                value={ubn}
+                onChange={(e) => setUbn(e.target.value)}
+                inputMode="numeric"
+                maxLength={12}
+                placeholder="8 碼數字"
+                aria-invalid={check?.result === "format" || check?.result === "checksum" || undefined}
+                className={`${FIELD} font-num`}
+              />
+            </label>
+            <button type="submit" disabled={checking || !digits} className={PRIMARY}>
+              {checking ? "查詢中…" : "查詢"}
+            </button>
+          </form>
+          <PrecheckResult check={check && check.ubn === digits ? check : null} error={checkError} />
+        </section>
+      )}
 
       {open && (
         <form onSubmit={submit} className="space-y-6" noValidate>
@@ -487,7 +531,7 @@ function ApplyForm({ onSubmitted }: { onSubmitted: (s: Submitted) => void }) {
             {err("confirm") && <p className="text-xs text-red-800">{err("confirm")}</p>}
             <div className="flex justify-end">
               <button type="submit" disabled={!canSend} className={PRIMARY}>
-                {sending ? "送出中…" : "送出申請"}
+                {sending ? "送出中…" : edit ? "重新送出" : "送出申請"}
               </button>
             </div>
             {error && (
@@ -593,6 +637,10 @@ function Done({ app, onChange }: { app: Submitted; onChange: (s: Submitted) => v
           管理員會核對「{app.name}」（統編 {app.ubn}）的資料與佐證，約 5 個工作天。核准後就會建立組織頁。
         </p>
         {app.email_verified && <p className="text-sm text-emerald-800">信箱 {app.applicant_email} 已驗證。</p>}
+        <p className="text-sm">
+          <TextLink href="/orgs/apply/mine">查看進度</TextLink>
+          <span className="ml-2 text-ink-600">之後也可以從右上角帳號旁的「我的申請」進去。</span>
+        </p>
       </section>
       {app.code_pending && <CodeForm app={app} onChange={onChange} />}
     </div>

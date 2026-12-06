@@ -653,6 +653,24 @@ export interface OrgApplicationRow {
   manage_url: string;
 }
 
+/** GET /api/org-applications/<id>：本人的完整申請，給 /orgs/apply/new?edit=<id> 預填（LK-223） */
+export interface OrgApplicationDetail extends OrgApplicationRow {
+  org_type: string;
+  authority: string;
+  registration_no: string;
+  founded_on: string | null;
+  address: string;
+  city: string;
+  website: string;
+  public_contact: string;
+  intro: string;
+  report_url: string;
+  evidence_urls: string[];
+  applicant_name: string;
+  relation: string;
+  relation_note: string;
+}
+
 export interface CommentRow {
   id: number;
   author_name: string;
