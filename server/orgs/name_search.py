@@ -84,6 +84,39 @@ def alias_exact(q: str) -> Exists:
     return Exists(_alias_rows().filter(name_key=name_key(q)))
 
 
+# 總會全名（比對寫法）至少幾個字才讓名稱以它開頭的組織繼承別名（LK-217）：太短的會把不相干的組織算成分支。
+MIN_PARENT_KEY = 6
+
+
+def branch_of_alias(q: str) -> Q:
+    """名稱開頭就是某個「有別名含 q 的組織」全名、而且比它長的組織（分事務所、支會、辦事處；LK-217）。
+
+    搜「家扶」：總會「財團法人臺灣兒童暨家庭扶助基金會」有別名「家扶」，
+    「財團法人臺灣兒童暨家庭扶助基金會臺中市北區分事務所」就算有這個別名。
+    總會全名在名稱中間的（「○○市政府社會局委託財團法人伊甸…辦理」）不算——那是政府委託經營的機構。
+    每次搜尋從別名表（百來筆）查出對到的總會全名，不另存「上層組織」欄位。對不到任何總會回空條件。
+
+    先把分支的 id 查出來（全站約八十筆）再用 pk IN (…) 併進搜尋條件：把「開頭是…」直接 OR 進整表比對，
+    PostgreSQL 會放棄原本的查詢計畫，搜「協會」這種五萬筆的結果從 3 秒拖到 18 秒。"""
+    from .models import Organization, OrgAlias
+
+    key = name_key(q)
+    if not key:
+        return Q(pk__in=[])
+    parents = {
+        p
+        for p in OrgAlias.objects.filter(name_key__contains=key).values_list("organization__name_key", flat=True)
+        if p and len(p) >= MIN_PARENT_KEY
+    }
+    if not parents:
+        return Q(pk__in=[])
+    starts = Q()
+    for p in parents:
+        starts |= Q(name_key__startswith=p)
+    ids = Organization.objects.filter(starts).exclude(name_key__in=parents).values_list("pk", flat=True)
+    return Q(pk__in=list(ids))
+
+
 MAX_WORDS = 5
 
 
@@ -98,13 +131,16 @@ def search(qs: QuerySet, q: str) -> QuerySet:
     q 拿掉標點後什麼都不剩（例：只打「-」）就不比名稱。
 
     多個詞（LK-212）：用空白分開的每個詞都出現在名稱或別名裡也算，不必連在一起、不管順序——
-    「家扶 臺中」找得到「臺中市…家扶…」。整串黏起來包含的（「世界 展望」→ 世界展望）照舊算。"""
+    「家扶 臺中」找得到「臺中市…家扶…」。整串黏起來包含的（「世界 展望」→ 世界展望）照舊算。
+
+    分支繼承總會的別名（LK-217，見 branch_of_alias）：「家扶 臺中」找得到「…家庭扶助基金會臺中市北區分事務所」。
+    靠繼承的別名對到的排在「其他包含」那層（match_rank 不認繼承的別名）。"""
     key = name_key(q)
-    cond = (Q(name_key__contains=key) | alias_contains(q)) if key else Q(pk__in=[])
+    cond = (Q(name_key__contains=key) | alias_contains(q) | branch_of_alias(q)) if key else Q(pk__in=[])
     if not digits_of(q) and (words := words_of(q)):  # 「9480 0552」是統編，不拆詞
         every = Q()
         for w in words:
-            every &= Q(name_key__contains=name_key(w)) | alias_contains(w)
+            every &= Q(name_key__contains=name_key(w)) | alias_contains(w) | branch_of_alias(w)
         cond |= every
     if (by_ubn := ubn_q(q)) is not None:
         cond |= by_ubn
