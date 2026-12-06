@@ -86,8 +86,9 @@ updated: 2026-12-06
   - 人工對照檔 `server/orgs/data/wikidata_manual.csv`（目前只有表頭）：站長看 `--candidates` 產生的清單，確認的抄進去，下次排程就生效。
 - 實測（2026-12-06，dev-db 正式站複本）：1,413 筆 P7729 → 可用 1,317 個統編、重複 79 個；寫入 27 個本站組織（15 個有資料）；名稱候選 108 筆（52 個有資料），清單在主資料夾 `LK-238-Wikidata-名稱相同候選.csv`。
   候選中 Q13429059 同時對到「中國統一聯盟」00972406 與「統一聯盟黨」76492027，抄進人工檔時兩筆都抄會被當成重複而都不加。
-- 走查（本機 127.0.0.1:8238＋localhost:3238，dev-db 複本）：W1 慈濟 94800552 頁面原始碼 JSON-LD `sameAs`＝官網＋`https://www.wikidata.org/wiki/Q717899`；
-  世界展望會 04124664（沒對照）的 NGO JSON-LD 跟正式站同一頁逐欄比對，只差網址主機名（localhost vs 正式站），欄位與 sameAs 相同。
-  W2 /orgs/12345670 回 404。W3 crontab 只新增一行、其他時間表不變（`make check` 的部署檢查涵蓋）；斷線與回 0 筆時既有對照不動有自動測試（`orgs.tests.test_wikidata.CommandTests`）。
-  schema.org validator：JSON-LD 結構與改前相同、只多一個 sameAs 網址，未另跑線上驗證工具（沒走的是：線上 Google 結構化資料測試，上線後對正式站跑）。
+- 走查（本機 127.0.0.1:8238＋localhost:3238，dev-db 正式站複本）：
+走查（HTML 檢查）W1 組織頁 JSON-LD：慈濟 94800552 頁面原始碼 `sameAs`＝官網＋`https://www.wikidata.org/wiki/Q717899`；世界展望會 04124664（沒對照）的 NGO JSON-LD 跟正式站同一頁逐欄比對，只差網址主機名，欄位與 sameAs 相同。
+走查（HTTP 腳本）W2 查無此統編：/orgs/12345670 回 404，新欄位沒造成錯誤。
+走查（HTML 檢查）W3 排程：`deploy/crontab` 與 `docker/crontab`（正式站容器實際用這份）各只新增一行每週三 04:30 的 wikidata 工作，其他時間表逐行不變（rebase 後 prod 新加的 add_recipient_orgs 保留）；斷線與回 0 筆時既有對照不動由 `orgs.tests.test_wikidata.CommandTests` 驗。
+  schema.org validator：JSON-LD 結構與改前相同、只多一個 sameAs 網址，未另跑線上驗證工具；上線後對正式站補跑 Google 結構化資料測試。
 - Wikidata：整張票只讀（SPARQL GET），零寫入。
