@@ -7,7 +7,7 @@ from unittest import mock
 from django.core.management import call_command
 from django.db import transaction
 from django.test import TestCase
-from npofile_crawler import fia_business
+from npofile_crawler import fia
 from npofile_crawler.items import Item
 
 from community.models import OrgApplication
@@ -37,7 +37,7 @@ def applied_org(ubn="12345675", name="財團法人申請測試基金會", websit
 
 def gov_org_item(ubn, name, city="新北市"):
     return Item("org", ubn, {"name": name, "city": city, "registered_address": "新北市板橋區政府路1號",
-                             "status": "active"}, source_url=fia_business.SOURCE_PAGE)
+                             "status": "active"}, source_url=fia.SOURCE_URL)
 
 
 class QueueOnApprovalTests(TestCase):
@@ -157,18 +157,20 @@ class ScopedRematchTests(TestCase):
 
 
 class GovernmentListMergeTests(TestCase):
+    """財政部非營利名冊（fia）：營業人名冊（fia_business）統編已在站上的不收，實際接手的是 fia；兩者套用走同一段。"""
+
     def setUp(self):
-        self.fia_business = CrawlerSource.objects.get(key="fia_business")
+        self.fia = CrawlerSource.objects.get(key="fia")
 
     def test_gov_sync_takes_over_applied_org(self):
         org = applied_org(name="申請測試基金會")
-        run_source(self.fia_business, items=[gov_org_item(org.ubn, "財團法人申請測試基金會")])
+        run_source(self.fia, items=[gov_org_item(org.ubn, "財團法人申請測試基金會")])
         self.assertEqual(Organization.objects.filter(ubn=org.ubn).count(), 1)
         org.refresh_from_db()
         self.assertEqual((org.name, org.city, org.registered_address),
                          ("財團法人申請測試基金會", "新北市", "新北市板橋區政府路1號"))
         self.assertEqual([l["name"] for l in org.source_links],
-                         [ingest.record_source_name(self.fia_business), OrgApplication.SOURCE_NAME])  # 政府排前面
+                         [ingest.record_source_name(self.fia), OrgApplication.SOURCE_NAME])  # 政府排前面
         self.assertEqual(org.source_links[1], APPLIED)  # 申請那一筆原樣保留
         self.assertEqual(list(org.aliases.values_list("name", "source")),
                          [("申請測試基金會", OrgAlias.Source.FORMER_NAME)])
@@ -176,25 +178,25 @@ class GovernmentListMergeTests(TestCase):
     def test_resync_does_not_duplicate(self):
         org = applied_org(name="申請測試基金會")
         for _ in range(2):
-            run_source(self.fia_business, items=[gov_org_item(org.ubn, "財團法人申請測試基金會")])
+            run_source(self.fia, items=[gov_org_item(org.ubn, "財團法人申請測試基金會")])
         org.refresh_from_db()
         self.assertEqual(len(org.source_links), 2)
         self.assertEqual(org.aliases.count(), 1)
 
     def test_same_name_adds_no_alias(self):
         org = applied_org()
-        run_source(self.fia_business, items=[gov_org_item(org.ubn, org.name)])
+        run_source(self.fia, items=[gov_org_item(org.ubn, org.name)])
         self.assertFalse(org.aliases.exists())
 
     def test_ordinary_org_rename_unchanged(self):
         """W1：不是申請建立的組織，被名冊改名照舊不加別名、來源順序不變。"""
         org = Organization.objects.create(ubn="12345675", name="舊名", source_links=[{"name": "衛生福利部", "url": "https://x"}])
-        run_source(self.fia_business, items=[gov_org_item(org.ubn, "財團法人新名基金會")])
+        run_source(self.fia, items=[gov_org_item(org.ubn, "財團法人新名基金會")])
         org.refresh_from_db()
         self.assertEqual(org.name, "財團法人新名基金會")
         self.assertFalse(org.aliases.exists())
         self.assertEqual([l["name"] for l in org.source_links],
-                         ["衛生福利部", ingest.record_source_name(self.fia_business)])
+                         ["衛生福利部", ingest.record_source_name(self.fia)])
 
 
 class EndToEndTests(TestCase):
@@ -213,7 +215,7 @@ class EndToEndTests(TestCase):
         self.assertEqual(req.status, CrawlRequest.Status.DONE, req.output)
         self.assertEqual(Penalty.objects.get().organization, org)
 
-        run_source(CrawlerSource.objects.get(key="fia_business"), items=[gov_org_item(org.ubn, "財團法人申請測試新名基金會")])
+        run_source(CrawlerSource.objects.get(key="fia"), items=[gov_org_item(org.ubn, "財團法人申請測試新名基金會")])
         self.assertEqual(Organization.objects.filter(ubn=org.ubn).count(), 1)
         org.refresh_from_db()
         self.assertEqual(org.name, "財團法人申請測試新名基金會")
