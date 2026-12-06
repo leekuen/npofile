@@ -496,6 +496,8 @@ export interface OrgFundGift extends FundGiftBase {
   declarant: string;
   politician_id: number | null;
   title: string;
+  /** LK-230：對到名冊的人才有，沒有是空字串 */
+  party?: string;
 }
 
 /** 政治人物列表（LK-229）：只有筆數、沒有金額 */

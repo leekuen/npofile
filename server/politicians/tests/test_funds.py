@@ -170,6 +170,7 @@ class ApiTest(TestCase):
         self.assertEqual([(r["declarant"], r["title"], r["amount"]) for r in rows],
                          [("陳落選", "113年立委參選人", 100000), ("王小明", "立委", 100000)])
         self.assertEqual(rows[1]["politician_id"], self.wang.pk)
+        self.assertEqual(rows[1]["party"], self.wang.party)  # LK-230
         self.assertEqual(rows[0]["source"], pf.SOURCE_LABEL)
         # 捐款金額、趨勢圖、捐款人排行不含政治獻金捐贈：把紀錄刪掉前後一樣
         keys = ("public_raised", "donation_trend", "donations", "corporate_donors", "individual_donors", "donor_summary")
