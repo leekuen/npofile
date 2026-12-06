@@ -42,6 +42,22 @@ EVIDENCE = re.compile(r"^走查（(?:真人眼看|HTTP ?腳本|HTML ?檢查)）"
 CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "framework-config.sh")
 
 
+def integration_branch():
+    """整合分支：環境變數 INTEGRATION_BRANCH > scripts/framework-config.sh > 預設 stage（上游框架）。
+    設定檔的寫法是 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-prod}"（環境變數優先）或 INTEGRATION_BRANCH="prod"。"""
+    env = os.environ.get("INTEGRATION_BRANCH")
+    if env:
+        return env
+    cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "framework-config.sh")
+    try:
+        with open(cfg, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return "stage"
+    found = re.findall(r'^[ 	]*INTEGRATION_BRANCH="(?:\$\{INTEGRATION_BRANCH:-)?([A-Za-z0-9._/-]+)\}?"', text, re.M)
+    return found[-1] if found else "stage"
+
+
 def since_from_config():
     """從 scripts/framework-config.sh 撈 TICKET_RULES_SINCE（Python 讀不了 bash 設定，用正則）。撈不到＝空字串。"""
     try:
@@ -203,7 +219,7 @@ def main_refs(refs, since=""):
     for ref in refs or ["HEAD"]:
         try:
             sha = git("rev-parse", "--verify", f"{ref}^{{commit}}").strip()
-            base = git("merge-base", "origin/stage", sha).strip()
+            base = git("merge-base", f"origin/{integration_branch()}", sha).strip()
             bad = lint_range(base, sha, since)
         except Exception as e:  # noqa: BLE001 — 自己壞掉：這個 ref 沒有檢查，不當成通過
             print(f"[walkthrough-record] {ref}：跑不起來，沒有檢查（{e}）", file=sys.stderr)

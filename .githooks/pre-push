@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # 推 stage／prod 之前先跑通用關卡。
+# 整合分支（scripts/framework-config.sh 的 INTEGRATION_BRANCH；沒設定＝stage）多查走查交代與條件確認。
+# 本專案（2026-12-06 起）整合分支就是 prod：合進 prod 即上線，所以推 prod 時全部關卡都查。
 # 選用：這個 clone 跑過 `make hooks`（scripts/setup-hooks.sh）才會生效。
 #
 # 只在推 refs/heads/stage、refs/heads/prod 時動作；其他分支（含 .githooks/post-commit 的自動推）直接放行，不拖慢。
@@ -19,7 +21,8 @@
 #     「推 stage 時順便問」只有文字、擋不住。讀的是被推的 commit 裡的票檔。
 #   ・bash 3.2 變數寫法（源專案 v5.12.0）：scripts/bash32-var-lint.sh，幾秒；量的是目前工作樹，不是被推的 commit。
 #     為什麼：`$變數` 後面直接接全形字，macOS 內建的 bash 3.2 會讀錯變數名。
-# 走查交代、條件確認不查推 prod：票都先經過 stage。
+# 走查交代、條件確認只查推「整合分支」：上游兩段式（stage→prod）時票都先經過 stage，推 prod 不重查；
+# 單段式（INTEGRATION_BRANCH=prod）推 prod 就是第一次進整合分支，照查。下文的「推 stage」都讀作「推整合分支」。
 #
 # 每一道的結束碼都是同一套：0 過｜1 擋下這次推送｜其他非 0（檢查自己跑不起來、檔案不在）只印
 # 「這次沒有檢查」的警告後放行——不因工具壞掉擋工作，但也不把沒查到說成查過。
@@ -31,18 +34,24 @@
 set -uo pipefail
 
 ZERO=0000000000000000000000000000000000000000
+root="$(git rev-parse --show-toplevel)"
+# 整合分支：環境變數 > 設定檔 > 預設 stage
+if [ -z "${INTEGRATION_BRANCH:-}" ] && [ -f "$root/scripts/framework-config.sh" ]; then
+  INTEGRATION_BRANCH="$( . "$root/scripts/framework-config.sh" >/dev/null 2>&1; printf %s "${INTEGRATION_BRANCH:-}" )"
+fi
+IB="${INTEGRATION_BRANCH:-stage}"
 # 每一組是「<遠端現況 sha>:<要推的 sha>」；git 從 stdin 一行給一條要推的 ref
 cm_pairs=""  # 衝突標記：stage／prod 都查
-wt_pairs=""  # 走查交代：只查推 stage
-cf_pairs=""  # 條件確認：只查推 stage
+wt_pairs=""  # 走查交代：只查推整合分支
+cf_pairs=""  # 條件確認：只查推整合分支
 while read -r _local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
-    refs/heads/stage|refs/heads/prod) ;;
+    refs/heads/stage|refs/heads/prod|"refs/heads/$IB") ;;
     *) continue ;;
   esac
   [ "$local_sha" = "$ZERO" ] && continue  # 刪遠端分支，沒有東西要檢查
   cm_pairs="$cm_pairs $remote_sha:$local_sha"
-  if [ "$remote_ref" = "refs/heads/stage" ]; then
+  if [ "$remote_ref" = "refs/heads/$IB" ]; then
     wt_pairs="$wt_pairs $remote_sha:$local_sha"
     cf_pairs="$cf_pairs $remote_sha:$local_sha"
   fi
@@ -50,8 +59,6 @@ done
 
 # 這次沒有要推 stage／prod（或只是刪掉遠端那條分支）→ 什麼都不跑
 [ -n "$cm_pairs" ] || exit 0
-
-root="$(git rev-parse --show-toplevel)"
 
 # 衝突標記：推送範圍內新增的行不能有 <<<<<<<／>>>>>>>
 for pair in $cm_pairs; do

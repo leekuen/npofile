@@ -236,7 +236,7 @@ crontab -u npofile /home/npofile/app/deploy/crontab
 
 ## 之後每次更新
 
-1. 本機：`stage` 驗過 → `make confirm-lint-prod t="這次的票號"` → 把 `stage` 合進 `prod`、推上去。
+1. 本機：本機驗過、走查交代完 → `make walkthrough-lint`、`make confirm-lint` → 在主目錄把 `feature/*` 合進 `prod`、推上去（2026-12-06 起不經 `stage`）。
 2. 伺服器：
 
 ```bash

@@ -31,14 +31,14 @@
 > 那是輸出 token（貴又慢）。寫在這裡一次，prompt 只引用。
 
 **工作區與範圍**
-- 只在 prompt 指定的工作區工作，**一律絕對路徑**；不碰主目錄與其他工作區、不 checkout stage、不 merge、不推 stage、不部署（啟用 `make hooks` 的 clone，commit 後會自動把 feature 分支推到 origin，是預期的）。
-- 不動 `docs/SPEC.md`（只在合流 stage 時寫）；實際行為改變寫進票的〈開發備註〉。
+- 只在 prompt 指定的工作區工作，**一律絕對路徑**；不碰主目錄與其他工作區、不 checkout prod、不 merge、不推 prod、不部署（啟用 `make hooks` 的 clone，commit 後會自動把 feature 分支推到 origin，是預期的）。
+- 不動 `docs/SPEC.md`（只在合流 prod 時寫）；實際行為改變寫進票的〈開發備註〉。
 - 不發明票外規則、不在畫面加票上沒有的說明文字；需求不明就選票上的預設並在回報註明。權限對應（各角色能看能改什麼）寫進開發備註「待使用者確認」，不自己選邊；票上已有回答的「欄位權限：」「誰能改：」就照票。
 - 動畫面層檔前先用 Skill 工具啟動 `ui-design`（閘門會擋，不要 override）——讀 `.agents/skills/ui-design/SKILL.md` 核心，再照它的對照表讀 `references/` 對應那幾份，拿不準就讀，只是不要沒事全讀；使用者看得到的文字先啟動 `ux-writing`。
 
 **git**
 - commit 只 `git add` 指名到檔案（不用 -A、`.`、資料夾）；訊息末尾加 Co-Authored-By 行（用主對話系統提醒給的那一行）。
-- 有序號的檔（例如資料庫 migration）取號前先 `git fetch origin`、對 origin/stage 與各遠端分支確認；已部署的不刪檔。
+- 有序號的檔（例如資料庫 migration）取號前先 `git fetch origin`、對 origin/prod 與各遠端分支確認；已部署的不刪檔。
 
 **測試與環境**
 - 你同時只能跑 1 個測試程序；平常只跑新增與直接相關的測試，整套只在交件前跑一次（輸出導檔再讀，不要接 `| tail`）。

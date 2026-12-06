@@ -3,7 +3,10 @@
 # 所有框架腳本（agent-status / 各閘門 hook / ticket-lint / session-start / worktree 工具）都 source 這份，
 # 專案差異只改這裡，不改腳本本體。
 #
-# 分支模型（`stage` 整合分支、`prod` 正式分支）是框架契約，不在這裡設定——見 AGENTS.md「分支與出貨流程」。
+# 整合分支（所有 feature/* 從它開、做完合回它）。源專案的框架契約是 `stage` 整合＋`prod` 正式兩段；
+# 本專案 2026-12-06 起改成單段：`prod` 就是整合分支，合進來即上線（見 AGENTS.md「分支與出貨流程」、docs/FRAMEWORK.md 決策紀錄）。
+# 環境變數 INTEGRATION_BRANCH 優先（測試沙盒用）；沒載入這份設定的腳本預設 stage（與上游框架相同）。
+INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-prod}"
 
 # 專案名稱（顯示於簡報）
 PROJECT_NAME="非營利檔案 NPOFile"

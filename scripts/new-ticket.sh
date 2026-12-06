@@ -23,7 +23,10 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TICKETS_DIR="${TICKETS_DIR:-$ROOT/tickets}"  # 測試用沙盒入口（ticket-tools-test.sh）
 REMOTE="${TICKET_REMOTE:-origin}"
-BASE_BRANCH="${TICKET_BASE_BRANCH:-stage}"
+# 預設基底＝整合分支（設定檔的 INTEGRATION_BRANCH；只讀這一個值，不 source 整份——同檔頭 TICKET_PREFIX 的理由）
+_ib="${INTEGRATION_BRANCH:-}"
+[ -z "$_ib" ] && [ -f "$ROOT/scripts/framework-config.sh" ] && _ib="$( . "$ROOT/scripts/framework-config.sh" >/dev/null 2>&1; printf %s "${INTEGRATION_BRANCH:-}" )"
+BASE_BRANCH="${TICKET_BASE_BRANCH:-${_ib:-stage}}"
 
 title="${1:-}"
 roles="${2:-}"
@@ -178,9 +181,9 @@ updated: $today
        查不到就寫「查不到：<原因>」，不要用估的。
      狀態有三種：已確認｜未確認｜待 prod 資料。只有案主在勾選清單裡回「同意」才是已確認（回答日填當天）；
        「不同意」（照對方的改法改票、重查筆數再給對方看新筆數）、「先略過」「我看不懂」或還沒問，都是未確認——
-       開發中不等清單的回答，但**推 stage 前一定要問完**（推 stage／prod 前的條件確認檢查會擋，可先跑 make confirm-lint；源專案 v5.41.0）。
+       開發中不等清單的回答，但**推整合分支（本專案 prod）前一定要問完**（推送前的條件確認檢查會擋，可先跑 make confirm-lint；源專案 v5.41.0）。
        「待 prod 資料」只給「要看到 prod 筆數才答得出來」的列：〈符合〉或〈擋掉〉寫「查不到：<原因>」，
-       案主在推 stage 前那則清單選「等 prod 筆數再答」才能標，回答日填那天；推 prod 前還是要重查筆數再問。
+       只有兩段式（整合分支不是 prod）可標；本專案整合分支就是 prod，不能用——用 make dev-db（正式站複本）查筆數。
      這節沒有條件可列就整節改寫成「不適用：<理由>」。清單怎麼產生見 pm skill〈4b〉；表格怎麼填見 tickets/README.md〈條件確認〉。 -->
 
 | 條件（含分母） | 符合 | 擋掉 | 狀態 | 回答日 |
@@ -191,8 +194,8 @@ updated: $today
 
 <!-- 一行一個編號（W1、W2…）：這次改動有機會波及、但**不打算改**的頁面或功能，
      **以及需求要求其他頁也要檢查或修的（不論寫成一併、同款、也要、一起；一頁一個編號）**。
-     推 stage 前每個 W 都要在〈開發備註〉（或〈走查〉節）交代「走查（…）W1 …」，或照 user-walkthrough〈跳過之後怎麼做〉的三行寫「沒走的是：W1 …」，
-     推 stage 前的走查紀錄檢查會擋（可先跑 make walkthrough-lint；源專案 v5.30.0）。
+     推整合分支（本專案 prod）前每個 W 都要在〈開發備註〉（或〈走查〉節）交代「走查（…）W1 …」，或照 user-walkthrough〈跳過之後怎麼做〉的三行寫「沒走的是：W1 …」，
+     推送前的走查紀錄檢查會擋（可先跑 make walkthrough-lint；源專案 v5.30.0）。
      〈驗收標準〉或〈走查〉要有以同一個編號開頭的行。真的沒有就寫「不適用：<理由>」。
      由來（源專案）：某張票的邊界寫了「不動隔壁那個畫面」，五條驗收標準卻沒有一條關於它，
      三天後那個畫面的五個互動在整合環境壞了一整天。 -->

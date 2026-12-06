@@ -3,6 +3,8 @@
 # 驗：票搬得過去、status／owner 只改檔頭、內文不動、來源（追蹤與未追蹤兩種）被清掉、
 # 找不到／多個來源會擋、已在目標的票只更新狀態、--dry-run 不動任何檔案。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fail=0

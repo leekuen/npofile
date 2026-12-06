@@ -18,6 +18,8 @@
 # 全部在沙盒裡跑（假的 origin、腳本複製進 $TMP/repo/scripts/），真的工作區完全不碰。
 # du、cp 換成替身：du 讓測試能在「搶救完、再檢查之前」偷改工作區裡的檔，cp 能把副本弄壞。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 
 fail=0

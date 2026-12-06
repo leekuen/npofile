@@ -3,6 +3,8 @@
 # 在暫存 git repo 裡真的 commit 票檔，拿兩個 sha 跑腳本，看結束碼。
 # 驗證本身：LINT=<別版腳本> 可換成故意弄壞的版本，應該有幾條變紅。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 cd "$(dirname "$0")/.."
 LINT="${LINT:-$PWD/scripts/walkthrough_record_lint.py}"
 fail=0

@@ -7,7 +7,7 @@
 | 類型 | 文件 | 性質 |
 |------|------|------|
 | **規範（normative）** | [AGENTS.md](../AGENTS.md)、[PRINCIPLES.md](PRINCIPLES.md) | 「你必須怎麼做」。衝突時**以這些為準**。 |
-| **規格（spec）** | [SPEC.md](SPEC.md) | 「系統現在做什麼」。隨功能同步維護的單一事實來源（寫點在合流 `stage`）。 |
+| **規格（spec）** | [SPEC.md](SPEC.md) | 「系統現在做什麼」。隨功能同步維護的單一事實來源（寫點在合流 `prod`）。 |
 | **說明（informative）** | 其餘文件 | 協助理解，不可與規範牴觸；發現牴觸以規範為準並回報。 |
 
 ## 給非工程師
@@ -22,7 +22,7 @@
 - [../CLAUDE.md](../CLAUDE.md) — Claude Code 專屬入口（`.claude/skills/` 只是 adapter）。
 - [../.claude/agents](../.claude/agents) — 自訂審查 subagent（規格、測試計畫、畫面與文案、框架提案、skill 校對）；
   一個檔就是全部，不分 canonical／adapter。
-- [SPEC.md](SPEC.md) — ★ 功能規格書：動工前先讀對焦既有行為；功能的變更在合流 `stage` 的那一次寫回。
+- [SPEC.md](SPEC.md) — ★ 功能規格書：動工前先讀對焦既有行為；功能的變更在合流 `prod` 的那一次寫回。
 - [PRINCIPLES.md](PRINCIPLES.md) — ★ 生產原則鐵則（每加功能必讀）。
 - [harness/dispatch.md](harness/dispatch.md) — 派 subagent 的門檻、派工表、驗證判準（附案例來歷）。
 - [../.cursor/rules](../.cursor/rules) — Cursor always-apply rules，指回 AGENTS 與 `.agents/skills/`。

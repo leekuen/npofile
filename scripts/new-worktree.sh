@@ -7,7 +7,7 @@
 # 少了它們檢查會直接紅、環境也起不來，所以照 scripts/framework-config.sh 的 WORKTREE_COPY_GLOBS 一併補齊。
 #
 # 用法：
-#   scripts/new-worktree.sh <名稱> [基底分支]      # 預設基底 origin/stage
+#   scripts/new-worktree.sh <名稱> [基底分支]      # 預設基底 origin/<整合分支>（framework-config.sh 的 INTEGRATION_BRANCH；本專案是 prod）
 #   scripts/new-worktree.sh TK-12                 # → .claude/worktrees/TK-12，分支 feature/TK-12
 #   scripts/new-worktree.sh AMY-3-通知中心         # 名稱可以是「票號-短名」
 #   scripts/new-worktree.sh FW-5.1                # 改協作框架用的工作區（名稱可以帶點）
@@ -30,16 +30,18 @@ cd "$ROOT" || { echo "[worktree] 進不了主目錄：$ROOT" >&2; exit 2; }
 WORKTREE_COPY_GLOBS=()
 # shellcheck disable=SC1091
 [ -f scripts/framework-config.sh ] && . scripts/framework-config.sh
+# 整合分支：環境變數 > 設定檔 > 預設 stage（與上游框架相同）
+IB="${INTEGRATION_BRANCH:-stage}"
 
 name="${1:-}"
 base="${2:-}"
 
 if [ -z "$name" ]; then
-  cat >&2 <<'USAGE'
+  cat >&2 <<USAGE
 [worktree] 用法：scripts/new-worktree.sh <名稱> [基底分支]
   <名稱>  票號或短名，例：TK-12、AMY-3-通知中心、FW-5.1
-  預設基底分支：origin/stage（還沒有遠端的 stage 時，用本機的 stage）
-  票相依的票還沒進 stage 時，基底寫那張票的分支，例：origin/feature/TK-12
+  預設基底分支：origin/${IB}（還沒有遠端的 ${IB} 時，用本機的 ${IB}）
+  票相依的票還沒進 ${IB} 時，基底寫那張票的分支，例：origin/feature/TK-12
 USAGE
   exit 2
 fi
@@ -79,16 +81,16 @@ fi
 # 基底：預設 origin/stage。遠端還沒有 stage（還沒設遠端、或還沒推過）就用本機的 stage；
 # 連本機都沒有就停下來講清楚——不拿目前所在的分支頂替，那樣會把別條線還沒合流的東西一起帶進來。
 if [ -z "$base" ]; then
-  if git show-ref --verify --quiet refs/remotes/origin/stage; then
-    base="origin/stage"
-  elif git show-ref --verify --quiet refs/heads/stage; then
-    base="stage"
-    echo "[worktree] 遠端還沒有 stage，改從本機的 stage 開"
+  if git show-ref --verify --quiet "refs/remotes/origin/${IB}"; then
+    base="origin/${IB}"
+  elif git show-ref --verify --quiet "refs/heads/${IB}"; then
+    base="${IB}"
+    echo "[worktree] 遠端還沒有 ${IB}，改從本機的 ${IB} 開"
   else
-    cat >&2 <<'NOSTAGE'
-[worktree] 找不到 stage 分支（遠端與本機都沒有），不知道要從哪裡開。
-           stage 是整合分支，所有 feature/* 都從它開。兩條路選一條：
-             · 先讓這個 repo 有 stage：把目前的分支改名（git branch -m stage）或另開一條（git switch -c stage）；
+    cat >&2 <<NOSTAGE
+[worktree] 找不到 ${IB} 分支（遠端與本機都沒有），不知道要從哪裡開。
+           ${IB} 是整合分支，所有 feature/* 都從它開。兩條路選一條：
+             · 先讓這個 repo 有 ${IB}：把目前的分支改名（git branch -m ${IB}）或另開一條（git switch -c ${IB}）；
                還沒有任何提交的話，先完成第一次提交
              · 或用第二個參數指定基底：scripts/new-worktree.sh <名稱> <基底分支>
 NOSTAGE
@@ -159,6 +161,6 @@ echo "  cd $wt_dir"
 echo
 echo "注意："
 echo "  · 開發都在這個工作區做，主目錄只做合流（merge／push／盯部署）。"
-echo "  · 不要在工作區內 checkout stage——stage 被佔住，別條 session 就不能合流了。"
+echo "  · 不要在工作區內 checkout ${IB}——${IB} 被佔住，別條 session 就不能合流了。"
 echo "  · 只帶了 WORKTREE_COPY_GLOBS 列的本機檔案；相依套件這類目錄不會帶過來，要用就在工作區裡自己安裝。"
 echo "  · 收工：scripts/worktree-clean.sh $name"

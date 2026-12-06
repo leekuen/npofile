@@ -28,6 +28,13 @@ HERE="$(git rev-parse --show-toplevel)"
 
 # 整合／正式分支：永遠不刪。停在它們上面的工作區收掉時，只是把分支釋放出來
 PROTECTED_BRANCHES='stage prod main master'
+# 整合分支（框架設定 INTEGRATION_BRANCH）：環境變數 > 這個 repo 的 scripts/framework-config.sh > 預設 stage（上游框架）
+_ib_cfg="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/framework-config.sh"
+if [ -z "${INTEGRATION_BRANCH:-}" ] && [ -f "$_ib_cfg" ]; then
+  INTEGRATION_BRANCH="$( . "$_ib_cfg" >/dev/null 2>&1; printf %s "${INTEGRATION_BRANCH:-}" )"
+fi
+IB="${INTEGRATION_BRANCH:-stage}"
+case " $PROTECTED_BRANCHES " in *" $IB "*) ;; *) PROTECTED_BRANCHES="$PROTECTED_BRANCHES $IB" ;; esac
 
 arg="${1:---list}"
 
@@ -60,8 +67,8 @@ in_use_here() {
 # （警告常常又被吞掉），比到的就不是那條分支。
 STAGE_REF=""
 resolve_stage_ref() {
-  if git show-ref --verify --quiet refs/remotes/origin/stage; then STAGE_REF="refs/remotes/origin/stage"
-  elif git show-ref --verify --quiet refs/heads/stage; then STAGE_REF="refs/heads/stage"
+  if git show-ref --verify --quiet "refs/remotes/origin/${IB}"; then STAGE_REF="refs/remotes/origin/${IB}"
+  elif git show-ref --verify --quiet "refs/heads/${IB}"; then STAGE_REF="refs/heads/${IB}"
   else STAGE_REF=""; fi
 }
 resolve_stage_ref
@@ -103,12 +110,12 @@ state_of() {
     echo "detached HEAD・手動確認後再收"; return 1
   fi
   if [ -z "$STAGE_REF" ]; then
-    echo "找不到 stage 分支，判斷不了有沒有合流・保留"; return 1
+    echo "找不到 ${IB} 分支，判斷不了有沒有合流・保留"; return 1
   fi
   if merged_into_stage "$br"; then
-    echo "已合進 stage・可收"; return 0
+    echo "已合進 ${IB}・可收"; return 0
   fi
-  echo "尚未合進 stage・保留"; return 1
+  echo "尚未合進 ${IB}・保留"; return 1
 }
 
 if [ "$arg" = "--list" ]; then
@@ -125,10 +132,10 @@ if [ "$arg" = "--list" ]; then
   done < <(list_worktrees)
   if [ "$n" -eq 0 ]; then
     echo "  （沒有額外的工作區）"
-  elif [ "$STAGE_REF" = "refs/heads/stage" ]; then
-    echo "  （遠端還沒有 stage：「已合進 stage」是跟本機的 stage 比）"
+  elif [ "$STAGE_REF" = "refs/heads/${IB}" ]; then
+    echo "  （遠端還沒有 ${IB}：「已合進 ${IB}」是跟本機的 ${IB} 比）"
   elif [ -z "$STAGE_REF" ]; then
-    echo "  ⚠️ 找不到 stage 分支（遠端、本機都沒有）：分不出哪些已經合流，全部先保留——整合分支固定叫 stage"
+    echo "  ⚠️ 找不到 ${IB} 分支（遠端、本機都沒有）：分不出哪些已經合流，全部先保留——整合分支是 ${IB}"
   fi
   echo
   echo "收掉可收的：scripts/worktree-clean.sh --merged（先預覽，加 --yes 才真的收）"
@@ -253,14 +260,14 @@ remove_one() {
   elif [ "$FETCH_OK" != 1 ]; then
     # fetch 失敗時，本機記得的遠端狀態可能是舊的（例：遠端的 stage 被退回過），
     # 不拿過期的資訊去刪分支（源專案 v4.78.1）。工作區收掉了，commit 都還在這條分支上。
-    echo "[worktree]    fetch 失敗，分支 $br 先留著（確認不了它是不是真的還在遠端的 stage 裡；確認後自己刪：git branch -d ${br}）"
+    echo "[worktree]    fetch 失敗，分支 $br 先留著（確認不了它是不是真的還在遠端的 ${IB} 裡；確認後自己刪：git branch -d ${br}）"
   elif git -C "$MAIN_ROOT" branch -d "$br" >/dev/null 2>&1; then
     # 用 -d 不用 -D：留著 git 自己的那一道檢查。分支設了上游（推過、有自己的遠端分支）時 git 拿上游來比，
-    # 沒設的話拿「執行位置所在的分支」來比——所以指定在主目錄跑：主目錄固定停在 stage。
-    echo "[worktree]    分支 $br 已合進 stage，一併刪除"
+    # 沒設的話拿「執行位置所在的分支」來比——所以指定在主目錄跑：主目錄固定停在 ${IB}。
+    echo "[worktree]    分支 $br 已合進 ${IB}，一併刪除"
   else
-    echo "[worktree]    分支 $br 先留著：commit 都已經在 stage 裡，但 git 自己的檢查沒過（它的上游、或主目錄現在所在的分支，還沒有這些 commit）"
-    echo "[worktree]    主目錄追上最新的 stage 之後再刪：git branch -d $br"
+    echo "[worktree]    分支 $br 先留著：commit 都已經在 ${IB} 裡，但 git 自己的檢查沒過（它的上游、或主目錄現在所在的分支，還沒有這些 commit）"
+    echo "[worktree]    主目錄追上最新的 ${IB} 之後再刪：git branch -d $br"
   fi
   return 0
 }

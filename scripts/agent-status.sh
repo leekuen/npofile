@@ -8,6 +8,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/framework-config.sh
+IB="${INTEGRATION_BRANCH:-stage}"   # 整合分支（本專案 prod；沒設定＝上游的 stage）
 
 if [ -f .template-uninitialized ]; then
   echo "⚠️ 模板尚未初始化：請走 setup 入口（.agents/skills/setup/SKILL.md）完成專案設定"
@@ -37,15 +38,15 @@ upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/
 has_origin=0; git remote get-url origin >/dev/null 2>&1 && has_origin=1
 fetch_ok=1
 if [ "$has_origin" = 1 ]; then git fetch --quiet origin 2>/dev/null || fetch_ok=0; fi
-# 整合分支拿誰來比（要等 fetch 完才看得準）：有遠端就是 origin/stage；
+# 整合分支拿誰來比（要等 fetch 完才看得準）：有遠端就是 origin/<整合分支>（IB，本專案 prod）；
 # 還沒設遠端、或還沒推過 stage 的專案退回本機的 stage；兩個都沒有就不比（下面〈平行現場〉會講）。
 stage_ref=""
-if git rev-parse --verify --quiet refs/remotes/origin/stage >/dev/null 2>&1; then stage_ref="origin/stage"
-elif git rev-parse --verify --quiet refs/heads/stage >/dev/null 2>&1; then stage_ref="stage"
+if git rev-parse --verify --quiet "refs/remotes/origin/${IB}" >/dev/null 2>&1; then stage_ref="origin/${IB}"
+elif git rev-parse --verify --quiet "refs/heads/${IB}" >/dev/null 2>&1; then stage_ref="${IB}"
 fi
 integration="$stage_ref"
 # 自己就是本機的 stage、比的又是本機的 stage 時，不要跟自己比
-[ "$cur_branch" = "stage" ] && [ "$stage_ref" = "stage" ] && integration=""
+[ "$cur_branch" = "$IB" ] && [ "$stage_ref" = "$IB" ] && integration=""
 
 compared=""
 report_behind() {  # $1=比對基準 $2=追上它的做法
@@ -79,7 +80,7 @@ else
   if [ "$warned" = 0 ]; then
     if [ -n "$compared" ] && [ "$has_origin" = 1 ]; then echo "remote: 與 ${compared} 同步"
     elif [ -n "$compared" ]; then echo "        與本機的 ${compared} 同步"
-    elif [ "$has_origin" = 1 ]; then echo "remote: 沒有可以比的對象（這條分支沒有 upstream，也還沒有 stage 分支）"
+    elif [ "$has_origin" = 1 ]; then echo "remote: 沒有可以比的對象（這條分支沒有 upstream，也還沒有 ${IB} 分支）"
     fi
   fi
 fi
@@ -107,11 +108,11 @@ else
   # 主目錄固定停在整合分支（源專案 v4.19.0）：主目錄只做合流，停在別條分支＝有人在主目錄開發、
   # 或合流做到一半。同一份檔案被兩條 session 寫，會互相掃掉未提交的工作。
   main_br="$(git -C "$main_root" branch --show-current 2>/dev/null || echo "")"
-  if [ "$main_br" != "stage" ]; then
-    echo "  ⚠️ 主目錄目前在 ${main_br:-(detached)}，不是 stage——主目錄只做合流，開發請開工作區"
+  if [ "$main_br" != "$IB" ]; then
+    echo "  ⚠️ 主目錄目前在 ${main_br:-(detached)}，不是 ${IB}——主目錄只做合流，開發請開工作區"
   fi
   if [ -z "$stage_ref" ]; then
-    echo "  ⚠️ 還沒有 stage 分支（遠端、本機都沒有）：分不出哪些工作區已經合流——整合分支固定叫 stage"
+    echo "  ⚠️ 還沒有 ${IB} 分支（遠端、本機都沒有）：分不出哪些工作區已經合流——整合分支是 ${IB}（scripts/framework-config.sh 的 INTEGRATION_BRANCH）"
   fi
   # 只逐條列「還有事要處理的」（有未提交 或 有 commit 沒進 stage）；已合流又乾淨的收斂成一行。
   # 十幾個工作區全列出來是一面牆，看的人會直接略過——簡報要給訊號，不是給清單（源專案 v4.19.0）。
@@ -152,7 +153,7 @@ else
       wlabel="${wpath#$main_root/.claude/worktrees/}"
       [ "$wlabel" = "$wpath" ] && wlabel="↗ $(basename "$wpath")"
     fi
-    case "$wbr" in stage|prod|main|master) [ "$wpath" != "$main_root" ] && wt_stage_holder="${wlabel}（${wbr}）";; esac
+    case "$wbr" in stage|prod|main|master|"$IB") [ "$wpath" != "$main_root" ] && wt_stage_holder="${wlabel}（${wbr}）";; esac
     # refs/heads：同名 tag 不能頂替分支（git 會先把名字解析成 tag）
     merged=0
     [ -n "$stage_ref" ] && git merge-base --is-ancestor "refs/heads/$wbr" "$stage_ref" 2>/dev/null && merged=1
@@ -191,19 +192,19 @@ else
       printf "    %-14s %s・%s 未提交%s\n" "$idlabel" "$wbr" "$wdirty" "$wbehind"
     fi
     # 待辦與可放行的動作：說「你能做什麼」，不只是報數字
-    if [ "${ahead:-0}" -gt 0 ] 2>/dev/null && [ "$wbr" = "stage" ]; then
-      # 整合分支自己領先遠端＝合好了還沒推。不是「要我合」——推 stage 是對外動作
+    if [ "${ahead:-0}" -gt 0 ] 2>/dev/null && [ "$wbr" = "$IB" ]; then
+      # 整合分支自己領先遠端＝合好了還沒推。不是「要我合」——推整合分支是對外動作（本專案推 prod＝上線）
       wt_todo=$((wt_todo+1))
-      echo "        ⚠️ $ahead 個 commit 還沒推上 ${stage_ref}（推 stage 是對外動作，先確認再推）"
+      echo "        ⚠️ $ahead 個 commit 還沒推上 ${stage_ref}（推 ${IB} 是對外動作，先確認再推）"
     elif [ "${ahead:-0}" -gt 0 ] 2>/dev/null; then
       wt_todo=$((wt_todo+1))
       wother=""
       while IFS=$'\t' read -r bp bo; do [ "$bp" = "$wpath" ] && wother="$bo"; done <<<"$brief_out"
       if [ -n "$wother" ]; then
         # 不寫「它先合」：那張可能就是同一條線做的，或早就上 stage 了——先確認，不是下指令
-        echo "        ⚠️ $ahead 個 commit 還沒進 stage，含別張票的提交（${wother}）→ 合之前先確認那張是同一條線、已上 stage，還是要一起併"
+        echo "        ⚠️ $ahead 個 commit 還沒進 ${IB}，含別張票的提交（${wother}）→ 合之前先確認那張是同一條線、已上 ${IB}，還是要一起併"
       else
-        echo "        ⚠️ $ahead 個 commit 還沒進 stage → 要我合就說「合 ${idlabel}」；還沒做完就留著"
+        echo "        ⚠️ $ahead 個 commit 還沒進 ${IB} → 要我合就說「合 ${idlabel}」；還沒做完就留著"
       fi
     fi
     if [ "$wdirty" -gt 0 ] 2>/dev/null && [ "$wpath" != "$here" ]; then

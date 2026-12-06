@@ -31,7 +31,7 @@
 # 當作漏了、擋下。
 #
 # ⚠️ 它看的是票檔本身：票上寫「已確認」是不是真的問過案主，機器看不出來（同 ticket-lint 的聲明）。
-# 推 prod 前（預設模式）票檔從 origin/stage 讀（不是目前這棵工作樹）：只挑部分票上 prod 的專案，
+# 推 prod 前（預設模式）票檔從 origin/<整合分支> 讀（上游是 origin/stage；本專案整合分支就是 prod）（不是目前這棵工作樹）：只挑部分票上 prod 的專案，
 # 挑選分支上的票檔是舊版，補的〈條件確認〉列只會在 stage（源專案對抗審查時實測到）。UC_REF 可換成別的 ref；
 # 設了 TICKETS_DIR 就改讀那個資料夾（測試用）。
 set -uo pipefail
@@ -42,8 +42,14 @@ _since_in_env="${TICKET_RULES_SINCE+set}"
 _since_env_value="${TICKET_RULES_SINCE:-}"
 [ -f "$ROOT/scripts/framework-config.sh" ] && . "$ROOT/scripts/framework-config.sh"
 [ -n "$_since_in_env" ] && TICKET_RULES_SINCE="$_since_env_value"
+# 整合分支（設定檔寫成「環境變數優先」）：本專案 prod；沒有設定檔＝上游的 stage
+IB="${INTEGRATION_BRANCH:-stage}"
+# 「待 prod 資料」只有兩段式（整合分支不是 prod）推整合分支時可以延後；整合分支就是 prod（框架 v6.0.0 單段式）時，
+# 推上去就是上線、之後沒有第二次推送前檢查，所以不放行——本機 make dev-db 是正式站複本，筆數上線前就查得到。
+ALLOW_DEFER=1
+[ "$IB" = prod ] && ALLOW_DEFER=0
 TICKETS_DIR="${TICKETS_DIR:-}"
-UC_REF="${UC_REF:-origin/stage}"
+UC_REF="${UC_REF:-origin/${IB}}"
 ZERO=0000000000000000000000000000000000000000
 # 留空或沒設＝所有票都套用（連沒填 created 的票也算）。
 RULES_SINCE="${TICKET_RULES_SINCE:-}"
@@ -78,8 +84,8 @@ esac
 
 if [ "$MODE" = ids ]; then
   if [ -z "$TICKETS_DIR" ]; then
-    if ! git -C "$ROOT" fetch -q origin stage 2>/dev/null; then
-      echo "[unconfirmed-conditions] ✗ git fetch origin stage 失敗——不能拿舊的 ${UC_REF} 當成「沒有未確認」；網路或憑證恢復後再跑" >&2
+    if ! git -C "$ROOT" fetch -q origin "$IB" 2>/dev/null; then
+      echo "[unconfirmed-conditions] ✗ git fetch origin ${IB} 失敗——不能拿舊的 ${UC_REF} 當成「沒有未確認」；網路或憑證恢復後再跑" >&2
       exit 2
     fi
     if ! git -C "$ROOT" rev-parse -q --verify "${UC_REF}^{commit}" >/dev/null; then
@@ -100,7 +106,7 @@ missing=0
 # check_one <票號> <票檔路徑>：判斷一張票，印結果，必要時把 blocked 設成 1
 check_one() {
   local id="$1" f="$2" out nout kind a b c rowcount flagged
-  out=$(awk -v since="$RULES_SINCE" -v trigre="$COND_TRIGGER_RE" -v stage="$STAGE" '
+  out=$(awk -v since="$RULES_SINCE" -v trigre="$COND_TRIGGER_RE" -v stage="$STAGE" -v defer="$ALLOW_DEFER" '
     function trim(x) { gsub(/^[ \t]+|[ \t]+$/, "", x); return x }
     NR == 1 && $0 == "---" { fm = 1; next }
     fm { if ($0 ~ /^created:/) { created = $2 }; if ($0 == "---") fm = 0; next }
@@ -135,11 +141,11 @@ check_one() {
         desc = (st == "" ? "空白" : st)
         if (st == "待 prod 資料") {
           # 推 stage 時唯一的例外：「查不到：」開頭＋回答日（案主同意延後的那天）都有才放行；推 prod 前照樣算沒確認
-          if (stage && (ok ~ /^查不到：/ || blk ~ /^查不到：/) && dt ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) {
+          if (stage && defer && (ok ~ /^查不到：/ || blk ~ /^查不到：/) && dt ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) {
             printf "DEFER\t%s\t%s\n", trim(c[2]), dt
             next
           }
-          desc = stage ? "待 prod 資料，但〈符合〉或〈擋掉〉不是「查不到：」開頭、或沒有 YYYY-MM-DD 的回答日" : "待 prod 資料——推 prod 前要重查 prod 筆數再問案主"
+          desc = !stage ? "待 prod 資料——推 prod 前要重查 prod 筆數再問案主" : (!defer ? "待 prod 資料——整合分支就是正式站，不能延後：用 make dev-db（正式站複本）查筆數再問案主" : "待 prod 資料，但〈符合〉或〈擋掉〉不是「查不到：」開頭、或沒有 YYYY-MM-DD 的回答日")
         }
         printf "ROW\t%s\t符合 %s／擋掉 %s\t（狀態：%s）\n", trim(c[2]), ok, blk, desc
       }
@@ -160,7 +166,7 @@ check_one() {
         echo "[unconfirmed-conditions] ✗ ${id} 未確認：${a}　${b}　${c}"
         rowcount=$((rowcount + 1)); blocked=1 ;;
       DEFER)
-        echo "[unconfirmed-conditions] ⏳ ${id} 待 prod 資料（案主 ${b} 同意等 prod 筆數再答，放行）：${a}——推 prod 前要重查筆數再問" ;;
+        echo "[unconfirmed-conditions] ⏳ ${id} 待 prod 資料（案主 ${b} 同意等 prod 筆數再答，放行）：${a}——上正式站前要重查筆數再問" ;;
       NOSEC) echo "[unconfirmed-conditions] ${id}：沒有〈條件確認〉這一節（舊票，或沒有自加條件）——不擋" ;;
       NA) echo "[unconfirmed-conditions] ${id}：〈條件確認〉寫不適用——不擋" ;;
       BROKEN)
@@ -282,8 +288,8 @@ case "$MODE" in
         missing=1
         continue
       fi
-      if ! base="$(git merge-base origin/stage "$sha" 2>/dev/null)"; then
-        echo "[unconfirmed-conditions] ✗ ${ref}：算不出跟 origin/stage 的共同祖先（先 git fetch origin stage），沒有檢查" >&2
+      if ! base="$(git merge-base "origin/${IB}" "$sha" 2>/dev/null)"; then
+        echo "[unconfirmed-conditions] ✗ ${ref}：算不出跟 origin/${IB} 的共同祖先（先 git fetch origin ${IB}），沒有檢查" >&2
         missing=1
         continue
       fi
@@ -323,7 +329,7 @@ esac
 if [ "$missing" -ne 0 ]; then exit 2; fi
 if [ "$blocked" -ne 0 ]; then
   if [ "$STAGE" -eq 1 ]; then
-    echo "[unconfirmed-conditions] ⛔ 有未確認的條件或數字口徑——推 stage 前要先問完案主：問完把狀態改「已確認」並填回答日再推（怎麼問見 pm skill〈4b〉；表格怎麼填見 tickets/README.md〈條件確認〉〈數字口徑〉）。" >&2
+    echo "[unconfirmed-conditions] ⛔ 有未確認的條件或數字口徑——推 ${IB} 前要先問完案主：問完把狀態改「已確認」並填回答日再推（怎麼問見 pm skill〈4b〉；表格怎麼填見 tickets/README.md〈條件確認〉〈數字口徑〉）。" >&2
     echo "[unconfirmed-conditions]    要看到 prod 筆數才答得出來的條件：把「為什麼現在答不了」列給案主，對方同意等 prod 筆數，才能標「待 prod 資料」＋回答日，〈符合〉或〈擋掉〉要寫「查不到：<原因>」（pm skill〈4b〉）。" >&2
     echo "[unconfirmed-conditions]    批次合流時是別人的票：請該票負責人補，不要替他改。" >&2
   else
