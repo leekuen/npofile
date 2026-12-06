@@ -402,6 +402,8 @@ function LevelNotes({ org }: { org: OrgDetail }) {
 }
 
 const NA = <span className="text-ink-500">未收錄</span>;
+/** 申請收錄的來源名稱（server community.models.OrgApplication.SOURCE_NAME） */
+const SELF_APPLIED = "組織自行申請";
 
 /** 官網顯示（LK-102）：手機只顯示網域（如 ccf.org.tw），`md:`（768px）以上顯示完整網址；
  * 連結一律指向完整網址。沒有子路徑、也沒有 www 的網址兩種寫法相同，就不拆成兩段。 */
@@ -436,8 +438,10 @@ function ContactFields({ org }: { org: OrgDetail }) {
   const sameAddress =
     org.contact_address && org.contact_address === org.registered_address;
   // 名冊與捐贈碼的出處接在財政部等來源後面（同名的只列一次）
+  // 組織自己申請收錄的（LK-224）不給連結、改寫核對日，排在政府來源後面
+  const applied = org.source_links.find((s) => s.name === SELF_APPLIED);
   const sources = [
-    ...org.source_links,
+    ...org.source_links.filter((s) => s.name !== SELF_APPLIED),
     ...[...org.registries, ...org.donation_codes].map((x) => ({
       name: x.source_name,
       url: x.source_url,
@@ -498,13 +502,19 @@ function ContactFields({ org }: { org: OrgDetail }) {
         <RegistryFields key={`${r.source_name}-${i}`} entry={r} />
       ))}
       <Field label="資料來源" wide>
-        {sources.length ? (
+        {sources.length || applied ? (
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {sources.map((src) => (
               <li key={src.name}>
                 <TextLink href={src.url}>{src.name}</TextLink>
               </li>
             ))}
+            {applied && (
+              <li>
+                基本資料由組織申請提供
+                {applied.checked_on && `，經本站管理員於 ${applied.checked_on} 核對`}
+              </li>
+            )}
           </ul>
         ) : (
           "管理員手動建立"

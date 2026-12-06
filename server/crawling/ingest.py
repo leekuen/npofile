@@ -27,6 +27,7 @@ from orgs import annual_lists, period, scoring
 from orgs import logo as org_logo
 from orgs import aliases as org_aliases
 from orgs.categorize import categorize
+from community.models import OrgApplication
 from orgs.models import (
     CRAWLABLE_FIELDS,
     AnnualDonorList,
@@ -43,6 +44,7 @@ from orgs.models import (
     OrgDocument,
     Organization,
     OrgMetric,
+    OrgAlias,
     OrgPartner,
     OrgLogo,
     OrgMission,
@@ -499,6 +501,7 @@ def _apply_org_records(records: list[CrawlRecord], sources: dict) -> dict[str, O
     existing = Organization.objects.in_bulk({r.ubn for r in records}, field_name="ubn")
     created: dict[str, Organization] = {}
     changed: dict[str, Organization] = {}
+    former_names: dict[int, set[str]] = {}  # 申請收錄的組織被政府名冊改名（LK-224）：舊名稱留成別名
     for rec in records:
         data = rec.payload
         link = {"name": record_source_name(sources[rec.source_id]), "url": rec.source_url}
@@ -511,12 +514,15 @@ def _apply_org_records(records: list[CrawlRecord], sources: dict) -> dict[str, O
             created[rec.ubn] = org
             continue
         dirty = False
+        old_name = org.name
         for f in CRAWLABLE_FIELDS:
             value = str(data.get(f) or "").strip()
             if value and f not in (org.locked_fields or []) and getattr(org, f) != value:
                 setattr(org, f, value)
                 dirty = True
-        links = [l for l in (org.source_links or []) if l.get("name") != link["name"]] + [link]
+        links = _merge_source_links(org.source_links or [], link)
+        if org.pk and org.name != old_name and _self_applied(links):
+            former_names.setdefault(org.pk, set()).add(old_name)
         if links != org.source_links:
             org.source_links = links
             dirty = True
@@ -527,7 +533,33 @@ def _apply_org_records(records: list[CrawlRecord], sources: dict) -> dict[str, O
         Organization.objects.bulk_create(list(created.values()), ignore_conflicts=True)
     if changed:
         Organization.objects.bulk_update(list(changed.values()), [*CRAWLABLE_FIELDS, "source_links", "updated_at"], batch_size=500)
+    if former_names:
+        _add_former_name_aliases(former_names, {o.pk: o.name for o in changed.values()})
     return Organization.objects.in_bulk({r.ubn for r in records}, field_name="ubn")
+
+
+def _self_applied(links: list[dict]) -> bool:
+    return any(l.get("name") == OrgApplication.SOURCE_NAME for l in links)
+
+
+def _merge_source_links(links: list[dict], link: dict) -> list[dict]:
+    """同名來源換成這次的；「組織自行申請」（LK-224）一律排最後：政府來源排前面，
+    揭露指數與組織頁拿第一個有名稱的當基本資料出處。"""
+    merged = [l for l in links if l.get("name") != link["name"]] + [link]
+    return [l for l in merged if l.get("name") != OrgApplication.SOURCE_NAME] + [
+        l for l in merged if l.get("name") == OrgApplication.SOURCE_NAME
+    ]
+
+
+def _add_former_name_aliases(former: dict[int, set[str]], current: dict[int, str]) -> None:
+    """申請時填的名稱被政府名冊改掉：舊名稱加成別名，搜尋原名照樣找得到。別名欄位放不下（超過 50 字）的不加。"""
+    max_len = OrgAlias._meta.get_field("name").max_length
+    aliases = [
+        OrgAlias(organization_id=pk, name=name, source=OrgAlias.Source.FORMER_NAME)
+        for pk, names in former.items() for name in names
+        if name and len(name) <= max_len and name != current.get(pk)
+    ]
+    OrgAlias.objects.bulk_create(aliases, ignore_conflicts=True)
 
 
 def _date(value) -> date | None:
@@ -1214,7 +1246,15 @@ def _penalty_hit(matcher: OrgMatcher, d: dict):
     return hit
 
 
-def _rematch(kind: str, matcher: OrgMatcher, hit_of, dry_run: bool) -> tuple[int, int]:
+def _scoped_matcher(loose_prefix: bool, only_ubn: str) -> OrgMatcher:
+    """只對一個組織重新對（LK-224）：全站組織名稱照樣放進去（名稱要唯一才認，別的組織同名就不認），
+    再加上這個組織的別名——別名跟別的組織名稱相同時一樣不唯一、不認。"""
+    pairs = list(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000))
+    pairs += [(only_ubn, a) for a in OrgAlias.objects.filter(organization__ubn=only_ubn).values_list("name", flat=True)]
+    return OrgMatcher(pairs, loose_prefix=loose_prefix)
+
+
+def _rematch(kind: str, matcher: OrgMatcher, hit_of, dry_run: bool, only_ubn: str = "") -> tuple[int, int]:
     found: list[CrawlRecord] = []
     pending = CrawlRecord.objects.filter(
         Q(status=CrawlRecord.Status.PENDING)
@@ -1223,7 +1263,7 @@ def _rematch(kind: str, matcher: OrgMatcher, hit_of, dry_run: bool) -> tuple[int
     ).select_related("source")
     for rec in pending.iterator(chunk_size=500):
         hit = hit_of(matcher, rec.payload or {})
-        if hit:
+        if hit and (not only_ubn or hit[0] == only_ubn):
             rec.ubn = hit[0]
             if rec.status == CrawlRecord.Status.REJECTED:  # 站上有了這個組織：回到待審核，自動上架的來源下面直接上架
                 rec.status, rec.review_note, rec.reviewed_at = CrawlRecord.Status.PENDING, "", None
@@ -1237,15 +1277,19 @@ def _rematch(kind: str, matcher: OrgMatcher, hit_of, dry_run: bool) -> tuple[int
     return len(found), ok
 
 
-def rematch_pending_gifts(dry_run: bool = False) -> tuple[int, int]:
+def _matcher(loose_prefix: bool, only_ubn: str) -> OrgMatcher:
+    return _scoped_matcher(loose_prefix, only_ubn) if only_ubn else org_matcher(loose_prefix=loose_prefix)
+
+
+def rematch_pending_gifts(dry_run: bool = False, only_ubn: str = "") -> tuple[int, int]:
     """比對規則放寬後（LK-58），把還在審核清單、沒指定組織的企業捐贈公告重新對一次組織。
     對到的：自動上架的來源直接上架，否則只補上統編、留在審核清單。回傳（對到筆數, 上架筆數）。"""
-    return _rematch("gift", org_matcher(loose_prefix=True), _gift_hit, dry_run)
+    return _rematch("gift", _matcher(True, only_ubn), _gift_hit, dry_run, only_ubn)
 
 
-def rematch_pending_penalties(dry_run: bool = False) -> tuple[int, int]:
+def rematch_pending_penalties(dry_run: bool = False, only_ubn: str = "") -> tuple[int, int]:
     """組織後來才建、或比對規則改了（LK-63）：審核清單裡對不上組織的裁罰重新對一次。規則同勞動爬蟲（名稱要完全相同）。"""
-    return _rematch("penalty", org_matcher(loose_prefix=False), _penalty_hit, dry_run)
+    return _rematch("penalty", _matcher(False, only_ubn), _penalty_hit, dry_run, only_ubn)
 
 
 def _project_hit(matcher: OrgMatcher, d: dict):
@@ -1253,15 +1297,16 @@ def _project_hit(matcher: OrgMatcher, d: dict):
     return matcher.match(name) if name else None
 
 
-def rematch_pending_projects(dry_run: bool = False) -> tuple[int, int]:
+def rematch_pending_projects(dry_run: bool = False, only_ubn: str = "") -> tuple[int, int]:
     """地方核准的勸募活動（LK-170）表上只有名稱、常省略法人類別：規則同企業捐贈（名稱唯一才認）。"""
-    return _rematch("project", org_matcher(loose_prefix=True), _project_hit, dry_run)
+    return _rematch("project", _matcher(True, only_ubn), _project_hit, dry_run, only_ubn)
 
 
-def rematch_pending(dry_run: bool = False) -> dict[str, tuple[int, int]]:
-    """審核清單裡對不上組織的企業捐贈、裁罰（LK-63）與地方勸募活動（LK-170）都重新對一次。回傳 {類型: (對到, 上架)}。"""
-    return {"gift": rematch_pending_gifts(dry_run), "penalty": rematch_pending_penalties(dry_run),
-            "project": rematch_pending_projects(dry_run)}
+def rematch_pending(dry_run: bool = False, only_ubn: str = "") -> dict[str, tuple[int, int]]:
+    """審核清單裡對不上組織的企業捐贈、裁罰（LK-63）與地方勸募活動（LK-170）都重新對一次。回傳 {類型: (對到, 上架)}。
+    only_ubn（LK-224）：只認對到這個組織（名稱或別名）的，其他對得到別的組織的照舊擱著。"""
+    return {"gift": rematch_pending_gifts(dry_run, only_ubn), "penalty": rematch_pending_penalties(dry_run, only_ubn),
+            "project": rematch_pending_projects(dry_run, only_ubn)}
 
 
 def _apply_annual_donor_list(rec: CrawlRecord, org: Organization, source_name: str) -> None:
