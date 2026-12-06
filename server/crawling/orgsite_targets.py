@@ -123,6 +123,12 @@ def record_site_status(ubn: str, unreadable: str) -> None:
         unreadable=unreadable, unreadable_at=timezone.now() if unreadable else None)
 
 
+def read_options() -> dict:
+    """別的來源要讀財報數字時（LK-236 社會局平台）：同一套 extractor 與每次上限、讀過沒讀出數字的不再讀。"""
+    return {"extractor": extractor(), "on_read": record_read, "read_stats": orgsite.new_read_stats(),
+            "empty_docs": empty_docs(), "skipped_docs": [0]}
+
+
 def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
     ex = extractor()
     seen, empty = seen_docs(source), empty_docs()

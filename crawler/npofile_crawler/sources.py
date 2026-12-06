@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from . import (bank_gifts, care_evaluations, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, local_permits, logo, mission,
-               moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, twnpos, violations, wabay, websites,
+               moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, tpe_foundations, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
 from .items import Item
@@ -26,7 +26,7 @@ class Source:
     # plan＝記住抓到哪裡的 mohw.ActivityPlan（後端用資料庫版本）、revisit＝要回頭再看的專案編號、orgs＝（統編, 名稱）名冊、
     # orgs_city＝（統編, 名稱, 所在縣市）名冊、seen_regs＝已存過的法院登記公告編號、floor_reached＝法院登記公告回補完了沒、listed＝列表讀到幾筆（[0]，給 crawl 判斷網站改版）、
     # targets＝要爬的（統編, 官網）、extractor＝讀報告數字的 financials.ClaudeExtractor（沒設金鑰是 None）、seen_docs＝已讀過數字的檔案網址
-    # have＝已經收過的財報編號（不再下載）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
+    # have＝已經收過的財報編號（不再下載）、have_hashes＝已收過的清冊檔內容雜湊（payload sha256，LK-236）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
     # skipped＝讀不到、略過的檔的原因（list，寫進執行紀錄的備註，LK-109）
     # mission_raw＝主管機關名冊的宗旨（LK-65）、mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝整理介紹的 mission.ClaudeSummarizer／ClaudeCodeSummarizer（都沒設是 None）、
     # mission_seen＝{統編: 上次抓到的宗旨原文雜湊}（沒變就不再送審）
@@ -299,6 +299,17 @@ SOURCES = {
                "政府公開資料：全國性社會福利財團法人送衛福部備查的年度決算，從「年度決算總表」讀收入、支出、餘絀與資產負債（寫進年度財務）；"
                "近 5 年、到去年為止，已收過的年度不再下載；名稱跟組織完全相同才收；「每次最多抓幾筆」算的是決算份數",
                options=("since_roc", "orgs", "have", "listed")),
+        # LK-236：臺北市社會局主管的社福財團法人放在社會局平台公開的報告與清冊（名冊每家都收，報告只收對得到組織的）
+        Source("tpe_foundations", tpe_foundations.SOURCE_NAME, tpe_foundations.PAGE, True, tpe_foundations.fetch,
+               "政府公開資料：臺北市政府社會局「基金會公開資料查詢」上社福財團法人依財團法人法第 25 條公開的工作報告、"
+               "收支餘絀表與資產負債表（同年度合成一份財務報告，設了 ANTHROPIC_API_KEY（或 CLAUDE_CODE_OAUTH_TOKEN）才讀出數字，"
+               "每次上限同官網財報；同年度有會計師稽核報告就標經會計師查核）、接受／支付捐贈名單清冊（讀檔、分類、去重同官網的年度清冊；年度看清冊上的日期，平台標的年度只當備援，同一份檔重傳到別的年度只收一份）；"
+               "工作計畫、經費預算、監察人報告不收。每家的許可文號、許可日期、設立基金、登記財產記進主管機關名冊（對不上的等管理員指定）。"
+               "基金會名稱跟組織名稱完全相同且唯一才收報告；近 5 年，已收過的清冊與已讀過的財報不再下載；每 7 天跑一次；"
+               "「每次最多抓幾筆」算的是下載的檔數",
+               options=("since_roc", "orgs", "have", "listed", "extractor", "on_read", "read_stats", "empty_docs", "skipped_docs",
+                        "have_hashes"),
+               every_days=7),
         Source("twnpos", twnpos.SOURCE_NAME, twnpos.SITE_URL, False, twnpos.fetch,
                "自律聯盟會員自己上傳的年度財務報告（公開雲端資料夾的 PDF），讀出捐款收入、收入合計與支出合計；掃描檔用影像辨識，"
                "讀不到就只留報告連結；近 5 年，已收過的年度不再下載；名稱跟組織完全相同才收；"
