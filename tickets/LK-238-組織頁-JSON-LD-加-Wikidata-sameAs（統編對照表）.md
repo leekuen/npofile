@@ -1,9 +1,9 @@
 ---
 id: LK-238
 title: 組織頁 JSON-LD 加 Wikidata sameAs（統編對照表）
-status: 待開發        # 待開發 | 開發中 | 完成 | 作廢
+status: 開發中
 roles: [公眾/捐款人, AI 助理]
-owner:
+owner: claude-cc-LK-238
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-06
@@ -74,4 +74,4 @@ updated: 2026-12-06
 
 ## 開發備註（/dev 填寫）
 
-- 
+- 走查：縮小走查（畫面不變，只改頁面原始碼裡的 JSON-LD；驗 W1～W3）。
