@@ -84,7 +84,8 @@ class Politician(models.Model):
         if self.standing == self.Standing.FORMER:
             return f"前{base}"
         if self.standing == self.Standing.CANDIDATE:
-            return f"{base}參選人"
+            # LK-242：地方選舉的參選人有 115、111 兩屆，帶年份分得出是哪一次（「115年臺中市議員參選人」）；立委的屆別不是年份，不帶
+            return f"{base}參選人" if self.role == self.Role.LEGISLATOR else f"{self.term}年{base}參選人"
         return base
 
 

@@ -51,17 +51,20 @@ class StoreTest(TestCase):
         ])
         titles = {p.name: p.title for p in Politician.objects.all()}
         self.assertEqual(titles, {"鄭一": "竹北市長", "周二": "烏來區長", "陳三": "前立委", "林四": "前臺中市議員",
-                                  "黃五": "臺北市長參選人", "吳六": "古坑鄉長參選人"})
+                                  "黃五": "115年臺北市長參選人", "吳六": "115年古坑鄉長參選人"})
 
     def test_title_lk241_village_and_delegate(self):
         services.store([
             person("里一", pc.VILLAGE, "臺北市松山區莊敬里"), person("里二", pc.VILLAGE, "新竹縣湖口鄉長安村", "111", pc.FORMER),
             person("代一", pc.DELEGATE, "新竹縣竹北市第01選舉區"),
             person("代二", pc.DELEGATE, "新北市烏來區第01選舉區", "115", pc.CANDIDATE),
+            person("落選111", pc.COUNCILOR, "臺中市", "111", pc.CANDIDATE),
+            person("立委落選", pc.LEGISLATOR, "臺南市第6選舉區", "11", pc.CANDIDATE),
         ])
         titles = {p.name: p.title for p in Politician.objects.all()}
         self.assertEqual(titles, {"里一": "松山區莊敬里長", "里二": "前湖口鄉長安村長", "代一": "竹北市民代表",
-                                  "代二": "烏來區民代表參選人"})
+                                  "代二": "115年烏來區民代表參選人",
+                                  "落選111": "111年臺中市議員參選人", "立委落選": "立委參選人"})
 
     def test_standing_updates_and_roster_includes_former_and_candidates(self):
         services.store([person(), person("林四", term="111", standing=pc.FORMER)])
