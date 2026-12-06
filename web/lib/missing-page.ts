@@ -15,9 +15,13 @@ export interface PageTarget {
   malformed: boolean;
 }
 
+/** /orgs/ 底下不是組織頁的固定頁面（LK-220 申請收錄須知）：照常交給頁面，不能當成格式錯的統編回 404 */
+const ORG_FIXED_PAGES = new Set(["apply"]);
+
 /** 看網址是不是要先查有沒有這一筆的頁面；其他網址回 null（照常處理） */
 export function pageTarget(pathname: string): PageTarget | null {
   let m = /^\/orgs\/([^/]+)\/?$/.exec(pathname);
+  if (m && ORG_FIXED_PAGES.has(m[1])) return null;
   if (m) {
     const id = safeDecode(m[1]);
     return { kind: "org", id, malformed: !/^\d{8}$/.test(id) };

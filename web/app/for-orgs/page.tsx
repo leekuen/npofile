@@ -90,6 +90,17 @@ export default function ForOrgsPage() {
         </p>
       </section>
 
+      {/* LK-220：站上查不到的組織從這裡申請收錄 */}
+      <section aria-labelledby="apply" className="surface space-y-3 p-4 sm:p-5">
+        <SectionHeading id="apply">站上找不到你的組織？</SectionHeading>
+        <p className="text-ink-700">
+          依法立案、有統一編號的非營利組織可以申請收錄，審核通過後組織頁上架。
+          <TextLink href="/orgs/apply" className="ml-1 max-md:inline-flex max-md:min-h-11 max-md:items-center">
+            看申請須知
+          </TextLink>
+        </p>
+      </section>
+
       <section aria-labelledby="levels" className="space-y-4">
         <SectionHeading id="levels">每一級要做到什麼</SectionHeading>
         <p className="text-ink-700">

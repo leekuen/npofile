@@ -83,6 +83,13 @@ export function SearchRescue({
           </section>
         )}
 
+        {/* LK-220：想被收錄的組織走申請；資料有錯的回報照舊留在下一行 */}
+        <p className="text-sm text-ink-600">
+          是你的組織？
+          <TextLink href="/orgs/apply" className="ml-1 max-md:inline-flex max-md:min-h-11 max-md:items-center">
+            申請收錄
+          </TextLink>
+        </p>
         <p className="text-sm text-ink-600">
           確定有這個組織、站上卻查不到？
           <TextLink href="/about#report" className="ml-1">
