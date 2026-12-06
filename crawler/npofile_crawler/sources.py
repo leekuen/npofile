@@ -320,5 +320,24 @@ SOURCES = {
                True, registries.fetch_einvoice,
                "政府公開資料：電子發票受捐贈機關或團體的捐贈碼；每月檢查一次。用統一編號對組織，統編不在組織名冊的不顯示",
                every_days=30),
+        # LK-191：內政部三份名冊，只補站上已有的組織（對不上的記在「主管機關名冊」等管理員指定，不新增組織）
+        Source("moi_temples", registries.TEMPLE_NAME, registries.DATASET_PAGE.format(id=registries.TEMPLE_DATASET), True,
+               registries.fetch_temples,
+               "政府公開資料：內政部全國宗教資訊系統的寺廟名冊（教別、登記別）；每月檢查一次。有統一編號的只用統編對組織；"
+               "沒統編的，名冊上只有這一間叫這個名字、名稱跟組織完全相同且唯一、組織所在縣市也相同才連起來；"
+               "對不上的記在「主管機關名冊」等管理員指定。負責人、電話、地址不存",
+               options=("orgs_city",), every_days=30),
+        Source("moi_religious_foundations", registries.RELIGIOUS_FOUNDATION_NAME,
+               registries.DATASET_PAGE.format(id=registries.RELIGIOUS_FOUNDATION_DATASET), True,
+               registries.fetch_religious_foundations,
+               "政府公開資料：內政部主管的宗教財團法人名冊；每月檢查一次。名稱跟組織名稱完全相同且唯一才連起來，"
+               "對不上的記在「主管機關名冊」等管理員指定。負責人、電話、地址不存",
+               options=("orgs",), every_days=30),
+        Source("moi_national_groups", registries.NATIONAL_GROUP_NAME,
+               registries.DATASET_PAGE.format(id=registries.NATIONAL_GROUP_DATASET), True,
+               registries.fetch_national_groups,
+               "政府公開資料：內政部全國性人民團體名冊（成立日期）；每月檢查一次。名稱跟組織名稱完全相同且唯一才連起來，"
+               "對不上的記在「主管機關名冊」等管理員指定。理事長、地址不存",
+               options=("orgs",), every_days=30),
     )
 }

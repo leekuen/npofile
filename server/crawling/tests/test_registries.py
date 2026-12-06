@@ -157,6 +157,121 @@ class RegistryIngestTests(TestCase):
         self.assertEqual(sorted(OrgCategory.objects.values_list("organization_id", "code", "source", "excluded")), before)
 
 
+MOI_PERSONAL = ("測試負責人", "測試理事長", "02-0000-0000", "測試區測試路")
+
+
+def temple_items(orgs_city):
+    rows = registries.parse_temples((FX / "moi_temples_sample.xml").read_bytes())
+    orgs = [(u, n) for u, n, _ in orgs_city]
+    cities = {u: c for u, _, c in orgs_city}
+    return list(registries.moi_items(rows, OrgMatcher(orgs), registries.TEMPLE_DATASET, None, cities))
+
+
+def group_items(orgs):
+    rows = registries.parse_national_groups((FX / "moi_national_groups_sample.csv").read_bytes().decode("utf-8-sig"))
+    return list(registries.moi_items(rows, OrgMatcher(orgs), registries.NATIONAL_GROUP_DATASET, None))
+
+
+def foundation_items(orgs):
+    rows = registries.parse_religious_foundations((FX / "moi_religious_foundations_sample.xml").read_bytes())
+    return list(registries.moi_items(rows, OrgMatcher(orgs), registries.RELIGIOUS_FOUNDATION_DATASET, None))
+
+
+class MoiRegistryTests(TestCase):
+    """LK-191：內政部寺廟、宗教基金會、全國性人民團體。只補站上已有的組織，對不上的記下不顯示。"""
+
+    def setUp(self):
+        self.temples = CrawlerSource.objects.get(key="moi_temples")
+        self.foundations = CrawlerSource.objects.get(key="moi_religious_foundations")
+        self.groups = CrawlerSource.objects.get(key="moi_national_groups")
+        self.temple = Organization.objects.create(ubn="80893869", name="福德祠", city="臺南市", org_type="寺廟")
+        self.ziyun = Organization.objects.create(ubn="22222222", name="紫雲觀", city="臺中市")
+        self.meteo = Organization.objects.create(ubn="01005117", name="中華民國氣象學會", city="臺北市")
+        self.buddha = Organization.objects.create(ubn="00966431", name="財團法人地藏悲願基金會", city="臺北市")
+
+    def orgs_city(self):
+        return list(Organization.objects.values_list("ubn", "name", "city"))
+
+    def orgs(self):
+        return list(Organization.objects.values_list("ubn", "name"))
+
+    def run_all(self):
+        run_source(self.temples, items=temple_items(self.orgs_city()))
+        run_source(self.foundations, items=foundation_items(self.orgs()))
+        run_source(self.groups, items=group_items(self.orgs()))
+
+    def test_sources_registered_monthly_auto(self):
+        for key in ("moi_temples", "moi_religious_foundations", "moi_national_groups"):
+            src = CrawlerSource.objects.get(key=key)
+            self.assertTrue(src.auto_approve)
+            self.assertEqual(ingest.SOURCES[key].every_days, 30)
+        self.assertEqual(ingest.SOURCES["moi_temples"].options, ("orgs_city",))
+
+    def test_import_only_links_existing_orgs(self):
+        before = Organization.objects.count()
+        self.run_all()
+        self.assertEqual(Organization.objects.count(), before)  # 不新增組織
+        self.assertEqual(RegistryEntry.objects.count(), 7 + 3 + 5)  # 對不上的也記下（後台看得到）
+        linked = dict(RegistryEntry.objects.exclude(organization=None).values_list("registry_name", "organization__ubn"))
+        self.assertEqual(linked, {"福德祠": "80893869", "紫雲觀": "22222222", "中華民國氣象學會": "01005117",
+                                  "財團法人地藏悲願基金會": "00966431"})
+        temple = RegistryEntry.objects.get(organization=self.temple)
+        self.assertEqual((temple.authority, temple.religion, temple.registration, temple.founded_on),
+                         ("內政部全國宗教資訊系統登錄", "道教", "正式登記", None))
+        group = RegistryEntry.objects.get(organization=self.meteo)
+        self.assertEqual((group.authority, group.founded_on.isoformat(), group.religion), ("內政部", "1924-10-10", ""))
+
+    def test_api_shows_new_fields_and_no_personal_data(self):
+        self.run_all()
+        reg = self.client.get("/api/orgs/80893869").json()["registries"]
+        self.assertEqual([(r["authority"], r["religion"], r["registration"], r["source_name"]) for r in reg],
+                         [("內政部全國宗教資訊系統登錄", "道教", "正式登記", registries.TEMPLE_NAME)])
+        reg = self.client.get("/api/orgs/01005117").json()["registries"][0]
+        self.assertEqual((reg["founded_on"], reg["religion"], reg["registration"]), ("1924-10-10", "", ""))
+        stored = json.dumps(
+            [list(CrawlRecord.objects.values_list("payload", flat=True)), list(RegistryEntry.objects.values()),
+             self.client.get("/api/orgs/80893869").json()], ensure_ascii=False, default=str,
+        )
+        for value in MOI_PERSONAL:
+            self.assertNotIn(value, stored)
+
+    def test_rerun_does_not_duplicate_and_keeps_admin_assignment(self):
+        self.run_all()
+        entry = RegistryEntry.objects.get(registry_name="龍山寺")  # 統編不在名冊：沒連
+        self.assertIsNone(entry.organization)
+        entry.organization, entry.org_manual = self.ziyun, True
+        entry.save()
+        self.run_all()
+        self.assertEqual(RegistryEntry.objects.count(), 15)
+        entry.refresh_from_db()
+        self.assertEqual(entry.organization, self.ziyun)
+
+    def test_scores_and_categories_unchanged(self):
+        """W3：匯入前後揭露層級、有資料、分類都不變。"""
+        call_command("classify_orgs", stdout=StringIO())
+        call_command("recompute_scores", stdout=StringIO())
+        fields = ("ubn", "disclosure_level", "has_data", "public_raised_5y")
+        before = (sorted(Organization.objects.values_list(*fields)),
+                  sorted(OrgCategory.objects.values_list("organization_id", "code", "source", "excluded")))
+        self.run_all()
+        call_command("classify_orgs", stdout=StringIO())
+        call_command("recompute_scores", stdout=StringIO())
+        after = (sorted(Organization.objects.values_list(*fields)),
+                 sorted(OrgCategory.objects.values_list("organization_id", "code", "source", "excluded")))
+        self.assertEqual(after, before)
+
+    def test_admin_filter_by_source(self):
+        self.run_all()
+        admin = get_user_model().objects.create_superuser("admin", "a@example.test", "pw")
+        self.client.force_login(admin)
+        resp = self.client.get("/admin/orgs/registryentry/", {"source_name": registries.TEMPLE_NAME})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["cl"].result_count, 7)
+        resp = self.client.get("/admin/orgs/registryentry/", {"source_name": registries.NATIONAL_GROUP_NAME,
+                                                              "matched": "no"})
+        self.assertEqual(resp.context["cl"].result_count, 4)
+
+
 class MonthlyCheckTests(TestCase):
     def _crawl(self, *args):
         calls = []
