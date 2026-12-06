@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/politicians/[id]"
   }
   if (!p) return { title: "找不到這位政治人物", robots: { index: false } };
   const title = `${p.name}（${politicianLine(p)}）的公益捐款`;
-  const description = `${p.name}以${p.title}身分做的公益捐款：新聞報導整理，每筆附原文連結。`;
+  const description = `${p.name}（${p.title}）的公益捐款：政治獻金賸餘捐贈的申報紀錄與新聞報導，每筆附出處。`;
   const canonical = `/politicians/${p.id}`;
   return {
     title,
