@@ -19,6 +19,7 @@ import type {
   OrgSuggestion,
   PoliticianDetail,
   PoliticianListRow,
+  PoliticianOrg,
   OrgSummary,
   Page,
   SimilarOrgs,
@@ -182,6 +183,12 @@ export const getPolitician = cache(async (id: string) => {
 export async function listPoliticians(params: { q?: string; name?: string } = {}) {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
   const data = await get<{ results: PoliticianListRow[] }>(`/api/politicians${qs ? `?${qs}` : ""}`);
+  return data?.results ?? [];
+}
+
+/** 跟著政治人物一起捐（LK-235） */
+export async function listPoliticianOrgs() {
+  const data = await get<{ results: PoliticianOrg[] }>("/api/politicians/orgs");
   return data?.results ?? [];
 }
 
