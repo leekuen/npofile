@@ -13,6 +13,8 @@
 # 新票規的生效日（TICKET_RULES_SINCE）由這支測試自己指定，不吃 scripts/framework-config.sh 的值：
 # 專案把生效日改成升級當天之後，這些案例的結果不能跟著變。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 fail=0

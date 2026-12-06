@@ -10,6 +10,8 @@
 # 所以 hook 算出來的主目錄就是沙盒的）、幾個工作區、一個用來「讓遠端往前走」的別人。
 # 不碰真的 repo、不連網路。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 # 從 git hook 裡被叫起來時，環境會帶著 GIT_DIR／GIT_WORK_TREE／GIT_INDEX_FILE，
 # 沙盒裡的 git 會全部打到真的 repo。先清掉。

@@ -22,7 +22,7 @@ CLAUDE.md 留了一段摘要指回本檔。
 - PreToolUse 檢查管線閘門：`scripts/check-pipe-gate-hook.sh`——`NO_PIPE_COMMANDS` 列的檢查指令後面接管線
   （`| tail` 之類）會被擋：結束碼會變成後面那個指令的，失敗被吞掉。
 
-另有版控內的 git hooks（`.githooks/`：commit 前擋衝突標記、推 `stage`／`prod` 前跑通用關卡、
+另有版控內的 git hooks（`.githooks/`：commit 前擋衝突標記、推 `prod` 前跑通用關卡、
 開發分支 commit 後自動推）——**每個 clone 跑一次 `make hooks` 才生效**，沒跑就沒有這幾道。
 
 ## 自訂 subagent（`.claude/agents/`）
@@ -41,7 +41,7 @@ CLAUDE.md 留了一段摘要指回本檔。
 | `breaker` | 測試計畫審查師（破壞法） | 測試計畫寫好後，先攻擊再比對 |
 | `qa-architect` | 測試覆蓋審查師（盤點法） | 同上，與 breaker 互補、一起派 |
 | `skill-change-proofreader` | Skill 變更校對者 | 沉澱完、一批 skill／agent 改動要出貨前（**校對不是對抗審查**） |
-| `adversarial-reviewer` | 提案審查師 | 提案、框架變更、檢討拿給使用者拍板前；落地後併 stage 前對照提案再審（prompt 寫法見 framework SKILL〈怎麼派對抗審查〉） |
+| `adversarial-reviewer` | 提案審查師 | 提案、框架變更、檢討拿給使用者拍板前；落地後併 prod 前對照提案再審（prompt 寫法見 framework SKILL〈怎麼派對抗審查〉） |
 
 **迭代方式**：用完直接說「幫我把這個 agent retro 一下然後優化它」——
 改的是那個檔案，並在檔頭的版本註解區塊留下「改了什麼、為什麼」（版本註解就是它的訓練紀錄，不另建 eval）。

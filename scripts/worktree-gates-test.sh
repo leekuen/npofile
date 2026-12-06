@@ -9,6 +9,8 @@
 # 設定（framework-config.sh）、票、cache、override 檔都是沙盒自己的——
 # 不讀這個專案真的設定、不碰真的工作樹，正在跑的別條 session 不會被這支測試影響。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 
 fail=0

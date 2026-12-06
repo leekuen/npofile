@@ -59,7 +59,7 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
   沒有 Claude Code 的工具要用時，把那個檔的內文貼進派工 prompt。
 - `.claude/settings.json`：Claude Code hooks（開場簡報、票務閘門、畫面閘門、示意圖文字閘門、git 同步閘門、
   git 波及範圍閘門、檢查輸出不接管線閘門）與權限。
-- `.githooks/`：版控內的 git hooks（commit 前擋衝突標記、推 `stage`／`prod` 前跑通用關卡、開發分支 commit 後自動推）。
+- `.githooks/`：版控內的 git hooks（commit 前擋衝突標記、推 `prod`（整合分支）前跑通用關卡、開發分支 commit 後自動推）。
   **每個 clone 跑一次 `make hooks` 才生效**——沒跑就等於沒有這幾道。
 - `scripts/framework-config.sh`：專案差異設定（閘門守哪些目錄、哪些是畫面檔、開工作區要複製哪些本機檔案）。
   框架腳本只讀這一份，不把專案的路徑寫死在腳本裡。
@@ -77,7 +77,7 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
    欄位層級（欄位出現在新地方或開給新角色時）見〈沒權限的欄位，哪裡都不出現〉。
 4. **設定全走環境變數**：程式碼不寫死祕密；新增設定要有預設值且可被 env 覆寫；env 實檔不進版控。
 5. **功能規格書同步**：本專案「目前提供哪些功能、怎麼運作」以 `docs/SPEC.md` 為單一事實來源。
-   任何使用者可見功能的新增 / 修改 / 刪除都要更新 SPEC，**寫點在合流 `stage` 那一次**
+   任何使用者可見功能的新增 / 修改 / 刪除都要更新 SPEC，**寫點在合流 `prod` 那一次**
    （feature 分支與開票階段不動它）。詳見「功能規格書」一節。
 
 {{TODO：專案自己的核心原則（分層規則、介面慣例等），之後走 framework 入口補充。}}
@@ -101,7 +101,7 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
   再**從使用者第一句話判斷入口**——不問；判斷不出來才問（判斷順序見該 skill 步驟 3）。
 - **pm**（規格引導員 + 非工程師開發入口）：給**不懂 code 的 PM／案主**用。與案主討論需求，
   **必問「哪些角色使用、要達成什麼目的、驗收標準、邊界、誰看得到／誰能改（全新的東西）」**，確認後開票到
-  `tickets/`（格式見 `tickets/README.md`；SPEC 等合流 `stage` 才寫）；討論過程與 demo 素材放
+  `tickets/`（格式見 `tickets/README.md`；SPEC 等合流 `prod` 才寫）；討論過程與 demo 素材放
   `cache/`（**不進版控**）。**PM 也能實際開發並出貨**——由 agent 主導、用白話回報
   （不秀 diff／技術細節），依「分支與出貨流程」把功能做出來、實機測試；但**開發前一樣先開票**。
 - **dev**（開發者入口）：給**工程師**用，以工程語言參與技術判斷。**無票不開發**——任何會改動程式碼的
@@ -113,7 +113,7 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
 - **setup**（初始化精靈）：模板首次使用的引導入口；初始化完成（`.template-uninitialized` 刪除）後不再觸發。
 
 票的狀態流：`待開發 → 開發中 → 完成`（作廢標 `作廢` 不刪檔）。票完成 = 程式 + 測試完成，
-且合流 `stage` 時 SPEC 已同步（SPEC 只在合流那一次寫）。
+且合流 `prod` 時 SPEC 已同步（SPEC 只在合流那一次寫）。
 
 **多 session 平行協作（領票制）**：動工＝把票標 `開發中` 同時填 `owner`（自己的代號，
 例 amy-mac、cloud-a）；看到他人 owner 的開發中票不碰其範圍，要接手先問使用者；平行開發各走
@@ -122,18 +122,18 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
 **一 session 一工作區（必須）**：同一個工作目錄只有一棵工作樹，兩條 session 在裡面
 `checkout`／`commit` 就會把對方未提交的工作掃走、或把自己的 commit 落到對方分支上
 （「開工當下乾淨」不代表安全——對方隨時會寫）。故：**開發一律在自己的工作區，主目錄只做合流**
-（merge／push／盯部署）。開工第一件事 `make worktree n=<票號>`：從最新 `origin/stage` 開
+（merge／push／盯部署）。開工第一件事 `make worktree n=<票號>`：從最新 `origin/prod`（整合分支）開
 `feature/<票號>` 分支到 `.claude/worktrees/<票號>/`，並把 `WORKTREE_COPY_GLOBS` 列的本機檔案複製過去。
-**票的 `depends` 有還沒進 `stage` 的票 → 改從它的分支開**（`base=origin/<那條分支>`），
-不叫使用者等它先上 stage，做法見 `tickets/README.md`〈相依的票〉。
+**票的 `depends` 有還沒進 `prod` 的票 → 改從它的分支開**（`base=origin/<那條分支>`），
+不叫使用者等它先上線，做法見 `tickets/README.md`〈相依的票〉。
 收工 `make worktree-clean n=<票號>`，現況 `make worktree-list`。
 
 - **一次要開發多張票**：先分組，見 `pm` SKILL〈4-2. 一次開發兩張以上〉。同一個 session 同時只在一棵工作樹開發，
   不預先開好幾棵；同一條線的多張票放同一棵（`make ticket-handoff`，工作樹用第一張的票號命名，不用併名）。
-- **主目錄固定停在 `stage`**：它是合流樞紐，停在別的分支就會落後（源專案實測主目錄停在一條舊 feature 分支、
+- **主目錄固定停在 `prod`**（整合分支；2026-12-06 前是 `stage`）：它是合流樞紐，停在別的分支就會落後（源專案實測主目錄停在一條舊 feature 分支、
   落後 63 個 commit，連規範它自己的規則都還沒有，從那裡合流很危險）。收工後回到主目錄記得
-  `git switch stage && git pull`。
-- **工作區內不要 checkout `stage`**：`stage` 一被佔住，主目錄就切不回去、其他 session 也不能合流。
+  `git switch prod && git pull`。
+- **工作區內不要 checkout `prod`**：`prod` 一被佔住，主目錄就切不回去、其他 session 也不能合流。
   真的被佔住時，佔用者改用 `git switch -c parked/<名>` 換到同位置的新分支即可釋放（檔案不動）。
 - **換工作樹＝換現況**：開場簡報報的是 session 根目錄那一棵；到別棵工作樹做事，就在那裡重跑一次
   `scripts/agent-status.sh`，不要拿根目錄的簡報當現況。
@@ -141,8 +141,8 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
   這類跑在主機上的東西不在清單裡，而且常常是別條 session 起的。宣告收尾時**列出查了哪幾項、各是誰的**，
   不准只講「沒有東西要收」；不是自己起的不要關，先問。
 
-**兩道確認閘**：開票後→問使用者「現在開發嗎？」同意才動工（使用者本回合已明確說要開發那張票的，就算回答了）；檢查綠燈後→問「上實機嗎？」
-同意才 merge 進 `stage`、推 `stage`／`prod`、部署。**授權單次有效，不跨票、不跨回合延續。**
+**兩道確認閘**：開票後→問使用者「現在開發嗎？」同意才動工（使用者本回合已明確說要開發那張票的，就算回答了）；檢查綠燈、走查交代完後→問「上線嗎？」
+同意才 merge 進 `prod`、推 `prod`（＝上線）。**授權單次有效，不跨票、不跨回合延續。**
 （開發分支的自動推送不在這道閘內：它只在使用者啟用 `make hooks` 後才有，而且永遠不碰 `stage`／`prod`，
 見「分支與出貨流程」文末。）
 
@@ -161,7 +161,7 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
 1. **提交一律指名到檔案**：`git add path/to/file`。**不用 `-A`、不用 `.`、也不用資料夾**——
    `git add tickets/` 與 `git add -A` 對「不是我改的東西」一視同仁；`git add -u`／`git add *`／`git commit -a`
    同樣是整批加。真要挑局部用 `git add -p`。
-   *源專案事故：用 `git add tickets/` 提交一張票，把使用者明講「還不想提交」的另外兩張一起掃進 commit 並推上 stage。*
+   *源專案事故：用 `git add tickets/` 提交一張票，把使用者明講「還不想提交」的另外兩張一起掃進 commit 並推上整合分支。*
 2. **跨工作樹作業一律用絕對路徑**（或每個指令自帶 `cd`）。
    shell 的 cwd 會在指令之間延續，相對路徑會安靜地寫到別人的工作區。
    *源專案事故：查完 git 狀態後 cwd 停在主目錄，接下來整份實作都寫進主目錄；「修」的時候又把主目錄的舊檔
@@ -187,11 +187,13 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
 
 ## 分支與出貨流程（pm/dev 共用）
 
-分支模型是**「分支即環境」**（權威定義見 `CONTRIBUTING.md`）：
+分支模型是**單段式「`prod` 即整合分支」**（2026-12-06 起，決策見 `docs/FRAMEWORK.md`；權威定義見 `CONTRIBUTING.md`）：
+不再經過 `stage`，feature 分支驗完直接合進 `prod`，推上去就上線。整合分支名寫在 `scripts/framework-config.sh` 的
+`INTEGRATION_BRANCH`，框架腳本都讀這個值（上游框架是 `stage`→`prod` 兩段）。
 
 1. **確認有票**：對應一張 `待開發`/`開發中` 的票（PM 也先開票；無票不開發由 PreToolUse hook 機制化強制）。
-2. **開工作區**：`make worktree n=<票號>`（從最新 `origin/stage` 開 `feature/<票號>`）。
-   例外：票的 `depends` 有還沒進 `stage` 的票 → 從它的分支開（`tickets/README.md`〈相依的票〉），不叫使用者等。
+2. **開工作區**：`make worktree n=<票號>`（從最新 `origin/prod` 開 `feature/<票號>`）。
+   例外：票的 `depends` 有還沒進 `prod` 的票 → 從它的分支開（`tickets/README.md`〈相依的票〉），不叫使用者等。
 3. **依票實作**：依「怎麼加一個功能」；多介面預設同步；動工時票標 `開發中`＋填 `owner`（領票）。
    - **改到使用者看得到的東西**（畫面、文案、流程、狀態；後端送出的回應欄位被拿掉或改掉、拿掉端點或動作也算）
      **就在動工這一格宣告這張要走哪一級走查**（例：`縮小走查（四題全否）`）——使用者當場看到才來得及要求升級或喊停。
@@ -199,25 +201,29 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
    - **動畫面前先套 `ui-design` skill**：寫入 `UI_PATH_GLOBS` 列的畫面檔前必須先啟動 `ui-design`，
      由 PreToolUse `scripts/ui-design-gate-hook.sh` 機制化強制（未套即擋；確非設計工作時
      `touch cache/ui-design-override` 放行、事後刪）。
-4. **本機驗證**：跑「改完一定要跑的最小驗證」綠燈，再照該節走查。（SPEC 不在這一步寫——feature 分支不動 SPEC。）
+4. **本機驗證＝上線前最後一關**：跑「改完一定要跑的最小驗證」綠燈，再照該節走查（工作區自己的 build 與資料庫，
+   `make dev-db` 是正式站資料的複本）。少了 stage 那一層，**走查要在這一步做完**；feature 分支的 CI 也要綠。
+   （SPEC 不在這一步寫——feature 分支不動 SPEC。）
    請使用者看本機成果時，**同一則訊息給齊**：怎麼打開（可點的網址或步驟）、用哪個身分登入、
    以及**你實際驗證過接得上的結果**——「我啟動了」不算，要真的打開、登入、看到這張票的東西。驗證沒過就不要說可以測。
-5. **判斷可實機測試 → 先問使用者**：功能在本機可用、檢查綠燈後，**停下來詢問使用者是否進行實機測試**
-   （對外、較難復原的動作一律先確認；PM 入口用白話問）。
-6. **實機測試 = 進 `stage`**：使用者同意後，**在主目錄** merge `feature/*` → **`stage`**；
+5. **判斷可上線 → 先問使用者**：功能在本機可用、檢查綠燈、走查交代完後，**停下來詢問使用者是否上線**
+   （推 `prod` 就是上線，對外、較難復原，一律先確認；PM 入口用白話問）。
+6. **上線 = 進 `prod`**：使用者同意後，**在主目錄** merge `feature/*` → **`prod`**；
    **push 前一律先同步遠端**（`git pull --rebase origin <分支>`，在本地解衝突再推）——此規則由 PreToolUse hook
-   （`scripts/git-sync-gate-hook.sh`）機制化強制。**合流的同一次把這張票的變更寫進 `docs/SPEC.md`**
+   （`scripts/git-sync-gate-hook.sh`）機制化強制。推之前先跑 `make walkthrough-lint`、`make confirm-lint`
+   （推 `prod` 時 `.githooks/pre-push` 也會擋走查交代與條件確認）。**合流的同一次把這張票的變更寫進 `docs/SPEC.md`**
    （依票的開發備註寫；合流沒帶 SPEC 更新 = 這次合流未完成）。合流後的檢查由合流那條 session 跑（`run-checks` skill）。
-   部署方式見下方〈部署〉（推 `prod` 就會自動上線，不用登入伺服器）。
-7. **驗收**：實機驗收通過 → 票標 `完成`、開發備註寫實作決策與 commit、`docs/SPEC.md` 該功能的狀態改成 ✅。
+   推上去約 5 分鐘自動上線，見下方〈部署〉。
+7. **驗收**：正式站驗收通過 → 票標 `完成`、開發備註寫實作決策與 commit、`docs/SPEC.md` 該功能的狀態改成 ✅。
+   正式站看到問題：小的就開修正直接再上；嚴重的先對 `prod` 做 `git revert` 推上去（約 5 分鐘恢復），再慢慢修。
 
-**分支模型**：`stage` 是預設整合分支（所有 `feature/*` 從它開——票的 `depends` 有還沒進 `stage` 的票時例外）；
-`prod` 是 production（把驗過的 `stage` merge 進 `prod`）。
-進 `stage`/`prod` 與部署都是對外動作，執行前一律取得使用者確認。
+**分支模型**：`prod` 是整合分支也是 production（所有 `feature/*` 從它開、做完合回它——票的 `depends` 有還沒進 `prod` 的票時例外）。
+`stage` 已凍結（2026-12-06），只留歷史，不再合東西進去、也不從它開分支。
+進 `prod` 就是部署，是對外動作，執行前一律取得使用者確認。
 
 **啟用 git hooks 後（`make hooks`），開發分支 commit 會自動推到 `origin`**（`.githooks/post-commit`）：
 多人／多 session 平行時，別人看不到你尚未推送的分支，票號與版號就是這樣撞的。
-**`stage`／`prod`／`main`／`master` 一律不自動推**——那幾條仍須明確確認；推失敗只提示、不擋 commit。
+**`prod`／`stage`／`main`／`master` 一律不自動推**——那幾條仍須明確確認；推失敗只提示、不擋 commit。
 沒跑 `make hooks` 的 clone 不會自動推，別人的取號腳本就看不到你的分支：開票、取版號之後自己先把分支推上去。
 
 ## 怎麼加一個功能（標準流程）
@@ -228,7 +234,7 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
   後端測試放 `server/<app>/tests/`，用 DRF `APIClient` 打真的端點。
 - **前台**：讀資料的元件包在 `<Suspense>` 裡（Next 16 Cache Components 的規定），四態（載入、空、錯誤、正常）都要做。
 
-- 規格：動工前先讀 `docs/SPEC.md` 對焦既有行為；這次新增 / 修改 / 刪除的功能與變更歷史在**合流 `stage` 時**
+- 規格：動工前先讀 `docs/SPEC.md` 對焦既有行為；這次新增 / 修改 / 刪除的功能與變更歷史在**合流 `prod` 時**
   寫回 `docs/SPEC.md`（feature 分支不動它）。
 
 ## 沒權限的欄位，哪裡都不出現
@@ -289,15 +295,15 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
 
 規則（強制）：
 
-- **功能改了就要改 SPEC，寫點在合流 `stage`**：任何使用者可見功能的新增 / 修改 / 刪除——含資料模型、API 契約、
-  畫面/表單、權限、狀態流程、驗收標準——都要更新 `docs/SPEC.md`，時機是**合流 `stage` 那一次**（依票的開發備註寫）。
+- **功能改了就要改 SPEC，寫點在合流 `prod`**：任何使用者可見功能的新增 / 修改 / 刪除——含資料模型、API 契約、
+  畫面/表單、權限、狀態流程、驗收標準——都要更新 `docs/SPEC.md`，時機是**合流 `prod` 那一次**（依票的開發備註寫）。
   合流沒帶 SPEC 更新 = 這次合流未完成。feature 分支與開票階段**不動 SPEC**——它是多 session 最大的衝突熱點，
   合流時才寫，天然只有一個寫入者。
 - **新需求先落到票，不先寫 SPEC**：使用者轉述「案主/客戶有新要求」時，把需求記進 `tickets/`（目的、驗收、邊界）；
-  SPEC 只記使用者**現在真的看得到**的行為，等功能真的上了 `stage` 才寫。
+  SPEC 只記使用者**現在真的看得到**的行為，等功能真的上了 `prod` 才寫。
 - **每個功能都要標狀態，並維護總覽**：`✅ 已完成 / 🚧 進行中 / 🗑 已下線`；SPEC 開頭維護「功能狀態總覽」表。
-  `✅ 已完成` 只在實際可用且通過驗證後才標，不可灌水；`🚧` 表示已上 `stage` 但尚未驗收或功能未完整。
-  **不為還沒上 `stage` 的功能新增 `⏳ 未開始` 列**（規劃資訊住在票裡）；從舊版框架帶過來的 ⏳ 列不必大搬家，
+  `✅ 已完成` 只在實際可用且通過驗證後才標，不可灌水；`🚧` 表示已上 `prod` 但尚未驗收或功能未完整。
+  **不為還沒上 `prod` 的功能新增 `⏳ 未開始` 列**（規劃資訊住在票裡）；從舊版框架帶過來的 ⏳ 列不必大搬家，
   各自在該功能上線或作廢時順手處理。
 - **每筆變更寫進變更歷史**：SPEC 末的變更歷史表新增一列（日期、變更內容、對應功能、原因/來源、狀態）。
 - **牴觸處理**：SPEC 與程式碼牴觸時，以程式碼為準並立即修正 SPEC。
@@ -314,7 +320,7 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
 - **檢查指令的輸出不要接管線**（`| tail`、`| head`、`| grep`）：結束碼會變成後面那個指令的，失敗被吞掉。
   `scripts/framework-config.sh` 的 `NO_PIPE_COMMANDS` 列的指令由 PreToolUse 閘門擋；要看尾段就先導到檔案再讀。
 - **`OK (skipped=N)` 不等於全過**：回報時要講跳過幾條、為什麼。
-- 功能有改：這張票的變更與變更歷史，合流 `stage` 時要寫進 `docs/SPEC.md`（不是在 feature 分支上寫）。
+- 功能有改：這張票的變更與變更歷史，合流 `prod` 時要寫進 `docs/SPEC.md`（不是在 feature 分支上寫）。
 
 **檢查不是綠燈、測試沒過，就不算完成。** 回報時據實以告，不要宣稱通過。
 
@@ -343,10 +349,10 @@ crawler/          # 純 Python 套件 npofile_crawler：只負責抓與解析，
 - ❌ 在主目錄開發或 `checkout -b`（主目錄只做合流；開發進自己的工作區）。
 - ❌ 整批提交（`git add -A`／`.`／資料夾、`git commit -a`），或用 `HEAD^`／`HEAD~n` 做 `reset`／`revert`／`rebase`。
 - ❌ 手寫票檔、自己替票或框架版本取號（繞過先問遠端的取號腳本）。
-- ❌ 改了使用者可見功能（資料模型 / API / 畫面 / 權限 / 狀態流），合流 `stage` 時卻沒更新 `docs/SPEC.md`；
+- ❌ 改了使用者可見功能（資料模型 / API / 畫面 / 權限 / 狀態流），合流 `prod` 時卻沒更新 `docs/SPEC.md`；
   或反過來，在 feature 分支／開票階段就去改 SPEC。
 - ❌ 未經確認就執行對外、難復原的動作（部署、merge 到整合/正式分支、刪/覆蓋資料、restore）。
-- ❌ 開票後未經使用者本次同意就開始開發；開發完未經本次同意就 merge 進 `stage`、推 `stage`／`prod`、部署
+- ❌ 開票後未經使用者本次同意就開始開發；開發完未經本次同意就 merge 進 `prod`、推 `prod`（＝上線）
   （**兩道確認閘**，授權單次有效、不跨票延續）。
 - ❌ 在閘門（票務 / 畫面 / git 同步 / git 波及範圍 / 部署檢查）失敗時繞過硬上；放行檔（`cache/*-override`）用完不刪。
 - ❌ 把檢查指令的輸出接管線、或只看到 `OK (skipped=N)` 就宣稱通過。
@@ -360,7 +366,7 @@ Docker Compose 單機（LK-14 起；LK-10 的 DigitalOcean 主機已撤）：Clo
 加 PostgreSQL、排程（scheduler）、自動更新（updater）共七個服務。完整步驟、環境變數、看紀錄、還原都在
 [`docker/README.md`](docker/README.md)。`deploy/` 裡的排程腳本（`run-job.sh`、`backup-db.sh`）容器還在用；`deploy.sh`、`*.service`、`deploy/nginx.conf` 是 LK-10 舊主機的，`deploy.sh` 不要跑。
 
-- **觸發＝推 `prod`**：`stage` 驗過 → `make confirm-lint-prod t="…"` → 合進 `prod` 推上去（推 `prod` 是對外動作，先取得使用者同意）。
+- **觸發＝推 `prod`**：本機驗過、走查交代完 → `make walkthrough-lint`、`make confirm-lint` → 合進 `prod` 推上去（推 `prod` 是對外動作，先取得使用者同意）。
   伺服器上的 `updater` 每 5 分鐘看一次 `prod`，有新版就自己 `git` 快轉＋`docker compose up -d --build`，不用登入伺服器。
 - **有排程工作在跑會延後上線**（LK-44）：每晚爬蟲、備份、重算還在跑時，log 寫「有新版，但排程工作還在跑，先不更新」，
   等跑完才重建，最多等 12 小時。推完要確認上線：看伺服器 repo 的 `git rev-parse --short HEAD` 是不是剛推的那個，

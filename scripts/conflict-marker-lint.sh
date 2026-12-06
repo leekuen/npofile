@@ -14,8 +14,8 @@
 #   conflict-marker-lint.sh --range <遠端> <本地>   看這次要推的範圍的新增行（.githooks/pre-push 用）
 #   conflict-marker-lint.sh                        掃整棵追蹤中的檔案（手動補查用；從子資料夾跑也是掃整棵）
 # --range 的 <遠端> 全是 0（遠端還沒有這條分支）時：
-#   ・有 origin/stage → 對它與 <本地> 的共同祖先比（源專案的做法）；
-#   ・連 origin/stage 都沒有（新專案第一次推）→ 把要推的那個 commit 整棵當成新增來查
+#   ・有 origin/<整合分支>（INTEGRATION_BRANCH，預設 stage）→ 對它與 <本地> 的共同祖先比（源專案的做法）；
+#   ・連 origin/<整合分支> 都沒有（新專案第一次推）→ 把要推的那個 commit 整棵當成新增來查
 #     （模板內補的；源專案這種情況回 2＝沒有檢查，而範本的新專案第一次推一定會遇到）。
 # 結束碼：0 沒有；1 有標記（印出檔案:行號）；2 自己跑不起來（呼叫端只警告「這次沒有檢查」後放行）。
 #
@@ -23,6 +23,13 @@
 #   ・git diff 指定 a/、b/ 前綴——使用者的 git 設了 diff.noprefix 時，回報的檔名才不會被切掉開頭兩個字；
 #   ・不帶參數時先切到版本庫最上層——git grep 預設只看目前資料夾以下，從子資料夾跑會漏掉其他地方卻照樣回 0。
 set -uo pipefail
+
+# 整合分支（框架設定 INTEGRATION_BRANCH）：環境變數 > 這個 repo 的 scripts/framework-config.sh > 預設 stage（上游框架）
+_ib_cfg="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/framework-config.sh"
+if [ -z "${INTEGRATION_BRANCH:-}" ] && [ -f "$_ib_cfg" ]; then
+  INTEGRATION_BRANCH="$( . "$_ib_cfg" >/dev/null 2>&1; printf %s "${INTEGRATION_BRANCH:-}" )"
+fi
+IB="${INTEGRATION_BRANCH:-stage}"
 
 ZERO=0000000000000000000000000000000000000000
 PAT='^(<{7}|>{7})( |$)'
@@ -61,15 +68,15 @@ case "${1:-}" in
     [ -n "$remote" ] && [ -n "$local_sha" ] || { echo "用法：$0 --range <遠端 sha> <本地 sha>" >&2; exit 2; }
     base_kind=commit
     if [ "$remote" = "$ZERO" ]; then
-      if git rev-parse -q --verify "origin/stage^{commit}" >/dev/null 2>&1; then
-        remote="$(git merge-base origin/stage "$local_sha" 2>/dev/null)" || {
-          echo "[conflict-marker-lint] ⚠️ 算不出 ${local_sha:0:8} 與 origin/stage 的共同祖先，這次沒有檢查。" >&2
+      if git rev-parse -q --verify "origin/${IB}^{commit}" >/dev/null 2>&1; then
+        remote="$(git merge-base "origin/${IB}" "$local_sha" 2>/dev/null)" || {
+          echo "[conflict-marker-lint] ⚠️ 算不出 ${local_sha:0:8} 與 origin/${IB} 的共同祖先，這次沒有檢查。" >&2
           exit 2
         }
       else
-        # 沒有 origin/stage 可以比：對「空的樹」比，要推的 commit 裡每一行都算新增
+        # 沒有 origin/${IB} 可以比：對「空的樹」比，要推的 commit 裡每一行都算新增
         remote="$(git hash-object -t tree /dev/null 2>/dev/null)" || {
-          echo "[conflict-marker-lint] ⚠️ 沒有 origin/stage 可以比，也算不出空樹，這次沒有檢查。" >&2
+          echo "[conflict-marker-lint] ⚠️ 沒有 origin/${IB} 可以比，也算不出空樹，這次沒有檢查。" >&2
           exit 2
         }
         base_kind=tree

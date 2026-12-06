@@ -6,6 +6,8 @@
 #   2. 別條遠端分支上已經寫好、還沒合進來的版號要算進去（防撞號，源專案 v4.45.0）
 #   3. --minor（預設）／--patch／--major 三種升法；不認得的參數要擋
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1

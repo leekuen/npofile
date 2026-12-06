@@ -4,6 +4,8 @@
 # 驗證本身：UC=<別版腳本> 可換成故意弄壞的版本，應該有幾條變紅。
 # 沒測的：.githooks/pre-push 怎麼把推送範圍餵給這支腳本、結束碼 2 只警告放行——那是 hook 那邊的接線，測試跟著 hook 走。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 cd "$(dirname "$0")/.."
 REPO="$PWD"
 UC="${UC:-$REPO/scripts/unconfirmed-conditions.sh}"
@@ -95,6 +97,8 @@ run_case "口徑寫「待 prod 資料」→ 擋（口徑沒有這個例外）" 1
 
 echo "── 「待 prod 資料」例外：三個都有才放行 ──"
 run_case "待 prod 資料＋〈符合〉查不到＋回答日 → 過，並提醒推 prod 前重查" 0 "待 prod 資料（案主 2025-06-10 同意" 開發中 "$COND_HEAD
+| 條件甲（分母：未知） | 查不到：prod 沒有這個欄位的資料 | 查不到：同左 | 待 prod 資料 | 2025-06-10 |" ""
+INTEGRATION_BRANCH=prod run_case "整合分支＝prod（單段式）：合格的待 prod 資料也擋——推上去就是上線" 1 "整合分支就是正式站" 開發中 "$COND_HEAD
 | 條件甲（分母：未知） | 查不到：prod 沒有這個欄位的資料 | 查不到：同左 | 待 prod 資料 | 2025-06-10 |" ""
 run_case "待 prod 資料＋只有〈擋掉〉查不到＋回答日 → 過" 0 "待 prod 資料" 完成 "$COND_HEAD
 | 條件甲（分母：100 張） | 10 張 | 查不到：要看 prod 才知道 | 待 prod 資料 | 2025-06-10 |" ""

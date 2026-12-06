@@ -31,8 +31,8 @@ hook 附上的即時狀態只當「這段時間變了什麼」的參考。
 - **一 session 一工作區**：使用者可能同時開多條 session。開發前先 `make worktree n=<票號>`
   進自己的隔離工作區，**主目錄只做合流**（merge／push／盯部署），不在主目錄開發或 `checkout -b`
   ——同一棵工作樹被兩條 session 寫，會互相掃掉未提交的工作。收工 `make worktree-clean n=<票號>`。
-  票的 `depends` 有還沒進 stage 的票時，從它的分支開（`base=origin/<那條分支>`），不叫使用者等它上 stage
-  （做法與併 stage 前的檢查見 `tickets/README.md`〈相依的票〉）。
+  票的 `depends` 有還沒進 prod 的票時，從它的分支開（`base=origin/<那條分支>`），不叫使用者等它上 prod
+  （做法與併 prod 前的檢查見 `tickets/README.md`〈相依的票〉）。
 - **在別的工作樹做事，就要在那裡重跑一次簡報**：`scripts/agent-status.sh` 會 `cd` 到**自己所屬的 repo**，
   所以開場 hook 報的永遠是 session 根目錄那一棵。拿根目錄的簡報當另一棵樹的現況，會落後整合分支而不自知，
   一路做到合流才炸出票號或版號撞號。**換工作樹＝換現況，簡報要重跑。**
@@ -48,7 +48,7 @@ hook 附上的即時狀態只當「這段時間變了什麼」的參考。
 
 使用者希望在這些時機被提醒（回覆最後一句話，只提醒、不替他決定；同一條 session 同一種提醒只說一次）：
 
-- **一張票合進 stage 或上 prod 之後**：建議另開新的 session 做下一張——對話越長，之後每一步都越貴；票、分支、SPEC 都在 repo 裡，換 session 不會丟進度。
+- **一張票上 prod 之後**：建議另開新的 session 做下一張——對話越長，之後每一步都越貴；票、分支、SPEC 都在 repo 裡，換 session 不會丟進度。
 - **同一條 session 已做完第二張票，或對話被自動壓縮過**：建議另開，或打 `/compact`。
 - **接下來是例行工作**（合流、跑抓取、改文字、照定案的票實作）：可以在模型選單換成 Sonnet 或 Haiku，設計規則、找問題時再換回來。
 - **要確認好幾張票的條件時**：一次列完，請他一次回（例：「LK-18 全部同意、LK-21 同意」），不要分好幾輪問。
@@ -86,8 +86,8 @@ subagent 是獨立 context 的全新實例（「fresh eye」只有它做得到�
 
 ```
 make worktree n=TK-12      # 開隔離工作區（開發前必做；主目錄只做合流）
-make worktree n=TK-13 base=origin/feature/TK-12   # 票 depends 的票還沒進 stage：從它的分支開（tickets/README〈相依的票〉）
-python3 scripts/branch_tickets.py <分支> <票號…>   # 這條分支會帶上 stage 的提交，分屬哪幾張票（併 stage 前看有沒有別張票）
+make worktree n=TK-13 base=origin/feature/TK-12   # 票 depends 的票還沒進 prod：從它的分支開（tickets/README〈相依的票〉）
+python3 scripts/branch_tickets.py <分支> <票號…>   # 這條分支會帶上 prod 的提交，分屬哪幾張票（併 prod 前看有沒有別張票）
 make worktree-list         # 看有幾條 session 在跑、各自什麼狀態
 make worktree-clean n=…    # 收掉用完的（n=--merged 先預覽已合流的，照它印的指令加 --yes 才真的收）
 make ticket-handoff to=TK-12 t="TK-12 TK-14"   # 把票搬進開發工作區並領票（同一條線的多張票放同一棵）
@@ -95,10 +95,10 @@ make new-ticket t="短題" r="角色"   # 開新票（先 fetch 遠端再取號�
 make next-framework-version   # 框架版號取號（先問遠端；level=patch｜major）
 make check          # 框架一致性檢查（票務 lint＋框架工具自己的測試；專案檢查由 setup 補上）。輸出不要接管線
 make ticket-lint    # 只跑票務 lint 與框架工具測試
-make confirm-lint   # 合流前先查：票的〈條件確認〉〈數字口徑〉確認了沒（推 stage 才不會被擋）
+make confirm-lint   # 合流前先查：票的〈條件確認〉〈數字口徑〉確認了沒（推 prod 才不會被擋）
 make walkthrough-lint   # 合流前先查：票的走查紀錄（W 編號）交代齊了沒
-make confirm-lint-prod t="TK-12 TK-13"   # 上 prod 前查：這次上線的票在 origin/stage 上確認了沒
-make hooks          # 啟用 .githooks/（每個 clone 一次；之後開發分支 commit 會自動推，stage/prod 不推）
+make confirm-lint-prod t="TK-12 TK-13"   # 指名票號查：那幾張票在 origin/prod 上確認了沒（合流前一般用 make confirm-lint）
+make hooks          # 啟用 .githooks/（每個 clone 一次；之後開發分支 commit 會自動推，prod/stage 不推）
 ./scripts/agent-status.sh   # 入口簡報用的一次性狀態快照（換工作樹要在那一棵重跑）
 ```
 

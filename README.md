@@ -27,9 +27,9 @@ VibeCoding 常見的坑：agent 假設需求就動工、改 A 壞 B 沒人發現
 | **每次變更留痕** | 框架規則變更記 `docs/FRAMEWORK.md`（帶版號），功能變更記票與 SPEC |
 | **開場簡報**（hook 強制） | 每個新對話自動報告專案現況與平行現場，不用問「上次做到哪」 |
 | **票先問清楚再動工** | 票裡有〈逼問紀錄〉、〈條件確認〉（每條篩選條件符合幾筆、擋掉幾筆，要使用者點頭）、〈數字口徑〉（報表的數字怎麼算）、〈這次可能會弄壞什麼〉（W 編號，每一條都要交代驗過沒） |
-| **合流前、上線前的檢查** | `make confirm-lint`／`make walkthrough-lint` 查條件確認了沒、W 編號交代了沒；`make confirm-lint-prod` 上 prod 前再查一次 |
+| **合流前、上線前的檢查** | `make confirm-lint`／`make walkthrough-lint` 查條件確認了沒、W 編號交代了沒；`make confirm-lint-prod t=…` 指名票號在 origin/prod 上查 |
 | **檢查不會假綠** | 檢查輸出接 `\| tail` 這類管線會把失敗吞掉，hook 直接擋；框架自己的每一道閘門都有測試，且用突變測試（故意改壞看測試會不會紅）驗過 |
-| **選用的 git hooks** | `make hooks` 啟用：commit 前擋衝突標記、推 `stage`／`prod` 前跑本機關卡、開發分支 commit 後自動推（讓別條 session 取號時看得到） |
+| **選用的 git hooks** | `make hooks` 啟用：commit 前擋衝突標記、推 `prod` 前跑本機關卡、開發分支 commit 後自動推（讓別條 session 取號時看得到） |
 
 ## 內建的審查 agent（`.claude/agents/`）
 
@@ -43,7 +43,7 @@ skill 跑在主對話裡，看得見整段對話，也就會被前面下過的�
 | `qa-architect` | 測試覆蓋審查師（盤點法） | 同上，與 `breaker` 一起派 | 先回答「哪些 bug 類別完全沒被任何一層測試覆蓋」 |
 | `fresh-eye-ux-auditor` | Fresh-eye UX Auditor | 設計圖、畫面、文案定案前 | 用「第一次看到的人」的口吻寫一句他會怎麼想；只答好不好懂、會不會誤會 |
 | `skill-change-proofreader` | Skill 變更校對者 | 一批 skill／agent 改動要出貨前 | **整份**讀完、不准只看改的那幾行；只找矛盾、重複、可刪的，不提新規則 |
-| `adversarial-reviewer` | 提案審查師 | 提案、框架變更拿給使用者拍板前；落地後併 stage 前再審一次 | 拿每條結論去試著推翻，第 1 輪先看方向再逐條，每點都要指到檔案:行號或指令輸出 |
+| `adversarial-reviewer` | 提案審查師 | 提案、框架變更拿給使用者拍板前；落地後併 prod 前再審一次 | 拿每條結論去試著推翻，第 1 輪先看方向再逐條，每點都要指到檔案:行號或指令輸出 |
 
 用完覺得不夠好，直接說「幫我把這個 agent retro 一下然後優化它」：改的是那個檔案，並在檔頭留下改了什麼、為什麼。
 沒有 Claude Code 時，把檔案內文貼進派工 prompt 即可。
@@ -88,8 +88,8 @@ make worktree-clean n=TK-12         # 收工作區（先把 cache/ 搶救到 cac
 make ticket-handoff to=TK-12 t="TK-12 TK-14"   # 把票搬進開發工作區並領票
 python3 scripts/branch_tickets.py <分支> <票號…>  # 這條分支會帶上哪幾張別人的票
 make check                          # 跑所有檢查（= CI），輸出不要接管線
-make confirm-lint / walkthrough-lint   # 合流 stage 前
-make confirm-lint-prod t="TK-12"    # 上 prod 前
+make confirm-lint / walkthrough-lint   # 合流 prod 前
+make confirm-lint-prod t="TK-12"    # 指名票號查（origin/prod）
 make next-framework-version         # 框架版號取號（level=patch｜major）
 make hooks                          # 啟用選用的 git hooks（每個 clone 一次）
 make help                           # 列出所有指令
@@ -127,7 +127,7 @@ make help                           # 列出所有指令
    └─→ [framework] 框架入口：改協作框架本身（豁免票，必留決策紀錄）
 
 開發一律：make worktree n=<票號>（自己的隔離工作區）→ 實作 → make check → 走查
-          → 問過使用者 → 在主目錄合流 stage（同一次寫 SPEC）→ 實機驗收 → make worktree-clean
+          → 問過使用者 → 在主目錄合流 prod（同一次寫 SPEC）→ 實機驗收 → make worktree-clean
 ```
 
 pm 與 dev **能力相同**（都先開票、共用「分支與出貨流程」），差在使用者是誰與呈現方式。
@@ -163,7 +163,7 @@ pm 與 dev **能力相同**（都先開票、共用「分支與出貨流程」�
 4. 一 session 一工作區：開發前 `make worktree n=<票號>`，主目錄只做合流；
    提交指名到檔案、回退指名 commit（hook 強制）。
 5. 兩道確認閘：開票後問「現在開發嗎？」、綠燈後問「上實機嗎？」——授權單次有效，不跨票延續。
-6. 功能改了，`docs/SPEC.md` 在合流 `stage` 的同一次寫，否則合流不算完成；feature 分支與開票階段不動它。
+6. 功能改了，`docs/SPEC.md` 在合流 `prod` 的同一次寫，否則合流不算完成；feature 分支與開票階段不動它。
 7. 改到使用者看得到的東西：動畫面前先套 `ui-design`（hook 強制），檢查綠燈後照 `user-walkthrough` 走查；
    沒走成要講清楚「沒走的是／為什麼／誰該補走」。
 8. 框架變更豁免票，但必 bump 版號＋寫 `docs/FRAMEWORK.md` 決策紀錄。

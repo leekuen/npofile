@@ -59,16 +59,17 @@ description: 模板初始化精靈（首次使用引導）：把框架模板變�
 
 - 沒有 `.git` → 問是否 `git init`（建議做，框架的票務與留痕都靠版控）。
 - 問是否要設 remote；使用者沒有就跳過，不要催。
-- 分支：框架約定 `stage` 是整合分支、`prod` 是正式分支（`AGENTS.md`「分支與出貨流程」）。
-  新 repo 沒有 `stage` 就問是否把目前分支改名或另開一條；不要自己決定。
+- 分支：上游框架約定 `stage` 是整合分支、`prod` 是正式分支；整合分支名寫在 `scripts/framework-config.sh` 的
+  `INTEGRATION_BRANCH`（本專案 2026-12-06 起是 `prod`，單段式，見 `AGENTS.md`「分支與出貨流程」）。
+  新 repo 沒有整合分支就問是否把目前分支改名或另開一條；不要自己決定。
 - **問是否啟用 git hooks**（`make hooks`，每個 clone 跑一次）。用白話講清楚啟用後會多三件事，再讓使用者選：
   1. commit 前擋掉沒解乾淨的合併衝突標記；
-  2. 推 `stage`／`prod` 前先跑一輪本機檢查（票的走查交代、條件確認、衝突標記等），沒過會擋；
+  2. 推整合分支／`prod` 前先跑一輪本機檢查（票的走查交代、條件確認、衝突標記等），沒過會擋；
   3. **開發分支每次 commit 後自動推到遠端**（`stage`、`prod` 永遠不會自動推）——
      好處是別條 session、別的協作者取票號與版號時看得到你正在做的東西，不會撞號；
      代價是還沒做完的東西也會出現在遠端。沒有 remote 時這一項自動不做。
   使用者不想自動推 → 不跑 `make hooks`，並說明：這樣前兩項也不會有，推之前要自己跑 `make check`，
-  推 `stage` 前另外跑 `make confirm-lint` 與 `make walkthrough-lint`（`make check` 不查這兩項）。
+  推整合分支前另外跑 `make confirm-lint` 與 `make walkthrough-lint`（`make check` 不查這兩項）。
 
 ## 4. 收尾（缺一不算完成）
 

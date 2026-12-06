@@ -50,16 +50,35 @@ def git(*args, check=True):
     return r.stdout
 
 
+def integration_branch():
+    """整合分支：環境變數 INTEGRATION_BRANCH > scripts/framework-config.sh > 預設 stage（上游框架）。
+    設定檔的寫法是 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-prod}"（環境變數優先）或 INTEGRATION_BRANCH="prod"。"""
+    env = os.environ.get("INTEGRATION_BRANCH")
+    if env:
+        return env
+    cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "framework-config.sh")
+    try:
+        with open(cfg, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return "stage"
+    found = re.findall(r'^[ 	]*INTEGRATION_BRANCH="(?:\$\{INTEGRATION_BRANCH:-)?([A-Za-z0-9._/-]+)\}?"', text, re.M)
+    return found[-1] if found else "stage"
+
+
+IB = integration_branch()
+
+
 def stage_base():
-    """整合分支拿誰來比：有遠端就是 origin/stage；還沒設遠端（或還沒推過 stage）的專案退回本機的 stage。"""
+    """整合分支拿誰來比：有遠端就是 origin/<整合分支>；還沒設遠端（或還沒推過）的專案退回本機那一條。"""
     env = os.environ.get("STAGE_BASE")
     if env:
         return env
-    for ref, name in (("refs/remotes/origin/stage", "origin/stage"), ("refs/heads/stage", "stage")):
+    for ref, name in ((f"refs/remotes/origin/{IB}", f"origin/{IB}"), (f"refs/heads/{IB}", IB)):
         r = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "-q", ref], capture_output=True, text=True, encoding="utf-8")
         if r.returncode == 0:
             return name
-    return "origin/stage"   # 兩個都沒有：照原樣比下去，讓 git 的錯誤訊息講清楚缺哪一個
+    return f"origin/{IB}"   # 兩個都沒有：照原樣比下去，讓 git 的錯誤訊息講清楚缺哪一個
 
 
 STAGE = stage_base()
@@ -200,7 +219,7 @@ def main():
     if not own:
         print("  ⚠ 沒給自己的票號，沒辦法分辨哪些是別張票——請加上這條分支的票號重跑")
     if others:
-        print(f"  這條分支會一起帶上 {others}：合之前先確認那幾張是同一條線、已上 stage，還是要一起併。")
+        print(f"  這條分支會一起帶上 {others}：合之前先確認那幾張是同一條線、已上 {IB}，還是要一起併。")
     sys.exit(1 if others else 0)
 
 

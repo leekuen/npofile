@@ -15,7 +15,8 @@ TICKETS_DIR="${TICKETS_DIR:-$ROOT/tickets}"
 fail=0
 
 #: 整合分支：撞號比對與「本次改動到哪幾張票」共用同一個基準。
-INTEGRATION_FOR_DIFF="${TICKET_LINT_BASE:-origin/stage}"
+IB="${INTEGRATION_BRANCH:-stage}"   # 整合分支（設定檔；本專案 prod）
+INTEGRATION_FOR_DIFF="${TICKET_LINT_BASE:-origin/${IB}}"
 
 err() { echo "[ticket-lint] $1" >&2; fail=1; }
 warn() { echo "[ticket-lint][warn] $1" >&2; }  # 提醒不擋（協作軟規則）

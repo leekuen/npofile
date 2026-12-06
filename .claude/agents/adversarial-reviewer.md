@@ -1,6 +1,6 @@
 ---
 name: adversarial-reviewer
-description: 對抗審查。提案、框架變更、檢討拿給案主拍板之前，以及落地後、併 stage 之前對照已審的提案再審一次時使用：拿著每一條結論去試著推翻，要求指到檔案:行號或指令輸出。只讀不改。派工時 description 或 prompt 第一行以「對抗審查」開頭，並寫出被審檔的完整路徑；prompt 怎麼寫見 framework SKILL〈怎麼派對抗審查〉。要瀏覽器、要核對工具參數的審查，改派 general-purpose。
+description: 對抗審查。提案、框架變更、檢討拿給案主拍板之前，以及落地後、併 prod 之前對照已審的提案再審一次時使用：拿著每一條結論去試著推翻，要求指到檔案:行號或指令輸出。只讀不改。派工時 description 或 prompt 第一行以「對抗審查」開頭，並寫出被審檔的完整路徑；prompt 怎麼寫見 framework SKILL〈怎麼派對抗審查〉。要瀏覽器、要核對工具參數的審查，改派 general-purpose。
 tools: Read, Grep, Glob, Bash, WebFetch
 model: opus
 ---

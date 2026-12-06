@@ -88,38 +88,41 @@ migration-lint: ## 資料庫更新（migration）撞號：同一資料夾兩個�
 dup-lint: ## 抓版控裡的複製檔（同步工具或檔案總管產生的「檔名 2.副檔名」）
 	@bash scripts/dup-file-lint.sh
 
+# 整合分支（scripts/framework-config.sh 的 INTEGRATION_BRANCH；環境變數優先、沒設定＝stage）
+IB := $(shell bash -c '. scripts/framework-config.sh >/dev/null 2>&1; printf %s "$${INTEGRATION_BRANCH:-stage}"')
+
 walkthrough-lint: ## 合流前先查：每張票的走查紀錄（W 編號）交代齊了沒（ref="feature/TK-12 feature/TK-13" 可多條，不給＝目前這條）
 	@if git remote get-url origin >/dev/null 2>&1; then \
-	  git fetch -q origin stage 2>/dev/null || echo "[walkthrough-lint] ⚠️ git fetch 失敗，對的是本機舊的 origin/stage"; \
+	  git fetch -q origin $(IB) 2>/dev/null || echo "[walkthrough-lint] ⚠️ git fetch 失敗，對的是本機舊的 origin/$(IB)"; \
 	  python3 scripts/walkthrough_record_lint.py --ref $(if $(ref),$(ref),HEAD); \
 	else \
-	  echo "[walkthrough-lint] 沒有遠端：改跟本機的 stage 比（模板內補的）"; \
+	  echo "[walkthrough-lint] 沒有遠端：改跟本機的 $(IB) 比（模板內補的）"; \
 	  for r in $(if $(ref),$(ref),HEAD); do \
-	    b=$$(git merge-base stage "$$r") || { echo "[walkthrough-lint] ❌ 算不出 $$r 跟本機 stage 的共同祖先——沒有檢查"; exit 2; }; \
+	    b=$$(git merge-base $(IB) "$$r") || { echo "[walkthrough-lint] ❌ 算不出 $$r 跟本機 $(IB) 的共同祖先——沒有檢查"; exit 2; }; \
 	    python3 scripts/walkthrough_record_lint.py "$$b" "$$(git rev-parse "$$r")" || exit $$?; \
 	  done; \
 	fi
 
 confirm-lint: ## 合流前先查：每張票的〈條件確認〉〈數字口徑〉確認了沒（ref 用法同 walkthrough-lint）
 	@if git remote get-url origin >/dev/null 2>&1; then \
-	  git fetch -q origin stage 2>/dev/null || echo "[confirm-lint] ⚠️ git fetch 失敗，對的是本機舊的 origin/stage"; \
+	  git fetch -q origin $(IB) 2>/dev/null || echo "[confirm-lint] ⚠️ git fetch 失敗，對的是本機舊的 origin/$(IB)"; \
 	  bash scripts/unconfirmed-conditions.sh --stage-ref $(if $(ref),$(ref),HEAD); \
 	else \
-	  echo "[confirm-lint] 沒有遠端：改跟本機的 stage 比（模板內補的）"; \
+	  echo "[confirm-lint] 沒有遠端：改跟本機的 $(IB) 比（模板內補的）"; \
 	  for r in $(if $(ref),$(ref),HEAD); do \
-	    b=$$(git merge-base stage "$$r") || { echo "[confirm-lint] ❌ 算不出 $$r 跟本機 stage 的共同祖先——沒有檢查"; exit 2; }; \
+	    b=$$(git merge-base $(IB) "$$r") || { echo "[confirm-lint] ❌ 算不出 $$r 跟本機 $(IB) 的共同祖先——沒有檢查"; exit 2; }; \
 	    bash scripts/unconfirmed-conditions.sh --stage-range "$$b" "$$(git rev-parse "$$r")" || exit $$?; \
 	  done; \
 	fi
 
-confirm-lint-prod: ## 上 prod 前查：這次要上線的票〈條件確認〉〈數字口徑〉在 origin/stage 上確認了沒：make confirm-lint-prod t="TK-12 TK-13"
+confirm-lint-prod: ## 指名票號查〈條件確認〉〈數字口徑〉在 origin/<整合分支> 上確認了沒（兩段式上游的「上 prod 前查」；本專案整合分支就是 prod）：make confirm-lint-prod t="TK-12 TK-13"
 	@test -n "$(t)" || { echo "[confirm-lint-prod] 要指名票號：make confirm-lint-prod t=\"TK-12 TK-13\""; exit 2; }
-	@git remote get-url origin >/dev/null 2>&1 || { echo "[confirm-lint-prod] 沒有遠端：這項讀的是 origin/stage 上的票，沒有遠端就查不了——上 prod 前先設好遠端（模板內補的）"; exit 2; }
+	@git remote get-url origin >/dev/null 2>&1 || { echo "[confirm-lint-prod] 沒有遠端：這項讀的是 origin/$(IB) 上的票，沒有遠端就查不了——上 prod 前先設好遠端（模板內補的）"; exit 2; }
 	@bash scripts/unconfirmed-conditions.sh $(t)
 
 # ── 平行多 session：一 session 一工作區 ─────────────────────────────────
 
-worktree: ## 開隔離工作區：make worktree n=TK-12（開發一律在工作區，主目錄只做合流；相依的票還沒進 stage 加 base=origin/feature/TK-11）
+worktree: ## 開隔離工作區：make worktree n=TK-12（開發一律在工作區，主目錄只做合流；相依的票還沒進整合分支加 base=origin/feature/TK-11）
 	@bash scripts/new-worktree.sh "$(n)" $(if $(base),"$(base)",)
 
 worktree-list: ## 列出目前所有工作區與它們的狀態

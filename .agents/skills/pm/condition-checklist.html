@@ -7,8 +7,8 @@
 <!--
   條件確認清單範本（源專案 v5.5.0）。用法見 .agents/skills/pm/SKILL.md〈4b〉。
 
-  只改 <script> 開頭四個常數：TICKET（票號）、ALLOW_SKIP（開票時 true；推 stage 前與上 prod 前 false，那時不能再「先略過」）、
-  ALLOW_DEFER（只有推 stage 前那次 true；開票時與上 prod 前 false。true 時，標了 deferrable 的列多一個「等 prod 筆數再答」選項，源專案 v5.41.0）、ITEMS（每條一個物件）。
+  只改 <script> 開頭四個常數：TICKET（票號）、ALLOW_SKIP（開票時 true；推 prod 前 false，那時不能再「先略過」）、
+  ALLOW_DEFER（本專案單段式一律 false；上游兩段式只有推 stage 前那次 true。true 時，標了 deferrable 的列多一個「等 prod 筆數再答」選項，源專案 v5.41.0）、ITEMS（每條一個物件）。
   ITEMS 的欄位：
     title   用白話一句講這條規則（不要寫程式用語）
     scope   筆數的分母：哪一群資料、共幾筆（例：「prod 已審核的申請單，共 3707 筆」）
@@ -32,7 +32,7 @@
     2｜<條件前 20 字>｜不同意：<對方想怎麼改>
     3｜<條件前 20 字>｜先略過
     4｜<條件前 20 字>｜我看不懂
-    5｜<條件前 20 字>｜等 prod 筆數再答      （只有推 stage 前那次、只有標了 deferrable 的列；答這個要把狀態改「待 prod 資料」＋回答日）
+    5｜<條件前 20 字>｜等 prod 筆數再答      （只有推 prod 前那次、只有標了 deferrable 的列；答這個要把狀態改「待 prod 資料」＋回答日）
 -->
 </head>
 <body>
@@ -91,13 +91,13 @@
   // ── 只改這四個 ─────────────────────────────────────────────
   var TICKET = "AMY-00";
   var ALLOW_SKIP = true;
-  var ALLOW_DEFER = false;   // 只有推 stage 前那次 true
+  var ALLOW_DEFER = false;   // 只有推 prod 前那次 true
   var ITEMS = [
     { title: "（例）已審核的申請單，附件區至少有一份附件才會出現確認勾選",
       scope: "prod 已審核的申請單，共 3707 筆",
       match: "10 筆", blocked: "3697 筆",
       example: "（例）某張已審核的申請單附件區沒有附件，勾選格就不會出現" }
-    // 推 stage 前那次才會用到的寫法（ALLOW_DEFER = true）：
+    // 推 prod 前那次才會用到的寫法（ALLOW_DEFER = true）：
     // , { title: "…", scope: "…", match: "查不到：…", blocked: "查不到：…", example: "…",
     //     deferrable: true, deferWhy: "要先看到 prod 上有幾筆這種資料，才知道這條規則擋掉的人多不多" }
   ];

@@ -11,6 +11,8 @@
 #   ・整棵掃描只看追蹤檔案，從子資料夾跑也是掃整棵；不是 git 版本庫 → 結束碼 2。
 # 驗證本身：LINT=<別版 lint> 可換成「什麼都不擋」的版本，應有案例變紅。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 LINT_SRC="${LINT:-$SRC/scripts/conflict-marker-lint.sh}"
 # 從 git hook 裡被叫起來時，環境會帶著 GIT_DIR／GIT_WORK_TREE／GIT_INDEX_FILE，

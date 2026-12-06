@@ -4,6 +4,8 @@
 # 來歷：B 票疊在 A 票的分支上開發時，簡報只看「ahead N」，看不出 N 個提交裡有 A 的；
 # 合之前要看得到，才知道 A 是同一條線、已上 stage，還是要一起併。
 set -u
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 cd "$(dirname "$0")/.."
 SRC="$PWD/scripts/branch_tickets.py"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

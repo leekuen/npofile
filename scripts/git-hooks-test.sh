@@ -21,6 +21,8 @@
 #   ・hook 與檢查的輸出先收進檔案，案例沒過才印出來——免得全部通過時畫面上還看得到它們自己的 ⛔。
 #   ・鋪底用的 git 指令一律走 fx（不讓任何 hook 跑）；要測 hook 的那一步才用一般的 git。
 set -uo pipefail
+# 整合分支固定成上游的 stage（框架 v6.0.0）：這支測的是機制，沙盒用 stage 搭；不跟著本專案 scripts/framework-config.sh 的 INTEGRATION_BRANCH（prod）走。
+export INTEGRATION_BRANCH=stage
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 # 從 git hook 裡被叫起來時，環境會帶著 GIT_DIR／GIT_INDEX_FILE 這些，沙盒裡的 git 會全部打到真的版本庫。先清掉。
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
@@ -245,6 +247,29 @@ to_stage "$S_COK"
 code=$(pp)
 check "pre-push：推 stage、〈條件確認〉每一列都已確認 → 放行" 0 "$code"
 unsaid "pre-push：條件都已確認 → 沒有擋下的訊息" "⛔"
+
+# 單段式（框架 v6.0.0）：整合分支設成 prod 時，推 prod 就要查走查交代與條件確認；推 stage 只剩衝突標記
+ppib() { ( cd "$R" && INTEGRATION_BRANCH="$1" bash .githooks/pre-push origin "$O" <"$IN" >"$TMP/out" 2>&1 ); echo $?; }
+to_prod "$S_WBAD"
+code=$(ppib prod)
+check "pre-push（整合分支＝prod）：推 prod、票的 W 編號沒交代走查 → 擋" 1 "$code"
+said "pre-push（整合分支＝prod）：走查交代 → 講明是哪一道擋的" "[pre-push] ⛔ 有票的 W 編號沒交代走查"
+to_prod "$S_CBAD"
+code=$(ppib prod)
+check "pre-push（整合分支＝prod）：推 prod、〈條件確認〉有一列還沒確認 → 擋" 1 "$code"
+said "pre-push（整合分支＝prod）：條件確認 → 講明是哪一道擋的" "[pre-push] ⛔ 有票的〈條件確認〉或〈數字口徑〉還沒經案主確認"
+to_prod "$S_WOK"
+code=$(ppib prod)
+check "pre-push（整合分支＝prod）：推 prod、W 編號都交代了 → 放行" 0 "$code"
+to_stage "$S_WBAD"
+code=$(ppib prod)
+check "pre-push（整合分支＝prod）：推 stage、票的 W 沒交代 → 不是整合分支，這一道不查" 0 "$code"
+# 沒有環境變數時讀沙盒裡的 scripts/framework-config.sh
+printf 'INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-prod}"\n' > "$R/scripts/framework-config.sh"
+to_prod "$S_WBAD"
+code=$( ( cd "$R" && env -u INTEGRATION_BRANCH bash .githooks/pre-push origin "$O" <"$IN" >"$TMP/out" 2>&1 ); echo $? )
+check "pre-push：沒有環境變數 → 讀 framework-config.sh 的整合分支（prod），推 prod 時查走查交代 → 擋" 1 "$code"
+rm -f "$R/scripts/framework-config.sh"
 
 # 某一道檢查自己跑不起來 → 講明「這次沒有檢查」、放行（不因工具壞掉擋工作，也不把沒查說成查過）
 # stub <檔> <sh|py>：把沙盒裡的那支檢查換成「一跑就回結束碼 2」的替身

@@ -49,11 +49,11 @@ API 契約、資料模型、狀態機、遷移風險、權限邊界。規範來�
 - **先開自己的工作區（必須，源專案 v4.14.0）**：`make worktree n=<票號>`，之後所有編輯都在
   `.claude/worktrees/<票號>/` 裡做。**不在主目錄開發、不在主目錄 `checkout -b`**——主目錄可能有
   別條 session 未提交的工作，你的 git 寫入會把它掃走（源專案多次事故）。主目錄只做合流（merge／push／盯部署）。
-  腳本從最新 `origin/stage` 開 `feature/<票號>`（分支模型見 AGENTS.md / CONTRIBUTING.md）；收工 `make worktree-clean n=<票號>`。
-  **票的 `depends` 有還沒進 stage 的票 → `make worktree n=<票號> base=origin/feature/<那張票號>`，不要叫使用者等它先上 stage**
+  腳本從最新 `origin/prod` 開 `feature/<票號>`（分支模型見 AGENTS.md / CONTRIBUTING.md）；收工 `make worktree-clean n=<票號>`。
+  **票的 `depends` 有還沒進 prod 的票 → `make worktree n=<票號> base=origin/feature/<那張票號>`，不要叫使用者等它先上 prod**
   （找分支與判斷的步驟見 `tickets/README.md`〈相依的票〉；開工時才發現相依就把它補進 `depends`）。
-- **第一次推開發分支要帶 `-u`**：`git push -u origin feature/<票號>`。`make worktree` 開的分支刻意不追蹤 `stage`、沒有上游，
-  不帶參數的 `git push` 會被拒，而 git 建議的第一個寫法（推到 `HEAD:stage`）會直接推進整合分支（理由見 `scripts/new-worktree.sh` 註解）。
+- **第一次推開發分支要帶 `-u`**：`git push -u origin feature/<票號>`。`make worktree` 開的分支刻意不追蹤整合分支（`prod`）、沒有上游，
+  不帶參數的 `git push` 會被拒，而 git 建議的第一個寫法（推到 `HEAD:prod`）會直接推進整合分支＝直接上線（理由見 `scripts/new-worktree.sh` 註解）。
   啟用 `make hooks` 的 clone，commit 後會自動推並設好上游。
 - **提交訊息帶票號**（例：`feat: TK-12 訂單明細加備註欄`）；框架變更沒有票，寫工作區名稱 `FW-<短名>`。
   合流前的 `scripts/branch_tickets.py` 靠提交訊息認「這筆是哪張票的」，沒寫票號的只列成「（沒寫票號）」、認不出是誰的。
@@ -74,12 +74,11 @@ API 契約、資料模型、狀態機、遷移風險、權限邊界。規範來�
 - **交付本機成果**：照 AGENTS.md「分支與出貨流程」第 4 步，說「可以測了」的同一則訊息給齊怎麼打開、用哪個身分登入、
   你實際驗證過接得上的結果。驗證沒過就不要說可以測。
 - 疊在別張票上時，問之前先跑 `python3 scripts/branch_tickets.py <分支> <票號…>`，別張票照 `tickets/README.md`〈相依的票〉第 4 點處理。
-- **可實機測試時必停先問**是否上實機——**未獲本次同意不得 merge / push / 部署**；
+- **可以上線時必停先問**是否上線（推 `prod`＝上線，本機走查是最後一關）——**未獲本次同意不得 merge / push / 部署**；
   每張票單獨確認（兩道確認閘之二）。
-- 同意後、推 `stage` 前：先跑 `make walkthrough-lint`（每個 W 交代了沒）、`make confirm-lint`（〈條件確認〉〈數字口徑〉確認了沒），
-  輸出不要接管線。再**在主目錄**開 PR / merge `feature/*` → `stage`，**合流的同一次依票的開發備註寫 `docs/SPEC.md`**
-  （AGENTS.md「分支與出貨流程」第 6 步；合流沒帶 SPEC 更新＝這次合流未完成）→ 依專案部署方式上測試環境 → 真裝置驗證。
-  上 `prod` 前：`make confirm-lint-prod t="<票號…>"`。
+- 同意後、推 `prod` 前：先跑 `make walkthrough-lint`（每個 W 交代了沒）、`make confirm-lint`（〈條件確認〉〈數字口徑〉確認了沒），
+  輸出不要接管線。再**在主目錄**開 PR / merge `feature/*` → `prod`，**合流的同一次依票的開發備註寫 `docs/SPEC.md`**
+  （AGENTS.md「分支與出貨流程」第 6 步；合流沒帶 SPEC 更新＝這次合流未完成）→ 推上去自動上線 → 正式站驗證（換上新版了沒、那一頁打不打得開）。
 - 驗收通過後：票標 `完成`、「開發備註」寫實作決策與對應 commit、`docs/SPEC.md` 該功能狀態改成 ✅。
 - 回報使用者：做了什麼、驗證結果、各介面同步狀況。
 - **收尾要盤點，不准只講「沒有東西要收」**（源專案 v4.28.0）：`make worktree-list` 看工作區，再逐項看 dev server、
