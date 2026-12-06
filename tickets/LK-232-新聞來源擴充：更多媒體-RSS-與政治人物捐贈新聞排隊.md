@@ -1,7 +1,7 @@
 ---
 id: LK-232
 title: 新聞來源擴充：更多媒體 RSS 與政治人物捐贈新聞排隊
-status: 開發中
+status: 完成
 roles: [訪客, 管理員]
 owner: claude-cc-LK-232
 depends: []
@@ -80,4 +80,8 @@ updated: 2026-12-06
 - 走查（HTTP 腳本）W1 組織頁「近期新聞」：本機跑完 fetch_news 後 `GET /api/orgs/<統編>` 200，news 列出新抓的中央社新聞；舊兩家照舊。
 - 走查（HTTP 腳本）W2 fetch_news：本機真 RSS 跑兩次（試跑＋寫入）都「16／16 份 RSS」、約 30 秒；一份讀不到不影響其他份沿用 `test_all_feeds_failing_is_an_error` 與既有逐份 try。
 - 走查（HTTP 腳本）W3 extract_news_gifts：本機沒有金鑰只報「待整理 2 則…這次不讀」正常結束；有 reader 的流程由 test_gifts `CommandTest.test_with_reader` 涵蓋，上 prod 後再實跑一次。
-PROD_RESULT
+- 上 prod（2026-12-06，d780ae3，隨 207b3f0 自動更新上線）：上線前 prod 近期新聞 97 則（中央社 16、自由時報 81）、新聞捐贈 0 筆、待整理 2 則。
+  上線後 `fetch_news`：16／16 份 RSS 讀到 443 則、比到 14 則（都已收過，新增 0）、待整理新增 0（當下 2 則提到組織的已在待整理裡）。
+  `extract_news_gifts`（在 scheduler 容器跑，金鑰只設在那裡；backend 容器沒有）：讀 2 則、讀失敗 0、留下 0 筆——童子賢是個人且不在名冊。上線後近期新聞 97 則、新聞捐贈 0 筆、待整理 0 則。
+  增量要靠之後每小時讀（自由時報 all 不再漏一半）與政治人物排隊路徑累積；名冊目前 1,054 人只含當選人，LK-231 擴大後政治人物新聞才對得到更多人。
+- 走查（HTTP 腳本）W2 prod fetch_news：16／16 份 RSS、無錯誤；W3 prod extract_news_gifts 正常結束。
