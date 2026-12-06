@@ -58,7 +58,8 @@ class CandidateTests(unittest.TestCase):
         """LK-219：基金會聯絡人用學校或機關信箱，網域是上層單位的，不推網址。"""
         spec = next(x for x in W.LISTS if x.key == "moe_edu")
         rows = [{"基金會名稱": "財團法人中華太極館", "聯絡人電子郵件": "a@mail.cpu.edu.tw"},
-                {"基金會名稱": "財團法人青年和平團", "聯絡人電子郵件": "b@ntuh.gov.tw"}]
+                {"基金會名稱": "財團法人青年和平團", "聯絡人電子郵件": "b@ntuh.gov.tw"},
+                {"基金會名稱": "財團法人中華太極館", "聯絡人電子郵件": "c@ms43.hinet.net"}]
         self.assertEqual(list(W.list_candidates(spec, rows, self.m, self.known)), [])
         rows = [{"基金會名稱": "財團法人中華太極館", "聯絡人電子郵件": "c@cref.org.tw"}]
         self.assertEqual([c.website for c in W.list_candidates(spec, rows, self.m, self.known)], ["https://cref.org.tw/"])
@@ -68,6 +69,8 @@ class CandidateTests(unittest.TestCase):
 
         head = (Path(W.__file__).parent / "data" / "sic_168969.csv").read_text(encoding="utf-8").splitlines()[0]
         self.assertEqual(head, "組織名稱,組織類型,統一編號,官方網站,電子信箱網域")
+        head = (Path(W.__file__).parent / "data" / "nstc_7612.csv").read_text(encoding="utf-8").splitlines()[0]
+        self.assertEqual(head, "標題,連結網址")  # LK-219：只留名稱與網址
 
 
 NOSLEEP = {"sleep": lambda s: None}

@@ -18,7 +18,8 @@ LK-219 加的（專補沒官網的財團法人；盤點見票的開發備註）�
 - 教育部「教育基金會資訊網」：基金會上傳年度清冊時選「公開在官網」會自己填官網網址。每家只查最近一年的一份明細
   （平台每個請求要隔 3 秒，連續 429 就停，同 LK-110）；沒填的不猜
 - 教育部 主管教育財團法人基本資料（117679）：沒有網址欄，用聯絡人信箱的網域（只留網域，不存信箱）
-- 國科會 主管財團法人資訊（7612）、國家通訊傳播委員會 監督之財團法人（99061，有統編）、
+- 國科會 主管財團法人資訊（7612；主機的 TLS 太舊，程式常連不上，用 data/nstc_7612.csv 快照，2026-12-06 取得，
+  只留名稱與網址）、國家通訊傳播委員會 監督之財團法人（99061，有統編）、
   臺中市 全國性身心障礙福利基金會（84089）、臺北市 兒少安置機構（129113）、僑委會 海外信用保證基金（108772）
 - 信箱推網址時，.gov.tw／.edu.tw 的信箱是上層機關或學校的，不推（基金會掛在學校底下的官網要名冊明寫才收）
 
@@ -99,7 +100,7 @@ LISTS = (
              name_col="基金會名稱", email_col="聯絡人電子郵件"),
     OpenList("nstc", "國家科學及技術委員會 主管財團法人資訊", "https://data.gov.tw/dataset/7612",
              "https://mas.nstc.gov.tw/OPENDATA/GetFile?format=csv&serialno=47&fileodr=0",
-             name_col="標題", web_col="連結網址"),
+             name_col="標題", web_col="連結網址", snapshot="nstc_7612.csv"),
     OpenList("ncc", "國家通訊傳播委員會 監督之財團法人基本資料", "https://data.gov.tw/dataset/99061",
              "https://api.ncc.gov.tw/uploaddowndoc?file=datagov/1407628355192229888.csv&filedisplay=foundation.csv&flag=doc",
              name_col="財團法人名稱", web_col="官方網址", ubn_col="財團法人統一編號"),
@@ -163,7 +164,8 @@ def web_from_text(text: str) -> str:
 
 
 # 政府機關、學校的信箱：基金會的聯絡人用上層機關或學校的信箱，網域不是基金會的（LK-219）
-PARENT_MAIL_RE = re.compile(r"(?:^|\.)(?:gov|edu)\.tw$")
+# HiNet 的 msNN.hinet.net 是個人信箱主機，也不是組織網域
+PARENT_MAIL_RE = re.compile(r"(?:^|\.)(?:gov\.tw|edu\.tw|hinet\.net)$")
 
 
 def row_domain(spec: OpenList, r: dict[str, str]) -> str:
