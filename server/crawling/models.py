@@ -166,6 +166,10 @@ class CrawlRequest(models.Model):
     started_at = models.DateTimeField("開始時間", null=True, blank=True)
     finished_at = models.DateTimeField("結束時間", null=True, blank=True)
     output = models.TextField("執行紀錄", blank=True)
+    # 單一組織（LK-224）：申請收錄核准後排入，只跑這個統編的官網抓取與待審核重新對組織，
+    # 不跑全站的清舊資料與重算，幾分鐘內結束、不延後部署
+    ubn = models.CharField("只跑這個統編", max_length=8, blank=True, default="",
+                           help_text="空白＝完整爬取；有填＝只對這個組織跑官網抓取與待審核重新對組織。")
 
     class Meta:
         verbose_name = "完整爬取請求"
@@ -173,7 +177,7 @@ class CrawlRequest(models.Model):
         ordering = ["-requested_at"]
 
     def __str__(self):
-        return f"完整爬取 #{self.pk}"
+        return f"單一組織抓取 #{self.pk}（{self.ubn}）" if self.ubn else f"完整爬取 #{self.pk}"
 
 
 class ReportReadAttempt(models.Model):

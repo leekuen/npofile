@@ -13,6 +13,13 @@ test("組織頁：8 碼統編要問後端，其他格式直接 404", () => {
   assert.equal(pageTarget("/orgs/%E0%A4%A")?.malformed, true); // 解不開的編碼也不會丟例外
 });
 
+test("/orgs/apply 是申請收錄須知，不是格式錯的統編（LK-220）", () => {
+  assert.equal(pageTarget("/orgs/apply"), null);
+  assert.equal(pageTarget("/orgs/apply/"), null);
+  assert.equal(pageTarget("/orgs/apply/new"), null); // LK-221 的申請表
+  assert.equal(pageTarget("/orgs/applyx")?.malformed, true);
+});
+
 test("組織頁底下的其他網址不管（分享圖、小卡、Markdown）", () => {
   for (const p of ["/orgs/52628812/share.png", "/orgs/52628812/summary.md", "/orgs/52628812/kit", "/orgs", "/"]) {
     assert.equal(pageTarget(p), null, p);
@@ -23,6 +30,13 @@ test("捐款企業頁只管數字編號，/donors/submit 等固定頁照舊", ()
   assert.deepEqual(pageTarget("/donors/123"), { kind: "donor", id: "123", malformed: false });
   assert.equal(pageTarget("/donors/submit"), null);
   assert.equal(pageTarget("/donors"), null);
+});
+
+test("政治人物頁（LK-227）：數字編號問後端，其他格式直接 404", () => {
+  assert.deepEqual(pageTarget("/politicians/12"), { kind: "politician", id: "12", malformed: false });
+  assert.equal(pageTarget("/politicians/abc")?.malformed, true);
+  assert.equal(existsPath({ kind: "politician", id: "12", malformed: false }), "/api/politicians/12");
+  assert.equal(missingPath("politician"), "/missing/politician");
 });
 
 test("後端查詢與改送的網址", () => {

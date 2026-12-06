@@ -15,7 +15,8 @@ USER_AGENT = "NPOFile-crawler/0.1 (public-data transparency project)"
 # 這些主機有部分機器只接受 TLS 1.2 的 RSA 金鑰交換（例 AES256-GCM-SHA384），
 # Python 預設的加密方式清單沒有它，連線時好時壞（SSLV3_ALERT_HANDSHAKE_FAILURE）。
 # 只對清單上的主機多開這兩種，憑證照樣驗證；其他網站維持預設。（LK-128）
-LEGACY_TLS_HOSTS = frozenset({"mopsov.twse.com.tw"})
+# 立法院開放資料（LK-227）：伺服器還要舊式重新協商（unsafe legacy renegotiation），一般連線會被 OpenSSL 3 拒絕
+LEGACY_TLS_HOSTS = frozenset({"mopsov.twse.com.tw", "data.ly.gov.tw"})
 LEGACY_TLS_CIPHERS = "AES256-GCM-SHA384:AES128-GCM-SHA256"
 
 # 一個回應最多讀多少位元組（LK-155）：超過就中止，不整個讀進記憶體。
@@ -30,6 +31,7 @@ def legacy_tls_context() -> ssl.SSLContext:
     # 憑證庫跟 httpx 預設一樣用 certifi（系統憑證庫在 Windows 上驗不過觀測站的憑證鏈）
     ctx = ssl.create_default_context(cafile=certifi.where())
     ctx.set_ciphers(f"DEFAULT:{LEGACY_TLS_CIPHERS}")
+    ctx.options |= ssl.OP_LEGACY_SERVER_CONNECT
     return ctx
 
 

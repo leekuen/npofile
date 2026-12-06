@@ -61,6 +61,7 @@ class NewsGift(models.Model):
 
     自成一類，不併進捐款金額（Donation）。只存事實與原文連結、媒體名稱，不存新聞內文。
     捐款方要對得到企業名冊（捐款人裡的企業、團體）或站上組織，受贈方要對得到站上組織；個人捐款不收。
+    例外（LK-227）：捐款方是政治人物名冊上的人，而且新聞以公職或參選人身分寫他，對到 politician。
     """
 
     organization = models.ForeignKey(
@@ -75,6 +76,10 @@ class NewsGift(models.Model):
     donor_org = models.ForeignKey(
         Organization, on_delete=models.CASCADE, null=True, blank=True, related_name="news_gifts_given",
         verbose_name="對到的組織（捐款方）",
+    )
+    politician = models.ForeignKey(
+        "politicians.Politician", on_delete=models.CASCADE, null=True, blank=True, related_name="news_gifts",
+        verbose_name="對到的政治人物（捐款方）",
     )
     amount = models.BigIntegerField("金額（元）", null=True, blank=True)
     amount_text = models.CharField("金額原文", max_length=40, blank=True)
@@ -94,7 +99,10 @@ class NewsGift(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["url", "organization", "donor_name"], name="newsgift_unique_url_org_donor"),
             models.CheckConstraint(
-                condition=models.Q(donor__isnull=False) | models.Q(donor_org__isnull=False), name="newsgift_donor_matched"
+                condition=models.Q(donor__isnull=False)
+                | models.Q(donor_org__isnull=False)
+                | models.Q(politician__isnull=False),
+                name="newsgift_donor_matched",
             ),
         ]
 

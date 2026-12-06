@@ -6,7 +6,7 @@
 // 試過讓全站找不到頁依請求標頭換字：那頁是預先產好的靜態頁，<Suspense> 裡的部分不會補送，行不通。
 // 這支只放純邏輯（不 import next），給 node --test 測。
 
-export type MissingKind = "org" | "donor";
+export type MissingKind = "org" | "donor" | "politician";
 
 export interface PageTarget {
   kind: MissingKind;
@@ -15,9 +15,13 @@ export interface PageTarget {
   malformed: boolean;
 }
 
+/** /orgs/ 底下不是組織頁的固定頁面（LK-220 申請收錄須知）：照常交給頁面，不能當成格式錯的統編回 404 */
+const ORG_FIXED_PAGES = new Set(["apply"]);
+
 /** 看網址是不是要先查有沒有這一筆的頁面；其他網址回 null（照常處理） */
 export function pageTarget(pathname: string): PageTarget | null {
   let m = /^\/orgs\/([^/]+)\/?$/.exec(pathname);
+  if (m && ORG_FIXED_PAGES.has(m[1])) return null;
   if (m) {
     const id = safeDecode(m[1]);
     return { kind: "org", id, malformed: !/^\d{8}$/.test(id) };
@@ -25,6 +29,12 @@ export function pageTarget(pathname: string): PageTarget | null {
   // /donors/ 底下還有 /donors/submit 等固定頁面，只管數字編號（非數字的照舊交給頁面）
   m = /^\/donors\/(\d+)\/?$/.exec(pathname);
   if (m) return { kind: "donor", id: m[1], malformed: false };
+  // 政治人物頁（LK-227）：沒有公開捐款紀錄、被隱藏的人後端也回 404
+  m = /^\/politicians\/([^/]+)\/?$/.exec(pathname);
+  if (m) {
+    const id = safeDecode(m[1]);
+    return { kind: "politician", id, malformed: !/^\d+$/.test(id) };
+  }
   return null;
 }
 
@@ -38,6 +48,7 @@ function safeDecode(s: string) {
 
 /** 後端查詢網址：有 204、沒有 404 */
 export function existsPath(t: PageTarget) {
+  if (t.kind === "politician") return `/api/politicians/${t.id}`; // 頁面本身就小，不另開 exists
   return t.kind === "org" ? `/api/orgs/${t.id}/exists` : `/api/donors/${t.id}/exists`;
 }
 

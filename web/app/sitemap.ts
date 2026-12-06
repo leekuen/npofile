@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 
-import { getPressIndex, getSitemapDonors, getSitemapOrgs, getTaxonomy, getTopics } from "@/lib/server-api";
+import { getPressIndex, getSitemapDonors, getSitemapOrgs, getSitemapPoliticians, getTaxonomy, getTopics } from "@/lib/server-api";
 import { absoluteUrl } from "@/lib/site";
 import { topicPath } from "@/lib/topics";
 
@@ -9,7 +9,7 @@ import { topicPath } from "@/lib/topics";
 // LK-165 再加主題落地頁（內容夠厚的領域×縣市約 50 頁、年度募款排行 5 頁）。
 // 全部加起來約 8 千個，一個檔就放得下（上限 5 萬）。
 // 建置時後端還沒起來，所以每次請求才去讀（connection）；後端哪一段讀不到就略過那一段，不回 500。
-const STATIC_PAGES = ["/", "/about", "/data", "/penalty-levels", "/diamond", "/donors", "/for-orgs", "/privacy", "/terms", "/developers"];
+const STATIC_PAGES = ["/", "/about", "/data", "/penalty-levels", "/diamond", "/donors", "/for-orgs", "/orgs/apply", "/privacy", "/terms", "/developers"];
 
 async function safe<T>(load: () => Promise<T>, fallback: T): Promise<T> {
   try {
@@ -21,12 +21,13 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<T> {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
-  const [orgs, donors, taxonomy, topics, press] = await Promise.all([
+  const [orgs, donors, taxonomy, topics, press, politicians] = await Promise.all([
     safe(getSitemapOrgs, []),
     safe(getSitemapDonors, []),
     safe(getTaxonomy, null),
     safe(getTopics, null),
     safe(getPressIndex, null),
+    safe(getSitemapPoliticians, []), // LK-227
   ]);
   const topicPaths = (topics?.topics ?? []).map((t) => topicPath(t.field, t.city)).filter((p): p is string => p !== null);
   const categoryCodes = taxonomy
@@ -51,5 +52,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: absoluteUrl(`/donors/${d.id}`),
       ...(d.last_donated_on ? { lastModified: d.last_donated_on } : {}),
     })),
+    ...politicians.map((p) => ({ url: absoluteUrl(`/politicians/${p.id}`) })),
   ];
 }
