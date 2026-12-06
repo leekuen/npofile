@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('orgs', '0059_lk224_alias_former_name'),
+        ('orgs', '0060_lk240_registry_group_type_county'),
     ]
 
     operations = [
