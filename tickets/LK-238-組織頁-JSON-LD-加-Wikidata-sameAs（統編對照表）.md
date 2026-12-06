@@ -1,7 +1,7 @@
 ---
 id: LK-238
 title: 組織頁 JSON-LD 加 Wikidata sameAs（統編對照表）
-status: 開發中
+status: 完成
 roles: [公眾/捐款人, AI 助理]
 owner: claude-cc-LK-238
 depends: []
@@ -92,3 +92,6 @@ updated: 2026-12-06
 走查（HTML 檢查）W3 排程：`deploy/crontab` 與 `docker/crontab`（正式站容器實際用這份）各只新增一行每週三 04:30 的 wikidata 工作，其他時間表逐行不變（rebase 後 prod 新加的 add_recipient_orgs 保留）；斷線與回 0 筆時既有對照不動由 `orgs.tests.test_wikidata.CommandTests` 驗。
   schema.org validator：JSON-LD 結構與改前相同、只多一個 sameAs 網址，未另跑線上驗證工具；上線後對正式站補跑 Google 結構化資料測試。
 - Wikidata：整張票只讀（SPARQL GET），零寫入。
+- 上線（2026-12-06）：prod `7709e451`，23:56 自動更新完成；migration 0061 已套用。正式站跑 `sync_wikidata` 一次：寫入 27 個組織、清掉 0 個。
+  驗證：`/orgs/94800552` JSON-LD `sameAs`＝官網＋`https://www.wikidata.org/wiki/Q717899`；`/api/orgs/94800552` 帶 `wikidata_qid`；沒對照的 04124664 `sameAs` 只有官網；`/orgs/12345670` 仍 404。
+  Google 結構化資料線上測試未跑（需瀏覽器手動操作），JSON-LD 結構與改前相同、只多一個網址。
