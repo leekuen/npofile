@@ -18,4 +18,8 @@ urlpatterns = [
     path("orgs/<str:ubn>/submissions", views.org_submission, name="org-submission"),
     path("orgs/<str:ubn>/claim", views.org_claim, name="org-claim"),
     path("orgs/<str:ubn>/claim/verify", views.org_claim_verify, name="org-claim-verify"),
+    path("org-applications", views.org_application_create, name="org-application-create"),
+    path("org-applications/precheck", views.org_application_precheck, name="org-application-precheck"),
+    path("org-applications/<int:pk>/resend", views.org_application_resend, name="org-application-resend"),
+    path("org-applications/<int:pk>/verify", views.org_application_verify, name="org-application-verify"),
 ]
