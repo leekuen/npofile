@@ -30,7 +30,7 @@ class Command(BaseCommand):
         stats = services.store([*legislators, *former, *candidates, *local])
         self.stdout.write(
             f"立委 {stats['legislator']}、縣市長 {stats['mayor']}、議員 {stats['councilor']}、"
-            f"鄉鎮市長 {stats['township']}、原住民區長 {stats['district']}；"
+            f"鄉鎮市長 {stats['township']}、原住民區長 {stats['district']}、鄉鎮市民代表 {stats['delegate']}、村里長 {stats['village']}；"
             f"現任 {stats['current']}、前任 {stats['former']}、參選人 {stats['candidate']}；"
             f"新增 {stats['created']}、更新 {stats['updated']}（其中政治獻金申報建檔轉入 {stats['from_funds_merged']}）、"
             f"不在名冊上 {stats['left']}"

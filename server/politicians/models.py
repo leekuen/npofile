@@ -16,6 +16,8 @@ class Politician(models.Model):
         COUNCILOR = "councilor", "議員"
         TOWNSHIP = "township", "鄉鎮市長"  # LK-231
         DISTRICT = "district", "原住民區長"  # LK-231 直轄市山地原住民區長
+        VILLAGE = "village", "村里長"  # LK-241
+        DELEGATE = "delegate", "鄉鎮市民代表"  # LK-241 含直轄市山地原住民區民代表
         # LK-226：政治獻金申報人不在名冊上、選的又不是名冊上的身分（總統、民代、村里長）
         OTHER = "other", "其他參選人"
 
@@ -71,6 +73,12 @@ class Politician(models.Model):
         elif self.role in (self.Role.TOWNSHIP, self.Role.DISTRICT):
             county = pc.Person(self.name, self.role, self.area, "", "", "").county
             base = f"{self.area.removeprefix(county)}長"
+        elif self.role == self.Role.VILLAGE:  # LK-241「松山區莊敬里長」
+            p = pc.Person(self.name, self.role, self.area, "", "", "")
+            base = f"{p.town}{p.place}長" if p.place else "村里長"
+        elif self.role == self.Role.DELEGATE:  # LK-241「宜蘭市民代表」「烏來區民代表」
+            town = pc.Person(self.name, self.role, self.area, "", "", "").place
+            base = f"{town}民代表" if town else "鄉鎮市民代表"
         else:
             base = f"{self.area}議員"
         if self.standing == self.Standing.FORMER:

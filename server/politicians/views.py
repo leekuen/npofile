@@ -27,7 +27,8 @@ def with_records():
 
 
 ROLE_ORDER = {Politician.Role.LEGISLATOR: 0, Politician.Role.MAYOR: 1, Politician.Role.COUNCILOR: 2,
-              Politician.Role.TOWNSHIP: 3, Politician.Role.DISTRICT: 4, Politician.Role.OTHER: 5}
+              Politician.Role.TOWNSHIP: 3, Politician.Role.DISTRICT: 4, Politician.Role.DELEGATE: 5,
+              Politician.Role.VILLAGE: 6, Politician.Role.OTHER: 7}
 STANDING_ORDER = {Politician.Standing.CURRENT: 0, Politician.Standing.FORMER: 1, Politician.Standing.CANDIDATE: 2}
 
 
