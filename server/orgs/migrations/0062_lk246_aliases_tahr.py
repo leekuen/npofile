@@ -50,6 +50,6 @@ def forward(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("orgs", "0060_lk240_registry_group_type_county")]
+    dependencies = [("orgs", "0061_lk238_org_wikidata_qid")]
 
     operations = [migrations.RunPython(forward, migrations.RunPython.noop)]
