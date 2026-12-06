@@ -506,6 +506,16 @@ export interface PoliticianListRow extends PoliticianRef {
   fund_count: number;
 }
 
+/** 跟著政治人物一起捐（LK-235）：政治人物捐過、本站有資料、營運中的組織；後端已依捐過的人數排好 */
+export interface PoliticianOrg {
+  ubn: string;
+  name: string;
+  city: string;
+  disclosure_level: number;
+  gift_count: number;
+  politicians: PoliticianRef[];
+}
+
 export interface PoliticianDetail extends PoliticianRef {
   term: string;
   in_office: boolean;

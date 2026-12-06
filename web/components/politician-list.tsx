@@ -2,10 +2,11 @@ import Link from "next/link";
 
 import { formatNumber } from "@/lib/format";
 import { inPartyGroup, type PartyGroup, partyGroups } from "@/lib/party";
-import { ApiUnavailableError, listPoliticians } from "@/lib/server-api";
+import { ApiUnavailableError, listPoliticianOrgs, listPoliticians } from "@/lib/server-api";
 import type { PoliticianListRow } from "@/lib/types";
 
 import { HeroSearch } from "./page-hero";
+import { pickOrgs, PoliticianOrgs } from "./politician-orgs";
 import { PartyTag } from "./party-tag";
 import { EmptyState, ErrorBox, Skeleton, TextLink } from "./ui";
 
@@ -120,9 +121,12 @@ export async function PoliticianList({ searchParams }: { searchParams: Promise<S
     .map((g) => ({ ...g, count: rows.filter((p) => inPartyGroup(p.party, g.key, groups)).length }))
     .filter((g) => g.count > 0 || g.key === party);
   const shown = party ? rows.filter((p) => inPartyGroup(p.party, party, groups)) : rows;
+  // LK-235：跟著政治人物一起捐——查名字時不出現（那時是在找某個人）；讀不到就整段不出現，不擋列表
+  const orgs = q ? [] : pickOrgs(await listPoliticianOrgs().catch(() => []), party, groups);
   return (
     <section aria-label="政治人物列表" className="space-y-4">
       {groups.length > 1 && <PartySwitch groups={counted} total={rows.length} q={q} current={party} />}
+      <PoliticianOrgs orgs={orgs} party={party} />
       <p className="text-sm text-ink-700">
         {party ? `${party}共` : "共"} <strong className="tabular-nums">{formatNumber(shown.length)}</strong> 位
       </p>
