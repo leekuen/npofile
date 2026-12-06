@@ -4,7 +4,9 @@
 去掉法人字樣後完全相同、只有一個組織叫這個名字、名稱不是太常見）。都對不到照樣存，前台不連組織頁。
 
 對政治人物：申報人姓名＋選舉名稱推得出的身分＋下載網址上的縣市，對 LK-227 名冊。
-對不到（落選、卸任、選的是總統或鄉鎮市長等）就在名冊表建一筆 in_office=False、from_funds=True 的人，
+LK-231 起名冊含鄉鎮市長、區長、前一屆當選人與最近一次的落選人：先找同一場選舉（屆別或選舉年）的那一筆，
+再連到同一個人（同名、同身分、同縣市）最新的那筆（現任＞前任＞參選人）。
+對不到（更早的落選人、選的是總統或民代等）就在名冊表建一筆 in_office=False、from_funds=True 的人，
 讓不在名冊上的參選人也有頁面（條件確認第 3 條：照樣具名公開）。
 每次同步完都重對一次（relink）：名冊後來有了這個人、或站上後來有了這個組織，舊紀錄也會接上。
 """
@@ -66,9 +68,27 @@ def election_term(election: str) -> str:
     return m.group(1) if m else ""
 
 
+def roster_term(election: str) -> str:
+    """選舉名稱 → 名冊上的屆別欄：立委是屆別（「113年立法委員選舉」→「11」、「第10屆…補選」→「10」），其他是民國年。"""
+    e = _fold(election)
+    if pf.role_of(e) == pf.LEGISLATOR:
+        m = re.match(r"(\d{2,3})年", e)
+        if m:
+            term = pf.LEGISLATOR_TERM.get(int(m.group(1)))
+            return str(term) if term else ""
+        m = re.match(r"第(\d+)屆", e)
+        return m.group(1) if m else ""
+    m = re.match(r"(\d{2,3})年", e)
+    return m.group(1) if m else ""
+
+
+def _person(p: Politician) -> pc.Person:
+    return pc.Person(p.name, p.role, p.area, p.party, p.term, p.source_url, p.standing)
+
+
 def _county(p: Politician) -> str:
-    if p.role == Politician.Role.LEGISLATOR and not p.from_funds:
-        return _fold(pc.Person(p.name, p.role, p.area, p.party, p.term, p.source_url).county)
+    if not p.from_funds:
+        return _fold(_person(p).county)
     return _fold(p.area)
 
 
@@ -105,21 +125,45 @@ class PoliticianIndex:
         self.candidates += 1
         return p
 
+    def _latest(self, p: Politician) -> Politician:
+        """同一個人（同名、同身分、同縣市）在名冊上的好幾屆，連到最新的那筆：現任＞前任＞參選人（LK-231）。"""
+        rows = [q for q in self.by_name.get(p.name, []) if not q.from_funds and q.in_office
+                and _person(q).same_person_key == _person(p).same_person_key]
+        if not rows:
+            return p
+        pk, _ = pc.best((q.pk, _person(q)) for q in rows)
+        return next(q for q in rows if q.pk == pk)
+
+    @staticmethod
+    def _one(pool: list[Politician], county: str) -> Politician | None:
+        """同名同身分有兩位以上時要縣市對得上；同一個人的不同屆算一位。"""
+        local = [p for p in pool if county and _county(p) == county]
+        people = {_person(p).same_person_key for p in local}
+        if len(people) == 1:
+            return local[0]
+        if not local and len({_person(p).same_person_key for p in pool}) == 1 and not _county(pool[0]):
+            return pool[0]  # 不分區、原住民立委名冊上沒有縣市
+        return None
+
     def match(self, name: str, election: str, area: str, source_url: str) -> Politician:
         role, county = pf.role_of(election), _fold(area)
         same = [p for p in self.by_name.get(name, []) if p.role == role]
         roster = [p for p in same if not p.from_funds]
-        # 名冊上的人優先、在任的優先；同名同身分有兩位以上時要縣市對得上
-        for pool in ([p for p in roster if p.in_office], roster):
-            local = [p for p in pool if county and _county(p) == county]
-            if len(local) == 1:
-                return local[0]
-            if not local and len(pool) == 1 and not _county(pool[0]):
-                return pool[0]  # 不分區、原住民立委名冊上沒有縣市
+        # LK-231：先找同一場選舉（同屆別或選舉年）的那一筆，再來名冊上的現任、最後名冊上任何一屆；
+        # 對到後連到同一個人最新的那筆
+        term = roster_term(election)
+        pools = ([p for p in roster if term and p.term == term],
+                 [p for p in roster if p.in_office and p.standing == Politician.Standing.CURRENT],
+                 roster)
+        for pool in pools:
+            if pool and (found := self._one(pool, county)):
+                return self._latest(found)
         term = election_term(election) or "?"
         stub_area = county or ("全國" if "總統" in election else "")
-        for p in same:
-            if p.from_funds and p.term == term and p.area == stub_area:
+        # 之前建的空殼：身分照新的判斷；LK-231 之前鄉鎮市長、區長的空殼身分是 other，也接著用
+        stubs = [p for p in self.by_name.get(name, []) if p.from_funds and p.role in (role, Politician.Role.OTHER)]
+        for p in stubs:
+            if p.term == term and p.area == stub_area:
                 return self._enrich(p, election, county)
         p = Politician.objects.create(
             name=name, role=role, area=stub_area, term=term, party="", source_url=source_url,
@@ -197,6 +241,9 @@ def summary() -> dict:
         "org_matched": qs.filter(organization__isnull=False).count(),
         "declarants": qs.values("declarant").distinct().count(),
         "in_roster": Politician.objects.filter(fund_gifts__isnull=False, from_funds=False, in_office=True).distinct().count(),
+        # LK-231：名冊上的再分現任、前任、參選人
+        **{f"in_roster_{s}": Politician.objects.filter(fund_gifts__isnull=False, from_funds=False, in_office=True,
+                                                     standing=s).distinct().count() for s in Politician.Standing.values},
         "left_roster": Politician.objects.filter(fund_gifts__isnull=False, from_funds=False, in_office=False).distinct().count(),
         "from_funds": Politician.objects.filter(fund_gifts__isnull=False, from_funds=True).distinct().count(),
     }

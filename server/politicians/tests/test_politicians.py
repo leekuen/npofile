@@ -16,8 +16,8 @@ TITLE = "議員捐款家扶"
 SUMMARY = "臺北市議員王小明今天捐贈新台幣10萬元給台灣兒童暨家庭扶助基金會。"
 
 
-def person(name="王小明", role=pc.COUNCILOR, area="臺北市", term="115"):
-    return pc.Person(name, role, area, "某黨", term, pc.CEC_PAGE)
+def person(name="王小明", role=pc.COUNCILOR, area="臺北市", term="115", standing=pc.CURRENT):
+    return pc.Person(name, role, area, "某黨", term, pc.CEC_PAGE, standing)
 
 
 class StoreTest(TestCase):
@@ -40,6 +40,44 @@ class StoreTest(TestCase):
         services.store([person(), person("張三", pc.MAYOR, "新竹縣"), person("李四", pc.LEGISLATOR, "全國不分區", "11")])
         titles = {p.name: p.title for p in Politician.objects.all()}
         self.assertEqual(titles, {"王小明": "臺北市議員", "張三": "新竹縣長", "李四": "立委"})
+
+    def test_title_lk231_roles_and_standing(self):
+        services.store([
+            person("鄭一", pc.TOWNSHIP, "新竹縣竹北市"), person("周二", pc.DISTRICT, "新北市烏來區"),
+            person("陳三", pc.LEGISLATOR, "臺南市第6選舉區", "10", pc.FORMER),
+            person("林四", pc.COUNCILOR, "臺中市", "111", pc.FORMER),
+            person("黃五", pc.MAYOR, "臺北市", "115", pc.CANDIDATE),
+            person("吳六", pc.TOWNSHIP, "雲林縣古坑鄉", "115", pc.CANDIDATE),
+        ])
+        titles = {p.name: p.title for p in Politician.objects.all()}
+        self.assertEqual(titles, {"鄭一": "竹北市長", "周二": "烏來區長", "陳三": "前立委", "林四": "前臺中市議員",
+                                  "黃五": "臺北市長參選人", "吳六": "古坑鄉長參選人"})
+
+    def test_standing_updates_and_roster_includes_former_and_candidates(self):
+        services.store([person(), person("林四", term="111", standing=pc.FORMER)])
+        stats = services.store([person(), person("林四", term="111", standing=pc.FORMER),
+                                person("王小明", term="111", standing=pc.FORMER)])
+        self.assertEqual((stats["current"], stats["former"], stats["created"]), (1, 2, 1))
+        roster = services.roster()
+        self.assertEqual({p.standing for _, p in roster["王小明"]}, {pc.CURRENT, pc.FORMER})
+        self.assertEqual([p.standing for _, p in roster["林四"]], [pc.FORMER])
+
+    def test_stub_with_same_key_becomes_roster_row(self):
+        from django.utils import timezone
+        stub = Politician.objects.create(name="林四", role="councilor", area="臺中市", term="111", source_url="https://x/",
+                                         in_office=False, last_seen=timezone.now(), from_funds=True, label="111年臺中市議員參選人")
+        stats = services.store([person(), person("林四", area="臺中市", term="111", standing=pc.FORMER)])
+        stub.refresh_from_db()
+        self.assertEqual((stub.from_funds, stub.label, stub.in_office, stub.title, stats["from_funds_merged"]),
+                         (False, "", True, "前臺中市議員", 1))
+
+    def test_news_links_current_row_of_same_person(self):
+        services.store([person(), person(term="111", standing=pc.FORMER)])
+        current = Politician.objects.get(term="115")
+        org("11111111", "財團法人台灣兒童暨家庭扶助基金會")
+        pending(title=TITLE, summary=SUMMARY, url="https://n/p9")
+        gifts.process(FakeReader({TITLE: {"gifts": [item(donor="王小明", amount_text="新台幣10萬元", donor_type=ng.INDIVIDUAL)]}}))
+        self.assertEqual(NewsGift.objects.get().politician, current)
 
 
 class NewsGiftTest(TestCase):

@@ -14,9 +14,11 @@ from .models import Politician
 
 @transaction.atomic
 def store(people: Iterable[pc.Person]) -> Counter:
-    """寫入這次抓到的名冊：新的建立、舊的更新政黨與時間；這次沒抓到、原本在名冊上的標成不在名冊上（不刪）。
+    """寫入這次抓到的名冊：新的建立、舊的更新政黨、身分狀態與時間；這次沒抓到、原本在名冊上的標成不在名冊上（不刪）。
 
     抓到的人數是 0 時什麼都不改（來源壞掉不該把整份名冊清空）。
+    LK-231：政治獻金申報建的人（from_funds）剛好跟名冊上這筆同身分、同屆、同地區、同名時，轉成名冊這筆
+    （from_funds、label 清掉，稱呼改照身分算），不另建一筆。
     """
     now = timezone.now()
     stats: Counter = Counter()
@@ -28,27 +30,36 @@ def store(people: Iterable[pc.Person]) -> Counter:
     for p in people:
         obj, created = Politician.objects.get_or_create(
             role=p.role, term=p.term, area=p.area, name=p.name,
-            defaults={"party": p.party, "source_url": p.source_url, "last_seen": now},
+            defaults={"party": p.party, "source_url": p.source_url, "last_seen": now, "standing": p.standing},
         )
         if not created:
+            stats["from_funds_merged"] += obj.from_funds
             obj.party, obj.source_url, obj.last_seen, obj.in_office = p.party, p.source_url, now, True
-            obj.save(update_fields=["party", "source_url", "last_seen", "in_office"])
+            obj.standing, obj.from_funds, obj.label = p.standing, False, ""
+            obj.save(update_fields=["party", "source_url", "last_seen", "in_office", "standing", "from_funds", "label"])
         seen.add(obj.pk)
         stats["created" if created else "updated"] += 1
         stats[p.role] += 1
-    stats["left"] = Politician.objects.filter(in_office=True).exclude(pk__in=seen).update(in_office=False)
+        stats[p.standing] += 1
+    stats["left"] = Politician.objects.filter(in_office=True, from_funds=False).exclude(pk__in=seen).update(in_office=False)
     return stats
 
 
 def roster() -> dict[str, list[tuple[int, pc.Person]]]:
-    """新聞比對用：姓名 → [(名冊 id, Person)]；只有在名冊上、沒隱藏的人。"""
+    """新聞比對用：姓名 → [(名冊 id, Person)]；只有在名冊上、沒隱藏的人（LK-231 起含前任與參選人）。"""
     out: dict[str, list[tuple[int, pc.Person]]] = defaultdict(list)
-    for obj in Politician.objects.filter(in_office=True, hidden=False):
-        out[obj.name].append((obj.pk, pc.Person(obj.name, obj.role, obj.area, obj.party, obj.term, obj.source_url)))
+    for obj in Politician.objects.filter(in_office=True, hidden=False, from_funds=False):
+        out[obj.name].append((obj.pk, person(obj)))
     return dict(out)
+
+
+def person(obj: Politician) -> pc.Person:
+    return pc.Person(obj.name, obj.role, obj.area, obj.party, obj.term, obj.source_url, obj.standing)
 
 
 def public(politician: Politician) -> dict:
     """前台用的基本資料（組織頁連結、政治人物頁）。"""
     return {"id": politician.pk, "name": politician.name, "title": politician.title, "role": politician.role,
-            "area": politician.area, "party": politician.party}
+            "area": politician.area, "party": politician.party,
+            # LK-231：現任／前任／參選人；政治獻金申報建檔的人不在名冊上，沒有這個狀態
+            "standing": "" if politician.from_funds else politician.standing}

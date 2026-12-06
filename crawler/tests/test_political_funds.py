@@ -140,9 +140,14 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(pf.role_of("111年縣(市)長選舉"), pf.MAYOR)
         self.assertEqual(pf.role_of("111年直轄市議員選舉"), pf.COUNCILOR)
         self.assertEqual(pf.role_of("111年縣(市)議員選舉"), pf.COUNCILOR)
-        for other in ("113年總統、副總統選舉", "111年鄉(鎮、市)長選舉", "111年村(里)長選舉", "111年鄉(鎮、市)民代表選舉",
-                      "111年直轄市山地原住民區民代表選舉", "第17屆花蓮縣花蓮市市長補選"):
+        for other in ("113年總統、副總統選舉", "111年村(里)長選舉", "111年鄉(鎮、市)民代表選舉",
+                      "111年直轄市山地原住民區民代表選舉", "111年高雄市茂林區區民代表選舉"):
             self.assertEqual(pf.role_of(other), pf.OTHER, other)
+        # LK-231：鄉鎮市長（含縣轄市長補選）、直轄市區長也在名冊上
+        for township in ("111年鄉(鎮、市)長選舉", "第17屆花蓮縣花蓮市市長補選", "111年苗栗縣後龍鎮鎮長選舉",
+                         "111年雲林縣古坑鄉鄉長選舉"):
+            self.assertEqual(pf.role_of(township), pf.TOWNSHIP, township)
+        self.assertEqual(pf.role_of("111年直轄市區長選舉"), pf.DISTRICT)
         self.assertEqual(pf.office_label("111年直轄市議員選舉", "臺中市"), "臺中市議員參選人")
         self.assertEqual(pf.office_label("113年總統、副總統選舉", ""), "總統參選人")
         self.assertEqual(pf.office_label("111年鄉(鎮、市)長選舉", "苗栗縣"), "鄉鎮市長參選人")

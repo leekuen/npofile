@@ -1,4 +1,5 @@
 from django.db import models
+from npofile_crawler import politicians as pc
 
 
 class Politician(models.Model):
@@ -13,7 +14,9 @@ class Politician(models.Model):
         LEGISLATOR = "legislator", "立法委員"
         MAYOR = "mayor", "縣市長"
         COUNCILOR = "councilor", "議員"
-        # LK-226：政治獻金申報人不在名冊上、選的又不是立委／縣市長／議員（總統、鄉鎮市長、民代、村里長）
+        TOWNSHIP = "township", "鄉鎮市長"  # LK-231
+        DISTRICT = "district", "原住民區長"  # LK-231 直轄市山地原住民區長
+        # LK-226：政治獻金申報人不在名冊上、選的又不是名冊上的身分（總統、民代、村里長）
         OTHER = "other", "其他參選人"
 
     name = models.CharField("姓名", max_length=50, db_index=True)
@@ -21,6 +24,14 @@ class Politician(models.Model):
     area = models.CharField("選區或縣市", max_length=50)
     party = models.CharField("政黨", max_length=50, blank=True)
     term = models.CharField("屆別", max_length=10, help_text="立委是屆別（11）；地方選舉是民國年（115）")
+
+    class Standing(models.TextChoices):
+        CURRENT = "current", "現任"
+        FORMER = "former", "前任"
+        CANDIDATE = "candidate", "參選人"
+
+    # LK-231：現任＝最近一次當選；前任＝上一次地方選舉當選、上一屆立委；參選人＝最近一次沒當選
+    standing = models.CharField("身分狀態", max_length=10, choices=Standing.choices, default=Standing.CURRENT)
     source_url = models.URLField("名冊出處", max_length=300)
     in_office = models.BooleanField("在名冊上", default=True, help_text="最近一次同步還抓得到；抓不到的照留，捐款紀錄不刪")
     first_seen = models.DateTimeField("第一次抓到", auto_now_add=True)
@@ -46,16 +57,27 @@ class Politician(models.Model):
 
     @property
     def title(self) -> str:
-        """前台用的稱呼：「立委」「臺北市長」「新竹縣長」「臺中市議員」；政治獻金申報建檔的人用 label（「立委參選人」）。"""
+        """前台用的稱呼：「立委」「臺北市長」「新竹縣長」「臺中市議員」「竹北市長」「烏來區長」；
+        LK-231：前任加「前」（「前立委」「前臺中市議員」），沒當選的加「參選人」（「臺中市議員參選人」）。
+        政治獻金申報建檔的人用 label（「立委參選人」）。"""
         if self.label:
             return self.label
         if self.role == self.Role.OTHER:
             return "參選人"
         if self.role == self.Role.LEGISLATOR:
-            return "立委"
-        if self.role == self.Role.MAYOR:
-            return f"{self.area}長"
-        return f"{self.area}議員"
+            base = "立委"
+        elif self.role == self.Role.MAYOR:
+            base = f"{self.area}長"
+        elif self.role in (self.Role.TOWNSHIP, self.Role.DISTRICT):
+            county = pc.Person(self.name, self.role, self.area, "", "", "").county
+            base = f"{self.area.removeprefix(county)}長"
+        else:
+            base = f"{self.area}議員"
+        if self.standing == self.Standing.FORMER:
+            return f"前{base}"
+        if self.standing == self.Standing.CANDIDATE:
+            return f"{base}參選人"
+        return base
 
 
 class FundDataset(models.Model):
