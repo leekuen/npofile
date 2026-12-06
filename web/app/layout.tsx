@@ -12,7 +12,7 @@ import { MotionProvider } from "@/components/motion";
 import { PageViewTracker } from "@/components/page-view-tracker";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 import { jsonLdString } from "@/lib/org-seo";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_INSTAGRAM_URL, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
@@ -74,6 +74,17 @@ function Wordmark({ className }: { className: string }) {
   return <Image src="/brand/npofile-wordmark.svg" alt="NPOFile" width={3174} height={813} priority className={className} />;
 }
 
+/** Instagram 圖示（LK-225）：單色線條，跟著文字色 */
+function InstagramIcon({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" />
+    </svg>
+  );
+}
+
 // LK-79：全站一份 WebSite（含站內搜尋）與 Organization，讓搜尋引擎與 AI 認得這個網站是誰、怎麼搜
 const SITE_JSON_LD = {
   "@context": "https://schema.org",
@@ -102,6 +113,8 @@ const SITE_JSON_LD = {
       logo: { "@type": "ImageObject", url: `${SITE_URL}/apple-icon.png` },
       description: SITE_DESCRIPTION,
       publishingPrinciples: `${SITE_URL}/about`,
+      // LK-225：官方社群帳號
+      sameAs: [SITE_INSTAGRAM_URL],
     },
   ],
 };
@@ -155,14 +168,27 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {/* LK-195：連結分三組直欄（掃讀快、層級清楚），資料來源退到最底一列、字色更淡，不跟導覽搶 */}
             <div className="mx-auto max-w-6xl px-4 pt-10 pb-8 sm:px-6">
               <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
-                <p className="flex items-center gap-3 self-start text-brand-900">
-                  <Wordmark className="h-6 w-auto" />
-                  <span className="border-l border-brand-900 pl-3 text-xs leading-tight font-bold tracking-[0.2em]">
-                    非營利
-                    <br />
-                    檔案
-                  </span>
-                </p>
+                <div className="flex flex-col items-start gap-4">
+                  <p className="flex items-center gap-3 text-brand-900">
+                    <Wordmark className="h-6 w-auto" />
+                    <span className="border-l border-brand-900 pl-3 text-xs leading-tight font-bold tracking-[0.2em]">
+                      非營利
+                      <br />
+                      檔案
+                    </span>
+                  </p>
+                  {/* LK-225：官方 IG；手機點擊區 44px */}
+                  <a
+                    href={SITE_INSTAGRAM_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink-200 px-3.5 text-sm text-ink-700 hover:border-brand-300 hover:text-brand-800 md:min-h-9"
+                  >
+                    <InstagramIcon className="size-4" />
+                    在 Instagram 追蹤我們
+                    <span className="text-ink-500">@npofile</span>
+                  </a>
+                </div>
                 <nav aria-label="頁尾" className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:gap-x-14">
                   {FOOTER_GROUPS.map((group) => (
                     <div key={group.title}>
