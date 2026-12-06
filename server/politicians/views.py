@@ -1,3 +1,6 @@
+import re
+import unicodedata
+
 from django.db.models import Count, Q
 from django.http import Http404
 from rest_framework.decorators import api_view
@@ -22,10 +25,34 @@ def with_records():
     )
 
 
+ROLE_ORDER = {Politician.Role.LEGISLATOR: 0, Politician.Role.MAYOR: 1, Politician.Role.COUNCILOR: 2, Politician.Role.OTHER: 3}
+
+
+def _year(term: str) -> int:
+    """from_funds 的 term 是選舉年（「113」）或屆次（「第10屆」）；取得到數字就用，排序新到舊。"""
+    m = re.search(r"\d+", term or "")
+    return int(m.group()) if m else 0
+
+
+def _list_key(p: Politician):
+    # LK-229：在任名冊上的先（立委→縣市長→議員，各依縣市），再來不在名冊上的，最後由申報建檔的參選人（選舉年新到舊）
+    if p.from_funds:
+        return (2, -_year(p.term), ROLE_ORDER.get(p.role, 9), p.area, p.name)
+    return (0 if p.in_office else 1, ROLE_ORDER.get(p.role, 9), p.area, p.name)
+
+
 @api_view(["GET"])
 def politician_list(request):
-    """有捐款紀錄的政治人物（LK-227；LK-226 加 fund_count）：依身分、縣市排。"""
-    rows = with_records().order_by("role", "area", "name")
+    """有捐款紀錄的政治人物（LK-227；LK-226 加 fund_count）。LK-229：`?q=` 依名字篩（包含），
+    `?name=` 完整姓名相符（組織搜尋結果頁用）。不給金額、不排名次。"""
+    rows = with_records()
+    name = unicodedata.normalize("NFKC", request.GET.get("name", "")).strip()
+    q = unicodedata.normalize("NFKC", request.GET.get("q", "")).strip()
+    if name:
+        rows = rows.filter(name=name)
+    elif q:
+        rows = rows.filter(name__icontains=q[:50])
+    rows = sorted(rows, key=_list_key)
     return Response({"results": [{**services.public(p), "news_count": p.news_count, "fund_count": p.fund_count}
                                  for p in rows]})
 

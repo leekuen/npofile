@@ -498,6 +498,12 @@ export interface OrgFundGift extends FundGiftBase {
   title: string;
 }
 
+/** 政治人物列表（LK-229）：只有筆數、沒有金額 */
+export interface PoliticianListRow extends PoliticianRef {
+  news_count: number;
+  fund_count: number;
+}
+
 export interface PoliticianDetail extends PoliticianRef {
   term: string;
   in_office: boolean;

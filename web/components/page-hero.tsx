@@ -13,9 +13,12 @@ export function PageHero({
   eyebrow,
   title,
   lead,
+  top,
   children,
 }: {
   id?: string;
+  /** 色帶最上面、標題之前（捐款人的「企業與團體｜政治人物」切換，LK-229） */
+  top?: ReactNode;
   eyebrow?: string;
   title: ReactNode;
   lead?: ReactNode;
@@ -23,6 +26,7 @@ export function PageHero({
 }) {
   return (
     <section aria-labelledby={id} className={`${heroBand} pt-9 pb-10 md:pt-14 md:pb-14`}>
+      {top}
       <div className="animate-rise">
         {eyebrow && <HeroEyebrow>{eyebrow}</HeroEyebrow>}
         <h1 id={id} className={`${heroTitle} ${eyebrow ? "mt-3" : ""}`}>

@@ -18,6 +18,7 @@ import type {
   OrgShareCard,
   OrgSuggestion,
   PoliticianDetail,
+  PoliticianListRow,
   OrgSummary,
   Page,
   SimilarOrgs,
@@ -176,6 +177,13 @@ export const getPolitician = cache(async (id: string) => {
   if (!/^\d+$/.test(id)) return null;
   return get<PoliticianDetail>(`/api/politicians/${id}`);
 });
+
+/** 政治人物列表（LK-229）：q＝名字包含、name＝完整姓名相符；只回有捐款紀錄的人 */
+export async function listPoliticians(params: { q?: string; name?: string } = {}) {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
+  const data = await get<{ results: PoliticianListRow[] }>(`/api/politicians${qs ? `?${qs}` : ""}`);
+  return data?.results ?? [];
+}
 
 /** sitemap.xml 用（LK-227）：有捐款紀錄的政治人物頁 */
 export async function getSitemapPoliticians() {
