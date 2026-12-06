@@ -60,4 +60,6 @@ def person(obj: Politician) -> pc.Person:
 def public(politician: Politician) -> dict:
     """前台用的基本資料（組織頁連結、政治人物頁）。"""
     return {"id": politician.pk, "name": politician.name, "title": politician.title, "role": politician.role,
-            "area": politician.area, "party": politician.party, "standing": politician.standing}
+            "area": politician.area, "party": politician.party,
+            # LK-231：現任／前任／參選人；政治獻金申報建檔的人不在名冊上，沒有這個狀態
+            "standing": "" if politician.from_funds else politician.standing}
