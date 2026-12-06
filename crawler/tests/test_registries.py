@@ -158,7 +158,9 @@ class MoiParseTests(unittest.TestCase):
         blob = json.dumps([i.data for i in items], ensure_ascii=False, default=str)
         for value in MOI_PERSONAL:
             self.assertNotIn(value, blob)
-        self.assertNotIn("county", blob)  # 行政區只拿來比對，不存
+        # 行政區（縣市）LK-240 起留著給政治人物受贈方核對縣市；它是縣市名，不是地址
+        self.assertEqual({i.data.get("county") for i in items if i.external_id.startswith("temple-")} - {""},
+                         {r["county"] for r in rows if r.get("temple_no")} - {""})
 
 
 class MoiMatchTests(unittest.TestCase):
@@ -236,3 +238,32 @@ class MoiFetchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NationalGroupLoosePrefixTests(unittest.TestCase):
+    """LK-240：全國性人民團體名冊多半沒寫「社團法人」，加上法人字樣後全站唯一也算對到。"""
+
+    def rows(self):
+        return list(registries.parse_national_groups(GROUPS.read_bytes().decode("utf-8-sig")))
+
+    def test_bare_registry_name_matches_prefixed_org(self):
+        orgs = [("01005117", "社團法人中華民國氣象學會"), ("22222222", "中國統計學社")]
+        items = {i.data["name"]: i for i in registries.moi_items(self.rows(), OrgMatcher(orgs, loose_prefix=True), 13603, None)}
+        self.assertEqual(items["中華民國氣象學會"].ubn, "01005117")
+        self.assertEqual(items["中國統計學社"].ubn, "22222222")  # 完全相同的照舊
+
+    def test_prefix_match_must_be_unique(self):
+        orgs = [("01005117", "社團法人中華民國氣象學會"), ("33333333", "財團法人中華民國氣象學會")]
+        items = {i.data["name"]: i for i in registries.moi_items(self.rows(), OrgMatcher(orgs, loose_prefix=True), 13603, None)}
+        self.assertEqual(items["中華民國氣象學會"].ubn, "")  # 社團法人、財團法人都有：分不出是哪個
+
+    def test_fetch_national_groups_uses_loose_prefix(self):
+        def handler(request):
+            if "api/v2" in str(request.url):
+                return httpx.Response(200, json={"result": {"modifiedDate": "2025-12-16 10:00:00", "distribution": [
+                    {"resourceFormat": "CSV", "resourceDownloadUrl": "https://example.gov.tw/groups.csv"}]}})
+            return httpx.Response(200, content=GROUPS.read_bytes())
+        client = PoliteClient(min_interval=0)
+        client._client = httpx.Client(transport=httpx.MockTransport(handler))
+        items = list(registries.fetch_national_groups(client, orgs=[("01005117", "社團法人中華民國氣象學會")]))
+        self.assertEqual([i.ubn for i in items if i.ubn], ["01005117"])

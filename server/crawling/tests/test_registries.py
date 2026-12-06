@@ -298,3 +298,45 @@ class MonthlyCheckTests(TestCase):
         self._crawl("all")
         CrawlRun.objects.update(status=CrawlRun.Status.FAILED)
         self.assertEqual(self._crawl("all"), 1)
+
+
+class LocalGroupsTests(TestCase):
+    """LK-240：地方政府人民團體與社區發展協會名冊。只補站上已有的組織；團體類別、縣市存進名冊列；個資不存。"""
+
+    def setUp(self):
+        from npofile_crawler import local_groups as lg
+
+        self.lg = lg
+        self.src = CrawlerSource.objects.get(key="local_groups")
+        self.org = Organization.objects.create(ubn="21832000", name="社團法人臺中市關懷協會", city="台中市")
+        self.clan = Organization.objects.create(ubn="09306100", name="臺中市濟陽柯蔡宗親會", city="臺中市")
+
+    def items(self):
+        spec = self.lg.Spec(159899, "臺中市", "臺中市政府社會局", ("單位名稱",), type_col=("單位類型",))
+        rows = list(self.lg.parse(spec, self.lg.decode((FX / "groups_taichung_groups.csv").read_bytes())))
+        orgs_city = list(Organization.objects.values_list("ubn", "name", "city"))
+        return list(self.lg.items(rows, orgs_city, {}))
+
+    def test_source_registered_monthly_auto(self):
+        self.assertTrue(self.src.auto_approve)
+        self.assertEqual(ingest.SOURCES["local_groups"].every_days, 30)
+        self.assertEqual(ingest.SOURCES["local_groups"].options, ("orgs_city", "skipped"))
+
+    def test_import_links_existing_only_and_shows_group_type(self):
+        before = Organization.objects.count()
+        run = run_source(self.src, items=self.items())
+        self.assertEqual(run.status, CrawlRun.Status.SUCCESS)
+        self.assertEqual(Organization.objects.count(), before)  # 名冊匯入不新增組織
+        self.assertEqual(RegistryEntry.objects.count(), 4)  # 婦女會兩列只存一次
+        linked = dict(RegistryEntry.objects.exclude(organization=None).values_list("registry_name", "organization__ubn"))
+        self.assertEqual(linked, {"臺中市關懷協會": "21832000", "臺中市濟陽柯蔡宗親會": "09306100"})
+        e = RegistryEntry.objects.get(registry_name="臺中市濟陽柯蔡宗親會")
+        self.assertEqual((e.group_type, e.county, e.authority, e.source_name),
+                         ("宗親會", "臺中市", "臺中市政府社會局", self.lg.SOURCE_NAME))
+        resp = self.client.get("/api/orgs/09306100")
+        self.assertEqual(resp.status_code, 200)
+        reg = resp.json()["registries"]
+        self.assertEqual([(r["group_type"], r["authority"]) for r in reg], [("宗親會", "臺中市政府社會局")])
+        blob = json.dumps(resp.json(), ensure_ascii=False)
+        for value in ("(04)00000000", "測試路"):
+            self.assertNotIn(value, blob)
