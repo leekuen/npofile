@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { formatNumber } from "@/lib/format";
 import { inPartyGroup, type PartyGroup, partyGroups } from "@/lib/party";
+import { readRound, roundOf } from "@/lib/rounds";
 import { ApiUnavailableError, listPoliticianOrgs, listPoliticians } from "@/lib/server-api";
 import type { PoliticianListRow } from "@/lib/types";
 
@@ -22,10 +23,12 @@ function readParty(sp: Search): string {
   return (Array.isArray(v) ? v[0] : (v ?? "")).trim().slice(0, 30);
 }
 
-function listHref(q: string, party: string): string {
+function listHref(q: string, party: string, round = 0): string {
   const sp = new URLSearchParams();
   if (q) sp.set("q", q);
   if (party) sp.set("party", party);
+  // LK-239：跟著政治人物一起捐的第幾輪（0 不寫）；換政黨的連結不帶，回第 1 輪
+  if (round > 0) sp.set("orgs_round", String(round));
   const s = sp.toString();
   return s ? `/politicians?${s}` : "/politicians";
 }
@@ -122,11 +125,11 @@ export async function PoliticianList({ searchParams }: { searchParams: Promise<S
     .filter((g) => g.count > 0 || g.key === party);
   const shown = party ? rows.filter((p) => inPartyGroup(p.party, party, groups)) : rows;
   // LK-235：跟著政治人物一起捐——查名字時不出現（那時是在找某個人）；讀不到就整段不出現，不擋列表
-  const orgs = q ? [] : pickOrgs(await listPoliticianOrgs().catch(() => []), party, groups);
+  const orgs = roundOf(q ? [] : pickOrgs(await listPoliticianOrgs().catch(() => []), party, groups), readRound(sp.orgs_round));
   return (
     <section aria-label="政治人物列表" className="space-y-4">
       {groups.length > 1 && <PartySwitch groups={counted} total={rows.length} q={q} current={party} />}
-      <PoliticianOrgs orgs={orgs} party={party} />
+      <PoliticianOrgs pick={orgs} party={party} href={(round) => listHref(q, party, round)} />
       <p className="text-sm text-ink-700">
         {party ? `${party}共` : "共"} <strong className="tabular-nums">{formatNumber(shown.length)}</strong> 位
       </p>
