@@ -114,5 +114,125 @@ class FetchTests(unittest.TestCase):
         self.assertEqual([i.external_id for i in registries.fetch_einvoice(client)], ["2718", "1151", "17520", "9199"])
 
 
+TEMPLES = FX / "moi_temples_sample.xml"
+FOUNDATIONS = FX / "moi_religious_foundations_sample.xml"
+GROUPS = FX / "moi_national_groups_sample.csv"
+MOI_PERSONAL = ("測試負責人", "測試理事長", "02-0000-0000", "測試區測試路")
+
+
+class MoiParseTests(unittest.TestCase):
+    """LK-191：內政部寺廟、宗教基金會、全國性人民團體。fixtures 照 2026-12-05 下載的檔的格式造的，負責人、電話、地址換成假資料。"""
+
+    def test_temples(self):
+        rows = list(registries.parse_temples(TEMPLES.read_bytes()))
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(rows[1], {"authority": "內政部全國宗教資訊系統登錄", "name": "福德祠", "temple_no": "1746805",
+                                   "religion": "道教", "registration": "正式登記", "ubn": "80893869", "county": "臺南市"})
+        self.assertEqual(rows[0]["ubn"], "")
+        self.assertEqual(rows[4]["ubn"], "07886034")  # 名冊上少了開頭的 0
+
+    def test_religious_foundations(self):
+        rows = list(registries.parse_religious_foundations(FOUNDATIONS.read_bytes()))
+        self.assertEqual(rows[0], {"authority": "內政部", "name": "財團法人中華基督福音基金會"})
+        self.assertEqual(len(rows), 3)
+
+    def test_national_groups(self):
+        rows = list(registries.parse_national_groups(GROUPS.read_bytes().decode("utf-8-sig")))
+        self.assertEqual([r["name"] for r in rows][:2], ["中華民國氣象學會", "中國統計學社"])  # 中文欄名那列不是資料
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(rows[0]["founded_on"], date(1924, 10, 10))  # 民國 13 年
+        self.assertEqual(rows[3]["founded_on"], date(2015, 4, 12))  # 7 碼
+        self.assertIsNone(rows[4]["founded_on"])  # 13 月：不是日期
+        self.assertEqual(set(rows[0]), {"authority", "name", "founded_on"})
+
+    def test_roc_date(self):
+        self.assertEqual(registries.roc_date("820319"), date(1993, 3, 19))
+        for bad in ("", "1040", "abc1234", "10404310"):
+            self.assertIsNone(registries.roc_date(bad))
+
+    def test_no_personal_data(self):
+        rows = [*registries.parse_temples(TEMPLES.read_bytes()),
+                *registries.parse_religious_foundations(FOUNDATIONS.read_bytes()),
+                *registries.parse_national_groups(GROUPS.read_bytes().decode("utf-8-sig"))]
+        items = list(registries.moi_items(rows, OrgMatcher([]), 1, None))
+        blob = json.dumps([i.data for i in items], ensure_ascii=False, default=str)
+        for value in MOI_PERSONAL:
+            self.assertNotIn(value, blob)
+        self.assertNotIn("county", blob)  # 行政區只拿來比對，不存
+
+
+class MoiMatchTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = list(registries.parse_temples(TEMPLES.read_bytes()))
+
+    def items(self, orgs, cities=None):
+        return {i.external_id: i for i in registries.moi_items(self.rows, OrgMatcher(orgs), 8203, date(2026, 1, 23), cities)}
+
+    def test_ubn_rows_only_match_by_ubn(self):
+        items = self.items([("80893869", "某某宮"), ("11111111", "龍山寺")])
+        self.assertEqual(items["temple-1746805"].ubn, "80893869")  # 名稱不同也認統編
+        self.assertEqual(items["temple-1746805"].data["matched_via"], "ubn")
+        # 名冊上有統編、但統編不在組織名冊：不退回去比名稱（站上同名的龍山寺不連）
+        self.assertEqual(items["temple-1746809"].ubn, "")
+        self.assertEqual(items["temple-1746809"].data["registry_ubn"], "11223344")
+
+    def test_name_must_be_unique_in_whole_file(self):
+        orgs = [("22222222", "紫雲觀"), ("33333333", "福德祠"), ("44444444", "竹圍仔福德祠")]
+        items = self.items(orgs)
+        self.assertEqual(items["temple-1746806"].ubn, "22222222")
+        self.assertEqual(items["temple-1746804"].ubn, "44444444")
+        # 名冊上有兩間福德祠（一間有統編）：沒統編的那間不連，即使站上只有一個福德祠
+        self.assertEqual(items["temple-1746807"].ubn, "")
+
+    def test_name_match_needs_same_county(self):
+        orgs = [("22222222", "紫雲觀"), ("55555555", "清水宮")]
+        items = self.items(orgs, {"22222222": "台中市", "55555555": "臺北市"})
+        self.assertEqual(items["temple-1746806"].ubn, "22222222")  # 台／臺 視為相同
+        self.assertEqual(items["temple-1746810"].ubn, "")  # 名冊在新北市、組織在臺北市
+
+    def test_items_fields(self):
+        item = self.items([("80893869", "福德祠")])["temple-1746805"]
+        self.assertEqual(item.kind, "registry")
+        self.assertEqual(item.source_url, "https://data.gov.tw/dataset/8203")
+        self.assertEqual(item.data["data_date"], date(2026, 1, 23))
+        self.assertEqual((item.data["religion"], item.data["registration"]), ("道教", "正式登記"))
+        self.assertNotIn("temple_no", item.data)
+
+    def test_groups_use_name_id(self):
+        rows = list(registries.parse_national_groups(GROUPS.read_bytes().decode("utf-8-sig")))
+        items = list(registries.moi_items(rows, OrgMatcher([("01005117", "中華民國氣象學會")]), 13603, None))
+        self.assertEqual(items[0].ubn, "01005117")
+        self.assertEqual(items[0].external_id, registries.registry_id("內政部", "中華民國氣象學會"))
+        self.assertEqual(len({i.external_id for i in items}), 5)
+
+
+class MoiFetchTests(unittest.TestCase):
+    def _xml_client(self, payload, fmt="XML"):
+        def handler(request: httpx.Request) -> httpx.Response:
+            if "/api/v2/rest/dataset/" in str(request.url):
+                return httpx.Response(200, json={"result": {"modifiedDate": "2026-01-23 10:12:01", "distribution": [
+                    {"resourceFormat": fmt, "resourceDownloadUrl": "https://example.test/file"}]}})
+            return httpx.Response(200, content=payload)
+
+        client = PoliteClient(min_interval=0)
+        client._client = httpx.Client(transport=httpx.MockTransport(handler))
+        return client
+
+    def test_fetch_temples(self):
+        client = self._xml_client(TEMPLES.read_bytes())
+        items = list(registries.fetch_temples(client, orgs_city=[("22222222", "紫雲觀", "臺中市")]))
+        self.assertEqual(len(items), 7)
+        self.assertEqual([i.ubn for i in items if i.ubn], ["22222222"])
+        self.assertEqual(items[0].data["data_date"], date(2026, 1, 23))
+        self.assertEqual(len(list(registries.fetch_temples(client, limit=2))), 2)
+
+    def test_fetch_foundations_and_groups(self):
+        client = self._xml_client(FOUNDATIONS.read_bytes())
+        items = list(registries.fetch_religious_foundations(client, orgs=[("00966431", "財團法人地藏悲願基金會")]))
+        self.assertEqual([i.ubn for i in items], ["", "", "00966431"])
+        client = self._xml_client(GROUPS.read_bytes(), fmt="CSV")
+        self.assertEqual(len(list(registries.fetch_national_groups(client))), 5)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,13 @@
 - 受捐贈機關或團體捐贈碼清單（dataset 31868，dataset.einvoice.nat.gov.tw，UTF-8 BOM）：有統編，直接對。
 
 教育部名冊上的董事長、執行長、聯絡人姓名／職稱／電話／電子郵件一律不讀進來（票：不存個人姓名與聯絡方式）。
+
+內政部三份名冊（LK-191），同樣整份下載、每月檢查一次，只補站上已有的組織：
+- 全國宗教資訊系統資料-寺廟（dataset 8203，temple.xml）：約 1/4 有統編。有統編的只用統編對（統編不在組織名冊就不顯示，
+  不退回去比名稱）；沒統編的用名稱，且整份名冊上同名的只有這一間（「福德祠」這種同名很多間的不連）、
+  組織所在縣市也跟寺廟的行政區相同才連（寺廟名稱常跨縣市重複，名冊沒統編的那間多半不是財政部名冊上同名的那間）。
+- 全國宗教資訊系統資料-基金會（dataset 8205，Foundation.xml）、全國性人民團體名冊（dataset 13603，CSV）：沒有統編，用名稱。
+負責人、理事長、電話、地址、座標一律不讀進來。
 """
 
 from __future__ import annotations
@@ -14,8 +21,10 @@ import csv
 import hashlib
 import io
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from datetime import date, datetime
+from xml.etree.ElementTree import iterparse
 
 from .grants import DATASET_API, DATASET_PAGE, OrgMatcher, normalize
 from .http import PoliteClient
@@ -111,9 +120,7 @@ def registry_id(authority: str, name: str) -> str:
 
 def moe_items(rows: Iterable[dict], matcher: OrgMatcher, data_date: date | None) -> Iterator[Item]:
     for row in rows:
-        hit = matcher.match(row["name"])
-        # 「某某附設某某」不是名冊上的那一家：只認名稱直接對到的
-        ubn = hit[0] if hit and not hit[1] else ""
+        ubn = _matched_ubn(matcher, row["name"])
         yield Item(
             kind="registry",
             ubn=ubn,
@@ -143,6 +150,12 @@ def parse_einvoice(text: str) -> Iterator[Item]:
                 "county": row.get("county", "").strip(),
             },
         )
+
+
+def _matched_ubn(matcher: OrgMatcher, name: str) -> str:
+    hit = matcher.match(name)
+    # 「某某附設某某」不是名冊上的那一家：只認名稱直接對到的
+    return hit[0] if hit and not hit[1] else ""
 
 
 def _meta(client: PoliteClient, dataset: int) -> dict:
@@ -179,3 +192,156 @@ def fetch_einvoice(client: PoliteClient, limit: int | None = None) -> Iterator[I
         if limit is not None and i >= limit:
             return
         yield item
+
+
+# ── 內政部（LK-191） ───────────────────────────────────────────────────────
+
+TEMPLE_DATASET = 8203
+TEMPLE_NAME = "全國宗教資訊系統資料-寺廟"
+TEMPLE_URL = "https://religion.moi.gov.tw/Report/temple.xml"
+# 檔案沒有主管機關欄（寺廟多由縣市政府登記，但檔上看不出是哪一層）：照票寫登錄的系統，不從行政區推測
+TEMPLE_AUTHORITY = "內政部全國宗教資訊系統登錄"
+RELIGIOUS_FOUNDATION_DATASET = 8205
+RELIGIOUS_FOUNDATION_NAME = "全國宗教資訊系統資料-基金會"
+RELIGIOUS_FOUNDATION_URL = "https://religion.moi.gov.tw/Report/Foundation.xml"
+NATIONAL_GROUP_DATASET = 13603
+NATIONAL_GROUP_NAME = "全國性人民團體名冊"
+MOI_AUTHORITY = "內政部"
+
+
+def _xml_records(data: bytes, tag: str) -> Iterator[dict[str, str]]:
+    """一筆一個 <tag>，子元素名稱就是欄名（中文）。只回傳要的欄，其他（負責人、電話、地址、座標）丟掉。"""
+    for _, el in iterparse(io.BytesIO(data)):
+        if el.tag != tag:
+            continue
+        yield {child.tag: " ".join((child.text or "").split()) for child in el}
+        el.clear()
+
+
+def _ubn(text: str) -> str:
+    digits = re.sub(r"\D", "", text or "")
+    if not digits or len(digits) > 8:
+        return ""
+    return digits.zfill(8)  # 名冊上有些統編少了開頭的 0（7 碼）
+
+
+def parse_temples(data: bytes) -> Iterator[dict]:
+    for r in _xml_records(data, "OpenData_3"):
+        name = r.get("寺廟名稱", "")
+        if not name:
+            continue
+        yield {
+            "authority": TEMPLE_AUTHORITY,
+            "name": name,
+            "temple_no": r.get("編號", ""),
+            "religion": r.get("教別", ""),
+            "registration": r.get("登記別", ""),
+            "ubn": _ubn(r.get("統一編號", "")),
+            "county": r.get("行政區", ""),  # 只拿來比對，不存
+        }
+
+
+def parse_religious_foundations(data: bytes) -> Iterator[dict]:
+    for r in _xml_records(data, "OpenData_5"):
+        name = r.get("基金會名稱", "")
+        if name:
+            yield {"authority": MOI_AUTHORITY, "name": name}
+
+
+GROUP_HEADERS = {"協會名稱": "name", "Name": "name", "成立日期": "founded", "Date_of_Establishment": "founded"}
+
+
+def roc_date(text: str) -> date | None:
+    """民國年月日（「1040412」或「820319」，年 2～3 碼）。"""
+    text = (text or "").strip()
+    if not text.isdigit() or len(text) not in (6, 7):
+        return None
+    try:
+        return date(int(text[:-4]) + 1911, int(text[-4:-2]), int(text[-2:]))
+    except ValueError:
+        return None
+
+
+def parse_national_groups(text: str) -> Iterator[dict]:
+    """第一列英文欄名、第二列中文欄名，兩種都認；中文那列被當成資料時（名稱＝「協會名稱」）跳過。"""
+    for row in _rows(text.lstrip("\ufeff"), GROUP_HEADERS):
+        name = " ".join(row["name"].split())
+        if not name or name in GROUP_HEADERS:
+            continue
+        yield {"authority": MOI_AUTHORITY, "name": name, "founded_on": roc_date(row.get("founded", ""))}
+
+
+def _county(text: str) -> str:
+    return (text or "").strip().replace("台", "臺")
+
+
+def moi_items(rows: Iterable[dict], matcher: OrgMatcher, dataset: int, data_date: date | None,
+              cities: dict[str, str] | None = None) -> Iterator[Item]:
+    """有統編的列只用統編（統編不在組織名冊就留空、不比名稱）；沒統編的，整份名冊上同名的只有這一列才比名稱
+    （有統編的同名列也算在內）。給了 cities（統編 → 組織所在縣市）時，名稱對到的組織縣市要跟列上的 county 相同。"""
+    rows = list(rows)
+    names = Counter(normalize(r["name"]) for r in rows)
+    for row in rows:
+        if row.get("ubn"):
+            ubn = row["ubn"] if row["ubn"] in matcher.ubns else ""
+            via = "ubn"
+        elif names[normalize(row["name"])] == 1:
+            ubn = _matched_ubn(matcher, row["name"])
+            if ubn and cities is not None and _county(cities.get(ubn, "")) != _county(row.get("county", "")):
+                ubn = ""
+            via = "name"
+        else:
+            ubn, via = "", ""
+        external_id = f"temple-{row['temple_no']}" if row.get("temple_no") else registry_id(row["authority"], row["name"])
+        data = {k: v for k, v in row.items() if k not in ("temple_no", "ubn", "county")}
+        yield Item(
+            kind="registry",
+            ubn=ubn,
+            external_id=external_id,
+            source_url=DATASET_PAGE.format(id=dataset),
+            data={**data, "registry_ubn": row.get("ubn", ""), "matched_via": via if ubn else "", "data_date": data_date},
+        )
+
+
+def _file_url(meta: dict, fmt: str, fallback: str = "") -> str:
+    for d in meta.get("distribution", []):
+        if (d.get("resourceFormat") or "").upper() == fmt and d.get("resourceDownloadUrl"):
+            return d["resourceDownloadUrl"]
+    if fallback:
+        return fallback
+    raise ValueError(f"資料集裡找不到 {fmt} 檔")
+
+
+def _limited(items: Iterator[Item], limit: int | None) -> Iterator[Item]:
+    for i, item in enumerate(items):
+        if limit is not None and i >= limit:
+            return
+        yield item
+
+
+def fetch_temples(client: PoliteClient, limit: int | None = None,
+                  orgs_city: Iterable[tuple[str, str, str]] = ()) -> Iterator[Item]:
+    meta = _meta(client, TEMPLE_DATASET)
+    data = client.get(_file_url(meta, "XML", TEMPLE_URL)).content
+    orgs, cities = [], {}
+    for ubn, name, city in orgs_city:
+        orgs.append((ubn, name))
+        cities[ubn] = city or ""
+    items = moi_items(parse_temples(data), OrgMatcher(orgs), TEMPLE_DATASET, meta_date(meta), cities)
+    yield from _limited(items, limit)
+
+
+def fetch_religious_foundations(client: PoliteClient, limit: int | None = None,
+                                orgs: Iterable[tuple[str, str]] = ()) -> Iterator[Item]:
+    meta = _meta(client, RELIGIOUS_FOUNDATION_DATASET)
+    data = client.get(_file_url(meta, "XML", RELIGIOUS_FOUNDATION_URL)).content
+    rows = parse_religious_foundations(data)
+    yield from _limited(moi_items(rows, OrgMatcher(orgs), RELIGIOUS_FOUNDATION_DATASET, meta_date(meta)), limit)
+
+
+def fetch_national_groups(client: PoliteClient, limit: int | None = None,
+                          orgs: Iterable[tuple[str, str]] = ()) -> Iterator[Item]:
+    meta = _meta(client, NATIONAL_GROUP_DATASET)
+    text = client.get(_file_url(meta, "CSV")).content.decode("utf-8-sig", errors="replace")
+    rows = parse_national_groups(text)
+    yield from _limited(moi_items(rows, OrgMatcher(orgs), NATIONAL_GROUP_DATASET, meta_date(meta)), limit)
