@@ -17,6 +17,7 @@ const org = {
   status_label: "營運中",
   registered_address: "",
   website: "",
+  wikidata_qid: "",
   mission: null,
   public_raised: { total: 0, permit: 0, crowdfunding: 0, crowdfunding_counted: 0 },
   grants: [] as never,
