@@ -224,7 +224,7 @@ function VerifyEmail({ row, onVerified }: { row: OrgApplicationRow; onVerified: 
     setError("");
     setNotice("");
     try {
-      await api(`${base}/code`, { method: "POST" });
+      await api(`${base}/resend`, { method: "POST" });
       setNotice(`已重寄到 ${row.applicant_email}`);
       setCode("");
     } catch (err) {
