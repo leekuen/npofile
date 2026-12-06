@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { formatNumber } from "@/lib/format";
+import { inPartyGroup, type PartyGroup, partyGroups } from "@/lib/party";
 import { ApiUnavailableError, listPoliticians } from "@/lib/server-api";
 import type { PoliticianListRow } from "@/lib/types";
 
@@ -15,11 +16,57 @@ export function readQ(sp: Search): string {
   return (Array.isArray(v) ? v[0] : (v ?? "")).trim().slice(0, 50);
 }
 
+function readParty(sp: Search): string {
+  const v = sp.party;
+  return (Array.isArray(v) ? v[0] : (v ?? "")).trim().slice(0, 30);
+}
+
+function listHref(q: string, party: string): string {
+  const sp = new URLSearchParams();
+  if (q) sp.set("q", q);
+  if (party) sp.set("party", party);
+  const s = sp.toString();
+  return s ? `/politicians?${s}` : "/politicians";
+}
+
+/** 依政黨切換（LK-233）：全部＋人數夠多的政黨（色點＋簡稱＋人數）＋「其他」。保留名字篩選；選中的那顆深底白字 */
+function PartySwitch({ groups, total, q, current }: { groups: PartyGroup[]; total: number; q: string; current: string }) {
+  const items = [{ key: "", label: "全部", color: null as string | null, count: total }, ...groups.map((g) => ({ ...g, label: g.key }))];
+  return (
+    <nav aria-label="依政黨切換">
+      <ul className="flex flex-wrap gap-2 text-sm">
+        {items.map((g) => {
+          const active = g.key === current;
+          return (
+            <li key={g.key || "all"}>
+              <Link
+                href={listHref(q, g.key)}
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-1 transition-colors md:min-h-0 ${
+                  active ? "border-brand-900 bg-brand-900 font-bold text-white" : "border-ink-200 bg-white text-ink-800 hover:border-ink-400"
+                }`}
+              >
+                {g.color && <span aria-hidden className="size-2.5 shrink-0 rounded-full ring-1 ring-white/70" style={{ backgroundColor: g.color }} />}
+                {g.label}
+                <span className={`tabular-nums ${active ? "text-white/80" : "text-ink-500"}`}>{formatNumber(g.count)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 /** 色帶裡的名字篩選（LK-229） */
 export async function PoliticianSearchForm({ searchParams }: { searchParams: Promise<Search> }) {
-  const q = readQ(await searchParams);
+  const sp = await searchParams;
+  const q = readQ(sp);
+  const party = readParty(sp);
   return (
     <form key={q} action="/politicians" method="get" role="search" className="max-w-2xl">
+      {/* LK-233：換名字時留在同一個政黨 */}
+      {party && <input type="hidden" name="party" value={party} />}
       <HeroSearch id="politician-q" label="政治人物姓名" defaultValue={q} placeholder="例：王小明" submit="查詢" />
     </form>
   );
@@ -44,7 +91,8 @@ function Row({ p }: { p: PoliticianListRow }) {
 
 /** 政治人物列表（LK-229）：只列有公開捐款紀錄的人，排序照後端（在任名冊在前、由申報建檔的參選人在後） */
 export async function PoliticianList({ searchParams }: { searchParams: Promise<Search> }) {
-  const q = readQ(await searchParams);
+  const sp = await searchParams;
+  const q = readQ(sp);
   let rows: PoliticianListRow[];
   try {
     rows = await listPoliticians({ q });
@@ -63,16 +111,32 @@ export async function PoliticianList({ searchParams }: { searchParams: Promise<S
       <EmptyState title="還沒有政治人物的捐款紀錄" />
     );
   }
+  // LK-233：有哪幾個政黨按鈕看全部名單（名字篩選後人少，也不會全被併進「其他」）；按鈕上的人數算名字篩選後的
+  const all = q ? await listPoliticians({}).catch(() => rows) : rows;
+  const groups = partyGroups(all.map((p) => p.party));
+  const asked = readParty(sp);
+  const party = groups.some((g) => g.key === asked) ? asked : "";
+  const counted = groups
+    .map((g) => ({ ...g, count: rows.filter((p) => inPartyGroup(p.party, g.key, groups)).length }))
+    .filter((g) => g.count > 0 || g.key === party);
+  const shown = party ? rows.filter((p) => inPartyGroup(p.party, party, groups)) : rows;
   return (
     <section aria-label="政治人物列表" className="space-y-4">
+      {groups.length > 1 && <PartySwitch groups={counted} total={rows.length} q={q} current={party} />}
       <p className="text-sm text-ink-700">
-        共 <strong className="tabular-nums">{formatNumber(rows.length)}</strong> 位
+        {party ? `${party}共` : "共"} <strong className="tabular-nums">{formatNumber(shown.length)}</strong> 位
       </p>
-      <ul className="surface divide-y divide-ink-100 p-4 sm:p-5">
-        {rows.map((p) => (
-          <Row key={p.id} p={p} />
-        ))}
-      </ul>
+      {shown.length === 0 ? (
+        <EmptyState title={`${party}沒有名字有「${q}」的政治人物`}>
+          <TextLink href={listHref(q, "")}>看全部政黨</TextLink>
+        </EmptyState>
+      ) : (
+        <ul className="surface divide-y divide-ink-100 p-4 sm:p-5">
+          {shown.map((p) => (
+            <Row key={p.id} p={p} />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

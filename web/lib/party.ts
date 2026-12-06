@@ -39,3 +39,47 @@ export function partyStyle(party: string | null | undefined): PartyStyle | null 
   const hit = PARTIES[full.replace("臺灣", "台灣")];
   return hit ? { short: hit[0], full, color: hit[1] } : { short: full, full, color: OTHER };
 }
+
+// ── 政治人物列表依政黨切換（LK-233） ──────────────────────────────────
+
+/** 人數不到這個數的政黨（含名冊上沒寫政黨的）併成「其他」，切換列才不會一排一人一顆 */
+export const MIN_PARTY_GROUP = 3;
+export const OTHER_GROUP = "其他";
+
+export interface PartyGroup {
+  /** 網址上的值，也是按鈕上的字：政黨簡稱或「其他」 */
+  key: string;
+  color: string | null;
+  count: number;
+}
+
+/** 這群人有哪些政黨可切：人數多的在前；人數不夠的併成「其他」放最後 */
+export function partyGroups(parties: (string | null | undefined)[]): PartyGroup[] {
+  const tally = new Map<string, { color: string; count: number }>();
+  let other = 0;
+  for (const p of parties) {
+    const s = partyStyle(p);
+    if (!s) {
+      other += 1;
+      continue;
+    }
+    const t = tally.get(s.short) ?? { color: s.color, count: 0 };
+    t.count += 1;
+    tally.set(s.short, t);
+  }
+  const groups: PartyGroup[] = [];
+  for (const [key, t] of tally) {
+    if (t.count >= MIN_PARTY_GROUP) groups.push({ key, color: t.color, count: t.count });
+    else other += t.count;
+  }
+  groups.sort((a, b) => b.count - a.count);
+  if (other > 0) groups.push({ key: OTHER_GROUP, color: null, count: other });
+  return groups;
+}
+
+/** 這個人屬於哪一組（要跟 partyGroups 用同一群人算出來的分組比） */
+export function inPartyGroup(party: string | null | undefined, group: string, groups: PartyGroup[]): boolean {
+  const short = partyStyle(party)?.short;
+  if (group === OTHER_GROUP) return !short || !groups.some((g) => g.key === short && g.key !== OTHER_GROUP);
+  return short === group;
+}
