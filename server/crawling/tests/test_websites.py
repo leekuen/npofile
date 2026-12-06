@@ -21,6 +21,7 @@ class WebsiteIngestTests(TestCase):
         self.fb = mk(ubn="22222222", name="乙", website="https://www.facebook.com/b")
         self.has = mk(ubn="33333333", name="丙", website="https://old.example.org/")
         self.locked = mk(ubn="44444444", name="丁", locked_fields=["website"])
+        self.gone = mk(ubn="55555555", name="戊", status=Organization.Status.REVOKED)
 
     def test_fills_empty_and_social_only(self):
         run = run_source(self.source, items=[item(o.ubn) for o in (self.empty, self.fb, self.has, self.locked)])
@@ -32,7 +33,7 @@ class WebsiteIngestTests(TestCase):
         self.assertEqual(got["44444444"], "")
 
     def test_needed_set(self):
-        self.assertEqual(website_needed(), {"11111111", "22222222"})
+        self.assertEqual(website_needed(), {"11111111", "22222222"})  # 已撤銷的「戊」不找（LK-219）
         self.assertEqual(website_needed(["11111111", "33333333"]), {"11111111"})
 
     def test_own_schedule(self):
