@@ -810,3 +810,263 @@ class RealSiteTests(unittest.TestCase):
                          "https://blog.ocf.tw/2025/07/113.html")
         # robots.txt 不讓讀的 /search 不碰
         self.assertFalse(any("/search" in u for u in client.requested))
+
+
+# ---- LK-218：不是 .pdf 結尾的下載網址、網頁報告往下跟一層、讀報告的結果與積壓的報告 ----
+
+DL_SITE = "https://www.downfamily.example.org.tw/"
+DL_PAGE = """<html><body>
+<a href="/download/downloadfile/23/1">114年度工作報告</a>
+<a href="/UploadURL.aspx?uid=977&ApName=ContentDescFile">113年度財務報表</a>
+<a href="/File/download?fileUUID=cad7e3f5">112 年報</a>
+<a href="/download/downloadfile/9/1">114年度年報</a>
+<a href="/download/plan/115.docx">115年度報告.docx</a>
+<a href="https://other.example.com/download/1">114年度財務報表</a>
+<a href="/news/2025-annual-report/">2025 年度報告</a>
+</body></html>"""
+
+
+class ProbeClient(FakeClient):
+    """HEAD 回對應的內容類型；heads 沒列的 HEAD 失敗（要改用 GET）"""
+
+    def __init__(self, pages, heads=None):
+        super().__init__(pages)
+        self.heads = heads or {}
+
+    def request(self, method, url, **kwargs):
+        self.requested.append(f"{method} {url}")
+        if url not in self.heads:
+            raise RuntimeError("405")
+        resp = FakeResponse(url)
+        resp.headers = {"content-type": self.heads[url]}
+        return resp
+
+
+class DownloadUrlTests(unittest.TestCase):
+    def test_parse_marks_download_links_for_probe(self):
+        docs, _ = orgsite.parse_links(DL_PAGE, DL_SITE)
+        by_url = {d.url: d for d in docs}
+        work = by_url[DL_SITE + "download/downloadfile/23/1"]
+        self.assertEqual((work.year, work.doc_kind, work.probe, work.is_file), (114, "work", True, False))
+        fin = by_url[DL_SITE + "UploadURL.aspx?uid=977&ApName=ContentDescFile"]
+        self.assertEqual((fin.year, fin.doc_kind, fin.probe), (113, "financial", True))
+        self.assertTrue(by_url[DL_SITE + "File/download?fileUUID=cad7e3f5"].probe)
+        self.assertNotIn(DL_SITE + "download/plan/115.docx", by_url)  # 有其他副檔名的不算
+        self.assertNotIn("https://other.example.com/download/1", by_url)  # 別的網域不算
+        self.assertFalse(by_url[DL_SITE + "news/2025-annual-report/"].probe)  # 一般網頁報告照舊
+
+    def test_discover_probes_and_keeps_pdf_as_file(self):
+        client = ProbeClient(
+            {DL_SITE: DL_PAGE,
+             DL_SITE + "File/download?fileUUID=cad7e3f5": b"%PDF-1.5 annual",  # HEAD 失敗 → GET 看開頭
+             DL_SITE + "download/downloadfile/9/1": "<html>年報網頁</html>"},
+            heads={DL_SITE + "download/downloadfile/23/1": "application/pdf; charset=utf-8",
+                   DL_SITE + "UploadURL.aspx?uid=977&ApName=ContentDescFile": "application/pdf",
+                   DL_SITE + "download/downloadfile/9/1": "text/html"})
+        docs = {d.url: d for d in orgsite.discover(client, DL_SITE)}
+        fin = docs[DL_SITE + "UploadURL.aspx?uid=977&ApName=ContentDescFile"]
+        self.assertTrue(fin.is_file)
+        self.assertEqual(fin.file_url, fin.url)
+        self.assertEqual(fin.item("1").data["file_url"], fin.url)
+        self.assertTrue(docs[DL_SITE + "File/download?fileUUID=cad7e3f5"].is_file)
+        self.assertTrue(docs[DL_SITE + "download/downloadfile/23/1"].is_file)
+        # 不是 PDF、連結字明講是年報 → 照舊是網頁形式的報告（不讀數字）
+        web = docs[DL_SITE + "download/downloadfile/9/1"]
+        self.assertEqual((web.is_file, web.probe, web.file_url), (False, False, ""))
+        self.assertIn(fin.url, [d.url for d in orgsite.pick_for_extraction(docs.values())])
+
+    def test_probe_not_pdf_financial_is_dropped(self):
+        page = '<html><a href="/download/7">113年度財務報表</a></html>'
+        client = ProbeClient({DL_SITE: page, DL_SITE + "download/7": "<html>登入</html>"},
+                             heads={DL_SITE + "download/7": "text/html"})
+        self.assertEqual(orgsite.discover(client, DL_SITE), [])
+
+    def test_max_probe(self):
+        many = "".join(f'<a href="/download/{i}">{100 + i}年度財務報表</a>' for i in range(15))
+        client = ProbeClient({DL_SITE: f"<html>{many}</html>"})
+        orgsite.discover(client, DL_SITE)
+        self.assertEqual(sum(u.startswith("HEAD ") for u in client.requested), orgsite.MAX_PROBE)
+
+
+TPCF = "https://www.tpcf.example.org.tw/"
+TPCF_LIST = """<html><body>
+<a href="/tpcf/annual-reports/231">2025 年度報告</a>
+<a href="/tpcf/annual-reports/208">2024 年度報告</a>
+</body></html>"""
+TPCF_2025 = """<html><body><h1>2025 年度報告</h1>
+<a href="https://files.tpcf.example.org.tw/2026/03/R4Zh.pdf">下載完整年報</a>
+<a href="/uploads/2025年報_FIN_compressed.pdf">財務報表</a>
+<a href="/uploads/2023年報.pdf">2023 年報</a>
+<a href="https://cdn.elsewhere.example.com/f/2025.pdf">鏡像</a>
+</body></html>"""
+TPCF_2024 = """<html><body><a href="https://cdn.elsewhere.example.com/f/2024.pdf">下載</a></body></html>"""
+
+
+class FollowWebReportTests(unittest.TestCase):
+    def web(self, n, year):
+        return orgsite.DocLink(year, "annual", f"{year + 1911} 年度報告", f"{TPCF}tpcf/annual-reports/{n}", TPCF)
+
+    def client(self):
+        return FakeClient({TPCF + "tpcf/annual-reports/231": TPCF_2025, TPCF + "tpcf/annual-reports/208": TPCF_2024})
+
+    def test_web_report_gets_file_from_own_domain_financial_first(self):
+        robots = orgsite._RobotsByHost(self.client())
+        out = orgsite.follow_web_reports(self.client(), robots, [self.web(231, 114), self.web(208, 113)])
+        d2025, d2024 = out
+        self.assertEqual(d2025.url, TPCF + "tpcf/annual-reports/231")  # 清單照舊列網頁那一筆
+        self.assertEqual(d2025.file_url, TPCF + "uploads/2025年報_FIN_compressed.pdf")  # 財報先
+        self.assertTrue(d2025.is_file)
+        self.assertEqual(d2025.read_url, d2025.file_url)
+        self.assertEqual(d2024.file_url, "")  # 只有別的網域的檔：不收
+
+    def test_walked_report_page_gets_file_without_second_request(self):
+        """走官網時就打開了報告頁：當下就找 PDF，不再開第二次；往下找到的檔不另外列一筆（頁裡的連結字看不出年度）。"""
+        page = """<html><a href="/tpcf/annual-reports/231">2025 年度報告</a></html>"""
+        inner = """<html><h1>2025 年度報告</h1><a href="/uploads/full.pdf">下載</a></html>"""
+        client = FakeClient({TPCF: page, TPCF + "tpcf/annual-reports/231": inner})
+        docs = orgsite.discover(client, TPCF)
+        self.assertEqual(len(docs), 1)
+        self.assertEqual(docs[0].file_url, TPCF + "uploads/full.pdf")
+        self.assertEqual(client.requested.count(TPCF + "tpcf/annual-reports/231"), 1)
+
+    def test_report_files_skip_other_years_and_domains(self):
+        files = orgsite._report_files(TPCF_2025, TPCF + "tpcf/annual-reports/231", 114)
+        urls = [f.url for f in files]
+        self.assertNotIn(TPCF + "uploads/2023年報.pdf", urls)
+        self.assertNotIn("https://cdn.elsewhere.example.com/f/2025.pdf", urls)
+        self.assertIn("https://files.tpcf.example.org.tw/2026/03/R4Zh.pdf", urls)  # 子網域算組織自己的
+
+    def test_max_follow_robots_and_walked(self):
+        client = FakeClient({})
+        docs = [self.web(i, 100 + i) for i in range(8)]
+        orgsite.follow_web_reports(client, orgsite._RobotsByHost(client), docs)
+        self.assertEqual(sum("/annual-reports/" in u for u in client.requested), orgsite.MAX_FOLLOW)
+        client = self.client()
+        client.pages[TPCF + "robots.txt"] = "User-agent: *\nDisallow: /tpcf/annual-reports/"
+        out = orgsite.follow_web_reports(client, orgsite._RobotsByHost(client), [self.web(231, 114)])
+        self.assertEqual(out[0].file_url, "")
+        client = self.client()
+        out = orgsite.follow_web_reports(client, orgsite._RobotsByHost(client), [self.web(231, 114)],
+                                         walked={TPCF + "tpcf/annual-reports/231"})
+        self.assertEqual((out[0].file_url, client.requested.count(TPCF + "tpcf/annual-reports/231")), ("", 0))
+
+
+class ReadOutcomeTests(unittest.TestCase):
+    """LK-218：讀過沒讀出數字的檔記下來；出錯、下載失敗、名額用完不記；先讀積壓的報告。"""
+
+    def doc(self, year, n, kind="financial", title=None):
+        return orgsite.DocLink(year, kind, title or f"{year}年度財務報告", f"{SITE}files/{n}.pdf", SITE)
+
+    def run_fetch(self, pages, backlog=(), targets=(), extractor=None, **kw):
+        stats, recorded = orgsite.new_read_stats(), []
+        items = list(orgsite.fetch(FakeClient(pages), targets=targets, since_roc=111, extractor=extractor,
+                                   backlog=backlog, on_read=lambda *a: recorded.append(a), read_stats=stats, **kw))
+        return items, stats, recorded
+
+    def test_backlog_read_in_order_until_quota(self):
+        ex = financials.ClaudeExtractor(FakeAnthropic(json.dumps(RAW)), max_calls=2)
+        pages = {f"{SITE}files/{n}.pdf": b"%PDF-1 x" for n in ("a", "b", "c")}
+        backlog = [("11111111", self.doc(114, "a")), ("22222222", self.doc(113, "b")), ("33333333", self.doc(112, "c"))]
+        client = FakeClient(pages)
+        items = list(orgsite.fetch(client, since_roc=None, extractor=ex, backlog=backlog))
+        self.assertEqual([i.ubn for i in items], ["11111111", "22222222"])
+        self.assertNotIn(f"{SITE}files/c.pdf", client.requested)  # 名額用完：不再下載
+
+    def test_empty_recorded_error_and_download_failure_not(self):
+        outcomes = {"a": None, "b": "boom"}
+
+        def ex(pdf, year, title):
+            if b"boom" in pdf:
+                ex.last_outcome = financials.ERROR
+                return None
+            ex.last_outcome = financials.EMPTY
+            return None
+        ex.last_outcome = ""
+        pages = {f"{SITE}files/a.pdf": b"%PDF-1 a", f"{SITE}files/b.pdf": b"%PDF-1 boom"}
+        backlog = [("1", self.doc(114, "a")), ("2", self.doc(114, "b")), ("3", self.doc(114, "missing"))]
+        items, stats, recorded = self.run_fetch(pages, backlog=backlog, extractor=ex)
+        self.assertEqual(items, [])
+        self.assertEqual(recorded, [("1", f"{SITE}files/a.pdf", "empty")])
+        self.assertEqual(stats, {"read": 2, "found": 0, "empty": 1, "error": 1, "download_failed": 1})
+        self.assertTrue(outcomes)
+
+    def test_old_year_counts_as_empty(self):
+        def ex(pdf, year, title):
+            return {"year": 105, "total_revenue": 1}
+        items, stats, recorded = self.run_fetch({f"{SITE}files/a.pdf": b"%PDF-1"}, backlog=[("1", self.doc(114, "a"))],
+                                                extractor=ex)
+        self.assertEqual((items, stats["empty"], len(recorded)), ([], 1, 1))
+
+    def test_found_item_uses_read_url(self):
+        web = orgsite.DocLink(114, "annual", "2025 年度報告", SITE + "report/2025", SITE, file_url=SITE + "files/x.pdf")
+
+        def ex(pdf, year, title):
+            return {"year": year, "total_revenue": 5}
+        items, stats, _ = self.run_fetch({SITE + "files/x.pdf": b"%PDF-1"}, backlog=[("1", web)], extractor=ex)
+        self.assertEqual(items[0].data["document_url"], SITE + "files/x.pdf")
+        self.assertEqual(stats["found"], 1)
+
+    def test_crawl_skips_empty_docs_before_pick_and_seen_after(self):
+        """同一年：財報讀過沒讀出數字 → 改讀年報；已經讀出數字的那年不再讀別份。"""
+        page = """<html>
+        <a href="/files/f114.pdf">114年度財務報告</a><a href="/files/a114.pdf">114年度年報</a>
+        <a href="/files/f113.pdf">113年度財務報告</a><a href="/files/a113.pdf">113年度年報</a></html>"""
+        pages = {SITE: page, **{f"{SITE}files/{n}.pdf": b"%PDF-1" for n in ("f114", "a114", "f113", "a113")}}
+        read = []
+
+        def ex(pdf, year, title):
+            read.append(title)
+            return {"year": year, "total_revenue": 1}
+        self.run_fetch(pages, targets=[("1", SITE)], extractor=ex,
+                       empty_docs={SITE + "files/f114.pdf"},
+                       seen_docs={SITE + "files/f114.pdf", SITE + "files/f113.pdf"})
+        self.assertEqual(read, ["114年度年報"])
+
+    def test_backlog_doc_not_read_again_when_crawled(self):
+        page = '<html><a href="/files/f114.pdf">114年度財務報告</a></html>'
+        read = []
+
+        def ex(pdf, year, title):
+            read.append(year)
+            return {"year": year, "total_revenue": 1}
+        self.run_fetch({SITE: page, SITE + "files/f114.pdf": b"%PDF-1"}, backlog=[("1", self.doc(114, "f114"))],
+                       targets=[("1", SITE)], extractor=ex)
+        self.assertEqual(read, [114])
+
+    def test_backlog_stops_after_many_download_failures(self):
+        calls = []
+
+        def ex(pdf, year, title):
+            calls.append(year)
+            return None
+        backlog = [(str(i), self.doc(114, f"gone{i}")) for i in range(orgsite.MAX_BACKLOG_DOWNLOAD_FAILS + 5)]
+        backlog.append(("9", self.doc(114, "ok")))
+        _, stats, _ = self.run_fetch({SITE + "files/ok.pdf": b"%PDF-1"}, backlog=backlog, extractor=ex)
+        self.assertEqual(stats["download_failed"], orgsite.MAX_BACKLOG_DOWNLOAD_FAILS)
+        self.assertEqual(calls, [])
+
+
+class ExtractorOutcomeTests(unittest.TestCase):
+    def test_api_outcomes(self):
+        ex = financials.ClaudeExtractor(FakeAnthropic(json.dumps(RAW)), max_calls=1)
+        self.assertFalse(ex.exhausted)
+        ex(b"%PDF", 113, "t")
+        self.assertEqual(ex.last_outcome, financials.OK)
+        self.assertTrue(ex.exhausted)
+        ex(b"%PDF", 113, "t")
+        self.assertEqual(ex.last_outcome, financials.QUOTA)
+        ex = financials.ClaudeExtractor(FakeAnthropic(json.dumps({"fiscal_year_roc": 113})))
+        ex(b"%PDF", 113, "t")
+        self.assertEqual(ex.last_outcome, financials.EMPTY)
+        ex = financials.ClaudeExtractor(FakeAnthropic("{}", "refusal"))
+        ex(b"%PDF", 113, "t")
+        self.assertEqual(ex.last_outcome, financials.ERROR)
+        ex = financials.ClaudeExtractor(FakeAnthropic("not json"))
+        ex(b"%PDF", 113, "t")
+        self.assertEqual(ex.last_outcome, financials.ERROR)
+
+    def test_outcome_for_plain_functions(self):
+        f = lambda *a: None  # noqa: E731
+        self.assertEqual(financials.outcome(f, None), financials.EMPTY)
+        self.assertEqual(financials.outcome(f, {"x": 1}), financials.OK)
+        self.assertFalse(financials.exhausted(f))

@@ -178,7 +178,7 @@ AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞�
 5. 確認通了：`docker compose exec -u app scheduler claude -p "回答 OK" --tools ""`（印出 OK 就通了）；
    `docker compose exec -u app scheduler claude auth status` 應顯示用 API key。隔天到 Console 的 Usage 看得到 `npofile` 的用量。
 
-費用上限靠兩層：Console 的每月上限，以及每次最多處理幾筆（`FINANCIAL_EXTRACT_MAX_PER_RUN` 預設 10 份財報、
+費用上限靠兩層：Console 的每月上限，以及每次最多處理幾筆（`FINANCIAL_EXTRACT_MAX_PER_RUN` 預設 50 份財報（LK-218）、
 `MISSION_SUMMARY_MAX_PER_RUN`、`IMPACT_EXTRACT_MAX_PER_RUN`、`PARTNER_EXTRACT_MAX_PER_RUN`、`NEWS_GIFTS_MAX_PER_RUN`）。
 讀出的數字一律進待審核。AI 金鑰只給 scheduler、不給對外的 backend（LK-155），
 所以要在 scheduler 裡試；後台「立即試跑」在 backend 跑，不會讀 AI。

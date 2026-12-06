@@ -176,6 +176,24 @@ class CrawlRequest(models.Model):
         return f"完整爬取 #{self.pk}"
 
 
+class ReportReadAttempt(models.Model):
+    """讀過、卻沒讀出數字的報告檔（LK-218）：同一個網址之後不再花額度重讀（網址換了算新檔）。
+    下載失敗、讀取出錯、名額用完不記，下次照常再試。"""
+
+    url = models.CharField("檔案網址", max_length=1000, unique=True)
+    ubn = models.CharField("統一編號", max_length=8, db_index=True)
+    result = models.CharField("結果", max_length=10, choices=[("empty", "讀過，沒讀出數字")], default="empty")
+    tried_at = models.DateTimeField("讀取時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "沒讀出數字的報告"
+        verbose_name_plural = "沒讀出數字的報告"
+        ordering = ["-tried_at"]
+
+    def __str__(self):
+        return f"{self.ubn} {self.url}"
+
+
 class OrgSiteCheck(models.Model):
     """組織官網最近一次被爬的時間（LK-17）：每次從最久沒爬（或從沒爬過）的組織開始。"""
 

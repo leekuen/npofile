@@ -12,9 +12,10 @@ from npofile_crawler import orgsite
 
 from npofile import ai
 
-from orgs.models import Organization
+from orgs import period
+from orgs.models import FinancialYear, Organization, OrgDocument
 
-from .models import CrawlerSource, CrawlRecord, OrgSiteCheck
+from .models import CrawlerSource, CrawlRecord, OrgSiteCheck, ReportReadAttempt
 
 log = logging.getLogger(__name__)
 
@@ -70,9 +71,50 @@ def claude_code_extractor():
 
 
 def seen_docs(source: CrawlerSource) -> set[str]:
-    """已經讀過數字的檔案網址（不論核准或退回），不再花錢重讀。"""
+    """已經讀過的檔案網址，不再花錢重讀：讀出數字的（不論核准或退回），加上讀過沒讀出數字的（LK-218）。"""
     payloads = CrawlRecord.objects.filter(source=source, kind=CrawlRecord.Kind.FINANCIAL).values_list("payload", flat=True)
-    return {p.get("document_url") for p in payloads if p.get("document_url")}
+    return {p.get("document_url") for p in payloads if p.get("document_url")} | empty_docs()
+
+
+def empty_docs() -> set[str]:
+    """讀過、沒讀出數字的檔案網址（LK-218）。"""
+    return set(ReportReadAttempt.objects.values_list("url", flat=True))
+
+
+def record_read(ubn: str, url: str, result: str) -> None:
+    """讀過沒讀出數字的報告記下來（LK-218），之後不再讀。"""
+    ReportReadAttempt.objects.update_or_create(url=url[:1000], defaults={"ubn": ubn, "result": result})
+
+
+def _doc_link(doc: OrgDocument) -> orgsite.DocLink:
+    return orgsite.DocLink(doc.year, doc.kind, doc.title, doc.url, doc.found_on, file_url=doc.file_url)
+
+
+def backlog(seen: set[str], empty: set[str], only: list[str] | None = None) -> list[tuple[str, orgsite.DocLink]]:
+    """之前爬到、還沒讀過數字的報告（LK-218），一個組織一年挑一份（挑法同 orgsite.pick_for_extraction），排好先後：
+    還沒有任何財務數字的組織先，同一家新年度先。讀過沒讀出數字的檔先拿掉再挑（同一年有別份就讀別份）；
+    挑到已經讀出數字的那一年就跳過。只看近 5 年、組織官網與組織提供的報告。"""
+    docs = (OrgDocument.objects.filter(year__gte=period.since_roc_year(),
+                                       kind__in=[OrgDocument.Kind.FINANCIAL, OrgDocument.Kind.ANNUAL])
+            .select_related("organization").order_by("organization_id", "-year", "id"))
+    if only:
+        docs = docs.filter(organization__ubn__in=only)
+    by_org: dict[int, list[orgsite.DocLink]] = {}
+    ubn_of: dict[int, str] = {}
+    for doc in docs:
+        link = _doc_link(doc)
+        if not link.is_file or orgsite.canonical_url(link.read_url) in empty:
+            continue
+        by_org.setdefault(doc.organization_id, []).append(link)
+        ubn_of[doc.organization_id] = doc.organization.ubn
+    has_numbers = set(FinancialYear.objects.filter(organization_id__in=by_org).values_list("organization_id", flat=True))
+    picked = []
+    for org_id, links in by_org.items():
+        for link in orgsite.pick_for_extraction(links):
+            if orgsite.canonical_url(link.read_url) not in seen:
+                picked.append((org_id in has_numbers, -link.year, ubn_of[org_id], link))
+    picked.sort(key=lambda row: row[:3])
+    return [(ubn, link) for _, _, ubn, link in picked]
 
 
 def record_site_status(ubn: str, unreadable: str) -> None:
@@ -82,11 +124,26 @@ def record_site_status(ubn: str, unreadable: str) -> None:
 
 
 def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
-    return {"targets": targets(only), "extractor": extractor(), "seen_docs": seen_docs(source), "skipped_docs": [0],
-            "site_status": record_site_status}
+    ex = extractor()
+    seen, empty = seen_docs(source), empty_docs()
+    return {"targets": targets(only), "extractor": ex, "seen_docs": seen, "skipped_docs": [0],
+            "site_status": record_site_status,
+            # 積壓的報告只在讀得了數字時才排（排序要查整張報告表）
+            "backlog": backlog(seen, empty, only) if ex is not None else [],
+            "on_read": record_read, "read_stats": orgsite.new_read_stats(), "empty_docs": empty}
 
 
 def skipped_note(values: dict) -> str:
-    """沒設讀取報告的金鑰時，執行紀錄寫跳過幾份（LK-53）；有讀或沒跳過就是空字串。"""
+    """執行紀錄的讀報告備註：沒設讀取報告的金鑰時寫跳過幾份（LK-53）；有讀就寫讀了幾份、讀出幾份、沒讀出幾份（LK-218）。"""
     n = (values.get("skipped_docs") or [0])[0]
-    return f"沒設定 ANTHROPIC_API_KEY／CLAUDE_CODE_OAUTH_TOKEN，跳過 {n} 份財報未讀數字" if n else ""
+    if n:
+        return f"沒設定 ANTHROPIC_API_KEY／CLAUDE_CODE_OAUTH_TOKEN，跳過 {n} 份財報未讀數字"
+    stats = values.get("read_stats") or {}
+    if not stats.get("read") and not stats.get("download_failed"):
+        return ""
+    parts = [f"讀報告數字 {stats.get('read', 0)} 份：讀出 {stats.get('found', 0)}、沒讀出數字 {stats.get('empty', 0)}"]
+    if stats.get("error"):
+        parts.append(f"讀取失敗 {stats['error']}")
+    if stats.get("download_failed"):
+        parts.append(f"下載失敗 {stats['download_failed']}")
+    return "、".join(parts)
