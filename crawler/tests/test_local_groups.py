@@ -138,7 +138,31 @@ class FetchTests(unittest.TestCase):
         self.assertEqual([i.data["name"] for i in linked], ["臺北市大安區錦華社區發展協會"])
         self.assertEqual(linked[0].data["data_date"], date(2026, 10, 27))
 
+    def test_one_broken_list_is_skipped(self):
+        def handler(request):
+            url = str(request.url)
+            if url.endswith("/121302"):
+                return httpx.Response(400)
+            if "api/v2" in url:
+                return httpx.Response(200, json={"result": {"modifiedDate": "2026-10-27 08:00:00", "distribution": [
+                    {"resourceFormat": "CSV", "resourceDownloadUrl": "https://example.gov.tw/159899.csv"}]}})
+            return httpx.Response(200, content=(FX / "groups_taichung_groups.csv").read_bytes())
+
+        client = PoliteClient(min_interval=0, retries=0, public_only=False)
+        client._client = httpx.Client(transport=httpx.MockTransport(handler))
+        original, lg.SPECS = lg.SPECS, (TAICHUNG, TAIPEI)
+        skipped: list[str] = []
+        try:
+            items = list(lg.fetch(client, skipped=skipped))
+            self.assertEqual(len(items), 4)
+            self.assertEqual(skipped, ["臺北市 121302（HTTPStatusError）"])
+            lg.SPECS = (TAIPEI,)
+            with self.assertRaises(RuntimeError):
+                list(lg.fetch(client))
+        finally:
+            lg.SPECS = original
+
     def test_specs_cover_announced_counties(self):
         counties = {s.county for s in lg.SPECS}
-        self.assertEqual(counties, {"臺中市", "高雄市", "臺北市", "新北市", "南投縣", "嘉義市", "屏東縣"})
+        self.assertEqual(counties, {"臺中市", "高雄市", "臺北市", "新北市", "南投縣", "屏東縣"})
         self.assertEqual(len({s.dataset for s in lg.SPECS}), len(lg.SPECS))

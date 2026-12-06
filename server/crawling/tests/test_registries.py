@@ -320,7 +320,7 @@ class LocalGroupsTests(TestCase):
     def test_source_registered_monthly_auto(self):
         self.assertTrue(self.src.auto_approve)
         self.assertEqual(ingest.SOURCES["local_groups"].every_days, 30)
-        self.assertEqual(ingest.SOURCES["local_groups"].options, ("orgs_city",))
+        self.assertEqual(ingest.SOURCES["local_groups"].options, ("orgs_city", "skipped"))
 
     def test_import_links_existing_only_and_shows_group_type(self):
         before = Organization.objects.count()

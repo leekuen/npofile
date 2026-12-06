@@ -73,8 +73,7 @@ SPECS: tuple[Spec, ...] = (
     # 南投縣
     Spec(94910, "南投縣", "南投縣政府", ("團體名稱",), COMMUNITY, founded_col=("成立日期",), status_col=("運作情形",)),
     Spec(129917, "南投縣", "南投縣政府", ("辦理單位",)),
-    # 嘉義市、屏東縣
-    Spec(165216, "嘉義市", "嘉義市政府", ("團體名稱",), type_col=("社團分類",)),
+    # 屏東縣（嘉義市立案社會團體名冊 165216 不接：那台主機看到本站爬蟲的 User-Agent 就轉回首頁，不偽裝身分去抓）
     Spec(142753, "屏東縣", "屏東縣政府", ("name",)),
 )
 
@@ -186,13 +185,25 @@ def _csv_url(meta: dict) -> str:
 
 
 def fetch(client: PoliteClient, limit: int | None = None,
-          orgs_city: Iterable[tuple[str, str, str]] = ()) -> Iterator[Item]:
+          orgs_city: Iterable[tuple[str, str, str]] = (), skipped: list[str] | None = None) -> Iterator[Item]:
+    """一份名冊抓不到（縣市網站改版、暫時壞掉）就略過那一份、原因記進 skipped，其他照收；全部都抓不到才算失敗。
+    已存的名冊列不會因為這次沒抓到而刪掉。"""
     rows: list[dict] = []
     dates: dict[int, date | None] = {}
+    errors: list[str] = []
     for spec in SPECS:
-        meta = client.get(DATASET_API.format(id=spec.dataset)).json()["result"]
+        try:
+            meta = client.get(DATASET_API.format(id=spec.dataset)).json()["result"]
+            text = decode(client.get(_csv_url(meta)).content)
+        except Exception as exc:  # noqa: BLE001 — 一份壞掉不影響其他縣市
+            errors.append(f"{spec.county} {spec.dataset}（{type(exc).__name__}）")
+            continue
         dates[spec.dataset] = meta_date(meta)
-        rows.extend(parse(spec, decode(client.get(_csv_url(meta)).content)))
+        rows.extend(parse(spec, text))
+    if skipped is not None:
+        skipped.extend(errors)
+    if errors and len(errors) == len(SPECS):
+        raise RuntimeError("名冊全部抓不到：" + "、".join(errors))
     for i, item in enumerate(items(rows, orgs_city, dates)):
         if limit is not None and i >= limit:
             return
