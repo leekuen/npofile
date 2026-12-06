@@ -14,7 +14,7 @@ from orgs.models import ControlYuanCase, FinancialYear, OrgDocument, Organizatio
 from . import progress
 from .ingest import apply_records, recompute_ubns, run_source
 from .models import (ActivityProgress, BankDisclosurePage, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck, OrgPartnerCheck,
-                     OrgMissionCheck, OrgSiteCheck)
+                     OrgMissionCheck, OrgSiteCheck, ReportReadAttempt)
 
 TRIAL_LIMIT = 5
 
@@ -468,6 +468,18 @@ class OrgSiteCheckAdmin(admin.ModelAdmin):
     list_filter = ("unreadable",)
     search_fields = ("ubn", "website")
     readonly_fields = ("ubn", "website", "checked_at", "unreadable", "unreadable_at")
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(ReportReadAttempt)
+class ReportReadAttemptAdmin(admin.ModelAdmin):
+    """讀過沒讀出數字的報告（LK-218）：刪掉一筆，下次爬取會再讀那份檔。"""
+
+    list_display = ("ubn", "url", "result", "tried_at")
+    search_fields = ("ubn", "url")
+    readonly_fields = ("ubn", "url", "result", "tried_at")
 
     def has_add_permission(self, request):
         return False
