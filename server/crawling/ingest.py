@@ -1090,6 +1090,8 @@ def _apply_registry(rec: CrawlRecord, org: Organization | None, source_name: str
         "business_category": (d.get("business_category") or "")[:300],
         "status": (d.get("status") or "")[:20], "religion": (d.get("religion") or "")[:30],
         "registration": (d.get("registration") or "")[:20], "data_date": _date(d.get("data_date")),
+        "group_type": (d.get("group_type") or "")[:50], "county": (d.get("county") or "").replace("台", "臺")[:10],
+        "registry_ubn": (d.get("registry_ubn") or "")[:8],
         "source_url": rec.source_url,
     }
     entry = RegistryEntry.objects.filter(source_name=source_name, external_id=rec.external_id).first()

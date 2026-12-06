@@ -366,6 +366,8 @@ export interface RegistryEntry {
   religion: string;
   /** 寺廟名冊的登記別：正式登記／補辦登記（LK-191） */
   registration: string;
+  /** 地方人民團體名冊的團體類別：社會服務及慈善團體、宗親會、社區發展協會…（LK-240）；其他名冊是空字串 */
+  group_type: string;
   /** 資料集最近更新日 */
   data_date: string | null;
   source_name: string;

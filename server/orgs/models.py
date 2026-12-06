@@ -768,6 +768,12 @@ class RegistryEntry(SourceMixin):
     status = models.CharField("名冊狀態", max_length=20, blank=True)
     religion = models.CharField("教別", max_length=30, blank=True, help_text="寺廟名冊（LK-191）。")
     registration = models.CharField("登記別", max_length=20, blank=True, help_text="寺廟名冊：正式登記／補辦登記（LK-191）。")
+    group_type = models.CharField("團體類別", max_length=50, blank=True,
+                                  help_text="地方人民團體名冊：社會服務及慈善團體、宗親會、社區發展協會…（LK-240）。")
+    county = models.CharField("名冊縣市", max_length=10, blank=True,
+                              help_text="地方名冊、寺廟名冊上的縣市；只拿來核對，前台不另外顯示（LK-240）。")
+    registry_ubn = models.CharField("名冊上的統編", max_length=8, blank=True,
+                                    help_text="寺廟名冊有些列有統編；給政治人物受贈方新增組織時核對用（LK-240）。")
     data_date = models.DateField("名冊資料日期", null=True, blank=True, help_text="資料集最近更新日。")
     updated_at = models.DateTimeField("更新時間", auto_now=True)
 

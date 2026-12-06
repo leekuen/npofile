@@ -12,6 +12,7 @@
   不退回去比名稱）；沒統編的用名稱，且整份名冊上同名的只有這一間（「福德祠」這種同名很多間的不連）、
   組織所在縣市也跟寺廟的行政區相同才連（寺廟名稱常跨縣市重複，名冊沒統編的那間多半不是財政部名冊上同名的那間）。
 - 全國宗教資訊系統資料-基金會（dataset 8205，Foundation.xml）、全國性人民團體名冊（dataset 13603，CSV）：沒有統編，用名稱。
+  全國性人民團體名冊的名稱多半沒寫「社團法人」，LK-240 起加上法人字樣後全站唯一也算（grants.OrgMatcher loose_prefix）。
 負責人、理事長、電話、地址、座標一律不讀進來。
 """
 
@@ -293,7 +294,7 @@ def moi_items(rows: Iterable[dict], matcher: OrgMatcher, dataset: int, data_date
         else:
             ubn, via = "", ""
         external_id = f"temple-{row['temple_no']}" if row.get("temple_no") else registry_id(row["authority"], row["name"])
-        data = {k: v for k, v in row.items() if k not in ("temple_no", "ubn", "county")}
+        data = {k: v for k, v in row.items() if k not in ("temple_no", "ubn")}  # 縣市留著給受贈方核對（LK-240）
         yield Item(
             kind="registry",
             ubn=ubn,
@@ -344,4 +345,6 @@ def fetch_national_groups(client: PoliteClient, limit: int | None = None,
     meta = _meta(client, NATIONAL_GROUP_DATASET)
     text = client.get(_file_url(meta, "CSV")).content.decode("utf-8-sig", errors="replace")
     rows = parse_national_groups(text)
-    yield from _limited(moi_items(rows, OrgMatcher(orgs), NATIONAL_GROUP_DATASET, meta_date(meta)), limit)
+    # 名冊名稱多半沒寫「社團法人」（LK-240）：加上法人字樣後全站唯一也算對到；名冊自己寫了法人類別的照舊要完全相同
+    matcher = OrgMatcher(orgs, loose_prefix=True)
+    yield from _limited(moi_items(rows, matcher, NATIONAL_GROUP_DATASET, meta_date(meta)), limit)
