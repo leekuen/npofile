@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable
+from dataclasses import replace
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import politicians as pc
 
@@ -46,10 +48,17 @@ def store(people: Iterable[pc.Person]) -> Counter:
 
 
 def roster() -> dict[str, list[tuple[int, pc.Person]]]:
-    """新聞比對用：姓名 → [(名冊 id, Person)]；只有在名冊上、沒隱藏的人（LK-231 起含前任與參選人）。"""
+    """新聞比對用：姓名 → [(名冊 id, Person)]；沒隱藏的人。
+
+    LK-231 起含前任與參選人；LK-237 起也含政治獻金申報建檔的人（from_funds，不在名冊上）。
+    建檔的人排最後：同一個人（同名、同身分、同縣市）名冊上也有時，新聞一律連到名冊那筆
+    （pc.best 依身分狀態排，空字串排在現任、前任、參選人之後）。同名不同人照 pc.pick 的規則，分不出就不收。
+    """
     out: dict[str, list[tuple[int, pc.Person]]] = defaultdict(list)
-    for obj in Politician.objects.filter(in_office=True, hidden=False, from_funds=False):
-        out[obj.name].append((obj.pk, person(obj)))
+    qs = Politician.objects.filter(Q(in_office=True, from_funds=False) | Q(from_funds=True), hidden=False)
+    for obj in qs:
+        p = person(obj)
+        out[obj.name].append((obj.pk, replace(p, standing="") if obj.from_funds else p))
     return dict(out)
 
 
