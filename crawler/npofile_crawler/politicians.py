@@ -1,5 +1,8 @@
 """政治人物名冊（LK-227）：現任立委（立法院開放資料）＋最近一次地方選舉的縣市長、議員當選人（中選會選舉資料庫）。
 
+LK-231 擴大：鄉鎮市長、直轄市山地原住民區長；前一屆（上一次地方選舉當選人、上一屆立委）標「前任」；
+最近一次選舉的未當選參選人（立委、地方）標「參選人」。不分區立委落選名單中選會只有政黨票、沒有人名，不收。
+
 只存姓名、身分、選區或縣市、政黨、屆別與出處；出生年、學歷、照片、得票數一律不存。
 名冊只拿來判斷「新聞裡以公職身分出現的人是誰」（LK-227），以及政治獻金申報人的頁面（LK-226）。
 
@@ -11,18 +14,25 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .http import PoliteClient
 
 LY_URL = "https://data.ly.gov.tw/odw/ID16Action.action?name=&sex=&party=&partyGroup=&areaName=&term={term}&fileType=json"
 LY_PAGE = "https://www.ly.gov.tw/Pages/List.aspx?nodeid=109"
 CEC_BASE = "https://db.cec.gov.tw/static/elections"
-CEC_PAGE = "https://db.cec.gov.tw/ElecTable/Election?type=Mayor"
+CEC_PAGE = "https://db.cec.gov.tw/ElecTable/Election"
 
 LEGISLATOR, MAYOR, COUNCILOR = "legislator", "mayor", "councilor"
-# 中選會的選舉類別：C1 直轄市長、C2 縣市長、T1 直轄市議員、T2 縣市議員（議員各有區域／平原／山原三個 legislator_type）
-CEC_SUBJECTS = {"C1": MAYOR, "C2": MAYOR, "T1": COUNCILOR, "T2": COUNCILOR}
+TOWNSHIP, DISTRICT = "township", "district"  # LK-231 鄉鎮市長、直轄市山地原住民區長
+# 中選會的選舉類別：C1 直轄市長、C2 縣市長、T1 直轄市議員、T2 縣市議員（議員各有區域／平原／山原三個 legislator_type）；
+# LK-231：D1 直轄市（山地原住民）區長、D2 鄉鎮市長、L0 立委（L1 區域、L2 平地原住民、L3 山地原住民；L4 不分區只有政黨票）
+CEC_SUBJECTS = {"C1": MAYOR, "C2": MAYOR, "T1": COUNCILOR, "T2": COUNCILOR, "D1": DISTRICT, "D2": TOWNSHIP}
+LOCAL_HEADS = ("C1", "C2")  # 用首長選舉判斷「最近一次地方選舉」是哪一年
+CEC_LEGISLATOR_AREA = {"L2": "平地原住民", "L3": "山地原住民"}
+# 名冊上的身分狀態（LK-231）：現任＝最近一次當選；前任＝上一次當選；參選人＝最近一次沒當選
+CURRENT, FORMER, CANDIDATE = "current", "former", "candidate"
+STANDING_ORDER = {CURRENT: 0, FORMER: 1, CANDIDATE: 2}
 
 
 @dataclass(frozen=True)
@@ -33,12 +43,41 @@ class Person:
     party: str
     term: str  # 立委屆別「11」；地方選舉的民國年「115」
     source_url: str
+    standing: str = CURRENT  # CURRENT | FORMER | CANDIDATE（LK-231）
 
     @property
     def county(self) -> str:
         """選區所在的縣市（「臺南市第6選舉區」→「臺南市」）；全國不分區、原住民立委是空字串。"""
         m = re.match(r"(.{2}[縣市])", self.area)
         return m.group(1) if m and not self.area.startswith(("全國", "平地", "山地")) else ""
+
+    @property
+    def place(self) -> str:
+        """鄉鎮市長、區長的鄉鎮市區名（「新竹縣竹北市」→「竹北市」）；其他身分是空字串。"""
+        return self.area.removeprefix(self.county) if self.role in (TOWNSHIP, DISTRICT) else ""
+
+    @property
+    def same_person_key(self) -> tuple[str, str, str]:
+        """不同屆的同名、同身分、同縣市當成同一個人（LK-231：前一屆與這一屆的同一位議員）。"""
+        return (self.name, self.role, self.county)
+
+
+def best(people: Iterable[tuple[int, Person]]) -> tuple[int, Person]:
+    """同一個人有好幾筆（不同屆）時用哪一筆：現任＞前任＞參選人，同狀態取較新的一屆。"""
+    return min(people, key=lambda x: (STANDING_ORDER.get(x[1].standing, 9), -_num(x[1].term)))
+
+
+def collapse(people: Iterable[tuple[int, Person]]) -> list[tuple[int, Person]]:
+    """把同一個人的好幾筆合成一筆（best），順序照第一次出現。"""
+    groups: dict[tuple, list] = {}
+    for x in people:
+        groups.setdefault(x[1].same_person_key, []).append(x)
+    return [best(g) for g in groups.values()]
+
+
+def _num(text: str) -> int:
+    m = re.search(r"\d+", text or "")
+    return int(m.group()) if m else 0
 
 
 def clean_name(name: str) -> str:
@@ -51,25 +90,21 @@ def clean_name(name: str) -> str:
 # ── 立法院 ────────────────────────────────────────────────────────────
 
 
-def parse_legislators(data: dict, term: int) -> list[Person]:
-    """立法院 ID16 的 JSON：離職（leaveFlag＝是）的不收。"""
+def parse_legislators(data: dict, term: int, standing: str = CURRENT) -> list[Person]:
+    """立法院 ID16 的 JSON：現任這一屆離職（leaveFlag＝是）的不收；前一屆（FORMER）整屆都收，任期中離職的也是前立委。"""
     out = []
     for x in data.get("dataList", []):
-        if (x.get("leaveFlag") or "").strip() == "是":
+        if standing == CURRENT and (x.get("leaveFlag") or "").strip() == "是":
             continue
         name = clean_name(x.get("name", ""))
         if name:
             out.append(Person(name, LEGISLATOR, (x.get("areaName") or "").strip(), (x.get("party") or "").strip(),
-                              str(term), LY_PAGE))
-    return out
+                              str(term), LY_PAGE, standing))
+    return list({(p.name, p.area): p for p in out}.values())
 
 
-def fetch_legislators(client: PoliteClient, term: int) -> list[Person]:
-    resp = client.get(LY_URL.format(term=term))
-    resp.raise_for_status()
-    import json
-
-    return parse_legislators(json.loads(resp.content.decode("utf-8-sig")), term)
+def fetch_legislators(client: PoliteClient, term: int, standing: str = CURRENT) -> list[Person]:
+    return parse_legislators(_json(client, LY_URL.format(term=term)), term, standing)
 
 
 # ── 中選會 ────────────────────────────────────────────────────────────
@@ -77,10 +112,11 @@ def fetch_legislators(client: PoliteClient, term: int) -> list[Person]:
 
 @dataclass(frozen=True)
 class Theme:
-    subject: str  # C1 C2 T1 T2
-    legislator_type: str  # 00（首長）；T1 T2 T3（議員區域／平原／山原）
+    subject: str  # C1 C2 T1 T2 D1 D2 L0
+    legislator_type: str  # 00（首長）；T1 T2 T3（議員區域／平原／山原）；L1～L4（立委）
     theme_id: str
-    session: int  # 民國年
+    session: int  # 民國年；立委是屆別
+    level: str = "C"  # 開票檔的層級：N 全國一份、C 縣市一份列出全部、A／D 一個縣市一份（列的是選區／鄉鎮市區）
 
 
 def parse_themes(subject: str, data: list) -> list[Theme]:
@@ -88,7 +124,8 @@ def parse_themes(subject: str, data: list) -> list[Theme]:
     for area in data:
         for t in area.get("theme_items", []):
             if t.get("has_data") and t.get("session"):
-                out.append(Theme(subject, t.get("legislator_type_id") or "00", t["theme_id"], int(t["session"])))
+                out.append(Theme(subject, t.get("legislator_type_id") or "00", t["theme_id"], int(t["session"]),
+                                 t.get("data_level") or "C"))
     return out
 
 
@@ -98,15 +135,20 @@ def latest_session(themes: Iterable[Theme]) -> int | None:
 
 def parse_winners(subject: str, data: dict, session: int) -> list[Person]:
     """一份開票結果 JSON：is_victor 有標記的才收。首長的縣市在 area_name；議員檔是一個縣市一份，area_name 是縣市。"""
+    return [p for p, won in parse_results(subject, data, session) if won]
+
+
+def parse_results(subject: str, data: dict, session: int) -> list[tuple[Person, bool]]:
+    """一份開票結果 JSON 的全部候選人與有沒有當選（is_victor 有標記）。沒有 cand_name 的列（政黨票）跳過。"""
     out = []
+    role = LEGISLATOR if subject == "L0" else CEC_SUBJECTS[subject]
     for rows in data.values():
         for x in rows:
-            if not (x.get("is_victor") or "").strip():
-                continue
             name = clean_name(x.get("cand_name", ""))
             if name:
-                out.append(Person(name, CEC_SUBJECTS[subject], (x.get("area_name") or "").strip(),
-                                  (x.get("party_name") or "").strip(), str(session), CEC_PAGE))
+                out.append((Person(name, role, (x.get("area_name") or "").strip(),
+                                   (x.get("party_name") or "").strip(), str(session), CEC_PAGE),
+                            bool((x.get("is_victor") or "").strip())))
     return out
 
 
@@ -118,25 +160,65 @@ def _json(client: PoliteClient, url: str):
     return json.loads(resp.content.decode("utf-8-sig"))
 
 
+def _results(client: PoliteClient, t: Theme) -> list[tuple[Person, bool]]:
+    """一場選舉（一個 theme）的全部候選人。區域型（A、D 層）的檔一個縣市一份：
+    議員的地區寫縣市；鄉鎮市長、區長寫「縣市＋鄉鎮市區」；區域立委原本就是「臺北市第01選區」。"""
+    path = f"ELC/{t.subject}/{t.legislator_type}/{t.theme_id}"
+    if t.level in ("N", "C"):
+        rows = parse_results(t.subject, _json(client, f"{CEC_BASE}/data/tickets/{path}/{t.level}/00_000_00_000_0000.json"),
+                             t.session)
+        area = CEC_LEGISLATOR_AREA.get(t.legislator_type)
+        return [(replace(p, area=area), won) for p, won in rows] if area else rows
+    out = []
+    for a in _json(client, f"{CEC_BASE}/data/areas/{path}/C/00_000_00_000_0000.json")["00_000_00_000_0000"]:
+        key = f"{a['prv_code']}_{a['city_code']}_00_000_0000"
+        county = (a.get("area_name") or "").strip()
+        for p, won in parse_results(t.subject, _json(client, f"{CEC_BASE}/data/tickets/{path}/{t.level}/{key}.json"),
+                                    t.session):
+            if t.subject in ("T1", "T2"):
+                p = replace(p, area=county)
+            elif t.subject in ("D1", "D2") and not p.area.startswith(county):
+                p = replace(p, area=county + p.area)
+            out.append((p, won))
+    return out
+
+
+def local_themes(client: PoliteClient) -> list[Theme]:
+    return [t for s in CEC_SUBJECTS for t in parse_themes(s, _json(client, f"{CEC_BASE}/list/ELC_{s}.json"))]
+
+
+def local_sessions(themes: Iterable[Theme]) -> list[int]:
+    """首長選舉有資料的年份，新到舊。"""
+    return sorted({t.session for t in themes if t.subject in LOCAL_HEADS}, reverse=True)
+
+
 def fetch_local_winners(client: PoliteClient, session: int | None = None) -> list[Person]:
-    """最近一次（或指定民國年）地方選舉的直轄市長、縣市長、議員當選人。"""
-    themes = [t for s in CEC_SUBJECTS for t in parse_themes(s, _json(client, f"{CEC_BASE}/list/ELC_{s}.json"))]
-    session = session or latest_session(t for t in themes if t.subject in ("C1", "C2"))
+    """最近一次（或指定民國年）地方選舉的直轄市長、縣市長、議員、鄉鎮市長、原住民區長當選人。"""
+    themes = local_themes(client)
+    session = session or latest_session(t for t in themes if t.subject in LOCAL_HEADS)
+    return [p for t in themes if t.session == session for p, won in _results(client, t) if won]
+
+
+def fetch_local(client: PoliteClient, session: int | None = None) -> list[Person]:
+    """LK-231：最近一次地方選舉的當選人（現任）與未當選參選人（參選人）＋上一次的當選人（前任）。"""
+    themes = local_themes(client)
+    sessions = local_sessions(themes)
+    session = session or (sessions[0] if sessions else None)
+    previous = max((s for s in sessions if session and s < session), default=None)
     out: list[Person] = []
     for t in themes:
-        if t.session != session:
-            continue
-        path = f"ELC/{t.subject}/{t.legislator_type}/{t.theme_id}"
-        if t.subject in ("C1", "C2"):  # 首長：全國一份
-            out += parse_winners(t.subject, _json(client, f"{CEC_BASE}/data/tickets/{path}/C/00_000_00_000_0000.json"), session)
-            continue
-        areas = _json(client, f"{CEC_BASE}/data/areas/{path}/C/00_000_00_000_0000.json")["00_000_00_000_0000"]
-        for a in areas:  # 議員：一個縣市一份
-            key = f"{a['prv_code']}_{a['city_code']}_00_000_0000"
-            data = _json(client, f"{CEC_BASE}/data/tickets/{path}/A/{key}.json")
-            out += [Person(p.name, p.role, a["area_name"], p.party, p.term, p.source_url)
-                    for p in parse_winners(t.subject, data, session)]
+        if t.session == session:
+            out += [replace(p, standing=CURRENT if won else CANDIDATE) for p, won in _results(client, t)]
+        elif t.session == previous:
+            out += [replace(p, standing=FORMER) for p, won in _results(client, t) if won]
     return out
+
+
+def fetch_legislator_candidates(client: PoliteClient, term: int) -> list[Person]:
+    """LK-231：這一屆立委選舉沒當選的區域、原住民參選人（中選會）。不分區只有政黨票，不收。"""
+    themes = [t for t in parse_themes("L0", _json(client, f"{CEC_BASE}/list/ELC_L0.json"))
+              if t.session == term and t.legislator_type in ("L1", "L2", "L3")]
+    return [replace(p, standing=CANDIDATE) for t in themes for p, won in _results(client, t) if not won]
 
 
 # ── 新聞裡的名字是不是以公職身分出現 ──────────────────────────────────
@@ -146,6 +228,8 @@ ROLE_WORDS = {
     LEGISLATOR: ("立法委員", "立委", "委員"),
     MAYOR: ("市長", "縣長", "準市長", "準縣長"),
     COUNCILOR: ("市議員", "縣議員", "議員"),
+    TOWNSHIP: ("鄉長", "鎮長", "市長"),  # 縣轄市長（竹北市長）也叫市長，靠縣市、鄉鎮市名分
+    DISTRICT: ("區長",),
 }
 ANY_ROLE = ("參選人", "候選人", "當選人")
 _ROLE_ALTERNATION = "|".join(sorted({w for ws in ROLE_WORDS.values() for w in ws} | set(ANY_ROLE), key=len, reverse=True))
@@ -176,21 +260,26 @@ def pick(text: str, name: str, candidates: list[tuple[int, Person]]) -> int | No
 
     candidates：(名冊 id, Person)。規則（LK-227〈需求細節〉）：
     1. 名字旁邊要有身分字；身分字是「立委、議員、市長」這類時，只留身分對得上的人。
-    2. 剩兩人以上，看新聞裡有沒有其中恰好一人的縣市；還是分不出就不收。
+    2. 同一個人的不同屆（同名、同身分、同縣市）合成一筆，連到現任那筆（LK-231）。
+    3. 剩兩人以上，看新聞裡有沒有其中恰好一人的縣市（鄉鎮市長、區長也看鄉鎮市區名）；還是分不出就不收。
     """
     roles = roles_mentioned(text, name)
     if not roles:
         return None
     specific = roles - {"any"}
-    pool = [(pk, p) for pk, p in candidates if not specific or p.role in specific]
+    pool = collapse((pk, p) for pk, p in candidates if not specific or p.role in specific)
     if len(pool) > 1:
         folded = _fold(text)
         local = [(pk, p) for pk, p in pool if p.county and _fold(p.county) in folded
-                 or p.role != LEGISLATOR and _fold(p.area) in folded]
+                 or p.role != LEGISLATOR and _fold(p.area) in folded
+                 or p.place and _fold(p.place) in folded]
         pool = local
     return pool[0][0] if len(pool) == 1 else None
 
 
 def all_people(client: PoliteClient, legislator_term: int, local_session: int | None = None) -> Iterator[Person]:
+    """LK-231 擴大後的整份名冊：現任立委＋前一屆立委＋這一屆立委落選人＋地方選舉（現任、參選人、前任）。"""
     yield from fetch_legislators(client, legislator_term)
-    yield from fetch_local_winners(client, local_session)
+    yield from fetch_legislators(client, legislator_term - 1, FORMER)
+    yield from fetch_legislator_candidates(client, legislator_term)
+    yield from fetch_local(client, local_session)

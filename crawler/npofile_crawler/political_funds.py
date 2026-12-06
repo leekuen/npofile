@@ -237,16 +237,24 @@ def download_gifts(client: PoliteClient, dataset: Dataset, urls: Iterable[str] |
 # ── 選舉名稱 → 身分 ────────────────────────────────────────────────────
 
 LEGISLATOR, MAYOR, COUNCILOR, OTHER = "legislator", "mayor", "councilor", "other"
+TOWNSHIP, DISTRICT = "township", "district"  # LK-231
 
 
 def role_of(election: str) -> str:
     """選舉名稱推身分：立法委員→立委；直轄市長、縣（市）長→縣市長；直轄市議員、縣（市）議員→議員；
-    總統、鄉鎮市長、民意代表、村里長等→other。名冊（LK-227）只有前三種。"""
+    鄉鎮市長（含縣轄市長補選）→township；直轄市區長→district（LK-231）；總統、民意代表、村里長等→other。"""
     e = unicodedata.normalize("NFKC", election or "")
     if "立法委員" in e:
         return LEGISLATOR
     if re.search(r"(直轄市|縣\(市\)|縣|市)議員", e) and "代表" not in e:
         return COUNCILOR
+    kind = e.split("年", 1)[-1] if re.match(r"\d{2,3}年", e) else e
+    if "代表" not in kind and not re.search(r"村|里長", kind):
+        if "區長" in kind:
+            return DISTRICT
+        if (re.search(r"鄉\(鎮、市\)長|[鄉鎮][鄉鎮]?長", kind)
+                or re.search(r"縣.{1,3}市市?長", kind) and not kind.startswith("直轄市")):
+            return TOWNSHIP
     if re.search(r"直轄市市?長|縣\(市\)長|.{2}[縣市][縣市]?長選舉", e) and not re.search(r"[鄉鎮區]", e.split("年")[-1][:4]):
         return MAYOR
     return OTHER
@@ -371,9 +379,10 @@ class CandidateLookup:
                 level = t.get("data_level")
                 if level in ("N", "C"):
                     files = [(f"{self.BASE}/data/tickets/{path}/{level}/00_000_00_000_0000.json", "")]
-                else:
+                else:  # A（選區）或 D（鄉鎮市區，LK-231：鄉鎮市長、區長）：一個縣市一份
+                    level = "D" if level == "D" else "A"
                     areas = self._json(f"{self.BASE}/data/areas/{path}/C/00_000_00_000_0000.json")["00_000_00_000_0000"]
-                    files = [(f"{self.BASE}/data/tickets/{path}/A/{a['prv_code']}_{a['city_code']}_00_000_0000.json",
+                    files = [(f"{self.BASE}/data/tickets/{path}/{level}/{a['prv_code']}_{a['city_code']}_00_000_0000.json",
                               _fold_tai(a.get("area_name") or "")) for a in areas]
                 for f, county in files:
                     try:

@@ -79,5 +79,132 @@ class RoleTest(unittest.TestCase):
         self.assertEqual(pc.pick("立委王小明捐款", "王小明", cands), 2)
 
 
+# ── LK-231：鄉鎮市長、區長、前任、參選人 ─────────────────────────────
+
+
+class FakeClient:
+    def __init__(self, pages):
+        self.pages, self.urls = pages, []
+
+    def get(self, url):
+        import json
+
+        self.urls.append(url)
+        if url not in self.pages:
+            raise AssertionError(f"沒準備的網址 {url}")
+
+        class R:
+            content = json.dumps(self.pages[url], ensure_ascii=False).encode("utf-8")
+
+            def raise_for_status(self):
+                pass
+
+        return R()
+
+
+def _theme(session, tid, level, ltype="00"):
+    return {"session": session, "theme_id": tid, "legislator_type_id": ltype, "has_data": True, "data_level": level}
+
+
+def _row(name, area, won, party="甲黨"):
+    return {"cand_name": name, "area_name": area, "party_name": party, "is_victor": "*" if won else " "}
+
+
+B = pc.CEC_BASE
+AREA_LIST = {"00_000_00_000_0000": [{"prv_code": "10", "city_code": "004", "area_name": "新竹縣"}]}
+LOCAL_PAGES = {
+    f"{B}/list/ELC_C1.json": [{"theme_items": []}],
+    f"{B}/list/ELC_C2.json": [{"theme_items": [_theme(115, "c115", "C"), _theme(111, "c111", "C"), _theme(107, "c107", "C")]}],
+    f"{B}/list/ELC_T1.json": [{"theme_items": []}],
+    f"{B}/list/ELC_T2.json": [{"theme_items": []}],
+    f"{B}/list/ELC_D1.json": [{"theme_items": []}],
+    f"{B}/list/ELC_D2.json": [{"theme_items": [_theme(115, "d115", "D"), _theme(111, "d111", "D")]}],
+    f"{B}/data/tickets/ELC/C2/00/c115/C/00_000_00_000_0000.json": {"x": [_row("楊縣長", "新竹縣", True),
+                                                                            _row("落選甲", "新竹縣", False)]},
+    f"{B}/data/tickets/ELC/C2/00/c111/C/00_000_00_000_0000.json": {"x": [_row("楊縣長", "新竹縣", True),
+                                                                            _row("落選乙", "新竹縣", False)]},
+    f"{B}/data/areas/ELC/D2/00/d115/C/00_000_00_000_0000.json": AREA_LIST,
+    f"{B}/data/areas/ELC/D2/00/d111/C/00_000_00_000_0000.json": AREA_LIST,
+    f"{B}/data/tickets/ELC/D2/00/d115/D/10_004_00_000_0000.json": {"x": [_row("鄭鎮長", "竹北市", True),
+                                                                           _row("林參選", "竹北市", False)]},
+    f"{B}/data/tickets/ELC/D2/00/d111/D/10_004_00_000_0000.json": {"x": [_row("鄭鎮長", "竹北市", True),
+                                                                           _row("老鄉長", "湖口鄉", True)]},
+}
+
+
+class ExpandedRosterTest(unittest.TestCase):
+    def test_local_current_candidate_and_former(self):
+        people = pc.fetch_local(FakeClient(LOCAL_PAGES))
+        got = {(p.name, p.role, p.area, p.term, p.standing) for p in people}
+        self.assertEqual(got, {
+            ("楊縣長", pc.MAYOR, "新竹縣", "115", pc.CURRENT),
+            ("落選甲", pc.MAYOR, "新竹縣", "115", pc.CANDIDATE),
+            ("楊縣長", pc.MAYOR, "新竹縣", "111", pc.FORMER),  # 上一次只收當選人，落選乙不收
+            ("鄭鎮長", pc.TOWNSHIP, "新竹縣竹北市", "115", pc.CURRENT),
+            ("林參選", pc.TOWNSHIP, "新竹縣竹北市", "115", pc.CANDIDATE),
+            ("鄭鎮長", pc.TOWNSHIP, "新竹縣竹北市", "111", pc.FORMER),
+            ("老鄉長", pc.TOWNSHIP, "新竹縣湖口鄉", "111", pc.FORMER),
+        })
+        # 107 年（再上一次）不抓
+        self.assertFalse(any("c107" in u for u in FakeClient(LOCAL_PAGES).urls))
+
+    def test_local_winners_still_current_only(self):
+        people = pc.fetch_local_winners(FakeClient(LOCAL_PAGES))
+        self.assertEqual({p.name for p in people}, {"楊縣長", "鄭鎮長"})
+
+    def test_legislator_candidates_skip_party_list_and_winners(self):
+        pages = {
+            f"{B}/list/ELC_L0.json": [{"theme_items": [_theme(11, "l1", "A", "L1"), _theme(11, "l2", "N", "L2"),
+                                                      _theme(11, "l4", "N", "L4"), _theme(10, "old", "A", "L1")]}],
+            f"{B}/data/areas/ELC/L0/L1/l1/C/00_000_00_000_0000.json":
+                {"00_000_00_000_0000": [{"prv_code": "63", "city_code": "000", "area_name": "臺北市"}]},
+            f"{B}/data/tickets/ELC/L0/L1/l1/A/63_000_00_000_0000.json":
+                {"x": [_row("吳當選", "臺北市第01選區", True), _row("張落選", "臺北市第01選區", False)]},
+            f"{B}/data/tickets/ELC/L0/L2/l2/N/00_000_00_000_0000.json": {"x": [_row("高原民", "全國", False)]},
+        }
+        people = pc.fetch_legislator_candidates(FakeClient(pages), 11)
+        self.assertEqual({(p.name, p.area, p.term, p.standing) for p in people},
+                         {("張落選", "臺北市第01選區", "11", pc.CANDIDATE), ("高原民", "平地原住民", "11", pc.CANDIDATE)})
+        self.assertEqual(people[0].county, "臺北市")
+
+    def test_former_legislators_keep_those_who_left(self):
+        data = {"dataList": [{"name": "王前委", "areaName": "臺南市第6選舉區", "party": "甲黨", "leaveFlag": "是"}]}
+        self.assertEqual(pc.parse_legislators(data, 11), [])
+        self.assertEqual([p.standing for p in pc.parse_legislators(data, 10, pc.FORMER)], [pc.FORMER])
+
+    def test_place_and_county(self):
+        p = P("鄭鎮長", pc.TOWNSHIP, "新竹縣竹北市", "", "115", pc.CEC_PAGE)
+        self.assertEqual((p.county, p.place), ("新竹縣", "竹北市"))
+        self.assertEqual(P("周區長", pc.DISTRICT, "新北市烏來區", "", "115", pc.CEC_PAGE).place, "烏來區")
+
+
+def town(name, area, pk, standing=pc.CURRENT, term="115"):
+    return pk, P(name, pc.TOWNSHIP, area, "某黨", term, pc.CEC_PAGE, standing)
+
+
+class ExpandedPickTest(unittest.TestCase):
+    def test_township_mayor_by_role_word_and_place(self):
+        cands = [town("鄭明", "新竹縣竹北市", 1), council("鄭明", "臺北市", 2)]
+        self.assertEqual(pc.pick("竹北市長鄭明捐贈救護車", "鄭明", cands), 1)
+        self.assertEqual(pc.pick("鄉長鄭明捐款", "鄭明", cands), 1)
+        self.assertEqual(pc.pick("烏來區長周勇捐款", "周勇", [(7, P("周勇", pc.DISTRICT, "新北市烏來區", "", "115", "u"))]), 7)
+
+    def test_same_person_different_terms_links_current(self):
+        cands = [(1, P("王小明", pc.COUNCILOR, "臺北市", "某黨", "111", pc.CEC_PAGE, pc.FORMER)), council("王小明", "臺北市", 2)]
+        self.assertEqual(pc.pick("議員王小明捐款", "王小明", cands), 2)
+        # 只剩前任那筆也認得
+        self.assertEqual(pc.pick("前議員王小明捐款", "王小明", cands[:1]), 1)
+
+    def test_same_name_different_people_still_dropped(self):
+        cands = [(1, P("王小明", pc.COUNCILOR, "臺北市", "某黨", "111", pc.CEC_PAGE, pc.FORMER)), council("王小明", "高雄市", 2)]
+        self.assertIsNone(pc.pick("議員王小明捐款", "王小明", cands))
+        self.assertEqual(pc.pick("高雄市議員王小明捐款", "王小明", cands), 2)
+
+    def test_candidate_matches_with_candidate_word(self):
+        cands = [(3, P("林參選", pc.TOWNSHIP, "新竹縣竹北市", "", "115", pc.CEC_PAGE, pc.CANDIDATE))]
+        self.assertEqual(pc.pick("竹北市長參選人林參選捐款", "林參選", cands), 3)
+        self.assertIsNone(pc.pick("林參選捐款", "林參選", cands))
+
+
 if __name__ == "__main__":
     unittest.main()

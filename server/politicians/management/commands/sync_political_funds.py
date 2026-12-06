@@ -59,7 +59,8 @@ class Command(BaseCommand):
                 self.stdout.write(
                     f"重對 {relinked['changed']} 筆、對上參選名單 {relinked['candidates']} 位。"
                     f"累計：資料集 {s['datasets']}、捐贈 {s['gifts']} 筆、對到組織 {s['org_matched']} 筆；"
-                    f"申報人 {s['declarants']} 位：在名冊上 {s['in_roster']}、已不在名冊上 {s['left_roster']}、"
+                    f"申報人 {s['declarants']} 位：在名冊上 {s['in_roster']}（現任 {s['in_roster_current']}、前任 {s['in_roster_former']}、"
+                    f"參選人 {s['in_roster_candidate']}）、已不在名冊上 {s['left_roster']}、"
                     f"由申報建檔 {s['from_funds']}"
                 )
         if failed:
