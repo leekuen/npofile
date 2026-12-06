@@ -16,6 +16,7 @@ import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
 import { heroBand } from "./page-hero";
 import { PickCard, pickItem, pickRow } from "./pick-card";
+import { RerollButton } from "./reroll-button";
 import { ErrorBox, order, Skeleton } from "./ui";
 
 const link = "text-brand-800 underline underline-offset-2 hover:text-brand-950";
@@ -136,27 +137,9 @@ function FieldTile({ f, i }: { f: GuideField; i: number }) {
 }
 
 /** 「再推薦三個」（LK-80）：照推薦順序換下一批三個，最後一輪再按回到第 1 輪；符合的不到 4 個就不出現。
- *  放在推薦卡上方右側、實心主按鈕（LK-131）：原本在卡片下方、白底外框，不夠顯眼 */
-function RerollButton({ pool, f, picked }: { pool: GuidePool; f: GuideField; picked: string[] }) {
-  if (pool.rounds < 2) return null;
-  const next = (pool.round + 1) % pool.rounds;
-  return (
-    <div className="flex items-center justify-between gap-3 sm:gap-4">
-      <span className="min-w-0 text-[13px] tabular-nums text-ink-600 sm:text-sm">
-        第 {pool.round + 1}／{pool.rounds} 輪・共 {formatNumber(pool.total)} 個符合
-      </span>
-      <Link
-        href={guideHref(f.code, picked, next)}
-        scroll={false}
-        className="group inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-brand-400 px-5 font-bold sm:px-6 whitespace-nowrap text-brand-900 shadow-sm transition-colors hover:bg-brand-300"
-      >
-        {next === 0 ? "從頭再看一次" : "再推薦三個"}
-        <span aria-hidden className="transition-transform group-hover:translate-x-0.5">
-          {next === 0 ? "↺" : "→"}
-        </span>
-      </Link>
-    </div>
-  );
+ *  放在推薦卡上方右側、實心主按鈕（LK-131）。按鈕本體在 reroll-button.tsx（LK-239 抽成共用） */
+function RerollButtonForField({ pool, f, picked }: { pool: GuidePool; f: GuideField; picked: string[] }) {
+  return <RerollButton round={pool.round} rounds={pool.rounds} total={pool.total} href={(next) => guideHref(f.code, picked, next)} />;
 }
 
 /** 領域頁的即時資料行（LK-141；LK-147 手機不顯示，讓第一張推薦卡露出來）：分類判得出小類的只有一部分組織，所以寫「看得出主題的組織裡」，不寫「大多數」 */
@@ -249,7 +232,7 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
       {/* 操作貼在卡片正上方：左邊我在意的事、右邊再推薦三個 */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
         {guide.cares.length > 0 && <CarePicker cares={guide.cares} picked={guide.picked} pick={f.code} />}
-        {pool && <RerollButton pool={pool} f={f} picked={guide.picked} />}
+        {pool && <RerollButtonForField pool={pool} f={f} picked={guide.picked} />}
       </div>
 
       {/* 換領域、按「再推薦三個」時：舊卡淡出、新卡依序浮上來（LK-82） */}
