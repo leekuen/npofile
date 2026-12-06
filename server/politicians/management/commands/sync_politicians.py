@@ -20,14 +20,16 @@ class Command(BaseCommand):
                 legislators = pc.fetch_legislators(client, term)
                 former = pc.fetch_legislators(client, term - 1, pc.FORMER)
                 candidates = pc.fetch_legislator_candidates(client, term)
+                former_candidates = pc.fetch_legislator_candidates(client, term - 1)  # LK-244 前一屆落選人
                 local = pc.fetch_local(client, session)
             except Exception as exc:  # 任一來源壞掉就整批不寫，免得把一半的人標成不在名冊上
                 raise CommandError(f"名冊下載失敗：{exc}") from exc
-        parts = {"現任立委": legislators, "前一屆立委": former, "立委參選人": candidates, "地方選舉": local}
+        parts = {"現任立委": legislators, "前一屆立委": former, "立委參選人": candidates,
+                 "前一屆立委參選人": former_candidates, "地方選舉": local}
         empty = [k for k, v in parts.items() if not v]
         if empty:
             raise CommandError(f"名冊有來源是空的（{'、'.join(empty)}），這次不寫入")
-        stats = services.store([*legislators, *former, *candidates, *local])
+        stats = services.store([*legislators, *former, *candidates, *former_candidates, *local])
         self.stdout.write(
             f"立委 {stats['legislator']}、縣市長 {stats['mayor']}、議員 {stats['councilor']}、"
             f"鄉鎮市長 {stats['township']}、原住民區長 {stats['district']}、鄉鎮市民代表 {stats['delegate']}、村里長 {stats['village']}；"

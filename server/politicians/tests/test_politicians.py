@@ -64,7 +64,7 @@ class StoreTest(TestCase):
         titles = {p.name: p.title for p in Politician.objects.all()}
         self.assertEqual(titles, {"里一": "松山區莊敬里長", "里二": "前湖口鄉長安村長", "代一": "竹北市民代表",
                                   "代二": "115年烏來區民代表參選人",
-                                  "落選111": "111年臺中市議員參選人", "立委落選": "立委參選人"})
+                                  "落選111": "111年臺中市議員參選人", "立委落選": "113年立委參選人"})
 
     def test_standing_updates_and_roster_includes_former_and_candidates(self):
         services.store([person(), person("林四", term="111", standing=pc.FORMER)])
@@ -207,3 +207,23 @@ class ApiTest(TestCase):
     def test_hidden_gift_disappears(self):
         NewsGift.objects.update(hidden=True)
         self.assertEqual(self.client.get(reverse("politician-detail", args=[self.pol.id])).status_code, 404)
+
+
+class SyncCommandTest(TestCase):
+    def test_sync_includes_previous_term_legislator_candidates(self):
+        """LK-244：前一屆（第 10 屆）立委落選人也收，稱呼帶選舉年份。"""
+        from io import StringIO
+        from unittest import mock
+
+        from django.core.management import call_command
+
+        def cands(client, term):
+            return [person(f"落選{term}", pc.LEGISLATOR, "臺北市第01選舉區", str(term), pc.CANDIDATE)]
+
+        with mock.patch.object(pc, "fetch_legislators", side_effect=lambda c, t, s=pc.CURRENT: [
+                person(f"立委{t}", pc.LEGISLATOR, "臺北市第02選舉區", str(t), s)]), \
+                mock.patch.object(pc, "fetch_legislator_candidates", side_effect=cands), \
+                mock.patch.object(pc, "fetch_local", return_value=[person()]):
+            call_command("sync_politicians", "--term", "11", stdout=StringIO())
+        titles = {p.name: p.title for p in Politician.objects.filter(standing=pc.CANDIDATE)}
+        self.assertEqual(titles, {"落選11": "113年立委參選人", "落選10": "109年立委參選人"})
