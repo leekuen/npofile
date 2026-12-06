@@ -108,6 +108,26 @@ class ApiTest(TestCase):
         sitemap = self.client.get(reverse("sitemap-politicians")).json()["results"]
         self.assertEqual(sitemap, [{"id": self.pol.id}])
 
+    def test_list_filters_by_name(self):
+        # LK-229：?q= 名字包含、?name= 完整姓名相符（組織搜尋結果頁用）
+        url = reverse("politician-list")
+        self.assertEqual([x["id"] for x in self.client.get(url, {"q": "小明"}).json()["results"]], [self.pol.id])
+        self.assertEqual([x["id"] for x in self.client.get(url, {"name": "王小明"}).json()["results"]], [self.pol.id])
+        self.assertEqual(self.client.get(url, {"name": "王"}).json()["results"], [])
+        self.assertEqual(self.client.get(url, {"q": "李大華"}).json()["results"], [])  # 沒有紀錄的不列
+        row = self.client.get(url).json()["results"][0]
+        self.assertEqual((row["news_count"], row["fund_count"]), (1, 0))
+        self.assertNotIn("amount", row)
+
+    def test_list_order_roster_before_stubs(self):
+        stub = Politician.objects.create(name="陳參選", role=Politician.Role.LEGISLATOR, area="新北市", term="113",
+                                         from_funds=True, in_office=False, last_seen=self.pol.last_seen)
+        pending(title="t3", summary="x", url="https://n/p3")
+        NewsGift.objects.create(organization=self.ccf, recipient_name="家扶", donor_name="陳參選", politician=stub,
+                                amount=1, amount_text="1元", published_at=self.pol.last_seen, url="https://n/p3", media="m")
+        ids = [x["id"] for x in self.client.get(reverse("politician-list")).json()["results"]]
+        self.assertEqual(ids, [self.pol.id, stub.id])
+
     def test_hidden_politician_disappears_everywhere(self):
         Politician.objects.filter(pk=self.pol.pk).update(hidden=True)
         self.assertEqual(self.client.get(reverse("politician-detail", args=[self.pol.id])).status_code, 404)

@@ -3,7 +3,7 @@ import { type ReactNode, Suspense } from "react";
 
 import { formatMoney, formatNumber } from "@/lib/format";
 import { hasPenaltyType, PENALTY_OPTIONS, PENALTY_TYPES } from "@/lib/penalty-filter";
-import { ApiUnavailableError, getFilters, getOrgSuggestions, getTaxonomy, listOrgs, type OrgQuery } from "@/lib/server-api";
+import { ApiUnavailableError, getFilters, getOrgSuggestions, getTaxonomy, listOrgs, listPoliticians, type OrgQuery } from "@/lib/server-api";
 import { filterCount, filterToggleLabel, isSearching } from "@/lib/search-filters";
 import { PUBLIC_RAISED_HREF } from "@/lib/site";
 import type { OrgSummary } from "@/lib/types";
@@ -102,6 +102,8 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
 
   // 零結果才多問一次放寬比對（LK-204）；讀不到就是空的，不擋整頁
   const suggestions = page.count === 0 && query.q ? await getOrgSuggestions(query.q) : [];
+  // LK-229：關鍵字等於某位有捐款紀錄的政治人物全名，結果上方多一行連到他的頁面；讀不到就當沒有，不擋組織結果
+  const politicians = query.q ? await listPoliticians({ name: query.q }).catch(() => []) : [];
 
   const statusLabel = Object.fromEntries(filters.statuses.map((s) => [s.value, s.label]));
   const fieldNode = taxonomy.fields.find((f) => f.code === query.field);
@@ -265,6 +267,17 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
           </Link>
         ))}
       </div>
+      {politicians.length > 0 && (
+        <p className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-ink-800">
+          政治人物：
+          {politicians.map((p, i) => (
+            <span key={p.id}>
+              {i > 0 && "、"}
+              <TextLink href={`/politicians/${p.id}`}>{p.name}</TextLink>（{p.title}）
+            </span>
+          ))}
+        </p>
+      )}
       <div className="space-y-1">
         {/* LK-167：右欄與排序用的「公開募款」不是全部捐款 */}
         <p className="text-xs text-ink-600">
