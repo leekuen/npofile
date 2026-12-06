@@ -72,14 +72,38 @@ def _county(p: Politician) -> str:
     return _fold(p.area)
 
 
+def _stub_label(election: str, county: str) -> str:
+    """還沒對上參選名單時的稱呼：一般選舉用「111年苗栗縣後龍鎮長參選人」；補選等組不出來的用申報上的職稱。"""
+    return pf.candidate_label(election, county, False) if pf.cec_target(election) else pf.office_label(election, county)
+
+
 class PoliticianIndex:
     """姓名 → 名冊上的人（含已不在名冊上、與之前建過的 from_funds）。"""
 
-    def __init__(self):
+    def __init__(self, lookup: pf.CandidateLookup | None = None):
         self.by_name: dict[str, list[Politician]] = {}
         for p in Politician.objects.all():
             self.by_name.setdefault(p.name, []).append(p)
         self.created = 0
+        self.lookup = lookup  # 中選會候選人名單（含落選人）：補上名冊外申報人的黨籍與「當選人／參選人」
+        self.checked: set[int] = set()
+        self.candidates = 0
+
+    def _enrich(self, p: Politician, election: str, county: str) -> Politician:
+        """由申報建檔的人：參選名單裡這場選舉剛好一位同名（縣市對得上）才補，對不到就維持申報上的稱呼。"""
+        if not self.lookup or p.pk in self.checked or p.party:
+            return p
+        self.checked.add(p.pk)
+        c = self.lookup.find(p.name, election, county)
+        if c is None:
+            return p
+        p.party = c.party[:50]
+        p.label = pf.candidate_label(election, county or c.area, c.won)
+        p.area = p.area or c.area[:3]
+        p.source_url = pf.CEC_PAGE
+        p.save(update_fields=["party", "label", "area", "source_url"])
+        self.candidates += 1
+        return p
 
     def match(self, name: str, election: str, area: str, source_url: str) -> Politician:
         role, county = pf.role_of(election), _fold(area)
@@ -96,14 +120,14 @@ class PoliticianIndex:
         stub_area = county or ("全國" if "總統" in election else "")
         for p in same:
             if p.from_funds and p.term == term and p.area == stub_area:
-                return p
+                return self._enrich(p, election, county)
         p = Politician.objects.create(
             name=name, role=role, area=stub_area, term=term, party="", source_url=source_url,
-            in_office=False, last_seen=timezone.now(), from_funds=True, label=pf.office_label(election, county),
+            in_office=False, last_seen=timezone.now(), from_funds=True, label=_stub_label(election, county),
         )
         self.by_name.setdefault(name, []).append(p)
         self.created += 1
-        return p
+        return self._enrich(p, election, county)
 
 
 # ── 寫入 ──────────────────────────────────────────────────────────────
@@ -148,9 +172,9 @@ def pending(datasets: Iterable[pf.Dataset]) -> list[pf.Dataset]:
 
 
 @transaction.atomic
-def relink() -> Counter:
+def relink(lookup: pf.CandidateLookup | None = None) -> Counter:
     """重對所有紀錄：站上後來有了的組織、名冊後來有了的人接上。用不到的 from_funds 空殼不刪（沒紀錄就不產生頁面）。"""
-    orgs, people = OrgIndex(), PoliticianIndex()
+    orgs, people = OrgIndex(), PoliticianIndex(lookup)
     stats: Counter = Counter()
     for g in FundGift.objects.select_related("politician"):
         org_id = orgs.match(g.recipient_ubn, g.recipient_name)
@@ -161,6 +185,7 @@ def relink() -> Counter:
             g.save(update_fields=["organization", "politician"])
             stats["changed"] += 1
     stats["created_politicians"] = people.created
+    stats["candidates"] = people.candidates
     return stats
 
 

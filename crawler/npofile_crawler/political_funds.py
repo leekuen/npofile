@@ -241,7 +241,7 @@ def role_of(election: str) -> str:
         return LEGISLATOR
     if re.search(r"(直轄市|縣\(市\)|縣|市)議員", e) and "代表" not in e:
         return COUNCILOR
-    if re.search(r"直轄市市?長|縣\(市\)長", e):
+    if re.search(r"直轄市市?長|縣\(市\)長|.{2}[縣市][縣市]?長選舉", e) and not re.search(r"[鄉鎮區]", e.split("年")[-1][:4]):
         return MAYOR
     return OTHER
 
@@ -267,3 +267,151 @@ def all_gifts(client: PoliteClient, datasets: Iterable[Dataset]) -> Iterator[tup
     for ds in datasets:
         gifts, stats = download_gifts(client, ds)
         yield ds, gifts, stats
+
+
+# ── 中選會候選人名單：不在名冊上的申報人，找出他是哪一屆、哪一區、哪個黨、有沒有當選 ──────────
+
+# 政治獻金的選舉名稱 → 中選會的選舉類別與屆別（總統、立委用「第幾任／屆」，其他用民國年）
+PRESIDENT_TERM = {105: 14, 109: 15, 113: 16, 117: 17}
+LEGISLATOR_TERM = {105: 9, 109: 10, 113: 11, 117: 12}
+SIX_CITIES = ("臺北市", "新北市", "桃園市", "臺中市", "臺南市", "高雄市")
+
+
+def cec_target(election: str) -> tuple[str, int] | None:
+    """「107年直轄市議員選舉」→（"T1", 107）；補選、對不到的回 None。"""
+    e = unicodedata.normalize("NFKC", election or "").replace("台", "臺")
+    m = re.match(r"(\d{2,3})年(.+)", e)
+    if not m or "補選" in e:
+        return None
+    year, kind = int(m.group(1)), m.group(2)
+    if "總統" in kind:
+        return ("P0", PRESIDENT_TERM[year]) if year in PRESIDENT_TERM else None
+    if "立法委員" in kind:
+        return ("L0", LEGISLATOR_TERM[year]) if year in LEGISLATOR_TERM else None
+    if "代表" in kind:
+        return ("R1" if "區民" in kind else "R2", year)
+    if "村" in kind or "里長" in kind:
+        return ("V0", year)
+    if "議員" in kind:
+        return ("T1", year) if "直轄市" in kind or kind.startswith(SIX_CITIES) else ("T2", year)
+    if "區長" in kind:
+        return ("D1", year)
+    if re.search(r"[鄉鎮]|\(鎮、市\)", kind):
+        return ("D2", year)
+    if "長" in kind:
+        return ("C1", year) if "直轄市" in kind or kind.startswith(SIX_CITIES) else ("C2", year)
+    return None
+
+
+def _fold_tai(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).replace("台", "臺").strip()
+
+
+@dataclass(frozen=True)
+class Candidate:
+    name: str
+    area: str  # 中選會開票檔的縣市（總統、不分區是「全國」）
+    party: str
+    won: bool
+
+
+def parse_candidates(data: dict, county: str = "") -> list[Candidate]:
+    """中選會開票檔 → 候選人。縣市層的檔每列只寫選區（「第08選舉區」），縣市由呼叫端從區域清單帶進來。"""
+    out = []
+    for rows in data.values():
+        for x in rows:
+            name = unicodedata.normalize("NFKC", x.get("cand_name") or "")
+            m = re.match(r"[一-鿿‧．·]+", name)
+            if not m:
+                continue
+            area = (x.get("area_name") or "").strip()
+            if county and not area.startswith(county):
+                area = county + area
+            out.append(Candidate(m.group(0), area, (x.get("party_name") or "").strip(),
+                                 bool((x.get("is_victor") or "").strip())))
+    return out
+
+
+CEC_PAGE = "https://db.cec.gov.tw/ElecTable/Election"
+
+
+class CandidateLookup:
+    """依選舉逐次下載中選會候選人名單（含落選人；同一場只抓一次）。抓不到的選舉當成沒有名單，不中斷匯入。"""
+
+    BASE = "https://db.cec.gov.tw/static/elections"
+
+    def __init__(self, client: PoliteClient):
+        self.client = client
+        self.cache: dict[tuple[str, int], list[Candidate]] = {}
+
+    def _json(self, url: str):
+        import json
+
+        resp = self.client.get(url)
+        resp.raise_for_status()
+        return json.loads(resp.content.decode("utf-8-sig"))
+
+    def candidates(self, subject: str, session: int) -> list[Candidate]:
+        key = (subject, session)
+        if key in self.cache:
+            return self.cache[key]
+        out: list[Candidate] = []
+        try:
+            themes = [t for a in self._json(f"{self.BASE}/list/ELC_{subject}.json") for t in a.get("theme_items", [])]
+            for t in themes:
+                if t.get("session") != session or not t.get("has_data"):
+                    continue
+                path = f"ELC/{subject}/{t.get('legislator_type_id') or '00'}/{t['theme_id']}"
+                level = t.get("data_level")
+                if level in ("N", "C"):
+                    files = [(f"{self.BASE}/data/tickets/{path}/{level}/00_000_00_000_0000.json", "")]
+                else:
+                    areas = self._json(f"{self.BASE}/data/areas/{path}/C/00_000_00_000_0000.json")["00_000_00_000_0000"]
+                    files = [(f"{self.BASE}/data/tickets/{path}/A/{a['prv_code']}_{a['city_code']}_00_000_0000.json",
+                              _fold_tai(a.get("area_name") or "")) for a in areas]
+                for f, county in files:
+                    try:
+                        out += parse_candidates(self._json(f), county)
+                    except Exception:  # 個別縣市檔壞掉：少那一縣市，其他照用
+                        continue
+        except Exception:
+            out = []
+        self.cache[key] = list({(c.name, c.area): c for c in out}.values())
+        return self.cache[key]
+
+    def find(self, name: str, election: str, area: str = "") -> Candidate | None:
+        """這場選舉裡叫這個名字的候選人；有縣市就要縣市對得上；剛好一位才回，否則 None。"""
+        target = cec_target(election)
+        if target is None:
+            return None
+        same = [c for c in self.candidates(*target) if c.name == name]
+        county = unicodedata.normalize("NFKC", area or "").replace("台", "臺")[:3]
+        if county:
+            local = [c for c in same if c.area.startswith(county)]
+            same = local or [c for c in same if c.area in ("", "全國")]
+        return same[0] if len(same) == 1 else None
+
+
+def candidate_label(election: str, area: str, won: bool) -> str:
+    """對得到候選人名單時的稱呼：「107年高雄市議員當選人」「111年彰化縣長參選人」「113年立委參選人」。
+
+    落選不寫「落選」，寫「參選人」。職稱從選舉名稱來；名稱是通稱（直轄市議員、縣(市)長）時補上縣市。
+    """
+    e = unicodedata.normalize("NFKC", election or "").replace("台", "臺")
+    m = re.match(r"(\d{2,3})年", e)
+    year = f"{m.group(1)}年" if m else ""
+    kind = re.sub(r"^(\d{2,3})年|選舉$", "", e)
+    county = unicodedata.normalize("NFKC", area or "").replace("台", "臺")[:3]
+    if role_of(e) == LEGISLATOR:
+        office = "立委"
+    elif "總統" in kind:
+        office = "總統"
+    elif "村(里)長" in kind:
+        office = "村里長"
+    elif kind.startswith("鄉(鎮、市)"):
+        office = "鄉鎮市民代表" if "代表" in kind else "鄉鎮市長"
+    elif kind.startswith(("直轄市", "縣(市)")):
+        office = f"{county}{'議員' if '議員' in kind else '長'}" if county else kind.removeprefix("直轄市")
+    else:
+        office = re.sub(r"([縣市鄉鎮區])\1長$", r"\1長", kind)  # 彰化縣縣長→彰化縣長、古坑鄉鄉長→古坑鄉長
+    return f"{year}{office}{'當選人' if won else '參選人'}"

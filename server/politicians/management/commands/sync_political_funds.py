@@ -29,9 +29,10 @@ class Command(BaseCommand):
             todo = funds.pending(datasets)
             self.stdout.write(f"目錄：{len(datasets)} 個資料集，要處理 {len(todo)} 個"
                               f"（略過：其他機關 {cat_stats.get('other_provider', 0)}、網址不在 ardata 下載 API {cat_stats.get('foreign_url', 0)}）")
-            orgs = people = None
+            orgs = people = lookup = None
             if not dry_run:
-                orgs, people = funds.OrgIndex(), funds.PoliticianIndex()
+                lookup = pf.CandidateLookup(client)
+                orgs, people = funds.OrgIndex(), funds.PoliticianIndex(lookup)
             for ds in todo[:limit] if limit else todo:
                 try:
                     gifts, stats = pf.download_gifts(client, ds)
@@ -49,16 +50,17 @@ class Command(BaseCommand):
                 total.update({k: v for k, v in saved.items()})
                 self.stdout.write(f"{ds.id} {ds.name}：{stats['zips']} 個 zip，公益捐贈 {saved['gifts']} 筆"
                                   f"（新增 {saved['created']}、更新 {saved['updated']}、刪除 {saved['removed']}）")
-        self.stdout.write(f"本次：資料集 {total['datasets']}、zip {total['zips']}、公益捐贈 {total['gifts']} 筆；"
-                          f"個人受贈方不收 {total[pf.DROP_PERSON]}、日期不對 {total[pf.DROP_BAD_DATE]}、"
-                          f"金額不對 {total[pf.DROP_BAD_AMOUNT]}")
-        if not dry_run:
-            relinked = funds.relink()
-            s = funds.summary()
-            self.stdout.write(
-                f"重對 {relinked['changed']} 筆。累計：資料集 {s['datasets']}、捐贈 {s['gifts']} 筆、對到組織 {s['org_matched']} 筆；"
-                f"申報人 {s['declarants']} 位：在名冊上 {s['in_roster']}、已不在名冊上 {s['left_roster']}、"
-                f"由申報建檔 {s['from_funds']}"
-            )
+            self.stdout.write(f"本次：資料集 {total['datasets']}、zip {total['zips']}、公益捐贈 {total['gifts']} 筆；"
+                              f"個人受贈方不收 {total[pf.DROP_PERSON]}、日期不對 {total[pf.DROP_BAD_DATE]}、"
+                              f"金額不對 {total[pf.DROP_BAD_AMOUNT]}")
+            if not dry_run:
+                relinked = funds.relink(lookup)
+                s = funds.summary()
+                self.stdout.write(
+                    f"重對 {relinked['changed']} 筆、對上參選名單 {relinked['candidates']} 位。"
+                    f"累計：資料集 {s['datasets']}、捐贈 {s['gifts']} 筆、對到組織 {s['org_matched']} 筆；"
+                    f"申報人 {s['declarants']} 位：在名冊上 {s['in_roster']}、已不在名冊上 {s['left_roster']}、"
+                    f"由申報建檔 {s['from_funds']}"
+                )
         if failed:
             raise CommandError("；".join(failed))

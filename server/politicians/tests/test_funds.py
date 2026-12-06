@@ -73,9 +73,9 @@ class StoreTest(TestCase):
         self.assertEqual(FundGift.objects.get(declarant="王小明").politician, self.wang)
         stub = FundGift.objects.get(declarant="陳落選").politician
         self.assertEqual((stub.role, stub.area, stub.term, stub.in_office, stub.from_funds, stub.title),
-                         ("legislator", "新北市", "113", False, True, "立委參選人"))
+                         ("legislator", "新北市", "113", False, True, "113年立委參選人"))
         pres = FundGift.objects.get(declarant="林總統").politician
-        self.assertEqual((pres.role, pres.area, pres.title), ("other", "全國", "總統參選人"))
+        self.assertEqual((pres.role, pres.area, pres.title), ("other", "全國", "113年總統參選人"))
         # 再跑一次不會重建空殼
         funds.store(DS, [gift(declarant="陳落選", area="新北市")], 1)
         self.assertEqual(Politician.objects.filter(name="陳落選").count(), 1)
@@ -93,6 +93,34 @@ class StoreTest(TestCase):
         stats = funds.relink()
         g = FundGift.objects.get()
         self.assertEqual((g.politician, g.organization, stats["changed"]), (real, o, 1))
+
+    def test_stub_gets_party_and_won_or_ran_from_candidate_list(self):
+        class Lookup:
+            def __init__(self):
+                self.calls = []
+
+            def find(self, name, election, area=""):
+                self.calls.append(name)
+                return {"陳落選": pf.Candidate("陳落選", "新北市第3選舉區", "乙黨", False),
+                        "李當選": pf.Candidate("李當選", "彰化縣", "甲黨", True)}.get(name)
+
+        lookup = Lookup()
+        people = funds.PoliticianIndex(lookup)
+        funds.store(DS, [gift(declarant="陳落選", area="新北市"),
+                         gift(declarant="李當選", election="111年彰化縣縣長選舉", area="彰化縣"),
+                         gift(declarant="查無人", area="新北市"),
+                         gift()], 1, people=people)
+        lost = Politician.objects.get(name="陳落選")
+        self.assertEqual((lost.party, lost.title, lost.source_url), ("乙黨", "113年立委參選人", pf.CEC_PAGE))
+        self.assertEqual(Politician.objects.get(name="李當選").title, "111年彰化縣長當選人")
+        nobody = Politician.objects.get(name="查無人")
+        self.assertEqual((nobody.party, nobody.title), ("", "113年立委參選人"))  # 對不到就不寫黨籍、不寫當選與否
+        self.assertNotIn("王小明", lookup.calls)  # 名冊上的人不查
+        self.assertEqual(people.candidates, 2)
+        # relink 再查一次也不會重查已補過的
+        lookup.calls.clear()
+        self.assertEqual(funds.relink(lookup)["candidates"], 0)
+        self.assertNotIn("陳落選", lookup.calls)
 
     def test_pending_only_new_or_updated(self):
         other = pf.Dataset("1", "x賸餘政治獻金會計報告書", (), "2025-01-01")
@@ -124,7 +152,7 @@ class ApiTest(TestCase):
         # 不在名冊上的申報人也有頁面（條件確認第 3 條）
         stub = Politician.objects.get(name="陳落選")
         page = self.client.get(f"/api/politicians/{stub.pk}").json()
-        self.assertEqual((page["title"], page["in_office"], len(page["fund_gifts"])), ("立委參選人", False, 1))
+        self.assertEqual((page["title"], page["in_office"], len(page["fund_gifts"])), ("113年立委參選人", False, 1))
         self.assertIn({"id": stub.pk}, self.client.get("/api/sitemap/politicians").json()["results"])
 
     def test_hidden_gift_and_politician(self):
@@ -140,7 +168,7 @@ class ApiTest(TestCase):
         data = self.client.get(f"/api/orgs/{self.relief.ubn}").json()
         rows = data["fund_gifts"]
         self.assertEqual([(r["declarant"], r["title"], r["amount"]) for r in rows],
-                         [("陳落選", "立委參選人", 100000), ("王小明", "立委", 100000)])
+                         [("陳落選", "113年立委參選人", 100000), ("王小明", "立委", 100000)])
         self.assertEqual(rows[1]["politician_id"], self.wang.pk)
         self.assertEqual(rows[0]["source"], pf.SOURCE_LABEL)
         # 捐款金額、趨勢圖、捐款人排行不含政治獻金捐贈：把紀錄刪掉前後一樣

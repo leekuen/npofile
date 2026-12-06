@@ -171,5 +171,79 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(client.urls, [])
 
 
+class JsonClient:
+    """CandidateLookup 用：網址 → JSON；沒列到的網址當成 404。"""
+
+    def __init__(self, pages):
+        self.pages, self.urls = pages, []
+
+    def get(self, url, **kwargs):
+        import json
+
+        self.urls.append(url)
+        if url not in self.pages:
+            raise OSError("404")
+        return SimpleResponse(json.dumps(self.pages[url]).encode("utf-8"))
+
+
+class SimpleResponse:
+    def __init__(self, content):
+        self.content = content
+
+    def raise_for_status(self):
+        pass
+
+
+B = pf.CandidateLookup.BASE
+T1_PAGES = {
+    f"{B}/list/ELC_T1.json": [{"theme_items": [
+        {"session": 107, "theme_id": "t107", "legislator_type_id": "00", "data_level": "A", "has_data": True},
+        {"session": 111, "theme_id": "t111", "legislator_type_id": "00", "data_level": "A", "has_data": True}]}],
+    f"{B}/data/areas/ELC/T1/00/t107/C/00_000_00_000_0000.json": {"00_000_00_000_0000": [
+        {"prv_code": "64", "city_code": "000", "area_name": "高雄市"}, {"prv_code": "63", "city_code": "000", "area_name": "台北市"},
+        {"prv_code": "66", "city_code": "000", "area_name": "臺中市"}]},
+    f"{B}/data/tickets/ELC/T1/00/t107/A/64_000_00_000_0000.json": {"64_000_00_000_0000": [
+        {"cand_name": "王小明", "area_name": "第01選舉區", "party_name": "甲黨", "is_victor": "*"},
+        {"cand_name": "陳落選", "area_name": "第01選舉區", "party_name": "無黨籍", "is_victor": " "},
+        {"area_name": "第01選舉區"}]},  # 沒有名字的列略過
+    f"{B}/data/tickets/ELC/T1/00/t107/A/63_000_00_000_0000.json": {"63_000_00_000_0000": [
+        {"cand_name": "陳落選", "area_name": "第02選舉區", "party_name": "乙黨", "is_victor": ""}]},
+    # 66（臺中市）的檔抓不到：少那一縣市，其他照用
+}
+
+
+class CandidateTest(unittest.TestCase):
+    def test_cec_target(self):
+        cases = {"107年直轄市議員選舉": ("T1", 107), "111年臺中市議員選舉": ("T1", 111), "107年縣(市)議員選舉": ("T2", 107),
+                 "111年彰化縣縣長選舉": ("C2", 111), "107年直轄市市長選舉": ("C1", 107), "113年立法委員選舉": ("L0", 11),
+                 "109年總統、副總統選舉": ("P0", 15), "111年雲林縣古坑鄉鄉長選舉": ("D2", 111),
+                 "111年高雄市茂林區區民代表選舉": ("R1", 111), "107年村(里)長選舉": ("V0", 107)}
+        for election, want in cases.items():
+            self.assertEqual(pf.cec_target(election), want, election)
+        self.assertIsNone(pf.cec_target("110年立法委員補選"))
+
+    def test_label_won_or_ran(self):
+        self.assertEqual(pf.candidate_label("111年彰化縣縣長選舉", "彰化縣", True), "111年彰化縣長當選人")
+        self.assertEqual(pf.candidate_label("107年直轄市議員選舉", "高雄市", False), "107年高雄市議員參選人")
+        self.assertEqual(pf.candidate_label("111年雲林縣古坑鄉鄉長選舉", "雲林縣", True), "111年雲林縣古坑鄉長當選人")
+        self.assertEqual(pf.candidate_label("113年立法委員選舉", "臺北市", False), "113年立委參選人")
+
+    def test_lookup_unique_by_county_and_cached(self):
+        client = JsonClient(T1_PAGES)
+        lookup = pf.CandidateLookup(client)
+        self.assertEqual(lookup.find("王小明", "107年直轄市議員選舉", "高雄市"), pf.Candidate("王小明", "高雄市第01選舉區", "甲黨", True))
+        calls = len(client.urls)
+        # 同名兩位：有縣市就分得開，沒縣市就不認
+        self.assertEqual(lookup.find("陳落選", "107年直轄市議員選舉", "台北市").party, "乙黨")
+        self.assertIsNone(lookup.find("陳落選", "107年直轄市議員選舉", ""))
+        self.assertIsNone(lookup.find("沒這人", "107年直轄市議員選舉", "高雄市"))
+        self.assertEqual(len(client.urls), calls)  # 同一場只抓一次
+
+    def test_lookup_failures_mean_no_list(self):
+        lookup = pf.CandidateLookup(JsonClient({}))
+        self.assertIsNone(lookup.find("王小明", "107年直轄市議員選舉", "高雄市"))
+        self.assertIsNone(lookup.find("王小明", "110年立法委員補選", "高雄市"))
+
+
 if __name__ == "__main__":
     unittest.main()
