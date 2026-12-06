@@ -473,11 +473,37 @@ export interface RecipientNewsGift extends NewsGiftBase {
   recipient_ubn: string;
 }
 
+/** 政治獻金賸餘捐贈（LK-226）：監察院申報資料，經政府資料開放平臺下載；不併進捐款金額 */
+interface FundGiftBase {
+  amount: number;
+  gift_date: string;
+  election: string;
+  source: string;
+  dataset_url: string;
+}
+
+/** 政治人物頁：捐給誰。受贈方是站上組織才有 recipient_org_ubn */
+export interface PoliticianFundGift extends FundGiftBase {
+  recipient_name: string;
+  recipient_ubn: string | null;
+  recipient_org_ubn: string | null;
+  report: string;
+  purpose: string;
+}
+
+/** 組織頁：哪位政治人物捐的。title 是前台稱呼（「立委」「107年高雄市議員參選人」） */
+export interface OrgFundGift extends FundGiftBase {
+  declarant: string;
+  politician_id: number | null;
+  title: string;
+}
+
 export interface PoliticianDetail extends PoliticianRef {
   term: string;
   in_office: boolean;
   source_url: string;
   news_gifts: RecipientNewsGift[];
+  fund_gifts: PoliticianFundGift[];
 }
 
 /** 組織官網上的社群帳號（LK-69）：沒有的平台是空字串 */
@@ -550,6 +576,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   news: NewsItem[];
   /** 新聞提到的捐贈（LK-116、LK-227）：新到舊最多 20 筆 */
   news_gifts?: OrgNewsGift[];
+  /** 政治人物以政治獻金捐贈（LK-226）：新到舊最多 20 筆 */
+  fund_gifts?: OrgFundGift[];
   /** 近期動態（LK-69）：官網上的社群帳號與文章標題；都沒有是 null */
   updates: OrgUpdates | null;
   /** 標誌（LK-68）；沒有、下架、不再抓取是 null */

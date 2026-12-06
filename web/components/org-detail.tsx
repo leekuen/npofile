@@ -35,6 +35,7 @@ import { FinancialSourceLine } from "./source-line";
 import { IncomeSources, latestIncomeYear } from "./income-sources";
 import { HashHighlight } from "./hash-highlight";
 import { ImpactTab, MetricCard } from "./impact-tab";
+import { OrgFundGifts } from "./fund-gifts";
 import { OrgNewsGifts } from "./news-gifts";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
@@ -1763,6 +1764,7 @@ function KindCard({ kind, org, wide, index }: { kind: CardKind; org: OrgDetail; 
 function OverviewTab({ org }: { org: OrgDetail }) {
   const news = org.news ?? [];
   const newsGifts = org.news_gifts ?? [];
+  const fundGifts = org.fund_gifts ?? [];
   const hasMoney = raisedByYear(org).some((r) => r.amount > 0);
   const hasFinance = org.documents.length > 0 || financeFigures(org.financials) !== null;
   const kinds: CardKind[] = [];
@@ -1788,6 +1790,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
       <ImpactPreview org={org} index={kinds.length + 1} />
       {news.length > 0 && <OrgNews news={news} />}
       {newsGifts.length > 0 && <OrgNewsGifts gifts={newsGifts} />}
+      {fundGifts.length > 0 && <OrgFundGifts gifts={fundGifts} />}
 
       <DisclosureChecklist org={org} />
       <div className="grid gap-4 rounded-2xl bg-ink-100/70 p-4 sm:p-5 md:grid-cols-2">

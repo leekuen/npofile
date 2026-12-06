@@ -106,6 +106,16 @@ class ParseTest(unittest.TestCase):
         self.assertEqual([g.recipient for g in gifts], ["王小明慈善會", "慈濟"])
         self.assertEqual(stats[pf.DROP_PERSON], 3)
 
+    def test_bank_fee_dropped(self):
+        # 實際資料：匯款手續費記在捐贈科目，受贈方寫成銀行分行
+        gifts, stats = pf.parse_expenditures(expenditures([
+            row(recipient="臺灣銀行群賢分行", ident="", amount="30.00"),
+            row(recipient="中華郵政股份有限公司", ident="20828393", amount="15.00"),
+            row(),
+        ]), DS)
+        self.assertEqual([g.recipient for g in gifts], ["財團法人賑災基金會"])
+        self.assertEqual(stats[pf.DROP_BANK], 2)
+
     def test_dates_and_amounts(self):
         self.assertEqual(pf.roc_date("1140302"), date(2025, 3, 2))
         self.assertEqual(pf.roc_date("990101"), date(2010, 1, 1))

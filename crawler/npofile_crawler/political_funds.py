@@ -41,6 +41,9 @@ ZIP_MAX_BYTES = 64 * 1024 * 1024  # 一個縣市的 zip 目前最大約幾 MB
 
 # 丟掉原因（統計用）
 DROP_PERSON, DROP_BAD_DATE, DROP_BAD_AMOUNT = "person", "bad_date", "bad_amount"
+DROP_BANK = "bank"
+# 受贈方是銀行、郵局：是匯款手續費記在捐贈科目下（實際資料：同一家分行 50 列、每列 30 元），不是公益捐贈
+BANK_RE = re.compile(r"銀行|郵局|郵政|信用合作社|農會信用部|漁會信用部")
 
 # 支出對象名稱有這些字樣就當團體（條件確認第 4 條）
 ORG_WORDS = (
@@ -177,6 +180,9 @@ def parse_expenditures(text: str, dataset: Dataset, area: str = "") -> tuple[lis
         recipient, id_text = row.get("捐贈者／支出對象", ""), row.get("身分證／統一編號", "")
         if looks_like_person(recipient, id_text):
             stats[DROP_PERSON] += 1
+            continue
+        if BANK_RE.search(recipient):
+            stats[DROP_BANK] += 1
             continue
         d = roc_date(row.get("交易日期", ""))
         if d is None:

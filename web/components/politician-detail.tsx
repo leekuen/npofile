@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ApiUnavailableError, getPolitician } from "@/lib/server-api";
 import type { PoliticianDetail } from "@/lib/types";
 
+import { PoliticianFundGifts } from "./fund-gifts";
 import { RecipientNewsGifts } from "./news-gifts";
 import { ErrorBox, PageHeader, PageLoader, SourceNote } from "./ui";
 
@@ -11,12 +12,14 @@ export function politicianLine(p: Pick<PoliticianDetail, "title" | "party">): st
   return [p.title, p.party].filter(Boolean).join("・");
 }
 
-/** 名冊出處：立委來自立法院、縣市長與議員來自中選會 */
+/** 身分出處：立委名冊來自立法院；縣市長、議員與參選名單來自中選會；只在政治獻金申報上的連政府資料開放平臺（LK-226） */
 function rosterSource(p: PoliticianDetail): string {
-  return p.role === "legislator" ? "立法院委員名單" : "中選會選舉資料庫";
+  if (p.source_url.includes("ly.gov.tw")) return "立法院委員名單";
+  if (p.source_url.includes("cec.gov.tw")) return "中選會選舉資料庫";
+  return "政治獻金會計報告書";
 }
 
-/** 政治人物頁（LK-227）：以公職或參選人身分做的公益捐款。沒有任何紀錄的人後端回 404，不產生頁面 */
+/** 政治人物頁（LK-227）：以公職或參選人身分做的公益捐款；官方申報的政治獻金捐贈在前、新聞在後（LK-226）。沒有任何紀錄的人後端回 404，不產生頁面 */
 export async function PoliticianDetailView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let p: PoliticianDetail | null;
@@ -35,6 +38,7 @@ export async function PoliticianDetailView({ params }: { params: Promise<{ id: s
       <PageHeader crumbs={[{ label: "政治人物" }]} title={p.name} description={politicianLine(p)}>
         <SourceNote name={rosterSource(p)} url={p.source_url} />
       </PageHeader>
+      {p.fund_gifts.length > 0 && <PoliticianFundGifts gifts={p.fund_gifts} />}
       {p.news_gifts.length > 0 && <RecipientNewsGifts gifts={p.news_gifts} title="新聞提到的公益捐款" />}
     </div>
   );

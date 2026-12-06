@@ -51,7 +51,7 @@ class Command(BaseCommand):
                 self.stdout.write(f"{ds.id} {ds.name}：{stats['zips']} 個 zip，公益捐贈 {saved['gifts']} 筆"
                                   f"（新增 {saved['created']}、更新 {saved['updated']}、刪除 {saved['removed']}）")
             self.stdout.write(f"本次：資料集 {total['datasets']}、zip {total['zips']}、公益捐贈 {total['gifts']} 筆；"
-                              f"個人受贈方不收 {total[pf.DROP_PERSON]}、日期不對 {total[pf.DROP_BAD_DATE]}、"
+                              f"個人受贈方不收 {total[pf.DROP_PERSON]}、銀行手續費不收 {total[pf.DROP_BANK]}、日期不對 {total[pf.DROP_BAD_DATE]}、"
                               f"金額不對 {total[pf.DROP_BAD_AMOUNT]}")
             if not dry_run:
                 relinked = funds.relink(lookup)
