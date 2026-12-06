@@ -284,6 +284,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     news = serializers.SerializerMethodField()
     # 新聞提到的捐贈（LK-116）：AI 從新聞標題與前言整理，自成一類、不併進捐款金額；每筆附媒體名稱與原文連結
     news_gifts = serializers.SerializerMethodField()
+    # 政治人物以政治獻金捐贈（LK-226）：監察院賸餘政治獻金會計報告書的公益捐贈，自成一類、不併進捐款金額與趨勢圖
+    fund_gifts = serializers.SerializerMethodField()
     # 近期動態（LK-69）：官網上的社群帳號與近 12 個月的官網文章標題；都沒有是 null
     updates = serializers.SerializerMethodField()
     # 標誌（LK-68）：{url, width, height, page_url, manual}；沒有、下架、不再抓取是 null
@@ -302,7 +304,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "partners", "news", "news_gifts", "updates", "logo", "photos", "site_unreadable", "updated_at", "has_data",
+            "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "updated_at", "has_data",
         )
 
     def get_grants(self, obj):
@@ -380,6 +382,11 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_news_gifts(self, obj):
         return news_gifts.for_org(obj)
+
+    def get_fund_gifts(self, obj):
+        from politicians import funds  # politicians 會 import orgs.models，放這裡避免循環
+
+        return funds.for_org(obj)
 
     def get_updates(self, obj):
         return updates_services.for_org(obj)
