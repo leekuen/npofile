@@ -5,6 +5,10 @@
 - 自由時報 RSS：明文同意「非營利機構網站、個人及 Blog 在非商業用途前提下」免費使用，須標明出處。
 - Google News RSS 不用：robots.txt 對所有爬蟲 Disallow /（含 /rss/），feed 內文限「personal, non-commercial use」。
 - 新頭殼 RSS 不用：限讀者個人閱讀、不得串接到其他公開平台。
+- 報導者 RSS（LK-232，2026-12-06 查）：全站 CC BY-NC-ND 3.0 台灣，非商業、標示來源、不改作即可；只列標題與連結回原文。
+  評論專欄、照片圖表影音不在 CC 內——本站本來就不存這些。條款另寫「不授權政黨或政治人物使用」，本站不是。
+- LK-232 另查了公視、聯合、ETtoday、TVBS、Yahoo、風傳媒、上報、鏡、NOWnews、華視、台視、央廣等：
+  要事先授權、只限個人、條款不清楚、robots 擋或沒有 RSS，都不用（細節：docs/research/LK-232-新聞來源RSS條款盤點.md）。
 
 只存標題、媒體、日期、連結；內文、前言、圖片都不存（前言只在記憶體裡拿來比對名稱）。
 不判斷正負面。
@@ -25,6 +29,7 @@ from .http import PoliteClient
 
 CNA = "中央通訊社"
 LTN = "自由時報"
+TWREPORTER = "報導者"
 
 
 @dataclass(frozen=True)
@@ -39,6 +44,7 @@ FEEDS: tuple[Feed, ...] = (
       ("social", "lifehealth", "local", "culture", "politics", "finance", "technology")),
     *(Feed(LTN, f"https://news.ltn.com.tw/rss/{c}.xml") for c in
       ("all", "society", "life", "local", "art", "opinion", "politics", "business")),
+    Feed(TWREPORTER, "https://www.twreporter.org/a/rss2.xml"),
 )
 
 # RSS 太大就不讀（正常一份幾十 KB）

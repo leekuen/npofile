@@ -1,6 +1,6 @@
 """近期新聞（LK-55）：讀媒體 RSS，比對「近 5 年有任何資料」的組織名稱，記下標題、媒體、日期、連結。
 
-排程：白天每 2 小時一次（docker/crontab、deploy/crontab），避開 02:00～06:30 的備份、夜間爬取與重算。
+排程：每小時一次（00:15、01:15、07:15～23:15；docker/crontab、deploy/crontab，LK-232 起由每 2 小時改每小時），避開 02:00～06:30 的備份、夜間爬取與重算。
 RSS 每份只留最近 20～40 則（約半天到一天），所以一天要讀好幾次才不會漏。
 夜間爬取還在跑也照讀：新聞只讀媒體 RSS、只寫新聞表，跟爬蟲不搶網站也不寫同一批資料；以前會等爬蟲跑完，
 夜間爬取一拖到下午，白天的輪次就全被略過（LK-60）。
@@ -36,7 +36,7 @@ def prune() -> int:
 
 
 class Command(BaseCommand):
-    help = "抓近期新聞：讀中央社、自由時報 RSS，標題或前言提到組織名稱的記下來（只存標題、媒體、日期、連結）"
+    help = "抓近期新聞：讀媒體 RSS（npofile_crawler.news.FEEDS），標題或前言提到組織名稱的記下來（只存標題、媒體、日期、連結）"
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true", help="只印出會比到哪些，不寫資料庫")
@@ -79,10 +79,28 @@ class Command(BaseCommand):
                               "matched_name": key[:200]},
                 )
                 created += new
-                # 有捐贈關鍵字的放進待整理，由 extract_news_gifts 另外排程讀（LK-116）；這裡只多一次字串比對
-                queued += gifts.enqueue(entry, published)
+            # 有捐贈關鍵字、又提到站上任一組織或名冊上的政治人物（帶身分字）的，放進待整理，
+            # 由 extract_news_gifts 另外排程讀（LK-116、LK-232）；不限有資料的組織、也不限上面比到的那幾則
+            qindex = gifts.QueueIndex.load()
+            why_count = {gifts.QUEUE_ORG: 0, gifts.QUEUE_POLITICIAN: 0}
+            for entry in entries:
+                published = entry.published or now
+                if published < cutoff or published > now + timedelta(days=1):
+                    continue
+                why = qindex.why(entry)
+                if why is None:
+                    continue
+                if dry_run:
+                    self.stdout.write(f"  待整理（{why}）{entry.media}｜{entry.title}｜{entry.url}")
+                    queued += 1
+                    why_count[why] += 1
+                    continue
+                if gifts.enqueue(entry, published):
+                    queued += 1
+                    why_count[why] += 1
             removed = 0 if dry_run else prune()
         self.stdout.write(
             f"讀了 {len(entries)} 則新聞（{len(feeds.FEEDS) - len(failed)}／{len(feeds.FEEDS)} 份 RSS），"
-            f"比到 {found} 則、新增 {created} 則、清掉 {removed} 則、待整理捐贈 {queued} 則" + ("（試跑，沒寫入）" if dry_run else "")
+            f"比到 {found} 則、新增 {created} 則、清掉 {removed} 則、待整理捐贈 {queued} 則"
+            f"（提到組織 {why_count[gifts.QUEUE_ORG]}、政治人物 {why_count[gifts.QUEUE_POLITICIAN]}）" + ("（試跑，沒寫入）" if dry_run else "")
         )
