@@ -21,6 +21,9 @@ export const SITE_OG_IMAGE = {
   alt: "非營利檔案 NPOFile：看得透，才捐得安心。",
 };
 
+/** 官方 Instagram（LK-225）：頁尾「追蹤我們」與結構化資料 sameAs 共用 */
+export const SITE_INSTAGRAM_URL = "https://www.instagram.com/npofile/";
+
 /** IndexNow 金鑰（LK-148）：公開的、不是秘密；後端 settings.INDEXNOW_KEY 同一串，改要兩邊一起改 */
 export const INDEXNOW_KEY = "223e6f2745d8b53cfc55bfd50eca254b";
 
