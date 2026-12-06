@@ -1,13 +1,13 @@
 ---
 id: LK-128
 title: 觀測站重大訊息連不上：舊站只接受 RSA 加密方式
-status: 開發中
+status: 完成
 roles: [管理員/維運]
 owner: claude-cc-LK-128
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-06
 ---
 
 <!-- roles 誰使用：填這個產品的角色，例 顧客 / 店員 / 管理員（清單見 docs/SPEC.md〈產品概述〉；可多個，未填 ticket-lint 會擋）；owner 動工時填；depends 填要用到哪幾張票的程式才做得出來／測得了（例：[AMY-03]，不是「主題相關」；做法見 tickets/README.md〈相依的票〉）；spec 換成這個功能在 SPEC 的章節錨點（SPEC 本身等合流 stage 那一次才寫，開票時不動它） -->
@@ -70,3 +70,4 @@ updated: 2026-12-01
 - 沒走的是：W2 正式站下一晚的觀測站段落
   · 為什麼：要部署後等 02:30 夜間排程跑過才看得到
   · 誰該補走：上線隔天由 agent 看正式站 `data/logs/crawl.log`
+- 收尾（2026-12-06）：功能早已在 prod，使用者同意直接標完成；上方仍未打勾的驗收項目沒有逐項補驗，保留原狀以示未驗證。
