@@ -83,6 +83,10 @@ export function SearchRescue({
           </section>
         )}
 
+        {/* LK-245：常有人搜社會企業零結果；放在申請收錄前，免得社企以為漏收而來申請。範圍同 lib/org-apply.ts 的「公司行號」 */}
+        <p className="text-sm text-ink-600">
+          本站只收非營利組織。社會企業多以公司登記，不在收錄範圍。
+        </p>
         {/* LK-220：想被收錄的組織走申請；資料有錯的回報照舊留在下一行 */}
         <p className="text-sm text-ink-600">
           是你的組織？
