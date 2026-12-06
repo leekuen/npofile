@@ -209,10 +209,14 @@ def can_notify() -> bool:
     return bool(getattr(settings, "ORG_APPLICATION_NOTIFY", True) and settings.EMAIL_HOST)
 
 
+def _greeting(app: OrgApplication) -> str:
+    return f"{app.applicant_name}，你好：" if app.applicant_name else "你好："
+
+
 def approved_email(app: OrgApplication, organization) -> EmailMessage:
     site = _site()
     lines = [
-        f"{app.applicant_name or '你好'}，你好：",
+        _greeting(app),
         "",
         f"你申請收錄的「{organization.name}」已經審核通過，組織頁上架了。",
         "",
@@ -234,7 +238,7 @@ def approved_email(app: OrgApplication, organization) -> EmailMessage:
 def rejected_email(app: OrgApplication) -> EmailMessage:
     site = _site()
     lines = [
-        f"{app.applicant_name or '你好'}，你好：",
+        _greeting(app),
         "",
         f"你申請收錄的「{app.name}」需要補正後才能上架，原因：",
         "",
