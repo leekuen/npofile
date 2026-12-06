@@ -282,6 +282,7 @@ def for_org(org: Organization) -> list[dict]:
         out.append({
             "declarant": g.declarant, "politician_id": p.pk if p else None,
             "title": p.title if p else pf.office_label(g.election, g.area),
+            "party": p.party if p else "",  # LK-230：組織頁人名旁標政黨顏色
             "election": g.election, "amount": g.amount, "gift_date": g.gift_date, **_source(g),
         })
     return out

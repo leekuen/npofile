@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { formatMoney, formatRocDate } from "@/lib/format";
 import type { OrgFundGift, PoliticianFundGift } from "@/lib/types";
 
+import { PartyTag } from "./party-tag";
 import { TextLink } from "./ui";
 
 type Gift = OrgFundGift | PoliticianFundGift;
@@ -62,7 +63,12 @@ export function OrgFundGifts({ gifts }: { gifts: OrgFundGift[] }) {
         return (
           <GiftRow
             key={`${g.declarant}-${g.gift_date}-${i}`}
-            who={g.politician_id ? <TextLink href={`/politicians/${g.politician_id}`}>{name}</TextLink> : name}
+            who={
+              <>
+                {g.politician_id ? <TextLink href={`/politicians/${g.politician_id}`}>{name}</TextLink> : name}
+                <PartyTag party={g.party} className="ml-1.5" />
+              </>
+            }
             gift={g}
             note={g.election}
           />
