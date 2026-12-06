@@ -25,6 +25,13 @@ test("捐款企業頁只管數字編號，/donors/submit 等固定頁照舊", ()
   assert.equal(pageTarget("/donors"), null);
 });
 
+test("政治人物頁（LK-227）：數字編號問後端，其他格式直接 404", () => {
+  assert.deepEqual(pageTarget("/politicians/12"), { kind: "politician", id: "12", malformed: false });
+  assert.equal(pageTarget("/politicians/abc")?.malformed, true);
+  assert.equal(existsPath({ kind: "politician", id: "12", malformed: false }), "/api/politicians/12");
+  assert.equal(missingPath("politician"), "/missing/politician");
+});
+
 test("後端查詢與改送的網址", () => {
   assert.equal(existsPath({ kind: "org", id: "52628812", malformed: false }), "/api/orgs/52628812/exists");
   assert.equal(existsPath({ kind: "donor", id: "9", malformed: false }), "/api/donors/9/exists");

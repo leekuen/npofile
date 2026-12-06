@@ -17,6 +17,7 @@ import type {
   OrgDetail,
   OrgShareCard,
   OrgSuggestion,
+  PoliticianDetail,
   OrgSummary,
   Page,
   SimilarOrgs,
@@ -169,6 +170,18 @@ export const getDonor = cache(async (id: string) => {
   if (data && "moved_to" in data) permanentRedirect(`/donors/${data.moved_to}`);
   return data;
 });
+
+/** 政治人物頁（LK-227）：沒有公開捐款紀錄或被隱藏的後端回 404 → null */
+export const getPolitician = cache(async (id: string) => {
+  if (!/^\d+$/.test(id)) return null;
+  return get<PoliticianDetail>(`/api/politicians/${id}`);
+});
+
+/** sitemap.xml 用（LK-227）：有捐款紀錄的政治人物頁 */
+export async function getSitemapPoliticians() {
+  const data = await get<{ results: { id: number }[] }>("/api/sitemap/politicians");
+  return data?.results ?? [];
+}
 
 export async function getTaxonomy() {
   return (await get<Taxonomy>("/api/taxonomy"))!;
