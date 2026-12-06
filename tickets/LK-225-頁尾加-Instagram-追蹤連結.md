@@ -1,7 +1,7 @@
 ---
 id: LK-225
 title: 頁尾加 Instagram 追蹤連結
-status: 開發中
+status: 完成
 roles: [公眾／捐款人]
 owner: claude-cc-LK-225
 depends: []
@@ -44,7 +44,7 @@ updated: 2026-12-06
 
 - [x] W1 桌機頁尾 IG 連結在字標下方，三組連結與資料來源列位置不變
 - [x] W2 375px 頁尾 scrollWidth=375，IG 連結高 44px
-- [ ] 正式站頁尾看得到連結、點了開新分頁到 instagram.com/npofile
+- [x] 正式站頁尾看得到連結、點了開新分頁到 instagram.com/npofile
 
 ## 邊界（明確不做什麼）
 
@@ -55,3 +55,4 @@ updated: 2026-12-06
 - 改 `web/app/layout.tsx`（頁尾＋JSON-LD sameAs）、`web/lib/site.ts`。
 - 走查（真人眼看）W1 本機 next build（API_BASE=正式站）1024px /about 頁尾截圖：IG 膠囊在字標下，右側三組連結與資料來源列不受影響。
 - 走查（HTML 檢查）W2 375px /about：IG 連結高 44、寬 262，scrollWidth=375＝innerWidth。
+- 2026-12-06 正式站驗收：prod 375fa7d 上線，首頁頁尾 HTML 有 instagram.com/npofile 連結（target=_blank），目標網址回 200。
