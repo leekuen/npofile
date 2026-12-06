@@ -14,6 +14,14 @@
   臺中市 經管財團法人名冊（159789，有統編）、文化部 國內佛學團體網址（10110）
 - Wikidata：國家是臺灣、有官方網站（P856）的項目，用中文名稱對；有填統一編號（P7729）的用統編
 
+LK-219 加的（專補沒官網的財團法人；盤點見票的開發備註）：
+- 教育部「教育基金會資訊網」：基金會上傳年度清冊時選「公開在官網」會自己填官網網址。每家只查最近一年的一份明細
+  （平台每個請求要隔 3 秒，連續 429 就停，同 LK-110）；沒填的不猜
+- 教育部 主管教育財團法人基本資料（117679）：沒有網址欄，用聯絡人信箱的網域（只留網域，不存信箱）
+- 國科會 主管財團法人資訊（7612）、國家通訊傳播委員會 監督之財團法人（99061，有統編）、
+  臺中市 全國性身心障礙福利基金會（84089）、臺北市 兒少安置機構（129113）、僑委會 海外信用保證基金（108772）
+- 信箱推網址時，.gov.tw／.edu.tw 的信箱是上層機關或學校的，不推（基金會掛在學校底下的官網要名冊明寫才收）
+
 Item 種類：website {website, list_name, list_url, evidence}
 """
 
@@ -23,7 +31,8 @@ import csv
 import io
 import logging
 import re
-from collections.abc import Iterable, Iterator
+import time
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +40,7 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
+from . import moe_foundations
 from .grants import OrgMatcher, _key
 from .http import PoliteClient
 from .items import Item
@@ -42,6 +52,8 @@ log = logging.getLogger(__name__)
 SOURCE_NAME = "公開名冊上的組織官網"
 VERIFY_TIMEOUT = 15.0
 PAGE_TEXT_MAX = 60_000
+# 教育部平台往回看幾個年度（平台年度＝清冊年度＋1；最近一年多半還沒上傳完）
+MOE_YEARS = 3
 
 
 @dataclass(frozen=True)
@@ -80,7 +92,29 @@ LISTS = (
              "https://themefile.culture.tw/file/2018-08-17/8f61b443-d09b-4f78-894c-9e4fb0f0f6e3/"
              "%E5%9C%8B%E5%85%A7%E4%BD%9B%E5%AD%B8%E5%9C%98%E9%AB%94%E7%B6%B2%E5%9D%80%E9%80%A3%E7%B5%90%E4%B8%80%E8%A6%BD%E8%A1%A8.csv",
              name_col="佛學團體名稱", web_col="網址"),
+    # ── LK-219 ──
+    OpenList("moe_edu", "教育部 主管教育財團法人基本資料", "https://data.gov.tw/dataset/117679",
+             "https://ws.moe.edu.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNi9yZWxmaWxlLzc4NTYvOTQ5NDYvNjIxYTk4ZjYtYzFlMC00MjQ4LTg1ZTAtODFkZmU2N2Y1NTVhLmNzdg%3D%3D"
+             "&n=5YWo5ZyL5oCn5pWZ6IKy5rOV5Lq65Z%2B65pys6LOH5paZLmNzdg%3D%3D&icon=..csv",
+             name_col="基金會名稱", email_col="聯絡人電子郵件"),
+    OpenList("nstc", "國家科學及技術委員會 主管財團法人資訊", "https://data.gov.tw/dataset/7612",
+             "https://mas.nstc.gov.tw/OPENDATA/GetFile?format=csv&serialno=47&fileodr=0",
+             name_col="標題", web_col="連結網址"),
+    OpenList("ncc", "國家通訊傳播委員會 監督之財團法人基本資料", "https://data.gov.tw/dataset/99061",
+             "https://api.ncc.gov.tw/uploaddowndoc?file=datagov/1407628355192229888.csv&filedisplay=foundation.csv&flag=doc",
+             name_col="財團法人名稱", web_col="官方網址", ubn_col="財團法人統一編號"),
+    OpenList("taichung_disability", "臺中市 全國性身心障礙福利基金會", "https://data.gov.tw/dataset/84089",
+             "https://newdatacenter.taichung.gov.tw/api/v1/no-auth/resource.download?rid=69db8238-7aa7-472c-a15f-28b6813eb108",
+             name_col="基金會名稱", web_col="相關網址"),
+    OpenList("taipei_child", "臺北市 兒少安置機構收容暨空位狀態", "https://data.gov.tw/dataset/129113",
+             "https://data.taipei/api/dataset/a5658ecc-ed0b-41b3-8b2a-301c6d6c298b/resource/b3231553-b8b3-4e51-90fd-2cd1a4d8a656/download",
+             name_col="機構名稱", web_col="網址"),
+    OpenList("ocac_guarantee", "僑務委員會 財團法人海外信用保證基金資料集", "https://data.gov.tw/dataset/108772",
+             "https://oas.ocac.gov.tw/OCAC_openDATA/API/CSV_EXPORT?TableID=A0108772",
+             name_col="基金會名稱", web_col="網址"),
 )
+# 教育部教育基金會資訊網上基金會自己填的官網（LK-219）
+MOE_LIST_NAME = "教育部教育基金會資訊網（基金會填的官網）"
 MOENV = OpenList("moenv", "環境部 核准成立之環境保護財團法人名單", "https://data.gov.tw/dataset/9147",
                  "https://data.moenv.gov.tw/api/v2/epao_p_01?limit=1000&format=CSV&api_key={key}",
                  name_col="fundname", web_in_col="fundaddress")
@@ -128,13 +162,18 @@ def web_from_text(text: str) -> str:
     return clean(m.group(1)) if m else ""
 
 
+# 政府機關、學校的信箱：基金會的聯絡人用上層機關或學校的信箱，網域不是基金會的（LK-219）
+PARENT_MAIL_RE = re.compile(r"(?:^|\.)(?:gov|edu)\.tw$")
+
+
 def row_domain(spec: OpenList, r: dict[str, str]) -> str:
-    """組織自己網域的 email 推出的網域（免費信箱不算）；快照裡已經只留網域。"""
-    if spec.email_col and (domain := email_domain(r.get(spec.email_col, ""))):
-        return domain
-    if spec.domain_col and r.get(spec.domain_col):
-        return email_domain("x@" + r[spec.domain_col])
-    return ""
+    """組織自己網域的 email 推出的網域（免費信箱、政府機關與學校的信箱不算）；快照裡已經只留網域。"""
+    domain = ""
+    if spec.email_col:
+        domain = email_domain(r.get(spec.email_col, ""))
+    if not domain and spec.domain_col and r.get(spec.domain_col):
+        domain = email_domain("x@" + r[spec.domain_col])
+    return "" if PARENT_MAIL_RE.search(domain) else domain
 
 
 def list_candidates(spec: OpenList, records: Iterable[dict[str, str]], matcher: OrgMatcher,
@@ -171,6 +210,46 @@ def wikidata_candidates(bindings: Iterable[dict], matcher: OrgMatcher, known: se
                 continue
             ubn = hit[0]
         yield Candidate(ubn, site, "Wikidata", item, "Wikidata")
+
+
+def moe_candidates(client: PoliteClient, matcher: OrgMatcher, need: set[str],
+                   sleep: Callable[[float], None] = time.sleep) -> Iterator[Candidate]:
+    """教育部教育基金會資訊網：基金會上傳年度清冊時填的官網（LK-219）。
+
+    只替還沒有官網的組織查；每家只看最近一個有「公開／部份公開」清冊的年度、一份明細（接受補助那份優先）。
+    請求順序與間隔照 LK-110（先開頁面拿工作階段、XHR 標頭、每個請求隔 3 秒）；連續 429 就停，已拿到的照用。"""
+    try:
+        client.get(moe_foundations.PAGE)
+        years = sorted((int(y) for y in moe_foundations._polite_get(
+            client, moe_foundations.YEARS_API, sleep, headers=moe_foundations.XHR).json()), reverse=True)
+        latest: dict[str, tuple[int, dict]] = {}  # 統編 → （平台年度, 清冊項目）
+        for year in years[:MOE_YEARS]:
+            for row in moe_foundations._polite_get(client, f"{moe_foundations.PAGE}/{year}", sleep,
+                                                   headers=moe_foundations.XHR).json():
+                entries = [row.get(k) for k in moe_foundations.KINDS]
+                entry = next((e for e in entries if moe_foundations.wanted(e) and e.get("dataId")), None)
+                if entry is None:
+                    continue
+                hit = matcher.match((row.get("foundationName") or "").strip())
+                if hit is None or hit[1] or hit[0] not in need or hit[0] in latest:
+                    continue
+                latest[hit[0]] = (year, entry)
+    except Exception as exc:
+        log.warning("websites: moe platform list failed: %s", exc)
+        return
+    for ubn, (year, entry) in latest.items():
+        try:
+            detail = moe_foundations._polite_get(client, f"{moe_foundations.PAGE}/{year}/Detail", sleep,
+                                                 params={"hash": entry["dataId"]}, headers=moe_foundations.XHR).json()
+        except moe_foundations.RateLimited:
+            log.warning("websites: moe platform rate limited (429), stop here")
+            return
+        except Exception as exc:  # 一家查不到不影響其他
+            log.info("websites: moe detail %s failed: %s", ubn, exc)
+            continue
+        site = clean(detail.get("offcialWebsite") or "")  # 平台的欄位名稱就是這樣拼
+        if site and is_crawlable_site(site):
+            yield Candidate(ubn, site, MOE_LIST_NAME, moe_foundations.PAGE, "官網欄")
 
 
 # ── 驗證：首頁寫著組織名稱 ─────────────────────────────────────────────
@@ -251,7 +330,8 @@ def _verify_own_client(min_interval: float, cand: Candidate, name: str) -> tuple
 
 
 def fetch(client: PoliteClient, limit: int | None = None, orgs: Iterable[tuple[str, str]] = (),
-          website_needed: set[str] | None = None, moenv_api_key: str = "", workers: int = 1) -> Iterator[Item]:
+          website_needed: set[str] | None = None, moenv_api_key: str = "", workers: int = 1,
+          sleep: Callable[[float], None] = time.sleep) -> Iterator[Item]:
     """orgs：（統編, 名稱）全部組織；website_needed：還沒有能爬的官網的統編（只替這些組織找）。
     limit 算的是要驗證的候選網址數。"""
     names: dict[str, str] = {}
@@ -277,6 +357,9 @@ def fetch(client: PoliteClient, limit: int | None = None, orgs: Iterable[tuple[s
         got = list(list_candidates(spec, rows(decode(data)), matcher, known))
         log.info("websites: %s → %d candidates", spec.key, len(got))
         cands += got
+    got = list(moe_candidates(client, matcher, need, sleep))
+    log.info("websites: moe platform → %d candidates", len(got))
+    cands += got
     try:
         resp = client.get(WIKIDATA_ENDPOINT, params={"query": WIKIDATA_QUERY, "format": "json"},
                           headers={"Accept": "application/sparql-results+json", "User-Agent": WIKIDATA_UA})
