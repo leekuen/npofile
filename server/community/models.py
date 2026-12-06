@@ -248,3 +248,91 @@ class OrgClaim(models.Model):
 
     def __str__(self):
         return f"{self.organization_id} {self.name}（{self.get_status_display()}）"
+
+
+class OrgApplication(models.Model):
+    """申請收錄（LK-221）：站上查不到的組織，由承辦人登入後送資料申請建立組織頁。
+
+    管理員核准（LK-222）時才建立 Organization 與 OrgClaim；核准／退回會送出
+    community.signals 的 org_application_approved／org_application_rejected，
+    結果通知（LK-223）與上架後補抓資料（LK-224）都接這兩個訊號，不直接改審核程式。
+    申請人姓名、信箱、關係只有申請人本人與管理員看得到。
+    """
+
+    SOURCE_NAME = "組織自行申請"
+
+    class OrgType(models.TextChoices):
+        FOUNDATION = "foundation", "財團法人"
+        ASSOCIATION_CORP = "assoc_corp", "社團法人"
+        CIVIC_GROUP = "civic", "人民團體"
+        RELIGIOUS = "religious", "宗教團體"
+        OTHER = "other", "其他"
+
+    class Relation(models.TextChoices):
+        STAFF = "staff", "承辦人"
+        BOARD = "board", "理監事／董事"
+        OTHER = "other", "其他"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "待審核"
+        APPROVED = "approved", "已核准"
+        REJECTED = "rejected", "退回"
+        WITHDRAWN = "withdrawn", "申請人撤回"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="org_applications", verbose_name="申請帳號"
+    )
+    # ── 組織資料（申請人填）──
+    ubn = models.CharField("統一編號", max_length=8, db_index=True)
+    name = models.CharField("正式全名", max_length=100)
+    org_type = models.CharField("團體類型", max_length=12, choices=OrgType.choices)
+    authority = models.CharField("主管機關", max_length=100)
+    registration_no = models.CharField("立案（登記）字號", max_length=100)
+    founded_on = models.DateField("成立日期", null=True, blank=True)
+    address = models.CharField("登記地址", max_length=300)
+    city = models.CharField("所在縣市", max_length=10)
+    website = models.URLField("官網", max_length=500, blank=True)
+    public_contact = models.CharField("公開聯絡電話或信箱", max_length=200, blank=True)
+    intro = models.CharField("組織介紹", max_length=200, blank=True)
+    report_url = models.URLField("最近一年財報或年報網址", max_length=1000, blank=True)
+    evidence_urls = models.JSONField("佐證網址", default=list, help_text="1～3 個公開網址")
+    original = models.JSONField(
+        "申請人原填資料", default=dict, blank=True, editable=False,
+        help_text="送出時的組織欄位快照；管理員核准前修正欄位時，原值留在這裡對照。",
+    )
+    # ── 申請人 ──
+    applicant_name = models.CharField("申請人姓名", max_length=30)
+    applicant_email = models.EmailField("單位信箱", max_length=254)
+    relation = models.CharField("跟組織的關係", max_length=10, choices=Relation.choices)
+    relation_note = models.CharField("關係說明", max_length=100, blank=True)
+    email_verified = models.BooleanField("信箱已驗證", default=False)
+    code_hash = models.CharField("驗證碼雜湊", max_length=64, blank=True, editable=False)
+    code_sent_at = models.DateTimeField("驗證碼寄出時間", null=True, blank=True, editable=False)
+    code_attempts = models.PositiveSmallIntegerField("驗證碼錯誤次數", default=0, editable=False)
+    # ── 審核 ──
+    status = models.CharField("狀態", max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reject_reason = models.CharField("退回原因", max_length=300, blank=True, help_text="申請人看得到。")
+    previous_reasons = models.JSONField("之前的退回原因", default=list, blank=True, editable=False)
+    organization = models.ForeignKey(
+        "orgs.Organization", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name="建立／連到的組織",
+    )
+    created_at = models.DateTimeField("送出時間", auto_now_add=True)
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+    decided_at = models.DateTimeField("審核時間", null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="審核的管理員"
+    )
+
+    class Meta:
+        verbose_name = "申請收錄"
+        verbose_name_plural = "申請收錄"
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ubn"], condition=models.Q(status="pending"), name="uniq_pending_org_application_ubn"
+            )
+        ]
+
+    def __str__(self):
+        return f"#{self.pk} {self.name}（{self.ubn}）"
