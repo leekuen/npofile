@@ -8,7 +8,7 @@ from django.test import TestCase
 from orgs import name_search, search_suggest
 from orgs.models import DonationCode, OrgAlias, Organization
 
-migration = importlib.import_module("orgs.migrations.0061_lk246_aliases_tahr")
+migration = importlib.import_module("orgs.migrations.0062_lk246_aliases_tahr")
 
 
 def make_org(ubn, name, **kw):
