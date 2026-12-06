@@ -2,8 +2,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { ApiUnavailableError, getStats } from "@/lib/server-api";
+import { SITE_INSTAGRAM_URL } from "@/lib/site";
 
 import { CountUp } from "./count-up";
+import { InstagramIcon } from "./instagram-icon";
 import { order, Skeleton } from "./ui";
 
 /**
@@ -362,12 +364,41 @@ export function LandingSources() {
   );
 }
 
+export function LandingInstagram() {
+  return (
+    // LK-228：官方 IG。白底外框卡，跟下面淺青底的「給組織」分得開；外連開新分頁
+    <section
+      aria-labelledby="landing-ig"
+      className="reveal mt-14 flex flex-col gap-4 rounded-2xl border border-ink-200 bg-white px-6 py-6 md:mt-20 md:flex-row md:items-center md:gap-8 md:px-8 md:py-7"
+    >
+      <span aria-hidden className="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-800 md:flex">
+        <InstagramIcon className="size-6" />
+      </span>
+      <div className="flex-1">
+        <h2 id="landing-ig" className="font-display text-xl font-bold text-ink-900">
+          在 Instagram 追蹤我們
+        </h2>
+        <p className="mt-1 max-w-xl leading-relaxed text-ink-600">用短影片帶你看懂組織的公開資料，新功能也會先在這裡說。</p>
+      </div>
+      <a
+        href={SITE_INSTAGRAM_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-brand-300 px-6 font-bold whitespace-nowrap text-brand-900 transition-colors hover:bg-brand-50"
+      >
+        <InstagramIcon className="size-4 md:hidden" />
+        追蹤 @npofile ↗
+      </a>
+    </section>
+  );
+}
+
 export function LandingForOrgs() {
   return (
     // LK-195：頁面最後一塊、對象是組織（次要讀者），用淺底卡片降低視覺重量，不跟上方內容搶；按鈕沿用全站主要按鈕（玻璃青底＋深青墨字）
     <section
       aria-labelledby="landing-orgs"
-      className="reveal mt-14 flex flex-col gap-4 rounded-2xl border border-brand-100 bg-brand-50 px-6 py-6 md:mt-20 md:flex-row md:items-center md:gap-8 md:px-8 md:py-7"
+      className="reveal mt-6 flex flex-col gap-4 rounded-2xl border border-brand-100 bg-brand-50 px-6 py-6 md:mt-20 md:flex-row md:items-center md:gap-8 md:px-8 md:py-7"
     >
       <div className="flex-1">
         <h2 id="landing-orgs" className="font-display text-xl font-bold text-ink-900">

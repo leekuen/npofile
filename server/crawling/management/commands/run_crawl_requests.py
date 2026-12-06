@@ -45,11 +45,17 @@ class Command(BaseCommand):
             req.save(update_fields=["status", "started_at"])
 
         keys = list(req.sources.values_list("key", flat=True))
-        self.stdout.write(f"完整爬取 #{req.pk} 開始：{', '.join(keys)}")
+        self.stdout.write(f"{req} 開始：{', '.join(keys) or '（沒有要抓的來源）'}")
         out = io.StringIO()
         ok = True
-        # 跟每晚的排程一樣：先爬，再清掉近 5 年以外的資料、重算揭露層級
-        for name, args in (("crawl", keys), ("prune_old_records", []), ("recompute_scores", [])):
+        if req.ubn:
+            # 單一組織（LK-224）：只抓這個統編的官網，再把名稱或別名對得上它的待審核紀錄重新對一次；
+            # 不跑全站的清舊資料與重算（重新對到的組織 rematch 自己會重算）
+            steps = ([("crawl", [*keys, "--ubn", req.ubn])] if keys else []) + [("rematch_pending", ["--ubn", req.ubn])]
+        else:
+            # 跟每晚的排程一樣：先爬，再清掉近 5 年以外的資料、重算揭露層級
+            steps = [("crawl", keys), ("prune_old_records", []), ("recompute_scores", [])]
+        for name, args in steps:
             out.write(f"==> {name} {' '.join(args)}\n")
             try:
                 call_command(name, *args, stdout=out, stderr=out)
@@ -64,4 +70,4 @@ class Command(BaseCommand):
         req.finished_at = timezone.now()
         req.output = out.getvalue()[-OUTPUT_LIMIT:]
         req.save(update_fields=["status", "finished_at", "output"])
-        self.stdout.write(f"完整爬取 #{req.pk}：{req.get_status_display()}")
+        self.stdout.write(f"{req}：{req.get_status_display()}")

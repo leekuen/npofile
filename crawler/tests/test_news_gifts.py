@@ -61,6 +61,15 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(gifts, [])
         self.assertEqual(dropped[ng.DROP_INDIVIDUAL], 2)
 
+    def test_politician_on_roster_is_kept_as_person(self):
+        # LK-227：個人捐款只有「名字在政治人物名冊上」才留，標 person=True（新聞是不是以公職身分寫他，後端再判斷）
+        text = "議員王小明今天捐贈新台幣100萬元給台灣兒童暨家庭扶助基金會。善心人士李四也捐了新台幣100萬元"
+        raw = {"gifts": [gift(donor="王小明", donor_type=ng.INDIVIDUAL), gift(donor="李四", donor_type=ng.INDIVIDUAL),
+                         gift(donor="王小明", donor_type=ng.UNCLEAR)]}
+        gifts, dropped = ng.check(raw, "議員捐款家扶", text, PUB, allow_person=lambda name: name == "王小明")
+        self.assertEqual([(g.donor, g.person) for g in gifts], [("王小明", True)])
+        self.assertEqual(dropped[ng.DROP_INDIVIDUAL], 2)  # 李四不在名冊上；看不出是不是個人的照舊不收
+
     def test_names_must_appear_verbatim(self):
         raw = {"gifts": [gift(donor="國泰人壽保險股份有限公司"), gift(recipient="財團法人台灣兒童暨家庭扶助基金會")]}
         gifts, dropped = ng.check(raw, TITLE, SUMMARY, PUB)

@@ -2,7 +2,7 @@ import hmac
 from urllib.parse import unquote, urlencode
 
 from django.conf import settings
-from django.contrib.auth import login, logout
+from django.contrib.auth import get_user_model, login, logout
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponseRedirect
@@ -335,3 +335,112 @@ def org_claim_verify(request, ubn):
             # 在 atomic 裡用回傳（不是丟例外）結束：check_code 記下的錯誤次數會一起存進去
             return _error("bad_code", exc.message, status.HTTP_400_BAD_REQUEST, {"code": [exc.message]})
     return Response(claims.payload(claim, org))
+
+
+# ── 申請收錄（LK-221）─────────────────────────────────────────────
+
+
+def _require_applicant(request):
+    """申請收錄要 Google 登入、設好顯示名稱（同留言規則）；管理員不用。"""
+    if request.user.is_staff:
+        return
+    if not hasattr(request.user, "google_account"):
+        raise PermissionDenied("請用 Google 帳號登入後再申請")
+    if not hasattr(request.user, "donor_profile"):
+        raise PermissionDenied("請先設定顯示名稱")
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([PublicApiThrottle])
+def org_application_precheck(request):
+    """統編預查：只回「已收錄／審核中／檢查碼錯／可申請」，不回任何申請內容。"""
+    from . import applications
+
+    return Response(applications.precheck(request.query_params.get("ubn", "")))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([PublicApiThrottle])
+def org_application_create(request):
+    """送出申請：建一筆待審核的 OrgApplication；官網網域信箱寄驗證碼；寄通知給管理員。每個帳號每天最多 3 件。"""
+    from django.db import IntegrityError
+
+    from . import applications
+    from .models import OrgApplication
+    from .serializers import OrgApplicationSerializer
+
+    _require_applicant(request)
+    ser = OrgApplicationSerializer(data=request.data)
+    ser.is_valid(raise_exception=True)
+    data = ser.validated_data
+    check = applications.precheck(data["ubn"])
+    if check["result"] == "listed":
+        return _error("listed", "這個組織已經收錄，不用再申請", status.HTTP_409_CONFLICT, {"ubn": ["這個組織已經收錄"]})
+    if check["result"] == "pending":
+        return _error("pending", "這個組織已有人申請、審核中", status.HTTP_409_CONFLICT, {"ubn": ["這個組織已有人申請、審核中"]})
+    try:
+        with transaction.atomic():
+            # 鎖住這個帳號，同時按兩次也不會超過每天 3 件
+            get_user_model().objects.select_for_update().filter(pk=request.user.pk).first()
+            if applications.submitted_today(request.user) >= applications.DAILY_LIMIT:
+                return _error("daily_limit", f"每個帳號每天最多送 {applications.DAILY_LIMIT} 件申請，請明天再送",
+                              status.HTTP_429_TOO_MANY_REQUESTS)
+            app = OrgApplication(user=request.user, **data)
+            app.original = applications.snapshot(app)
+            app.save()
+    except IntegrityError:  # 同一個統編剛好同時有人送出
+        return _error("pending", "這個組織已有人申請、審核中", status.HTTP_409_CONFLICT, {"ubn": ["這個組織已有人申請、審核中"]})
+    if applications.can_verify_by_code(app):
+        applications.send_code(app)
+    applications.notify_admin(app)
+    return Response(applications.payload(app), status=status.HTTP_201_CREATED)
+
+
+def _my_application(request, pk, lock=False):
+    """本人的申請；別人的、不存在的一律 404（不透露有沒有這筆）。"""
+    from .models import OrgApplication
+
+    qs = OrgApplication.objects.filter(pk=pk, user=request.user)
+    app = (qs.select_for_update() if lock else qs).first()
+    if app is None:
+        raise NotFound("找不到這筆申請")
+    return app
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([PublicApiThrottle])
+def org_application_resend(request, pk):
+    """重寄驗證碼：60 秒內不能重寄；每個帳號每小時最多 5 次（跟認領同一組上限）。"""
+    from . import applications, claims
+
+    with transaction.atomic():
+        app = _my_application(request, pk, lock=True)
+        if not applications.code_pending(app):
+            return _error("no_code", "這筆申請不需要驗證碼", status.HTTP_400_BAD_REQUEST)
+        if wait := applications.resend_wait_seconds(app):
+            return _error("too_soon", f"驗證碼剛寄出，請 {wait} 秒後再重寄", status.HTTP_429_TOO_MANY_REQUESTS)
+        _throttle(ClaimSendThrottle, request, "重寄太頻繁了，請一小時後再試")
+        if not claims.can_send_mail():
+            return _error("mail_disabled", "目前寄不出驗證碼，申請照樣在審核", status.HTTP_503_SERVICE_UNAVAILABLE)
+    if not applications.send_code(app):
+        return _error("send_failed", "驗證碼寄不出去，請稍後再試；申請照樣在審核", status.HTTP_503_SERVICE_UNAVAILABLE)
+    return Response(applications.payload(app))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([AuthThrottle])
+def org_application_verify(request, pk):
+    """輸入驗證碼：對了標「信箱已驗證」；錯 5 次或過期要重寄。"""
+    from . import applications, claims
+
+    with transaction.atomic():
+        app = _my_application(request, pk, lock=True)
+        try:
+            applications.check_code(app, str(request.data.get("code", "")))
+        except claims.CodeError as exc:
+            return _error("bad_code", exc.message, status.HTTP_400_BAD_REQUEST, {"code": [exc.message]})
+    return Response(applications.payload(app))

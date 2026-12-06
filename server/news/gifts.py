@@ -6,6 +6,7 @@
    （逐字、個人不收、金額照原文算），再對名冊：
    - 受贈方：站上組織，名稱去掉「財團法人／社團法人」後完全相同、而且只有一個組織叫這個名字、名稱不是太常見（同 fetch_news 的規則）。
    - 捐款方：企業名冊（捐款人裡的企業或團體，名稱或商工登記名稱同一位）或站上組織（同上規則）。個人捐款人不算。
+   - 例外（LK-227）：個人捐款方在政治人物名冊上，而且新聞在名字旁寫了身分字、分得出是哪一位（politicians.pick）。
    兩邊有一邊對不到就不收。
 3. 前台：for_org() 組織頁、for_donor() 企業頁；只列沒下架的，捐款人被隱藏的不列。
 """
@@ -26,7 +27,9 @@ from npofile_crawler import news_gifts as ng
 
 from npofile import ai
 
+from npofile_crawler import politicians as pc
 from orgs.models import Donor, Organization
+from politicians import services as politician_services
 
 from .models import NewsGift, NewsGiftPending
 
@@ -34,10 +37,12 @@ log = logging.getLogger(__name__)
 
 # 後端加的丟掉原因（Claude 回覆本身的原因在 npofile_crawler.news_gifts.DROP_LABELS）
 DROP_RECIPIENT_ROSTER, DROP_DONOR_ROSTER = "recipient_not_in_roster", "donor_not_in_roster"
+DROP_POLITICIAN = "politician_not_identified"
 DROP_LABELS = {
     **ng.DROP_LABELS,
     DROP_RECIPIENT_ROSTER: "受贈方對不到站上組織",
     DROP_DONOR_ROSTER: "捐款方對不到企業名冊或站上組織",
+    DROP_POLITICIAN: "名冊上有同名政治人物，但新聞沒以公職身分寫他、或分不出是哪一位",
 }
 MAX_SHOWN = 20
 
@@ -58,6 +63,7 @@ def enqueue(entry: feeds.Entry, published) -> bool:
 class Roster:
     orgs: dict[str, int] = field(default_factory=dict)  # 比對字串 → 組織 id（名稱唯一、不太常見）
     donors: dict[str, int] = field(default_factory=dict)  # identity_key → 捐款人 id（企業、團體）
+    politicians: dict[str, list] = field(default_factory=dict)  # 姓名 → [(名冊 id, Person)]（LK-227）
 
     @classmethod
     def load(cls) -> Roster:
@@ -75,13 +81,19 @@ class Roster:
             for n in (name, registered):
                 if n:
                     donors.setdefault(donor_names.identity_key(n), pk)
-        return cls(orgs, donors)
+        return cls(orgs, donors, politician_services.roster())
 
     def org(self, name: str) -> int | None:
         return self.orgs.get(feeds.search_key(name))
 
     def donor(self, name: str) -> int | None:
         return self.donors.get(donor_names.identity_key(name))
+
+    def is_politician(self, name: str) -> bool:
+        return name in self.politicians
+
+    def politician(self, text: str, name: str) -> int | None:
+        return pc.pick(text, name, self.politicians.get(name, []))
 
 
 def reader_from_settings() -> ng.Reader | None:
@@ -114,7 +126,8 @@ def process(reader: ng.Reader, limit: int | None = None, dry_run: bool = False, 
                     p.save(update_fields=["attempts"])
             continue
         stats["read"] += 1
-        gifts, dropped = ng.check(raw, p.title, p.summary, timezone.localdate(p.published_at))
+        gifts, dropped = ng.check(raw, p.title, p.summary, timezone.localdate(p.published_at),
+                                  allow_person=roster.is_politician)
         stats.update(dropped)
         with transaction.atomic():
             for g in gifts:
@@ -122,11 +135,18 @@ def process(reader: ng.Reader, limit: int | None = None, dry_run: bool = False, 
                 if org_id is None:
                     stats[DROP_RECIPIENT_ROSTER] += 1
                     continue
-                donor_id = roster.donor(g.donor)
-                donor_org_id = None if donor_id else roster.org(g.donor)
-                if donor_id is None and donor_org_id is None:
-                    stats[DROP_DONOR_ROSTER] += 1
-                    continue
+                donor_id = donor_org_id = politician_id = None
+                if g.person:
+                    politician_id = roster.politician(f"{p.title}\n{p.summary}", g.donor)
+                    if politician_id is None:
+                        stats[DROP_POLITICIAN] += 1
+                        continue
+                else:
+                    donor_id = roster.donor(g.donor)
+                    donor_org_id = None if donor_id else roster.org(g.donor)
+                    if donor_id is None and donor_org_id is None:
+                        stats[DROP_DONOR_ROSTER] += 1
+                        continue
                 if donor_org_id == org_id:
                     stats[ng.DROP_SAME] += 1
                     continue
@@ -138,6 +158,7 @@ def process(reader: ng.Reader, limit: int | None = None, dry_run: bool = False, 
                 _, created = NewsGift.objects.get_or_create(
                     url=p.url, organization_id=org_id, donor_name=g.donor,
                     defaults={"recipient_name": g.recipient, "donor_id": donor_id, "donor_org_id": donor_org_id,
+                              "politician_id": politician_id,
                               "amount": g.amount, "amount_text": g.amount_text, "goods": g.goods,
                               "gift_date": g.gift_date, "published_at": p.published_at, "media": p.media},
                 )
@@ -151,7 +172,7 @@ def process(reader: ng.Reader, limit: int | None = None, dry_run: bool = False, 
 
 
 def _visible():
-    return NewsGift.objects.filter(hidden=False).exclude(donor__hidden=True)
+    return NewsGift.objects.filter(hidden=False).exclude(donor__hidden=True).exclude(politician__hidden=True)
 
 
 def _common(g: NewsGift) -> dict:
@@ -163,12 +184,13 @@ def for_org(org) -> list[dict]:
     """組織頁「新聞提到的捐贈」：新到舊最多 20 筆。捐款方顯示新聞裡的寫法，對到企業捐款人或組織就附連結用的代號。"""
     from orgs import donor_rules  # orgs.serializers 會 import 這個模組，放這裡避免循環
 
-    rows = list(_visible().filter(organization=org).select_related("donor_org")[:MAX_SHOWN])
+    rows = list(_visible().filter(organization=org).select_related("donor_org", "politician")[:MAX_SHOWN])
     # 企業頁只開給近 5 年有捐款紀錄的捐款人：沒有頁面的不給代號，前台就不放連結
     with_page = set(donor_rules.public_donors(with_pages=True).filter(pk__in={g.donor_id for g in rows if g.donor_id})
                     .values_list("pk", flat=True)) if any(g.donor_id for g in rows) else set()
     return [{"donor_name": g.donor_name, "donor_id": g.donor_id if g.donor_id in with_page else None,
-             "donor_ubn": g.donor_org.ubn if g.donor_org else None, **_common(g)} for g in rows]
+             "donor_ubn": g.donor_org.ubn if g.donor_org else None,
+             "politician": politician_services.public(g.politician) if g.politician else None, **_common(g)} for g in rows]
 
 
 def for_donor(donor) -> list[dict]:
@@ -178,4 +200,14 @@ def for_donor(donor) -> list[dict]:
     return [
         {"recipient_name": g.organization.name, "recipient_ubn": g.organization.ubn, **_common(g)}
         for g in _visible().filter(donor=donor).select_related("organization")[:MAX_SHOWN]
+    ]
+
+
+def for_politician(politician) -> list[dict]:
+    """政治人物頁「新聞提到的公益捐款」（LK-227）：他在新聞裡捐給了誰，新到舊。"""
+    if politician.hidden:
+        return []
+    return [
+        {"recipient_name": g.organization.name, "recipient_ubn": g.organization.ubn, **_common(g)}
+        for g in _visible().filter(politician=politician).select_related("organization")
     ]

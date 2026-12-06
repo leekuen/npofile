@@ -38,8 +38,8 @@ class CrawlerSourceAdmin(admin.ModelAdmin):
 
     @admin.action(description="排入完整爬取（背景執行，一分鐘內開始）")
     def queue_full_crawl(self, request, queryset):
-        active = CrawlRequest.objects.filter(
-            status__in=[CrawlRequest.Status.QUEUED, CrawlRequest.Status.RUNNING]
+        active = CrawlRequest.objects.filter(  # 單一組織的（LK-224）幾分鐘就跑完，排在它後面就好，不擋
+            status__in=[CrawlRequest.Status.QUEUED, CrawlRequest.Status.RUNNING], ubn=""
         ).first()
         if active:
             self.message_user(
@@ -430,9 +430,9 @@ class CrawlRecordAdmin(admin.ModelAdmin):
 
 @admin.register(CrawlRequest)
 class CrawlRequestAdmin(admin.ModelAdmin):
-    list_display = ("__str__", "status", "source_names", "requested_by", "requested_at", "started_at", "finished_at")
+    list_display = ("__str__", "status", "source_names", "ubn", "requested_by", "requested_at", "started_at", "finished_at")
     list_filter = ("status",)
-    readonly_fields = ("status", "source_names", "requested_by", "requested_at", "started_at", "finished_at",
+    readonly_fields = ("status", "source_names", "ubn", "requested_by", "requested_at", "started_at", "finished_at",
                        "pretty_output")
     fields = readonly_fields
     actions = ["cancel"]

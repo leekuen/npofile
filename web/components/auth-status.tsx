@@ -36,9 +36,19 @@ export function AuthStatus() {
           設定名稱
         </Link>
       ) : (
-        <span className="max-w-[6rem] truncate text-ink-700 md:max-w-[10rem]" title={user.display_name}>
+        // 手機頁首放不下名字＋「我的申請」＋登出：有申請時手機先藏名字，頁首維持一列（LK-223）
+        <span
+          className={`max-w-[6rem] truncate text-ink-700 md:inline md:max-w-[10rem] ${user.has_org_applications ? "hidden" : ""}`}
+          title={user.display_name}
+        >
           {user.display_name}
         </span>
+      )}
+      {/* LK-223：送過申請收錄才出現；沒申請過的帳號頁首跟以前一樣 */}
+      {user.has_org_applications && (
+        <Link href="/orgs/apply/mine" className="rounded-full px-2 py-2 whitespace-nowrap text-ink-700 hover:bg-ink-100 md:px-3">
+          我的申請
+        </Link>
       )}
       <button
         type="button"

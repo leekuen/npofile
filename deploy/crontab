@@ -10,14 +10,18 @@ JOB=/home/npofile/app/deploy/run-job.sh
 0 2 * * * $JOB backup /home/npofile/app/deploy/backup-db.sh
 # 每天 02:30 跑所有啟用中的爬蟲來源（每次抓幾筆、最多跑幾分鐘照管理後台的設定；勸募活動預設 120 分鐘、接著上次進度）
 30 2 * * * $JOB crawl bash -c "cd $APP && .venv/bin/python manage.py crawl all"
-# 每天 05:30 清掉近 5 年以外的資料與 400 天前的瀏覽紀錄（LK-94）、重算揭露指數（「近五年」隨日期移動）；重新對上市櫃公司 ESG 到企業捐款人（LK-39）
-30 5 * * * $JOB scores bash -c "cd $APP && .venv/bin/python manage.py prune_old_records && .venv/bin/python manage.py prune_pageviews && .venv/bin/python manage.py recompute_scores && .venv/bin/python manage.py match_court_registrations && .venv/bin/python manage.py sync_esg --link-only && .venv/bin/python manage.py warm_peer_funders"
+# 每天 05:30 清掉近 5 年以外的資料與 400 天前的瀏覽紀錄（LK-94）、退回或撤回超過 180 天的收錄申請（LK-221）、重算揭露指數（「近五年」隨日期移動）；重新對上市櫃公司 ESG 到企業捐款人（LK-39）
+30 5 * * * $JOB scores bash -c "cd $APP && .venv/bin/python manage.py prune_old_records && .venv/bin/python manage.py prune_pageviews && .venv/bin/python manage.py prune_org_applications && .venv/bin/python manage.py recompute_scores && .venv/bin/python manage.py match_court_registrations && .venv/bin/python manage.py sync_esg --link-only && .venv/bin/python manage.py warm_peer_funders"
 # 每天 06:45 產生開放資料下載檔（LK-175；放在 server/open_data，/data 頁提供下載；排在 05:30 重算之後，全部成功才換上、失敗時舊檔照舊）
 45 6 * * * $JOB opendata bash -c "cd $APP && .venv/bin/python manage.py export_open_data"
 # 每天 09:15 用 IndexNow 通知 Bing 等搜尋引擎最近 26 小時更新過的組織頁（LK-148；ChatGPT 搜尋用 Bing 的索引；排在夜間爬取與 05:30 重算之後，不是正式網址就自動略過）
 15 9 * * * $JOB indexnow bash -c "cd $APP && .venv/bin/python manage.py indexnow_ping"
 # 每週日 06:30 更新上市櫃公司 ESG 彙總資料並對到企業捐款人（LK-39；證交所約每年 6 月更新年度資料）
 30 6 * * 0 $JOB esg bash -c "cd $APP && .venv/bin/python manage.py sync_esg"
+# 每週一 06:00 同步政治人物名冊（LK-227）
+0 6 * * 1 $JOB politicians bash -c "cd $APP && .venv/bin/python manage.py sync_politicians"
+# 每月 1 日 07:00 掃 data.gov.tw 目錄，新的或更新過的監察院賸餘政治獻金會計報告書才下載（LK-226；只打目錄上的網址）
+0 7 1 * * $JOB politicalfunds bash -c "cd $APP && .venv/bin/python manage.py sync_political_funds"
 # 每週日 07:00 從組織官網找成立宗旨與一句話介紹（LK-54；理念不常變，不放進每晚的 crawl all；抓到的先待審核）
 0 7 * * 0 $JOB mission bash -c "cd $APP && .venv/bin/python manage.py crawl orgsite_mission"
 0 11 * * 0 $JOB impact bash -c "cd $APP && .venv/bin/python manage.py crawl orgsite_impact"

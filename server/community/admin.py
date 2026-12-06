@@ -1,8 +1,11 @@
 from django import forms
 from django.contrib import admin, messages
 from django.utils import timezone
-from django.utils.html import format_html
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import mark_safe
 
+from . import applications
 from .donation_submissions import NotReady, approve
 from .admin_login import LockingAdminAuthenticationForm
 from .models import (
@@ -11,6 +14,7 @@ from .models import (
     DataReport,
     DonationSubmission,
     DonorProfile,
+    OrgApplication,
     OrgClaim,
     OrgSubmission,
 )
@@ -323,3 +327,215 @@ class OrgClaimAdmin(admin.ModelAdmin):
             status=OrgClaim.Status.APPROVED, reason="", code_hash="", decided_at=timezone.now(), decided_by=request.user
         )
         self.message_user(request, f"核准了 {n} 筆", messages.SUCCESS)
+
+
+class OrgApplicationStatusFilter(admin.SimpleListFilter):
+    """預設只看待審核；選「全部」才看全部。"""
+
+    title = "狀態"
+    parameter_name = "review"
+
+    def lookups(self, request, model_admin):
+        return [*OrgApplication.Status.choices, ("all", "全部")]
+
+    def choices(self, changelist):
+        for value, label in self.lookup_choices:
+            yield {
+                "selected": (self.value() or OrgApplication.Status.PENDING) == value,
+                "query_string": changelist.get_query_string({self.parameter_name: value}),
+                "display": label,
+            }
+
+    def queryset(self, request, queryset):
+        value = self.value() or OrgApplication.Status.PENDING
+        return queryset if value == "all" else queryset.filter(status=value)
+
+
+class OrgApplicationForm(forms.ModelForm):
+    """單筆頁：上半部可修正組織欄位，下半部選「這次要做什麼」。"""
+
+    DECIDE_SAVE, DECIDE_APPROVE, DECIDE_REJECT = "save", "approve", "reject"
+    decision = forms.ChoiceField(
+        label="這次要做什麼",
+        choices=[
+            (DECIDE_SAVE, "只儲存修正，先不審核"),
+            (DECIDE_APPROVE, "核准並建立組織頁"),
+            (DECIDE_REJECT, "退回"),
+        ],
+        initial=DECIDE_SAVE,
+        widget=forms.RadioSelect,
+    )
+    also_approve_claim = forms.BooleanField(
+        label="也核准認領", required=False,
+        help_text="申請人的信箱沒有驗證時才看這一格：勾了，核准後申請人直接成為組織頁管理者；"
+                  "不勾，認領會留在「組織認領」等你確認。信箱已驗證的一律直接核准。",
+    )
+    common_reason = forms.ChoiceField(
+        label="常用退回原因", required=False,
+        choices=[("", "（不用，自己寫）"), *[(r, r) for r in applications.COMMON_REJECT_REASONS]],
+        help_text="選了會用這段當退回原因；下面「退回原因」有寫就以下面為準。",
+    )
+
+    class Meta:
+        model = OrgApplication
+        fields = (*applications.EDITABLE_ORG_FIELDS, "reject_reason")
+        widgets = {"reject_reason": forms.Textarea(attrs={"rows": 3, "maxlength": applications.REJECT_REASON_MAX})}
+
+    def clean(self):
+        data = super().clean()
+        decision = data.get("decision") or self.DECIDE_SAVE
+        if decision != self.DECIDE_SAVE and self.instance.status != OrgApplication.Status.PENDING:
+            raise forms.ValidationError(f"這筆申請目前是「{self.instance.get_status_display()}」，不能再審核。")
+        if decision == self.DECIDE_REJECT:
+            reason = (data.get("reject_reason") or "").strip() or data.get("common_reason") or ""
+            if not reason:
+                self.add_error("reject_reason", "退回要寫原因（申請人看得到）：選一個常用原因或自己寫。")
+            data["reject_reason"] = reason
+        elif decision == self.DECIDE_APPROVE:
+            ubn = data.get("ubn") or ""
+            if not ubn.isdigit() or len(ubn) != 8:
+                self.add_error("ubn", "統一編號必須是 8 碼數字")
+            # 退回原因欄只在退回時有意義，核准時不留
+            data["reject_reason"] = self.instance.reject_reason
+        return data
+
+
+@admin.register(OrgApplication)
+class OrgApplicationAdmin(admin.ModelAdmin):
+    """申請收錄（LK-222）：對照政府資料核對後，「核准並建立組織頁」或「退回」。
+    申請人姓名、信箱、關係只在這裡給管理員看，不會出現在組織頁或公開 API。"""
+
+    form = OrgApplicationForm
+    list_display = ("ubn", "name", "org_type", "city", "applicant_name", "email_verified", "status", "created_at")
+    list_filter = (OrgApplicationStatusFilter, "email_verified")
+    search_fields = ("ubn", "name")
+    ordering = ("created_at",)
+    list_select_related = ("organization",)
+
+    APPLICANT_FIELDS = ("user", "applicant_name", "applicant_email", "relation", "relation_note", "email_verified")
+    DECIDED_FIELDS = ("status", "organization_link", "decided_at", "decided_by", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def get_actions(self, request):
+        # 不提供整批刪除：申請紀錄是審核的依據，要刪進單筆頁一筆一筆刪
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+    def get_fieldsets(self, request, obj=None):
+        pending = obj is not None and obj.status == OrgApplication.Status.PENDING
+        if pending:
+            review = ("decision", "also_approve_claim", "common_reason", "reject_reason")
+        else:
+            review = ("reject_reason",) if obj is not None and obj.status == OrgApplication.Status.REJECTED else ()
+        return (
+            ("核對（連結都開新分頁）", {"fields": ("check_links", "evidence_links", "maybe_duplicates")}),
+            ("組織資料（核准前可修正；核准時用這裡的值建立組織頁）", {"fields": applications.EDITABLE_ORG_FIELDS}),
+            ("申請人原填的值（唯讀）", {"fields": ("original_display",), "classes": ("collapse",)}),
+            ("申請人（只有管理員看得到）", {"fields": self.APPLICANT_FIELDS}),
+            ("審核", {"fields": (*review, *self.DECIDED_FIELDS)}),
+        )
+
+    def get_readonly_fields(self, request, obj=None):
+        base = ("check_links", "evidence_links", "maybe_duplicates", "original_display", *self.APPLICANT_FIELDS,
+                *self.DECIDED_FIELDS)
+        if obj is not None and obj.status != OrgApplication.Status.PENDING:
+            return (*base, *applications.EDITABLE_ORG_FIELDS, "reject_reason")
+        return base
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        if obj is not None and obj.status != OrgApplication.Status.PENDING:
+            kwargs["fields"] = ()  # 審核過的整頁唯讀
+        return super().get_form(request, obj, change, **kwargs)
+
+    @admin.display(description="政府資料查詢")
+    def check_links(self, obj):
+        return format_html_join(
+            mark_safe("<br>"), '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>（{}）',
+            ((link["url"], link["label"], link["hint"]) for link in applications.check_links(obj)),
+        )
+
+    @admin.display(description="申請人填的佐證與官網")
+    def evidence_links(self, obj):
+        urls = [*(obj.evidence_urls or []), *([obj.website] if obj.website else [])]
+        if not urls:
+            return "（沒有）"
+        return format_html_join(
+            mark_safe("<br>"), '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
+            ((u, u[:100]) for u in urls if u),
+        )
+
+    @admin.display(description="你可能在找（站上名稱相近或同統編的組織，可能重複）")
+    def maybe_duplicates(self, obj):
+        orgs = applications.maybe_duplicates(obj)
+        if not orgs:
+            return "沒有相近的組織"
+        return format_html_join(
+            mark_safe("<br>"),
+            '{}（{}）{}　<a href="{}" target="_blank" rel="noopener noreferrer">組織頁</a>　'
+            '<a href="{}" target="_blank" rel="noopener noreferrer">後台</a>',
+            ((o.name, o.ubn, "　⚠ 統編相同" if o.ubn == obj.ubn else "", f"/orgs/{o.ubn}",
+              reverse("admin:orgs_organization_change", args=[o.pk])) for o in orgs),
+        )
+
+    @admin.display(description="原填資料")
+    def original_display(self, obj):
+        original = obj.original or {}
+        if not original:
+            return "（管理員還沒修正過，跟上面相同）"
+        labels = {f: OrgApplication._meta.get_field(f).verbose_name for f in applications.EDITABLE_ORG_FIELDS}
+        labels["evidence_urls"] = "佐證網址"
+        return format_html_join(
+            mark_safe("<br>"), "{}：{}",
+            ((labels.get(k, k), ", ".join(v) if isinstance(v, list) else (v or "（空白）")) for k, v in original.items()),
+        )
+
+    @admin.display(description="建立／連到的組織")
+    def organization_link(self, obj):
+        org = obj.organization
+        if org is None:
+            return "（還沒有）"
+        return format_html(
+            '{}（{}）　<a href="{}" target="_blank" rel="noopener noreferrer">組織頁</a>　<a href="{}">後台</a>',
+            org.name, org.ubn, f"/orgs/{org.ubn}", reverse("admin:orgs_organization_change", args=[org.pk]),
+        )
+
+    def save_model(self, request, obj, form, change):
+        if obj.status != OrgApplication.Status.PENDING:
+            return
+        decision = form.cleaned_data.get("decision") or OrgApplicationForm.DECIDE_SAVE
+        touched = [f for f in form.changed_data if f in applications.EDITABLE_ORG_FIELDS]
+        if touched and not obj.original:
+            # 第一次修正前，把申請人原填的值留一份（LK-221 送出時已存就不覆蓋）
+            obj.original = applications.snapshot(OrgApplication.objects.get(pk=obj.pk))
+        super().save_model(request, obj, form, change)
+        if decision == OrgApplicationForm.DECIDE_APPROVE:
+            self._approve(request, obj, form.cleaned_data.get("also_approve_claim", False))
+        elif decision == OrgApplicationForm.DECIDE_REJECT:
+            try:
+                applications.reject(obj, request.user, form.cleaned_data["reject_reason"])
+            except (applications.NotPending, ValueError) as e:
+                self.message_user(request, str(e), messages.ERROR)
+                return
+            self.log_change(request, obj, f"退回：{form.cleaned_data['reject_reason']}")
+            self.message_user(request, f"已退回「{obj.name}」，申請人會看到退回原因。", messages.SUCCESS)
+
+    def _approve(self, request, obj, also_approve_claim):
+        try:
+            org, created = applications.approve(obj, request.user, also_approve_claim=also_approve_claim)
+        except applications.NotPending as e:
+            self.message_user(request, str(e), messages.ERROR)
+            return
+        claim = OrgClaim.objects.get(user=obj.user, organization=org)
+        claim_text = "申請人已是組織頁管理者" if claim.status == OrgClaim.Status.APPROVED else "認領待你在「組織認領」確認"
+        self.log_change(request, obj, f"核准並{'建立' if created else '連到既有'}組織頁 {org.ubn}；{claim_text}")
+        if created:
+            self.message_user(request, format_html(
+                '已建立組織頁 <a href="{}" target="_blank" rel="noopener noreferrer">{}（{}）</a>；{}。',
+                f"/orgs/{org.ubn}", org.name, org.ubn, claim_text), messages.SUCCESS)
+        else:
+            self.message_user(request, format_html(
+                '統編 {} 已經在站上（<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>），沒有另外新建，'
+                "只把申請連過去；{}。", org.ubn, f"/orgs/{org.ubn}", org.name, claim_text), messages.WARNING)

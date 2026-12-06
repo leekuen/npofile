@@ -437,6 +437,81 @@ export interface NewsItem {
   url: string;
 }
 
+/** 政治人物（LK-227）：名冊上的立委、縣市長、議員；title 是前台稱呼（「立委」「臺北市議員」） */
+export interface PoliticianRef {
+  id: number;
+  name: string;
+  title: string;
+  role: string;
+  area: string;
+  party: string;
+}
+
+/** 新聞提到的捐贈（LK-116、LK-227）共同欄位：AI 從新聞標題與前言整理，不併進捐款金額 */
+interface NewsGiftBase {
+  amount: number | null;
+  amount_text: string;
+  goods: string;
+  gift_date: string | null;
+  published_at: string;
+  media: string;
+  url: string;
+  ai: true;
+}
+
+/** 組織頁：誰捐的。對到企業頁給 donor_id、對到組織給 donor_ubn、政治人物給 politician */
+export interface OrgNewsGift extends NewsGiftBase {
+  donor_name: string;
+  donor_id: number | null;
+  donor_ubn: string | null;
+  politician: PoliticianRef | null;
+}
+
+/** 政治人物頁、企業頁：捐給誰 */
+export interface RecipientNewsGift extends NewsGiftBase {
+  recipient_name: string;
+  recipient_ubn: string;
+}
+
+/** 政治獻金賸餘捐贈（LK-226）：監察院申報資料，經政府資料開放平臺下載；不併進捐款金額 */
+interface FundGiftBase {
+  amount: number;
+  gift_date: string;
+  election: string;
+  source: string;
+  dataset_url: string;
+}
+
+/** 政治人物頁：捐給誰。受贈方是站上組織才有 recipient_org_ubn */
+export interface PoliticianFundGift extends FundGiftBase {
+  recipient_name: string;
+  recipient_ubn: string | null;
+  recipient_org_ubn: string | null;
+  report: string;
+  purpose: string;
+}
+
+/** 組織頁：哪位政治人物捐的。title 是前台稱呼（「立委」「107年高雄市議員參選人」） */
+export interface OrgFundGift extends FundGiftBase {
+  declarant: string;
+  politician_id: number | null;
+  title: string;
+}
+
+/** 政治人物列表（LK-229）：只有筆數、沒有金額 */
+export interface PoliticianListRow extends PoliticianRef {
+  news_count: number;
+  fund_count: number;
+}
+
+export interface PoliticianDetail extends PoliticianRef {
+  term: string;
+  in_office: boolean;
+  source_url: string;
+  news_gifts: RecipientNewsGift[];
+  fund_gifts: PoliticianFundGift[];
+}
+
 /** 組織官網上的社群帳號（LK-69）：沒有的平台是空字串 */
 export interface OrgSocial {
   facebook: string;
@@ -505,6 +580,10 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   impact: OrgImpact | null;
   /** 近期新聞（LK-55）：近 90 天、新到舊、最多 10 則 */
   news: NewsItem[];
+  /** 新聞提到的捐贈（LK-116、LK-227）：新到舊最多 20 筆 */
+  news_gifts?: OrgNewsGift[];
+  /** 政治人物以政治獻金捐贈（LK-226）：新到舊最多 20 筆 */
+  fund_gifts?: OrgFundGift[];
   /** 近期動態（LK-69）：官網上的社群帳號與文章標題；都沒有是 null */
   updates: OrgUpdates | null;
   /** 標誌（LK-68）；沒有、下架、不再抓取是 null */
@@ -553,6 +632,49 @@ export interface Me {
   needs_display_name: boolean;
   /** 第一次登入時預填的 Google 名字（只在 needs_display_name 時有值） */
   suggested_name: string;
+  /** 送過申請收錄（LK-223）：頁首才出現「我的申請」 */
+  has_org_applications?: boolean;
+}
+
+/** 申請收錄的一筆（LK-223 進度頁）：只回本人的 */
+export interface OrgApplicationRow {
+  id: number;
+  ubn: string;
+  name: string;
+  status: "pending" | "approved" | "rejected" | "withdrawn";
+  status_label: string;
+  created_at: string;
+  updated_at: string;
+  decided_at: string | null;
+  /** 只在退回時有值 */
+  reject_reason: string;
+  applicant_email: string;
+  email_verified: boolean;
+  /** 待審核且信箱還沒驗證 */
+  needs_verification: boolean;
+  can_withdraw: boolean;
+  can_edit: boolean;
+  /** 只在已核准時有值 */
+  org_url: string;
+  manage_url: string;
+}
+
+/** GET /api/org-applications/<id>：本人的完整申請，給 /orgs/apply/new?edit=<id> 預填（LK-223） */
+export interface OrgApplicationDetail extends OrgApplicationRow {
+  org_type: string;
+  authority: string;
+  registration_no: string;
+  founded_on: string | null;
+  address: string;
+  city: string;
+  website: string;
+  public_contact: string;
+  intro: string;
+  report_url: string;
+  evidence_urls: string[];
+  applicant_name: string;
+  relation: string;
+  relation_note: string;
 }
 
 export interface CommentRow {

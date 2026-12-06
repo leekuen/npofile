@@ -11,8 +11,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true", help="只算會對到幾筆，不寫入")
+        parser.add_argument("--ubn", default="", help="只看名稱跟這個組織名稱或別名相符的紀錄（LK-224：申請收錄核准後）")
 
     def handle(self, *args, **opts):
         verb = "會對到" if opts["dry_run"] else "對到"
-        for kind, (found, applied) in rematch_pending(dry_run=opts["dry_run"]).items():
+        for kind, (found, applied) in rematch_pending(dry_run=opts["dry_run"], only_ubn=opts["ubn"]).items():
             self.stdout.write(f"{LABELS[kind]}：{verb} {found} 筆，上架 {applied} 筆")
