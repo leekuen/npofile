@@ -35,9 +35,10 @@
 0 10 5 * * /app/deploy/run-job.sh controlyuan python manage.py crawl control_yuan
 # 每天 11:30 從組織官網首頁找標誌、縮成小圖（LK-68；不放進每晚的 crawl all；LK-121 起每天跑、同一家一週只找一次、官網換網址隔天就找，同時找 8 個網站、每站每秒一個請求；最多 180 分鐘）
 30 11 * * * /app/deploy/run-job.sh logo python manage.py crawl orgsite_logo
-# 07:15～23:15 每 2 小時讀一次中央社、自由時報 RSS，比對組織名稱記下近期新聞（LK-55；RSS 只留最近半天到一天）。
+# 每小時 15 分讀媒體 RSS（00:15、01:15、07:15～23:15），比對組織名稱記下近期新聞（LK-55）。LK-232 起改每小時：
+# 自由時報「全部」RSS 40 則只涵蓋約 1 小時，每 2 小時讀會漏一半。
 # 避開 02:00～06:30 的備份與重算；夜間爬取拖過 07:15 也照讀（只讀 RSS、只寫新聞表，LK-60）
-15 7-23/2 * * * /app/deploy/run-job.sh news python manage.py fetch_news
+15 0,1,7-23 * * * /app/deploy/run-job.sh news python manage.py fetch_news
 # 每天 23:45（最後一輪 fetch_news 之後）把有捐贈關鍵字的新聞交給 Claude 讀，整理「新聞提到的捐贈」（LK-116；另外排程，不拖慢讀新聞）
 45 23 * * * /app/deploy/run-job.sh newsgifts python manage.py extract_news_gifts
 # 每分鐘看有沒有後台按的「排入完整爬取」（LK-26）；沒有就馬上結束，一次只跑一個
