@@ -164,6 +164,25 @@ class EnqueueTest(TestCase):
         self.assertIn("待整理捐贈 1 則", out)
 
 
+    def test_queues_orgs_without_data_and_politicians_with_role(self):
+        """LK-232：沒資料的組織、名冊上帶身分字的政治人物也排隊；沒身分字的同名者、沒捐贈字的不排。"""
+        from politicians.models import Politician
+
+        org("22222222", "社團法人台灣沒資料關懷協會", has_data=False)
+        Politician.objects.create(name="王小明", role=Politician.Role.COUNCILOR, area="臺中市第1選舉區", term="115",
+                                  party="某黨", source_url="https://x", last_seen=timezone.now())
+        now = timezone.now() - timedelta(hours=1)
+        out = self.run_fetch([
+            feeds.Entry("企業捐贈物資", "https://n/1", feeds.LTN, now, "某公司捐贈台灣沒資料關懷協會白米"),
+            feeds.Entry("議員王小明捐出薪水", "https://n/2", feeds.LTN, now, "臺中市議員王小明捐款給弱勢團體"),
+            feeds.Entry("王小明捐出薪水", "https://n/3", feeds.LTN, now, "居民王小明捐款"),  # 沒身分字
+            feeds.Entry("議員王小明質詢", "https://n/4", feeds.LTN, now, "臺中市議員王小明質詢市府"),  # 沒捐贈字
+        ])
+        self.assertEqual(sorted(NewsGiftPending.objects.values_list("url", flat=True)), ["https://n/1", "https://n/2"])
+        self.assertEqual(NewsArticle.objects.count(), 0)  # 沒資料的組織照舊不列近期新聞
+        self.assertIn("待整理捐贈 2 則（提到組織 1、政治人物 1）", out)
+
+
 class CommandTest(TestCase):
     def test_without_claude_only_reports(self):
         org("11111111", "財團法人臺灣世界展望會")

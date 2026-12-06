@@ -1,7 +1,8 @@
 """新聞提到的捐贈（LK-116）：排隊、交給 Claude 讀、對名冊、存檔、前台讀取。
 
 流程：
-1. fetch_news 比到組織的新聞，標題或前言有捐贈關鍵字 → enqueue() 放進 NewsGiftPending（只多一次字串比對，不拖慢 fetch_news）。
+1. fetch_news 讀到的新聞，標題或前言有捐贈關鍵字、又提到站上任一組織或「名冊上的政治人物＋身分字」（QueueIndex，LK-232）
+   → enqueue() 放進 NewsGiftPending（只多幾次字串比對，不拖慢 fetch_news）。
 2. extract_news_gifts（每天一次，另外排程）→ process()：逐則交給 reader 讀，回覆先過 npofile_crawler.news_gifts.check()
    （逐字、個人不收、金額照原文算），再對名冊：
    - 受贈方：站上組織，名稱去掉「財團法人／社團法人」後完全相同、而且只有一個組織叫這個名字、名稱不是太常見（同 fetch_news 的規則）。
@@ -14,6 +15,7 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -47,6 +49,54 @@ DROP_LABELS = {
 MAX_SHOWN = 20
 
 
+def org_keys() -> dict[str, int]:
+    """站上組織的比對字串 → 組織 id：名稱去掉法人字樣後只有一個組織叫這個名字、而且不是太常見。"""
+    count: Counter = Counter()
+    ids: dict[str, int] = {}
+    for pk, name in Organization.objects.values_list("pk", "name").iterator():
+        k = feeds.search_key(name)
+        count[k] += 1
+        ids[k] = pk
+    return {k: pk for k, pk in ids.items() if count[k] == 1 and feeds.skip_reason(k) is None}
+
+
+QUEUE_ORG, QUEUE_POLITICIAN = "org", "politician"
+
+
+def _fold_name(text: str) -> str:
+    return unicodedata.normalize("NFKC", text or "").replace("台", "臺")
+
+
+@dataclass
+class QueueIndex:
+    """fetch_news 排隊用（LK-232）：有捐贈關鍵字的新聞，還要提到下面其中之一才放進待整理。
+
+    - 站上任一組織（不只「有資料」的那些；規則同 extract_news_gifts 對受贈方的規則）
+    - 政治人物名冊上的人，而且名字旁有身分字、分得出是哪一位（politicians.pick，同 LK-227）
+    受贈方之後仍要對到站上組織才會存，這裡只決定要不要交給 Claude 讀。
+    """
+
+    orgs: frozenset[str] = frozenset()
+    politicians: dict[str, list] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls) -> QueueIndex:
+        return cls(frozenset(org_keys()), politician_services.roster())
+
+    def why(self, entry: feeds.Entry) -> str | None:
+        text = f"{entry.title}\n{entry.summary}"
+        if not ng.has_keyword(text):
+            return None
+        folded = feeds.fold(text)
+        if any(k in folded for k in self.orgs):
+            return QUEUE_ORG
+        named = _fold_name(text)
+        for name, candidates in self.politicians.items():
+            if _fold_name(name) in named and pc.pick(text, name, candidates) is not None:
+                return QUEUE_POLITICIAN
+        return None
+
+
 def enqueue(entry: feeds.Entry, published) -> bool:
     """fetch_news 用：有捐贈關鍵字的新聞放進待整理；回傳有沒有放（已經在裡面也算沒放）。"""
     if not ng.has_keyword(f"{entry.title}\n{entry.summary}"):
@@ -67,13 +117,7 @@ class Roster:
 
     @classmethod
     def load(cls) -> Roster:
-        count: Counter = Counter()
-        ids: dict[str, int] = {}
-        for pk, name in Organization.objects.values_list("pk", "name").iterator():
-            k = feeds.search_key(name)
-            count[k] += 1
-            ids[k] = pk
-        orgs = {k: pk for k, pk in ids.items() if count[k] == 1 and feeds.skip_reason(k) is None}
+        orgs = org_keys()
         donors: dict[str, int] = {}
         for pk, name, registered in Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS).values_list(
             "pk", "name", "registered_name"
