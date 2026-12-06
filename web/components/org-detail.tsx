@@ -35,6 +35,7 @@ import { FinancialSourceLine } from "./source-line";
 import { IncomeSources, latestIncomeYear } from "./income-sources";
 import { HashHighlight } from "./hash-highlight";
 import { ImpactTab, MetricCard } from "./impact-tab";
+import { OrgNewsGifts } from "./news-gifts";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { OrgTabs } from "./org-tabs";
@@ -1761,6 +1762,7 @@ function KindCard({ kind, org, wide, index }: { kind: CardKind; org: OrgDetail; 
  * → 揭露檢核表 → 淺灰一列：層級補充、資料更新與回報、一句話重點（LK-79）→ 兒少安置機構評鑑（有資料才出，LK-174）→ 法院登記異動 */
 function OverviewTab({ org }: { org: OrgDetail }) {
   const news = org.news ?? [];
+  const newsGifts = org.news_gifts ?? [];
   const hasMoney = raisedByYear(org).some((r) => r.amount > 0);
   const hasFinance = org.documents.length > 0 || financeFigures(org.financials) !== null;
   const kinds: CardKind[] = [];
@@ -1785,6 +1787,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
       ))}
       <ImpactPreview org={org} index={kinds.length + 1} />
       {news.length > 0 && <OrgNews news={news} />}
+      {newsGifts.length > 0 && <OrgNewsGifts gifts={newsGifts} />}
 
       <DisclosureChecklist org={org} />
       <div className="grid gap-4 rounded-2xl bg-ink-100/70 p-4 sm:p-5 md:grid-cols-2">

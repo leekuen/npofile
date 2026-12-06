@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 
-import { getPressIndex, getSitemapDonors, getSitemapOrgs, getTaxonomy, getTopics } from "@/lib/server-api";
+import { getPressIndex, getSitemapDonors, getSitemapOrgs, getSitemapPoliticians, getTaxonomy, getTopics } from "@/lib/server-api";
 import { absoluteUrl } from "@/lib/site";
 import { topicPath } from "@/lib/topics";
 
@@ -21,12 +21,13 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<T> {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
-  const [orgs, donors, taxonomy, topics, press] = await Promise.all([
+  const [orgs, donors, taxonomy, topics, press, politicians] = await Promise.all([
     safe(getSitemapOrgs, []),
     safe(getSitemapDonors, []),
     safe(getTaxonomy, null),
     safe(getTopics, null),
     safe(getPressIndex, null),
+    safe(getSitemapPoliticians, []), // LK-227
   ]);
   const topicPaths = (topics?.topics ?? []).map((t) => topicPath(t.field, t.city)).filter((p): p is string => p !== null);
   const categoryCodes = taxonomy
@@ -51,5 +52,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: absoluteUrl(`/donors/${d.id}`),
       ...(d.last_donated_on ? { lastModified: d.last_donated_on } : {}),
     })),
+    ...politicians.map((p) => ({ url: absoluteUrl(`/politicians/${p.id}`) })),
   ];
 }
