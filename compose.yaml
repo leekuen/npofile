@@ -47,10 +47,24 @@ x-app-env: &app-env
 # AI 金鑰只給 scheduler（LK-155）：用到 AI 的都是排程裡的爬蟲（財報數字、組織介紹、成果、夥伴、新聞捐贈）；
 # backend 對外接網路請求，不帶金鑰，萬一被打穿也拿不到。後台「立即試跑」在 backend 跑，所以試跑不讀 AI（照「沒設定金鑰」跳過）。
 x-ai-env: &ai-env
-  # 組織官網財報讀數字（LK-17）：二選一。API 金鑰按用量付費；Claude Code 權杖走訂閱帳號（`claude setup-token` 拿），每次最多讀幾份
+  # LK-160：正式站用 API 金鑰（Console 專用 workspace＋每月上限）；`claude -p` 也吃這把。
+  # CLAUDE_CODE_OAUTH_TOKEN 只留給還沒換金鑰的過渡期，換好就從 .env 拿掉（兩個都有時 Claude Code 用 API 金鑰）
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
   FINANCIAL_EXTRACT_MAX_PER_RUN: ${FINANCIAL_EXTRACT_MAX_PER_RUN:-10}
+
+# 異地備份（LK-161）：只給 scheduler（備份在那裡跑）。R2 金鑰與加密密碼都在 .env，沒設就只留本機備份。
+# 每晚 02:00 備份完用 rclone crypt 邊讀邊加密上傳（不在主機另存加密檔），結果寫進後台「爬蟲執行紀錄」來源「資料庫備份」。
+x-backup-env: &backup-env
+  BACKUP_R2_ACCOUNT_ID: ${BACKUP_R2_ACCOUNT_ID:-}
+  BACKUP_R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:-}
+  BACKUP_R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:-}
+  BACKUP_R2_BUCKET: ${BACKUP_R2_BUCKET:-npofile-backups}
+  BACKUP_RCLONE_REMOTE: ${BACKUP_RCLONE_REMOTE:-}
+  BACKUP_CRYPT_PASSWORD: ${BACKUP_CRYPT_PASSWORD:-}
+  BACKUP_CRYPT_SALT: ${BACKUP_CRYPT_SALT:-}
+  BACKUP_REMOTE_KEEP_DAYS: ${BACKUP_REMOTE_KEEP_DAYS:-30}
+  BACKUP_RECORD_CMD: python /app/server/manage.py record_backup
 
 services:
   db:
@@ -80,6 +94,9 @@ services:
     environment:
       <<: *app-env
       RUN_MIGRATIONS: "1"
+      # LK-152：免登入表單的真人驗證（Cloudflare Turnstile）；兩個都設才驗。secret 只給 backend
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
     # 記憶體上限（LK-155）：主機只有約 4GB，一個容器失控不能拖垮整台。gunicorn 3 個 worker 平常各一兩百 MB，
     # 1g 留了兩倍以上餘裕；CI 在這個容器裡跑整套後端測試（含 OCR）也在這範圍內。超過會被系統砍掉重啟（restart: unless-stopped）
     mem_limit: 1g
@@ -106,10 +123,12 @@ services:
         SITE_URL: https://${DOMAIN:?請在 .env 設 DOMAIN}
         # LK-163：Google 登入按鈕的用戶端 ID，build 時寫進前台程式；改了要重新 build web
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-        # LK-208：Google Analytics 4 評估 ID（公開值），build 時寫進前台程式；改了要重新 build web。不設＝不載入 GA4
-        NEXT_PUBLIC_GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
         # LK-210：手機改用 Google 登入的 redirect 模式（1＝開）。開之前要先在 Google Cloud Console 加重新導向 URI；改了要重新 build web
         NEXT_PUBLIC_GOOGLE_LOGIN_REDIRECT: ${GOOGLE_LOGIN_REDIRECT:-}
+        # LK-152：免登入表單的真人驗證方塊（公開值），build 時寫進前台程式；改了要重新 build web
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+        # LK-208：Google Analytics 4 評估 ID（公開值），build 時寫進前台程式；改了要重新 build web。不設＝不載入 GA4
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
     image: npofile-web
     restart: unless-stopped
     environment:
@@ -146,7 +165,7 @@ services:
     image: npofile-backend
     restart: unless-stopped
     environment:
-      <<: [*app-env, *ai-env]
+      <<: [*app-env, *ai-env, *backup-env]
       RUN_CLASSIFY: "1"
     # 記憶體上限（LK-155）：夜間爬蟲要讀 PDF、跑 OCR、叫 claude -p（node），是最吃記憶體的；
     # 單一下載另有上限（官網報告 20MB、其他 128MB，npofile_crawler.http），3g 是給尖峰的寬鬆值（夜間爬蟲被砍的代價大，寧可寬）。

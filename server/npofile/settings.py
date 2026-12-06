@@ -1,6 +1,7 @@
 """NPOFile 後端設定：所有可變設定都走環境變數（見 server/.env.example）。"""
 
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -185,6 +186,7 @@ REST_FRAMEWORK = {
         "report_create": "10/hour",
         "pv": "60/min",
         "sq": "30/min",
+        "ev": "60/min",  # 前台關鍵動作（LK-207）
         "csp": "30/min",  # CSP 違規回報（LK-202）
         # 公開唯讀 API v1（LK-176）：每個 IP 每分鐘 60、每天 5,000
         "v1_min": "60/min",
@@ -207,7 +209,8 @@ CRAWLER_MIN_INTERVAL = float(os.environ.get("CRAWLER_MIN_INTERVAL", "1.0"))
 # 捐贈人清冊：個人在同一活動累計達這個金額才存姓名並顯示（口徑見 tickets/LK-06）
 DONOR_INDIVIDUAL_THRESHOLD = int(os.environ.get("DONOR_INDIVIDUAL_THRESHOLD", "100000"))
 
-# 組織官網財報（LK-17）：設了 API 金鑰才用 Claude 讀報告 PDF 裡的數字（會產生費用）；沒設只收報告清單
+# Claude 的 API 金鑰（LK-160：正式站一律用這把，照用量付費）：財報 PDF 數字、組織介紹、成果走 API；
+# 企業夥伴、新聞捐贈、銀行捐贈頁走 `claude -p`，也用這把登入。沒設（下面的權杖也沒設）就跳過 AI 步驟
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # 環境部開放資料 API 金鑰（LK-36，crawl moenv_penalties）；不設就不抓環境部裁處
 MOENV_API_KEY = os.environ.get("MOENV_API_KEY", "")
@@ -215,6 +218,13 @@ MOENV_API_KEY = os.environ.get("MOENV_API_KEY", "")
 # 捐款人用 Google 帳號登入（LK-163）：Google Cloud 的「網頁應用程式」用戶端 ID（公開值、不是密碼）。
 # 前台 NEXT_PUBLIC_GOOGLE_CLIENT_ID 設同一個值；沒設 → 前台不顯示登入按鈕、留言暫停，/api/auth/google 回 503
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+
+# 免登入表單的真人驗證（LK-152，Cloudflare Turnstile）：資料回報、組織提交報告網址、捐贈資料提供。
+# 兩個都設才驗；任一個沒設（本機開發、測試）就跳過。前台 NEXT_PUBLIC_TURNSTILE_SITE_KEY 設同一個 site key。
+# 跑 manage.py test 時一律關掉：本機 .env 填了測試金鑰也不影響其他測試（驗證本身的測試用 override_settings 打開）
+_RUNNING_TESTS = sys.argv[1:2] == ["test"]
+TURNSTILE_SITE_KEY = "" if _RUNNING_TESTS else os.environ.get("TURNSTILE_SITE_KEY", "")
+TURNSTILE_SECRET_KEY = "" if _RUNNING_TESTS else os.environ.get("TURNSTILE_SECRET_KEY", "")
 
 # 新的資料回報寄 Email 給管理員（LK-99）：REPORT_NOTIFY_EMAIL（逗號分隔）與 EMAIL_HOST 都有設才寄
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
@@ -232,8 +242,8 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "") or EMAIL_HOST_USER or "webmaster@localhost"
 FINANCIAL_EXTRACT_MODEL = os.environ.get("FINANCIAL_EXTRACT_MODEL", "claude-opus-5-5")
-# 不用 API 金鑰、改用訂閱帳號讀：在裝了 Claude Code 的機器上跑 `claude setup-token`，把拿到的權杖設在這裡。
-# 每次爬取最多讀幾份（訂閱額度有上限，讀太多會卡住自己用 Claude）
+# 只限本機開發：沒有 API 金鑰時用自己的 Claude Code 權杖（`claude setup-token`）跑 `claude -p`。正式站不要設（LK-160）。
+# FINANCIAL_EXTRACT_MAX_PER_RUN：每次爬取最多讀幾份財報 PDF，API 與權杖都適用（0＝不限）
 CLAUDE_CODE_OAUTH_TOKEN = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
 FINANCIAL_EXTRACT_CLI = os.environ.get("FINANCIAL_EXTRACT_CLI", "claude")
 FINANCIAL_EXTRACT_MAX_PER_RUN = int(os.environ.get("FINANCIAL_EXTRACT_MAX_PER_RUN", "10"))
@@ -248,11 +258,11 @@ IMPACT_EXTRACT_MODEL = os.environ.get("IMPACT_EXTRACT_MODEL", "claude-opus-5-5")
 IMPACT_EXTRACT_MAX_PER_RUN = int(os.environ.get("IMPACT_EXTRACT_MAX_PER_RUN", "40"))
 # 每次跑時試下載一份衛福部「執行（服務）成果報告」（2026-11-29 只回 null；要等約 4 分鐘）；設 0 關掉
 IMPACT_PROBE_MOHW = os.environ.get("IMPACT_PROBE_MOHW", "1") == "1"
-# 年報與官網的企業夥伴（LK-115）：只走訂閱（CLAUDE_CODE_OAUTH_TOKEN＋Claude Code），不用 API 金鑰。
+# 年報與官網的企業夥伴（LK-115）：走 `claude -p`（ANTHROPIC_API_KEY 或本機的 CLAUDE_CODE_OAUTH_TOKEN，LK-160）。
 # 每次最多整理幾家（0＝不限）；對不到名冊的公司全名要不要再查一次經濟部商工登記（1＝查）
 PARTNER_EXTRACT_MODEL = os.environ.get("PARTNER_EXTRACT_MODEL", "claude-opus-5-5")
 PARTNER_EXTRACT_MAX_PER_RUN = int(os.environ.get("PARTNER_EXTRACT_MAX_PER_RUN", "40"))
 PARTNER_GCIS = os.environ.get("PARTNER_GCIS", "1") == "1"
-# 新聞提到的捐贈（LK-116）：用 `claude -p`（上面的 CLAUDE_CODE_OAUTH_TOKEN）讀新聞標題與前言；每次最多讀幾則（0＝不限）
+# 新聞提到的捐贈（LK-116）：用 `claude -p`（上面的 ANTHROPIC_API_KEY）讀新聞標題與前言；每次最多讀幾則（0＝不限）
 NEWS_GIFTS_MODEL = os.environ.get("NEWS_GIFTS_MODEL", "claude-haiku-5-5")
 NEWS_GIFTS_MAX_PER_RUN = int(os.environ.get("NEWS_GIFTS_MAX_PER_RUN", "200"))

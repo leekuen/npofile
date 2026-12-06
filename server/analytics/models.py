@@ -93,3 +93,37 @@ class CspReport(models.Model):
 
     def __str__(self):
         return f"{self.day} {self.directive} {self.blocked}（{self.count}）"
+
+
+class ActionEvent(models.Model):
+    """前台的一次「關鍵動作」（LK-207）：換分頁、去官網捐款、其他外連、分享推薦小卡、搜尋結果點擊。
+
+    同 PageView 不存 IP、不設 cookie，`visitor` 沿用當天雜湊（可跟同一天的瀏覽、搜尋對起來算漏斗）。
+    外連只存目標網域、不存完整網址。只有管理員在後台流量統計頁看得到。
+    """
+
+    class Kind(models.TextChoices):
+        TAB = "tab", "切換分頁"
+        DONATE = "donate", "去官網捐款"
+        OUTBOUND = "outbound", "其他外連"
+        SHARE = "share", "分享推薦小卡"
+        SEARCH_CLICK = "search_click", "搜尋結果點擊"
+
+    created_at = models.DateTimeField("時間", auto_now_add=True, db_index=True)
+    day = models.DateField("日期", db_index=True)
+    kind = models.CharField("動作", max_length=12, choices=Kind.choices)
+    org_ubn = models.CharField("組織統編", max_length=8, blank=True)
+    # 分頁代號／目標網域／分享方式／搜尋關鍵字（依動作而定）
+    detail = models.CharField("細節", max_length=200, blank=True)
+    rank = models.PositiveIntegerField("第幾筆", null=True, blank=True)
+    device = models.CharField("裝置", max_length=10, choices=PageView.Device.choices, default=PageView.Device.DESKTOP)
+    visitor = models.CharField("當天訪客代號", max_length=16)
+
+    class Meta:
+        verbose_name = "關鍵動作"
+        verbose_name_plural = "關鍵動作"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["day", "kind"], name="action_day_kind")]
+
+    def __str__(self):
+        return f"{self.day} {self.get_kind_display()} {self.org_ubn} {self.detail}"

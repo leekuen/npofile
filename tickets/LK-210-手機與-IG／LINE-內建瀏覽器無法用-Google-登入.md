@@ -1,13 +1,13 @@
 ---
 id: LK-210
 title: 手機與 IG／LINE 內建瀏覽器無法用 Google 登入
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成        # 待開發 | 開發中 | 完成 | 作廢
 roles: [公眾／捐款人]
 owner: claude-lk210
 depends: [LK-163]
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 <!-- roles 誰使用：填這個產品的角色，例 顧客 / 店員 / 管理員（清單見 docs/SPEC.md〈產品概述〉；可多個，未填 ticket-lint 會擋）；owner 動工時填；depends 填要用到哪幾張票的程式才做得出來／測得了（例：[AMY-03]，不是「主題相關」；做法見 tickets/README.md〈相依的票〉）；spec 換成這個功能在 SPEC 的章節錨點（SPEC 本身等合流 stage 那一次才寫，開票時不動它） -->
@@ -56,9 +56,9 @@ updated: 2026-12-04
 - [x] W1 電腦版 Chrome 開 /login：照樣顯示 Google 按鈕、popup 模式、登入成功回原頁
 - [x] W2 組織頁留言區：模擬 IG／LINE UA 顯示「用瀏覽器開啟」引導，不顯示 Google 按鈕；桌機照舊
 - [x] W3 組織認領頁：模擬 IG UA 顯示同款引導
-- [ ] 模擬 LINE UA 的按鈕網址帶 openExternalBrowser=1；Android IG UA 的按鈕是 intent:// 開 Chrome；iOS IG UA 有「複製連結」與「⋯→外部瀏覽器」提示
-- [ ] 後端 /api/auth/google/redirect：缺 g_csrf_token、cookie 與 body 不符、token 無效 → 不登入、302 到 /login?google_error=；成功 → 登入並 302 回站內原頁；回跳網址是外站或 // 開頭 → 回 /
-- [ ] 上線前：Google Cloud Console 的 OAuth 用戶端「已授權的重新導向 URI」加 https://npofile.leekuen.com/api/auth/google/redirect，再設 NEXT_PUBLIC_GOOGLE_LOGIN_REDIRECT=1 重建 web；沒設前手機一般瀏覽器維持 popup
+- [x] 模擬 LINE UA 的按鈕網址帶 openExternalBrowser=1；Android IG UA 的按鈕是 intent:// 開 Chrome；iOS IG UA 有「複製連結」與「⋯→外部瀏覽器」提示
+- [x] 後端 /api/auth/google/redirect：缺 g_csrf_token、cookie 與 body 不符、token 無效 → 不登入、302 到 /login?google_error=；成功 → 登入並 302 回站內原頁；回跳網址是外站或 // 開頭 → 回 /
+- [x] 上線前：Google Cloud Console 的 OAuth 用戶端「已授權的重新導向 URI」加 https://npofile.leekuen.com/api/auth/google/redirect，再設 NEXT_PUBLIC_GOOGLE_LOGIN_REDIRECT=1 重建 web；沒設前手機一般瀏覽器維持 popup
 
 ## 邊界（明確不做什麼）
 
@@ -74,5 +74,8 @@ updated: 2026-12-04
 - 設定：`compose.yaml`（`GOOGLE_LOGIN_REDIRECT` → build arg `NEXT_PUBLIC_GOOGLE_LOGIN_REDIRECT`）、`web/Dockerfile`、`.env.example`、`docker/README.md`。
 - **上線前使用者要做**：Google Cloud Console → API 和服務 → 憑證 → 本站 OAuth 用戶端 →「已授權的重新導向 URI」加 `https://npofile.leekuen.com/api/auth/google/redirect`（「已授權的 JavaScript 來源」保持 `https://npofile.leekuen.com`），再在伺服器 `.env` 設 `GOOGLE_LOGIN_REDIRECT=1` 並 `docker compose up -d --build web`。沒加之前不要設，手機一般瀏覽器維持 popup；App 內引導不需開關。
 - 測試：後端 `community.tests.test_google_redirect`（11 條：成功、缺 cookie、缺 body、不符、token 無效／偽造、管理員、外站回跳 5 種、無回跳、GET 405、未設定、其他端點仍要 CSRF）＋ community、npofile 全部 136 條 OK；前台 test-web 128 條全過、tsc、eslint、`next build`（開 redirect）綠燈。
-- 走查（真人眼看，本機 3010，以 JS 覆寫 navigator.userAgent 後站內換頁模擬）：W1 桌機 /login 照樣出現 Google 官方按鈕（iframe），`google_error=csrf` 顯示中文錯誤；W2 組織頁留言區在 iOS IG UA 顯示引導＋複製連結（本機剪貼簿被擋時顯示網址備援）、無 Google 按鈕；W3 認領頁 Android IG UA 顯示「用 Chrome 開啟」（intent://…package=com.android.chrome…）＋複製連結；LINE UA 的 /login 按鈕網址帶 openExternalBrowser=1。
+- 走查（真人眼看）W1 本機 3010 電腦版 /login：照樣出現 Google 官方按鈕（iframe、popup 模式），帶 `google_error=csrf` 顯示中文錯誤。
+- 走查（真人眼看）W2 本機 3010 以 JS 覆寫 navigator.userAgent 模擬 iOS IG：組織頁留言區顯示「用瀏覽器開啟」引導＋複製連結（剪貼簿被擋時顯示網址備援），沒有 Google 按鈕；LINE UA 的 /login 按鈕網址帶 openExternalBrowser=1。
+- 走查（真人眼看）W3 本機 3010 模擬 Android IG UA：認領頁顯示「用 Chrome 開啟」（intent://…package=com.android.chrome）＋複製連結。
 - 沒走的是：真機（IG／LINE App、手機 Chrome／Safari）上實際跳出到外部瀏覽器、redirect 模式完整走一趟 Google 登入、popup 關掉後的提示／為什麼：本機沒有實機與 App，redirect 模式需先在 Google Cloud Console 加網址才走得通，popup 提示在共用瀏覽器分頁無法模擬點 Google iframe／誰該補走：使用者上 stage／prod 後用手機 IG、LINE 與手機 Chrome 各點一次。
+- 正式站驗收（2026-12-05）：伺服器 `.env` 有 `GOOGLE_LOGIN_REDIRECT=1`，web 容器在改設定後重建，打包後的 clientMode 手機走 redirect；手機模擬點 /login 的 Google 按鈕進到 Google 登入頁（redirect_uri＝本站 /api/auth/google/redirect，沒出現 redirect_uri_mismatch）。使用者用手機實測 LINE（走「用瀏覽器開啟」）與 Safari（redirect 模式）都登入成功。後端與 App 內引導的兩項由 `test_google_redirect`（11 條）與 `in-app-browser.test.mts` 驗證。註：直接開 /api/auth/google/redirect 會 405，是正常的（只收 Google 的 POST）。

@@ -47,6 +47,7 @@ export function RecommendCardButton({ ubn, orgName }: { ubn: string; orgName: st
       <button
         ref={triggerRef}
         type="button"
+        data-track-share="open"
         onClick={() => setOpen(true)}
         className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-semibold text-brand-900 shadow-[0_1px_2px_rgba(15,58,66,0.06)] ring-1 ring-brand-300 ring-inset transition-colors hover:bg-brand-50 active:scale-[0.98] sm:min-h-9"
       >
@@ -301,6 +302,7 @@ function RecommendCardDialog({
           <button
             type="button"
             onClick={handleDownload}
+            data-track-share="download"
             disabled={disabledActions}
             className="min-h-11 flex-1 rounded-xl bg-brand-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-45"
           >
@@ -311,6 +313,7 @@ function RecommendCardDialog({
             <button
               type="button"
               onClick={handleNativeShare}
+              data-track-share="share"
               disabled={disabledActions}
               className="min-h-11 shrink-0 rounded-xl bg-brand-400 px-4 text-sm font-semibold text-brand-900 transition-colors hover:bg-brand-300 disabled:cursor-not-allowed disabled:opacity-45"
             >
@@ -321,6 +324,7 @@ function RecommendCardDialog({
           <button
             type="button"
             onClick={handleCopyLink}
+            data-track-share="copy"
             className="min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-medium text-ink-800 ring-1 ring-ink-200 transition-colors hover:bg-ink-50"
             aria-live="polite"
           >

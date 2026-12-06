@@ -462,6 +462,15 @@ class ExtractorTests(unittest.TestCase):
 
         self.assertIsNone(financials.ClaudeExtractor(Boom())(b"%PDF", 113, "t"))
 
+    def test_max_calls_stops_before_calling_api(self):
+        """LK-160：走 API 照用量付費，一次爬取最多讀 max_calls 份，超過的不送、下次再讀"""
+        fake = FakeAnthropic(json.dumps(RAW))
+        ex = financials.ClaudeExtractor(fake, max_calls=1)
+        self.assertIsNotNone(ex(b"%PDF-1.4 x", 113, "t"))
+        fake.sent = None
+        self.assertIsNone(ex(b"%PDF-1.4 x", 113, "t"))
+        self.assertIsNone(fake.sent)
+
 
 class FakeRun:
     """假的 subprocess.run：記下指令，確認 PDF 有放進暫存資料夾，回傳 claude -p 的 JSON 輸出。"""

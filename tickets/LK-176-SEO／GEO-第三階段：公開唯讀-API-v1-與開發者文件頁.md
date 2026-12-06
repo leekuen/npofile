@@ -1,13 +1,13 @@
 ---
 id: LK-176
 title: SEO／GEO 第三階段：公開唯讀 API v1 與開發者文件頁
-status: 開發中
+status: 完成
 roles: [記者與研究者, 開發者, AI 助理]
 owner: claude-cc-LK-176
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 ## 目的（要解決什麼問題）

@@ -21,7 +21,8 @@ export function SearchRescue({
   const digits = q.replace(/[\s\-－]/g, "");
   const shortUbn = /^\d+$/.test(digits) && digits.length < 8 ? digits.length : 0;
   return (
-    <div className="rounded-2xl border border-dashed border-ink-300 bg-white/60 px-4 py-8 sm:px-6">
+    // data-search-rescue：「你可能在找」不是搜尋結果，流量統計的「搜尋結果點擊第幾筆」不算它（LK-207）
+    <div data-search-rescue className="rounded-2xl border border-dashed border-ink-300 bg-white/60 px-4 py-8 sm:px-6">
       <div className="text-center">
         <p className="font-medium text-ink-800">找不到符合條件的組織</p>
         <p className="mt-1 text-sm text-ink-600">

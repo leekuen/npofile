@@ -1,13 +1,13 @@
 ---
 id: LK-180
 title: SEO／GEO 第三階段：給媒體與研究者的引用指引頁與徽章回連
-status: 開發中
+status: 完成
 roles: [記者與研究者, 非營利組織, 管理員]
 owner: claude-cc-LK-180
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 ## 目的（要解決什麼問題）

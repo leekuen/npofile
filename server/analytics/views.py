@@ -5,10 +5,10 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from npofile import ratelimit
-from npofile.ratelimit import CspReportThrottle, PageViewThrottle, SearchQueryThrottle
+from npofile.ratelimit import ActionEventThrottle, CspReportThrottle, PageViewThrottle, SearchQueryThrottle
 
 from . import csp
-from .tracking import record, record_search
+from .tracking import record, record_event, record_search
 
 MAX_BODY = 2048
 
@@ -50,4 +50,13 @@ def csp_report(request):
     """瀏覽器的 CSP 違規回報（LK-202）。不管記或不記都回 204。"""
     if len(request.body) <= csp.MAX_BODY and ratelimit.check(CspReportThrottle, request) is None:
         csp.record_reports(request, csp.parse_body(request.body))
+    return HttpResponse(status=204)
+
+
+@csrf_exempt  # 同 page_view：sendBeacon 帶不了 CSRF token
+@require_POST
+def action_event(request):
+    """前台關鍵動作（LK-207）：換分頁、去官網捐款、外連、分享推薦小卡、搜尋結果點擊。不管記或不記都回 204。"""
+    if len(request.body) <= MAX_BODY and ratelimit.check(ActionEventThrottle, request) is None:
+        record_event(request, _json_body(request))
     return HttpResponse(status=204)

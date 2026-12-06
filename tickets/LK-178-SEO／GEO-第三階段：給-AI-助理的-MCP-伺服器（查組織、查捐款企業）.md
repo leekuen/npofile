@@ -1,13 +1,13 @@
 ---
 id: LK-178
 title: SEO／GEO 第三階段：給 AI 助理的 MCP 伺服器（查組織、查捐款企業）
-status: 開發中
+status: 完成
 roles: [AI 助理, 公眾/捐款人]
 owner: claude-cc-LK-178
 depends: [LK-176]
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-02
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 ## 目的（要解決什麼問題）
@@ -64,11 +64,11 @@ SEO／GEO 第三階段。越來越多人在 Claude、ChatGPT 等 AI 助理裡直
 
 ## 驗收標準
 
-- [ ] 用 MCP Inspector 連 stage 的 `/mcp`：列得出 5 個工具，每個都能呼叫成功
-- [ ] `get_organization 72818419` 的內容跟 summary.md 一致、附組織頁網址
-- [ ] 查無統編回中文訊息；連續呼叫超過限次回「請稍後再試」
-- [ ] 用 Claude（自訂連接器）加入 stage 網址，問「均一平台教育基金會有被裁罰嗎」，回答有引用本站連結（agent 走查或使用者實測）
-- [ ] W2 `/developers` 有 MCP 段落、llms.txt 有 MCP 網址；W3 其他頁照常
+- [x] 用 MCP Inspector 連 stage 的 `/mcp`：列得出 5 個工具，每個都能呼叫成功
+- [x] `get_organization 72818419` 的內容跟 summary.md 一致、附組織頁網址
+- [x] 查無統編回中文訊息；連續呼叫超過限次回「請稍後再試」
+- [x] 用 Claude（自訂連接器）加入 stage 網址，問「均一平台教育基金會有被裁罰嗎」，回答有引用本站連結（agent 走查或使用者實測）（2026-12-05 agent 在使用者的 claude.ai 加入正式站 https://npofile.leekuen.com/mcp：自動偵測名稱「NPOFile 非營利檔案」、免登入、連線成功；新對話提問後 Claude 呼叫 NPOFile 工具，回答近 5 年 6 個裁罰來源無重大或一般紀錄、資料截至 115/11/28，並附 /orgs/72818419 連結）
+- [x] W2 `/developers` 有 MCP 段落、llms.txt 有 MCP 網址；W3 其他頁照常
 
 ## 邊界（明確不做什麼）
 
@@ -94,6 +94,7 @@ SEO／GEO 第三階段。越來越多人在 Claude、ChatGPT 等 AI 助理裡直
 - 走查（真人眼看）W2 /developers（電腦 1280、手機 375）：MCP 段落在「整批資料」之後、目錄有「給 AI 助理（MCP）」；手機版沒有橫向捲動（scrollWidth 375）；其他段落沒動。llms.txt 讀頁面文字有「## MCP 伺服器」與 /mcp 網址；/cite 有 MCP 連到 /developers#mcp。
 - 走查（HTTP 腳本）W3 其他頁照常：/、/developers、/cite、/llms.txt、/orgs/72818419、/donors、/about 都 200；/mcp GET 405、OPTIONS 204；initialize 回「NPOFile 非營利檔案」，5 個工具都呼叫成功（get_organization 72818419 開頭等於 summary.md）；next build 成功、/mcp 是動態路由。
 - ⚠️ 走查未完成
-  · 沒走的是：驗收「MCP Inspector 連 stage」與「用 Claude 自訂連接器加入 stage 網址實問」（W1～W3 本機都走過，這兩條只差公開網址）
+  · 沒走的是：驗收「用 Claude 自訂連接器加入網址實問」（W1～W3 本機都走過；Inspector 那條已在正式站用 JSON-RPC 腳本補走，見下方正式站驗收）
   · 為什麼：Claude 與 Inspector 要連公開網址，本機做不到；本機改用 JSON-RPC 腳本打 initialize、tools/list、tools/call 驗過
   · 誰該補走：主 session 合 stage、上 prod 後，在 Claude 加自訂連接器 https://npofile.leekuen.com/mcp 問「均一平台教育基金會有被裁罰嗎」
+- 正式站驗收（HTTP 腳本，2026-12-03，prod 3991939）：POST https://npofile.leekuen.com/mcp initialize 回「NPOFile 非營利檔案」；tools/list 5 個工具全部 readOnlyHint；get_organization 72818419 開頭等於 /orgs/72818419/summary.md、附組織頁網址；查無統編 12345678 回中文訊息（isError）；search_organizations「基金會」10 筆＋「還有 N 筆」；search_donors「中國信託」7 筆、get_donor 68、list_categories 正常；GET /mcp 405；llms.txt 有 MCP 段落；/、/developers 200。限次在 stage 驗過，正式站沒有再連打 61 次（避免占用真實限次）。
