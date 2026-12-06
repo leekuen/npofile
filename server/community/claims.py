@@ -85,21 +85,37 @@ def can_manage(user, org) -> bool:
     return OrgClaim.objects.filter(user=user, organization=org, status=OrgClaim.Status.APPROVED).exists()
 
 
+def code_hash(key: str, code: str) -> str:
+    """驗證碼雜湊（LK-221 申請收錄也用）：綁上 key（哪一筆），同一組數字在別筆對不上。"""
+    return hmac.new(settings.SECRET_KEY.encode(), f"{key}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def new_code() -> str:
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+def wait_seconds(sent_at) -> int:
+    """上一封驗證碼寄出後還要等幾秒才能重寄（無條件進位）。"""
+    if not sent_at:
+        return 0
+    left = (sent_at + RESEND_WAIT - timezone.now()).total_seconds()
+    return max(0, int(left) + (1 if left % 1 else 0))
+
+
 def _hash(claim: OrgClaim, code: str) -> str:
     # 綁上這筆的 id，同一組數字在別筆認領對不上
-    return hmac.new(settings.SECRET_KEY.encode(), f"{claim.pk}:{code}".encode(), hashlib.sha256).hexdigest()
+    return code_hash(str(claim.pk), code)
 
 
 def resend_wait_seconds(claim: OrgClaim) -> int:
-    if claim.status != OrgClaim.Status.PENDING_CODE or not claim.code_sent_at:
+    if claim.status != OrgClaim.Status.PENDING_CODE:
         return 0
-    left = (claim.code_sent_at + RESEND_WAIT - timezone.now()).total_seconds()
-    return max(0, int(left) + (1 if left % 1 else 0))
+    return wait_seconds(claim.code_sent_at)
 
 
 def send_code(claim: OrgClaim) -> bool:
     """產生新驗證碼並寄出；寄出回 True。寄失敗回 False（呼叫端改成等管理員確認）。"""
-    code = f"{secrets.randbelow(10**6):06d}"
+    code = new_code()
     org = claim.organization
     msg = EmailMessage(
         subject="[NPOFile] 組織認領驗證碼",
@@ -159,10 +175,10 @@ def check_code(claim: OrgClaim, code: str) -> None:
 ADMIN_NOTIFY_PER_DAY = 20
 
 
-def _admin_notify_quota() -> bool:
-    """今天還能不能寄管理員通知（計數放限次專用快取，隔天自動歸零）。"""
+def _admin_notify_quota(prefix: str = "claim-admin-notify") -> bool:
+    """今天還能不能寄管理員通知（計數放限次專用快取，隔天自動歸零）。prefix 分開計數（LK-221 申請收錄另一組）。"""
     cache = caches["ratelimit"]
-    key = f"claim-admin-notify:{timezone.localdate():%Y%m%d}"
+    key = f"{prefix}:{timezone.localdate():%Y%m%d}"
     cache.add(key, 0, timeout=2 * 24 * 3600)
     try:
         sent = cache.incr(key)

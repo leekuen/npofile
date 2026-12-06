@@ -404,6 +404,9 @@ function LevelNotes({ org }: { org: OrgDetail }) {
 }
 
 const NA = <span className="text-ink-500">未收錄</span>;
+/** 申請收錄的來源名稱開頭（server community.models.OrgApplication.SOURCE_NAME）：
+ * 「組織自行申請（管理員 YYYY-MM-DD 核對）」與「組織自行申請－佐證 N」（LK-222） */
+const SELF_APPLIED = "組織自行申請";
 
 /** 官網顯示（LK-102）：手機只顯示網域（如 ccf.org.tw），`md:`（768px）以上顯示完整網址；
  * 連結一律指向完整網址。沒有子路徑、也沒有 www 的網址兩種寫法相同，就不拆成兩段。 */
@@ -438,8 +441,13 @@ function ContactFields({ org }: { org: OrgDetail }) {
   const sameAddress =
     org.contact_address && org.contact_address === org.registered_address;
   // 名冊與捐贈碼的出處接在財政部等來源後面（同名的只列一次）
+  // 組織自己申請收錄的（LK-222 寫入、LK-224 顯示）：改寫成「由組織申請提供＋核對日」，連同佐證排在政府來源後面
+  const applied = org.source_links.filter((s) => s.name?.startsWith(SELF_APPLIED));
+  const appliedMain = applied.find((s) => !s.name.includes("佐證"));
+  const checkedOn = appliedMain?.name.match(/(\d{4}-\d{2}-\d{2})/)?.[1];
+  const evidence = applied.filter((s) => s !== appliedMain && s.url);
   const sources = [
-    ...org.source_links,
+    ...org.source_links.filter((s) => !s.name?.startsWith(SELF_APPLIED)),
     ...[...org.registries, ...org.donation_codes].map((x) => ({
       name: x.source_name,
       url: x.source_url,
@@ -500,11 +508,26 @@ function ContactFields({ org }: { org: OrgDetail }) {
         <RegistryFields key={`${r.source_name}-${i}`} entry={r} />
       ))}
       <Field label="資料來源" wide>
-        {sources.length ? (
+        {sources.length || applied.length ? (
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {sources.map((src) => (
               <li key={src.name}>
                 <TextLink href={src.url}>{src.name}</TextLink>
+              </li>
+            ))}
+            {appliedMain && (
+              <li>
+                {appliedMain.url ? (
+                  <TextLink href={appliedMain.url}>基本資料由組織申請提供</TextLink>
+                ) : (
+                  "基本資料由組織申請提供"
+                )}
+                {checkedOn && `，經本站管理員於 ${checkedOn} 核對`}
+              </li>
+            )}
+            {evidence.map((src) => (
+              <li key={src.name}>
+                <TextLink href={src.url}>{src.name.slice(SELF_APPLIED.length).replace(/^[－-]/, "申請")}</TextLink>
               </li>
             ))}
           </ul>

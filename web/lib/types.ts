@@ -634,6 +634,49 @@ export interface Me {
   needs_display_name: boolean;
   /** 第一次登入時預填的 Google 名字（只在 needs_display_name 時有值） */
   suggested_name: string;
+  /** 送過申請收錄（LK-223）：頁首才出現「我的申請」 */
+  has_org_applications?: boolean;
+}
+
+/** 申請收錄的一筆（LK-223 進度頁）：只回本人的 */
+export interface OrgApplicationRow {
+  id: number;
+  ubn: string;
+  name: string;
+  status: "pending" | "approved" | "rejected" | "withdrawn";
+  status_label: string;
+  created_at: string;
+  updated_at: string;
+  decided_at: string | null;
+  /** 只在退回時有值 */
+  reject_reason: string;
+  applicant_email: string;
+  email_verified: boolean;
+  /** 待審核且信箱還沒驗證 */
+  needs_verification: boolean;
+  can_withdraw: boolean;
+  can_edit: boolean;
+  /** 只在已核准時有值 */
+  org_url: string;
+  manage_url: string;
+}
+
+/** GET /api/org-applications/<id>：本人的完整申請，給 /orgs/apply/new?edit=<id> 預填（LK-223） */
+export interface OrgApplicationDetail extends OrgApplicationRow {
+  org_type: string;
+  authority: string;
+  registration_no: string;
+  founded_on: string | null;
+  address: string;
+  city: string;
+  website: string;
+  public_contact: string;
+  intro: string;
+  report_url: string;
+  evidence_urls: string[];
+  applicant_name: string;
+  relation: string;
+  relation_note: string;
 }
 
 export interface CommentRow {

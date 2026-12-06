@@ -13,14 +13,22 @@ from collections.abc import Iterable
 from .models import Organization, OrgMission
 
 
+def _origin_label(m: OrgMission) -> str:
+    if m.locked:
+        # 申請收錄核准時寫入的組織介紹（LK-222）：管理員核對過，出處標「組織提供」
+        return "組織提供" if m.source_name == "組織提供" else "本站整理"
+    if m.origin == OrgMission.Origin.REGISTRY and m.source_name:
+        return m.source_name
+    return m.get_origin_display()
+
+
 def _from_site(m: OrgMission) -> dict:
     return {
         "summary": m.summary,
         "intro": [line for line in (m.intro or "").splitlines() if line.strip()],
         "text": m.text,
         "origin": "manual" if m.locked else m.origin,
-        "origin_label": "本站整理" if m.locked else (m.source_name if m.origin == OrgMission.Origin.REGISTRY and m.source_name
-                                                     else m.get_origin_display()),
+        "origin_label": _origin_label(m),
         "source_name": m.source_name,
         "source_url": m.source_url,
         "summary_method": m.summary_method,

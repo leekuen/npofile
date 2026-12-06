@@ -9,7 +9,7 @@ import { topicPath } from "@/lib/topics";
 // LK-165 再加主題落地頁（內容夠厚的領域×縣市約 50 頁、年度募款排行 5 頁）。
 // 全部加起來約 8 千個，一個檔就放得下（上限 5 萬）。
 // 建置時後端還沒起來，所以每次請求才去讀（connection）；後端哪一段讀不到就略過那一段，不回 500。
-const STATIC_PAGES = ["/", "/about", "/data", "/penalty-levels", "/diamond", "/donors", "/politicians", "/for-orgs", "/privacy", "/terms", "/developers"];
+const STATIC_PAGES = ["/", "/about", "/data", "/penalty-levels", "/diamond", "/donors", "/politicians", "/for-orgs", "/orgs/apply", "/privacy", "/terms", "/developers"];
 
 async function safe<T>(load: () => Promise<T>, fallback: T): Promise<T> {
   try {

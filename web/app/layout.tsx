@@ -43,6 +43,7 @@ const FOOTER_GROUPS = [
     links: [
       { href: "/press", label: "新聞室" },
       { href: "/for-orgs", label: "給組織" },
+      { href: "/orgs/apply", label: "申請收錄" },
       { href: "/privacy", label: "隱私權政策" },
       { href: "/terms", label: "服務條款" },
     ],
