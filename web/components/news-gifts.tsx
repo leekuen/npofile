@@ -4,6 +4,7 @@ import { formatRocDate } from "@/lib/format";
 import type { OrgNewsGift, RecipientNewsGift } from "@/lib/types";
 
 import { newsDate } from "./org-news";
+import { PartyTag } from "./party-tag";
 import { TextLink } from "./ui";
 
 type Gift = OrgNewsGift | RecipientNewsGift;
@@ -17,9 +18,12 @@ function what(g: Gift): string {
 function donor(g: OrgNewsGift): ReactNode {
   if (g.politician) {
     return (
-      <TextLink href={`/politicians/${g.politician.id}`}>
-        {g.politician.title} {g.politician.name}
-      </TextLink>
+      <>
+        <TextLink href={`/politicians/${g.politician.id}`}>
+          {g.politician.title} {g.politician.name}
+        </TextLink>
+        <PartyTag party={g.politician.party} className="ml-1.5" />
+      </>
     );
   }
   if (g.donor_id) return <TextLink href={`/donors/${g.donor_id}`}>{g.donor_name}</TextLink>;
