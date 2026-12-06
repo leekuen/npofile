@@ -437,6 +437,49 @@ export interface NewsItem {
   url: string;
 }
 
+/** 政治人物（LK-227）：名冊上的立委、縣市長、議員；title 是前台稱呼（「立委」「臺北市議員」） */
+export interface PoliticianRef {
+  id: number;
+  name: string;
+  title: string;
+  role: string;
+  area: string;
+  party: string;
+}
+
+/** 新聞提到的捐贈（LK-116、LK-227）共同欄位：AI 從新聞標題與前言整理，不併進捐款金額 */
+interface NewsGiftBase {
+  amount: number | null;
+  amount_text: string;
+  goods: string;
+  gift_date: string | null;
+  published_at: string;
+  media: string;
+  url: string;
+  ai: true;
+}
+
+/** 組織頁：誰捐的。對到企業頁給 donor_id、對到組織給 donor_ubn、政治人物給 politician */
+export interface OrgNewsGift extends NewsGiftBase {
+  donor_name: string;
+  donor_id: number | null;
+  donor_ubn: string | null;
+  politician: PoliticianRef | null;
+}
+
+/** 政治人物頁、企業頁：捐給誰 */
+export interface RecipientNewsGift extends NewsGiftBase {
+  recipient_name: string;
+  recipient_ubn: string;
+}
+
+export interface PoliticianDetail extends PoliticianRef {
+  term: string;
+  in_office: boolean;
+  source_url: string;
+  news_gifts: RecipientNewsGift[];
+}
+
 /** 組織官網上的社群帳號（LK-69）：沒有的平台是空字串 */
 export interface OrgSocial {
   facebook: string;
@@ -505,6 +548,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   impact: OrgImpact | null;
   /** 近期新聞（LK-55）：近 90 天、新到舊、最多 10 則 */
   news: NewsItem[];
+  /** 新聞提到的捐贈（LK-116、LK-227）：新到舊最多 20 筆 */
+  news_gifts?: OrgNewsGift[];
   /** 近期動態（LK-69）：官網上的社群帳號與文章標題；都沒有是 null */
   updates: OrgUpdates | null;
   /** 標誌（LK-68）；沒有、下架、不再抓取是 null */

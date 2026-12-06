@@ -40,5 +40,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/orgs/:ubn", "/donors/:id"],
+  matcher: ["/orgs/:ubn", "/donors/:id", "/politicians/:id"],
 };
