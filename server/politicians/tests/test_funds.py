@@ -22,8 +22,9 @@ def gift(declarant="王小明", recipient="財團法人賑災基金會", ubn="14
     return pf.Gift(DS.id, DS.name, declarant, election, area, "第2次賸餘", day, recipient, ubn, amount, "捐贈", occurrence)
 
 
-def politician(name, role=Politician.Role.LEGISLATOR, area="臺北市第1選舉區", in_office=True, term="11"):
-    return Politician.objects.create(name=name, role=role, area=area, term=term, party="某黨",
+def politician(name, role=Politician.Role.LEGISLATOR, area="臺北市第1選舉區", in_office=True, term="11",
+               standing=Politician.Standing.CURRENT):
+    return Politician.objects.create(name=name, role=role, area=area, term=term, party="某黨", standing=standing,
                                      source_url="https://www.ly.gov.tw/", in_office=in_office, last_seen=timezone.now())
 
 
@@ -93,6 +94,40 @@ class StoreTest(TestCase):
         stats = funds.relink()
         g = FundGift.objects.get()
         self.assertEqual((g.politician, g.organization, stats["changed"]), (real, o, 1))
+
+    def test_lk231_same_election_then_latest_row_of_same_person(self):
+        S = Politician.Standing
+        former = politician("林四", role=Politician.Role.COUNCILOR, area="臺中市", term="111", standing=S.FORMER)
+        current = politician("林四", role=Politician.Role.COUNCILOR, area="臺中市", term="115")
+        loser = politician("張落選", area="新北市第3選舉區", standing=S.CANDIDATE)  # 113 年立委落選人（第 11 屆）
+        ex = politician("陳前委", area="高雄市第2選舉區", term="10", standing=S.FORMER)
+        town = politician("鄭鎮長", role=Politician.Role.TOWNSHIP, area="苗栗縣後龍鎮", term="111", standing=S.FORMER)
+        funds.store(DS, [
+            gift(declarant="林四", election="111年臺中市議員選舉", area="臺中市"),
+            gift(declarant="張落選", area="新北市"),
+            gift(declarant="陳前委", election="109年立法委員選舉", area="高雄市"),
+            gift(declarant="鄭鎮長", election="111年苗栗縣後龍鎮鎮長選舉", area="苗栗縣"),
+        ], 1)
+        linked = {g.declarant: g.politician for g in FundGift.objects.all()}
+        self.assertEqual(linked, {"林四": current, "張落選": loser, "陳前委": ex, "鄭鎮長": town})
+        self.assertFalse(Politician.objects.filter(from_funds=True).exists())
+        self.assertNotEqual(linked["林四"], former)
+
+    def test_lk231_relink_moves_old_other_stub_to_township_roster(self):
+        stub = Politician.objects.create(name="鄭鎮長", role="other", area="苗栗縣", term="111", source_url="https://x/",
+                                         in_office=False, last_seen=timezone.now(), from_funds=True, label="參選人")
+        FundGift.objects.create(declarant="鄭鎮長", election="111年苗栗縣後龍鎮鎮長選舉", area="苗栗縣", report="1",
+                                gift_date=date(2023, 1, 1), recipient_name="某協會", amount=1000, politician=stub,
+                                dataset_id="1", fetched_at=timezone.now())
+        town = politician("鄭鎮長", role=Politician.Role.TOWNSHIP, area="苗栗縣後龍鎮", term="115")
+        self.assertEqual(funds.relink()["changed"], 1)
+        self.assertEqual(FundGift.objects.get().politician, town)
+
+    def test_lk231_same_name_two_counties_without_county_makes_stub(self):
+        politician("王同名", role=Politician.Role.TOWNSHIP, area="苗栗縣後龍鎮", term="111")
+        politician("王同名", role=Politician.Role.TOWNSHIP, area="雲林縣古坑鄉", term="111")
+        funds.store(DS, [gift(declarant="王同名", election="111年鄉(鎮、市)長選舉", area="")], 1)
+        self.assertTrue(FundGift.objects.get().politician.from_funds)
 
     def test_stub_gets_party_and_won_or_ran_from_candidate_list(self):
         class Lookup:

@@ -25,7 +25,9 @@ def with_records():
     )
 
 
-ROLE_ORDER = {Politician.Role.LEGISLATOR: 0, Politician.Role.MAYOR: 1, Politician.Role.COUNCILOR: 2, Politician.Role.OTHER: 3}
+ROLE_ORDER = {Politician.Role.LEGISLATOR: 0, Politician.Role.MAYOR: 1, Politician.Role.COUNCILOR: 2,
+              Politician.Role.TOWNSHIP: 3, Politician.Role.DISTRICT: 4, Politician.Role.OTHER: 5}
+STANDING_ORDER = {Politician.Standing.CURRENT: 0, Politician.Standing.FORMER: 1, Politician.Standing.CANDIDATE: 2}
 
 
 def _year(term: str) -> int:
@@ -36,9 +38,11 @@ def _year(term: str) -> int:
 
 def _list_key(p: Politician):
     # LK-229：在任名冊上的先（立委→縣市長→議員，各依縣市），再來不在名冊上的，最後由申報建檔的參選人（選舉年新到舊）
+    # LK-231：名冊上再分現任→前任→參選人
     if p.from_funds:
-        return (2, -_year(p.term), ROLE_ORDER.get(p.role, 9), p.area, p.name)
-    return (0 if p.in_office else 1, ROLE_ORDER.get(p.role, 9), p.area, p.name)
+        return (4, -_year(p.term), ROLE_ORDER.get(p.role, 9), p.area, p.name)
+    rank = STANDING_ORDER.get(p.standing, 2) if p.in_office else 3
+    return (rank, ROLE_ORDER.get(p.role, 9), p.area, p.name)
 
 
 @api_view(["GET"])
