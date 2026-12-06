@@ -15,12 +15,17 @@ from community.signals import org_application_approved
 from crawling import ingest
 from crawling.ingest import ensure_sources, rematch_pending, run_source
 from crawling.models import CrawlerSource, CrawlRecord, CrawlRequest
+from orgs import scoring
 from orgs.models import Organization, OrgAlias, Penalty
 
 from .test_rematch_pending import penalty
 
 RUNNER = "crawling.management.commands.run_crawl_requests.call_command"
-APPLIED = {"name": OrgApplication.SOURCE_NAME, "url": "", "checked_on": "2026-12-06"}
+# LK-222 核准新建時寫的來源：第一筆帶核對日與第一個佐證網址，其餘佐證各一筆
+APPLIED = [
+    {"name": f"{OrgApplication.SOURCE_NAME}（管理員 2026-12-06 核對）", "url": "https://example.org.tw/about"},
+    {"name": f"{OrgApplication.SOURCE_NAME}－佐證 2", "url": "https://example.org.tw/report.pdf"},
+]
 ORGSITE = {"orgsite", "orgsite_mission", "orgsite_impact", "orgsite_logo"}
 
 
@@ -32,7 +37,22 @@ def approve(org, created=True):
 
 def applied_org(ubn="12345675", name="財團法人申請測試基金會", website=""):
     return Organization.objects.create(ubn=ubn, name=name, website=website, city="臺北市",
-                                       registered_address="臺北市中正區測試路1號", source_links=[dict(APPLIED)])
+                                       registered_address="臺北市中正區測試路1號", source_links=[dict(l) for l in APPLIED])
+
+
+def _basic_source(org):
+    """scoring.levels 裡「營運中」那一項記的出處＝基本資料出處（source_links 第一個有名稱的）。"""
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get("key") == "active" and "source_name" in x:
+                return x["source_name"]
+            x = list(x.values())
+        if isinstance(x, list):
+            for v in x:
+                if (found := walk(v)) is not None:
+                    return found
+        return None
+    return walk(scoring.levels(org))
 
 
 def gov_org_item(ubn, name, city="新北市"):
@@ -169,9 +189,10 @@ class GovernmentListMergeTests(TestCase):
         org.refresh_from_db()
         self.assertEqual((org.name, org.city, org.registered_address),
                          ("財團法人申請測試基金會", "新北市", "新北市板橋區政府路1號"))
-        self.assertEqual([l["name"] for l in org.source_links],
-                         [ingest.record_source_name(self.fia), OrgApplication.SOURCE_NAME])  # 政府排前面
-        self.assertEqual(org.source_links[1], APPLIED)  # 申請那一筆原樣保留
+        gov = ingest.record_source_name(self.fia)
+        self.assertEqual(org.source_links[0]["name"], gov)  # 政府排前面
+        self.assertEqual(org.source_links[1:], APPLIED)  # 申請那幾筆原樣保留、順序不變
+        self.assertEqual(_basic_source(org), gov)  # 揭露指數的「基本資料出處」改取政府那筆
         self.assertEqual(list(org.aliases.values_list("name", "source")),
                          [("申請測試基金會", OrgAlias.Source.FORMER_NAME)])
 
@@ -180,8 +201,11 @@ class GovernmentListMergeTests(TestCase):
         for _ in range(2):
             run_source(self.fia, items=[gov_org_item(org.ubn, "財團法人申請測試基金會")])
         org.refresh_from_db()
-        self.assertEqual(len(org.source_links), 2)
+        self.assertEqual(len(org.source_links), 3)
         self.assertEqual(org.aliases.count(), 1)
+
+    def test_before_gov_sync_basic_source_is_application(self):
+        self.assertEqual(_basic_source(applied_org()), APPLIED[0]["name"])
 
     def test_same_name_adds_no_alias(self):
         org = applied_org()
@@ -219,6 +243,6 @@ class EndToEndTests(TestCase):
         self.assertEqual(Organization.objects.filter(ubn=org.ubn).count(), 1)
         org.refresh_from_db()
         self.assertEqual(org.name, "財團法人申請測試新名基金會")
-        self.assertEqual(len(org.source_links), 2)
+        self.assertEqual(len(org.source_links), 3)
         self.assertTrue(org.aliases.filter(name="財團法人申請測試基金會").exists())
         self.assertEqual(Penalty.objects.get().organization, org)  # 已對上的裁罰跟著同一個組織

@@ -98,8 +98,6 @@ export interface Filters {
 export interface SourceLink {
   name: string;
   url: string;
-  /** 「組織自行申請」那一筆（LK-222／224）：管理員核對日 YYYY-MM-DD */
-  checked_on?: string;
 }
 
 export interface Annual {

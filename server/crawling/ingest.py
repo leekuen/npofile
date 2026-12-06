@@ -538,17 +538,20 @@ def _apply_org_records(records: list[CrawlRecord], sources: dict) -> dict[str, O
     return Organization.objects.in_bulk({r.ubn for r in records}, field_name="ubn")
 
 
+def _is_self_applied(link: dict) -> bool:
+    """申請收錄核准時寫的來源（LK-222）：「組織自行申請（管理員 YYYY-MM-DD 核對）」與「組織自行申請－佐證 N」。"""
+    return (link.get("name") or "").startswith(OrgApplication.SOURCE_NAME)
+
+
 def _self_applied(links: list[dict]) -> bool:
-    return any(l.get("name") == OrgApplication.SOURCE_NAME for l in links)
+    return any(_is_self_applied(l) for l in links)
 
 
 def _merge_source_links(links: list[dict], link: dict) -> list[dict]:
-    """同名來源換成這次的；「組織自行申請」（LK-224）一律排最後：政府來源排前面，
-    揭露指數與組織頁拿第一個有名稱的當基本資料出處。"""
+    """同名來源換成這次的；申請收錄那幾筆（LK-224）一律排最後、彼此順序不變：政府來源排前面，
+    揭露指數（scoring）與組織頁拿第一個有名稱的當基本資料出處。"""
     merged = [l for l in links if l.get("name") != link["name"]] + [link]
-    return [l for l in merged if l.get("name") != OrgApplication.SOURCE_NAME] + [
-        l for l in merged if l.get("name") == OrgApplication.SOURCE_NAME
-    ]
+    return [l for l in merged if not _is_self_applied(l)] + [l for l in merged if _is_self_applied(l)]
 
 
 def _add_former_name_aliases(former: dict[int, set[str]], current: dict[int, str]) -> None:
