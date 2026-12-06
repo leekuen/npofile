@@ -346,3 +346,104 @@ class SiteUnreadableTests(TestCase):
         orgsite_targets.record_site_status("52628812", "blocked")
         Organization.objects.filter(ubn="52628812").update(website="")
         self.assertEqual(self.client.get("/api/orgs/52628812").json()["site_unreadable"], "")
+
+
+class ReadBacklogTests(TestCase):
+    """LK-218：積壓的報告（沒數字的組織先、新年度先）、讀過沒讀出數字的不再讀、下載網址記 file_url、執行紀錄統計。"""
+
+    def setUp(self):
+        self.y = period.since_roc_year() + 3
+        self.a = Organization.objects.create(ubn="11111111", name="甲", website="https://a.example.org/")
+        self.b = Organization.objects.create(ubn="22222222", name="乙", website="https://b.example.org/")
+        FinancialYear.objects.create(organization=self.a, year=self.y - 2, total_revenue=1)  # 甲已有數字
+
+    def add(self, org, year, n, kind="financial", **kw):
+        return OrgDocument.objects.create(organization=org, year=year, kind=kind, title=f"{year}年度財務報告",
+                                          url=kw.pop("url", f"https://x.example.org/{n}.pdf"), **kw)
+
+    def test_order_no_numbers_first_then_newest_year(self):
+        self.add(self.a, self.y, "a1")
+        self.add(self.b, self.y - 1, "b1")
+        self.add(self.b, self.y, "b2")
+        got = [(ubn, d.year) for ubn, d in orgsite_targets.backlog(set(), set())]
+        self.assertEqual(got, [("22222222", self.y), ("22222222", self.y - 1), ("11111111", self.y)])
+
+    def test_skips_web_pages_work_old_years_and_only(self):
+        self.add(self.b, self.y, "w", url="https://b.example.org/report/2025")  # 網頁報告，沒有檔
+        self.add(self.b, self.y - 1, "dl", url="https://b.example.org/download/9",
+                 file_url="https://b.example.org/download/9")  # 確認過是 PDF 的下載網址
+        self.add(self.b, self.y - 2, "wk", kind="work")
+        self.add(self.b, period.since_roc_year() - 1, "old")
+        got = [(d.year, d.read_url) for _, d in orgsite_targets.backlog(set(), set())]
+        self.assertEqual(got, [(self.y - 1, "https://b.example.org/download/9")])
+        self.add(self.a, self.y, "a1")
+        self.assertEqual([u for u, _ in orgsite_targets.backlog(set(), set(), only=["11111111"])], ["11111111"])
+
+    def test_empty_doc_dropped_before_pick_seen_after(self):
+        self.add(self.b, self.y, "fin")
+        self.add(self.b, self.y, "ann", kind="annual")
+        self.add(self.b, self.y - 1, "fin2")
+        self.add(self.b, self.y - 1, "ann2", kind="annual")
+        fin_url, fin2 = "https://x.example.org/fin.pdf", "https://x.example.org/fin2.pdf"
+        got = [d.url for _, d in orgsite_targets.backlog({fin_url, fin2}, {fin_url})]
+        # 今年的財報沒讀出數字 → 改讀年報；去年的財報讀出過 → 那年不再讀
+        self.assertEqual(got, ["https://x.example.org/ann.pdf"])
+
+    def test_record_read_and_seen(self):
+        source = CrawlerSource.objects.get(key="orgsite")
+        orgsite_targets.record_read("22222222", "https://x.example.org/e.pdf", "empty")
+        orgsite_targets.record_read("22222222", "https://x.example.org/e.pdf", "empty")
+        self.assertEqual(orgsite_targets.empty_docs(), {"https://x.example.org/e.pdf"})
+        self.assertIn("https://x.example.org/e.pdf", orgsite_targets.seen_docs(source))
+
+    @override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="")
+    def test_options_without_extractor_has_empty_backlog(self):
+        self.add(self.b, self.y, "b1")
+        opts = orgsite_targets.options(CrawlerSource.objects.get(key="orgsite"))
+        self.assertEqual(opts["backlog"], [])
+        self.assertIs(opts["on_read"], orgsite_targets.record_read)
+        self.assertEqual(opts["read_stats"]["read"], 0)
+
+    def test_run_note_with_stats(self):
+        note = orgsite_targets.skipped_note({"skipped_docs": [0], "read_stats": {
+            "read": 12, "found": 9, "empty": 2, "error": 1, "download_failed": 3}})
+        self.assertEqual(note, "讀報告數字 12 份：讀出 9、沒讀出數字 2、讀取失敗 1、下載失敗 3")
+        self.assertEqual(orgsite_targets.skipped_note({"skipped_docs": [0], "read_stats": {"read": 0}}), "")
+
+    def test_document_file_url_saved_and_kept(self):
+        source = CrawlerSource.objects.get(key="orgsite")
+        url = "https://b.example.org/UploadURL.aspx?uid=9"
+        item = Item("document", "22222222", {"year": self.y, "doc_kind": "financial", "title": "財務報表", "url": url,
+                                             "found_on": "https://b.example.org/", "file_url": url},
+                    source_url="https://b.example.org/", external_id="dl9")
+        run_source(source, items=[item])
+        self.assertEqual(OrgDocument.objects.get(url=url).file_url, url)
+        again = Item("document", "22222222", {"year": self.y, "doc_kind": "financial", "title": "財務報表 ", "url": url,
+                                              "found_on": "https://b.example.org/"},
+                     source_url="https://b.example.org/", external_id="dl9")
+        run_source(source, items=[again])
+        self.assertEqual(OrgDocument.objects.get(url=url).file_url, url)  # 這次沒找到檔不清掉
+        body = self.client.get("/api/orgs/22222222").json()
+        self.assertNotIn("file_url", body["documents"][0])  # 前台不多出欄位
+
+    def test_crawl_reads_backlog_and_records_empty(self):
+        """從頭到尾：積壓的報告讀過沒讀出數字 → 記下來、執行紀錄寫統計；下次不再排進積壓清單。"""
+        self.add(self.b, self.y, "e")
+        source = CrawlerSource.objects.get(key="orgsite")
+
+        class Client:
+            def get(self, url, **kw):
+                from types import SimpleNamespace
+                return SimpleNamespace(content=b"%PDF-1 x", headers={}, url=url, text="")
+
+            def close(self):
+                pass
+
+        def ex(pdf, year, title):
+            return None
+        with mock.patch.object(orgsite_targets, "extractor", return_value=ex), \
+                mock.patch.object(orgsite_targets, "targets", return_value=iter(())):
+            run = run_source(source, client=Client())
+        self.assertIn("沒讀出數字 1", run.note)
+        self.assertEqual(orgsite_targets.empty_docs(), {"https://x.example.org/e.pdf"})
+        self.assertEqual(orgsite_targets.backlog(orgsite_targets.seen_docs(source), orgsite_targets.empty_docs()), [])

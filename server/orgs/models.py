@@ -566,6 +566,9 @@ class OrgDocument(models.Model):
     source_name = models.CharField("來源名稱", max_length=100, blank=True)
     # 財報與工作報告的合訂本（LK-122）：種類是財務報告，揭露層級的「年報或工作／成果報告」也算它
     also_report = models.BooleanField("也是年報／工作報告（合訂本）", default=False)
+    # 讀數字用的檔案網址（LK-218）：網址不是 .pdf 結尾、但確認過是 PDF 的下載網址（＝檔案網址），
+    # 或網頁形式的報告頁裡找到的 PDF。空白＝照檔案網址判斷（.pdf／雲端檔案才讀）
+    file_url = HttpURLField("讀數字用的檔案網址", max_length=1000, blank=True)
     created_at = models.DateTimeField("收錄時間", auto_now_add=True)
 
     class Meta:

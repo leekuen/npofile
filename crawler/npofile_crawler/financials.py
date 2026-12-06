@@ -120,6 +120,21 @@ def clean(raw: dict, hint_year: int) -> dict | None:
     }
 
 
+# 讀一份報告的結果（LK-218）：讀過卻沒讀出數字（EMPTY）的檔記下來不再讀；
+# 讀取出錯（ERROR：逾時、API／CLI 錯誤、回答讀不懂）與名額用完（QUOTA）下次再試
+OK, EMPTY, ERROR, QUOTA = "ok", "empty", "error", "quota"
+
+
+def outcome(extractor, data) -> str:
+    """extractor 回傳之後的結果；沒有 last_outcome 的（測試用的假 extractor）有數字算 OK、沒有算 EMPTY。"""
+    got = getattr(extractor, "last_outcome", "")
+    return got or (OK if data else EMPTY)
+
+
+def exhausted(extractor) -> bool:
+    return bool(getattr(extractor, "exhausted", False))
+
+
 class ClaudeExtractor:
     """extractor(pdf_bytes, 年度, 標題) → dict | None。讀不到、被拒絕、API 出錯都回 None，不中斷爬蟲。"""
 
@@ -132,11 +147,18 @@ class ClaudeExtractor:
         self.model = model
         self.max_calls = max_calls  # 一次爬取最多讀幾份（LK-160：照用量付費，夜間爬取不會一次讀幾百份）
         self.calls = 0
+        self.last_outcome = ""  # 上一次的結果（LK-218）：見 OUTCOMES
+
+    @property
+    def exhausted(self) -> bool:
+        return self.max_calls is not None and self.calls >= self.max_calls
 
     def __call__(self, pdf: bytes, year: int, title: str) -> dict | None:
-        if self.max_calls is not None and self.calls >= self.max_calls:
+        if self.exhausted:
+            self.last_outcome = QUOTA
             return None  # 這次的份量用完了；沒讀的下次再讀
         self.calls += 1
+        self.last_outcome = ERROR
         try:
             response = self.client.beta.messages.create(
                 model=self.model,
@@ -167,6 +189,7 @@ class ClaudeExtractor:
         except ValueError:
             return None
         result = clean(raw, year)
+        self.last_outcome = OK if result is not None else EMPTY
         if result is not None:
             result["model"] = response.model
         return result
@@ -212,6 +235,11 @@ class ClaudeCodeExtractor:
         self.max_calls = max_calls  # 一次爬取最多讀幾份：訂閱額度有上限，讀太多會卡住你自己用 Claude
         self.run = run or subprocess.run
         self.calls = 0
+        self.last_outcome = ""  # 上一次的結果（LK-218）：見 OUTCOMES
+
+    @property
+    def exhausted(self) -> bool:
+        return self.max_calls is not None and self.calls >= self.max_calls
 
     def args(self) -> list[str]:
         return [
@@ -226,9 +254,11 @@ class ClaudeCodeExtractor:
         ]
 
     def __call__(self, pdf: bytes, year: int, title: str) -> dict | None:
-        if self.max_calls is not None and self.calls >= self.max_calls:
+        if self.exhausted:
+            self.last_outcome = QUOTA
             return None  # 這次的份量用完了；沒讀的下次再讀
         self.calls += 1
+        self.last_outcome = ERROR
         with tempfile.TemporaryDirectory(prefix="npofile-report-") as folder:
             (Path(folder) / "report.pdf").write_bytes(pdf)
             try:
@@ -254,6 +284,7 @@ class ClaudeCodeExtractor:
             except ValueError:
                 return None
         result = clean(raw, year)
+        self.last_outcome = OK if result is not None else EMPTY
         if result is not None:
             result["model"] = self.model
         return result

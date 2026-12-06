@@ -237,9 +237,11 @@ SOURCES = {
                "每月另外排程在離峰時段跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是頁數（抽樣用，沒讀完的月份下次照樣重抓）",
                options=("orgs", "have", "listed"), known_orgs_only=True, own_schedule=True),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
-               "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 ANTHROPIC_API_KEY 才會讀出報告裡的數字（照用量付費，每次最多讀 FINANCIAL_EXTRACT_MAX_PER_RUN 份），讀出的數字一律先待審核"
-               "（會產生 API 費用）。「每次最多抓幾筆」算的是組織數",
-               data_name=orgsite.SOURCE_NAME, options=("since_roc", "targets", "extractor", "seen_docs", "skipped_docs", "site_status")),
+               "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 ANTHROPIC_API_KEY（或 CLAUDE_CODE_OAUTH_TOKEN）才會讀出報告裡的數字，"
+               "每次最多讀 FINANCIAL_EXTRACT_MAX_PER_RUN 份（預設 50），先讀之前收到還沒讀的報告、沒有任何財務數字的組織優先；"
+               "讀過沒讀出數字的檔不再讀（LK-218）。讀出的數字自動對帳後直接上架（LK-61）。「每次最多抓幾筆」算的是組織數",
+               data_name=orgsite.SOURCE_NAME, options=("since_roc", "targets", "extractor", "seen_docs", "skipped_docs", "site_status",
+                                                      "backlog", "on_read", "read_stats", "empty_docs")),
         Source("orgsite_mission", "組織官網（成立宗旨與一句話介紹）", "", False, mission.fetch,
                "組織自己官網「關於我們／宗旨／緣起」頁上的成立宗旨；只找教育部名冊沒有宗旨、管理員也沒改過的組織。"
                "設了 ANTHROPIC_API_KEY 才請 Claude 濃縮成 40 字內的一句話介紹（會產生 API 費用），沒設就取原文第一句；"

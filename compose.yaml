@@ -51,7 +51,7 @@ x-ai-env: &ai-env
   # CLAUDE_CODE_OAUTH_TOKEN 只留給還沒換金鑰的過渡期，換好就從 .env 拿掉（兩個都有時 Claude Code 用 API 金鑰）
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
-  FINANCIAL_EXTRACT_MAX_PER_RUN: ${FINANCIAL_EXTRACT_MAX_PER_RUN:-10}
+  FINANCIAL_EXTRACT_MAX_PER_RUN: ${FINANCIAL_EXTRACT_MAX_PER_RUN:-50}
 
 # 異地備份（LK-161）：只給 scheduler（備份在那裡跑）。R2 金鑰與加密密碼都在 .env，沒設就只留本機備份。
 # 每晚 02:00 備份完用 rclone crypt 邊讀邊加密上傳（不在主機另存加密檔），結果寫進後台「爬蟲執行紀錄」來源「資料庫備份」。
