@@ -58,6 +58,13 @@ class Politician(models.Model):
         return f"{self.title} {self.name}"
 
     @property
+    def election_year(self) -> str:
+        """選舉的民國年：地方選舉的 term 就是年份；立委 term 是屆別，第 n 屆在民國 4n+69 年選（第 11 屆＝113 年，LK-244）。"""
+        if self.role == self.Role.LEGISLATOR and self.term.isdigit() and int(self.term) < 50:
+            return str(4 * int(self.term) + 69)
+        return self.term
+
+    @property
     def title(self) -> str:
         """前台用的稱呼：「立委」「臺北市長」「新竹縣長」「臺中市議員」「竹北市長」「烏來區長」；
         LK-231：前任加「前」（「前立委」「前臺中市議員」），沒當選的加「參選人」（「臺中市議員參選人」）。
@@ -84,8 +91,8 @@ class Politician(models.Model):
         if self.standing == self.Standing.FORMER:
             return f"前{base}"
         if self.standing == self.Standing.CANDIDATE:
-            # LK-242：地方選舉的參選人有 115、111 兩屆，帶年份分得出是哪一次（「115年臺中市議員參選人」）；立委的屆別不是年份，不帶
-            return f"{base}參選人" if self.role == self.Role.LEGISLATOR else f"{self.term}年{base}參選人"
+            # 參選人帶選舉年份分得出是哪一次（LK-242「115年臺中市議員參選人」；LK-244 立委也帶：「113年立委參選人」）
+            return f"{self.election_year}年{base}參選人"
         return base
 
 
