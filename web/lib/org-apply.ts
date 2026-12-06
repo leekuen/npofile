@@ -2,8 +2,8 @@
 // 「不收錄」的類別跟 server/crawling/out_of_scope.py（LK-64）的 category() 同一套：那邊加減類別，這裡跟著改（測試會擋）。
 // 「要準備什麼」跟 LK-221 申請表（community.models.OrgApplication）欄位一一對應：表單加減欄位，這裡跟著改。
 
-/** 申請表網址；LK-221 表單上線前是 null，須知頁就不放按鈕 */
-export const APPLY_FORM_HREF: string | null = null;
+/** 申請表網址（LK-221）；設成 null 時須知頁不放按鈕 */
+export const APPLY_FORM_HREF: string | null = "/orgs/apply/new";
 
 export interface NotIncluded {
   /** 類別名稱（前四項以外的要跟 out_of_scope.py 的類別對得上） */
