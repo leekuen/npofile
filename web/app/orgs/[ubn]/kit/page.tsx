@@ -11,7 +11,8 @@ import { CHECK_GUIDE, CORRECTION_SOURCES, LEVEL_SUMMARY } from "@/lib/level-guid
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import type { OrgDetail } from "@/lib/types";
 
-export const metadata: Metadata = { title: "組織工具包" };
+// LK-250：每家工具包內容幾乎一樣，Google 判成重複頁 → 不給收錄，連結照追（搜尋的人該落在組織頁）
+export const metadata: Metadata = { title: "組織工具包", robots: { index: false, follow: true } };
 
 export default function KitPage({ params }: PageProps<"/orgs/[ubn]/kit">) {
   return (
