@@ -176,6 +176,8 @@ class ApiTest(TestCase):
         listing = self.client.get("/api/politicians").json()["results"]
         self.assertEqual({(r["name"], r["fund_count"], r["news_count"]) for r in listing},
                          {("王小明", 2, 0), ("陳落選", 1, 0)})
+        # LK-253：賸餘捐出總額＝沒下架的賸餘捐贈加總
+        self.assertEqual({r["name"]: r["fund_total"] for r in listing}, {"王小明": 103000, "陳落選": 100000})
         data = self.client.get(f"/api/politicians/{self.wang.pk}").json()
         self.assertEqual(data["news_gifts"], [])
         rows = data["fund_gifts"]

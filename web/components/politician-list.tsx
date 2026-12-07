@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { formatNumber } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 import { inPartyGroup, type PartyGroup, partyGroups } from "@/lib/party";
 import { readRound, roundOf } from "@/lib/rounds";
 import { ApiUnavailableError, listPoliticianOrgs, listPoliticians } from "@/lib/server-api";
@@ -76,9 +76,32 @@ export async function PoliticianSearchForm({ searchParams }: { searchParams: Pro
   );
 }
 
-/** 一列：名字（連政治人物頁）、稱呼、政黨標籤（LK-230）、各來源筆數（0 筆不寫）。不寫金額、不排名次 */
+/** 收錄範圍（LK-253）：列表最前面反黃說明只收哪兩種紀錄、對外宣布的捐款（例：捐一個月薪水）不收 */
+export function PoliticianScopeNote() {
+  return (
+    <aside aria-label="收錄範圍" className="rounded-lg border-l-4 border-yellow-500 bg-yellow-100 p-4 text-ink-950 sm:p-5">
+      <p className="font-bold">這裡只收錄兩種有公開出處、對得到受贈單位與金額的紀錄：</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm font-semibold">
+        <li>
+          <mark className="bg-yellow-300 px-0.5 text-ink-950">政治獻金賸餘捐贈</mark>
+          ：選後用剩的政治獻金捐給公益團體，向監察院申報的紀錄（每月從政府資料開放平臺同步）
+        </li>
+        <li>新聞報導提到、以公職或參選人身分捐給本站組織的款項</li>
+      </ul>
+      <p className="mt-3 text-sm font-semibold">
+        <mark className="bg-yellow-300 px-0.5 text-ink-950">沒有收錄：</mark>
+        政治人物自己對外說明的捐款，例如「捐出一個月薪水」：這類說法沒有受贈單位與金額的公開紀錄，沒辦法完整對應。列表上沒有的人，不代表沒捐過。
+      </p>
+    </aside>
+  );
+}
+
+/** 一列：名字（連政治人物頁）、稱呼、政黨標籤（LK-230）、各來源（0 筆不寫）。LK-253 起政治獻金寫賸餘捐出總額；不排名次 */
 function Row({ p }: { p: PoliticianListRow }) {
-  const counts = [p.fund_count > 0 && `政治獻金 ${formatNumber(p.fund_count)} 筆`, p.news_count > 0 && `新聞 ${formatNumber(p.news_count)} 筆`].filter(Boolean);
+  const counts = [
+    p.fund_count > 0 && `政治獻金賸餘捐出 ${formatMoney(p.fund_total)}（${formatNumber(p.fund_count)} 筆）`,
+    p.news_count > 0 && `新聞 ${formatNumber(p.news_count)} 筆`,
+  ].filter(Boolean);
   return (
     <li className="py-3 first:pt-0 last:pb-0 md:flex md:items-baseline md:justify-between md:gap-4">
       <p className="min-w-0">

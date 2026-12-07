@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.http import Http404
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -50,7 +50,7 @@ def _list_key(p: Politician):
 @api_view(["GET"])
 def politician_list(request):
     """有捐款紀錄的政治人物（LK-227；LK-226 加 fund_count）。LK-229：`?q=` 依名字篩（包含），
-    `?name=` 完整姓名相符（組織搜尋結果頁用）。不給金額、不排名次。"""
+    `?name=` 完整姓名相符（組織搜尋結果頁用）。不排名次；LK-253 起附政治獻金賸餘捐出總額 fund_total。"""
     rows = with_records()
     name = unicodedata.normalize("NFKC", request.GET.get("name", "")).strip()
     q = unicodedata.normalize("NFKC", request.GET.get("q", "")).strip()
@@ -58,8 +58,12 @@ def politician_list(request):
         rows = rows.filter(name=name)
     elif q:
         rows = rows.filter(name__icontains=q[:50])
-    rows = sorted(rows, key=_list_key)
-    return Response({"results": [{**services.public(p), "news_count": p.news_count, "fund_count": p.fund_count}
+    # LK-253：政治獻金賸餘捐出的總金額（只算沒下架的）。用子查詢，避免跟新聞筆數的 join 相乘
+    totals = (funds.visible().filter(politician=OuterRef("pk")).order_by().values("politician")
+              .annotate(t=Sum("amount")).values("t"))
+    rows = sorted(rows.annotate(fund_total=Subquery(totals)), key=_list_key)
+    return Response({"results": [{**services.public(p), "news_count": p.news_count, "fund_count": p.fund_count,
+                                  "fund_total": p.fund_total or 0}
                                  for p in rows]})
 
 
