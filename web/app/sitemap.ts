@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 
 import { getPressIndex, getSitemapDonors, getSitemapOrgs, getSitemapPoliticians, getTaxonomy, getTopics } from "@/lib/server-api";
+import { GUIDES, guidePath } from "@/lib/guides";
 import { absoluteUrl } from "@/lib/site";
 import { topicPath } from "@/lib/topics";
 
@@ -41,6 +42,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...STATIC_PAGES.map((path) => ({ url: absoluteUrl(path) })),
     { url: absoluteUrl("/cite") }, // LK-180
+    // LK-251：捐款指南（內容在程式碼裡，lastModified 用最後檢查日期）
+    { url: absoluteUrl("/guides") },
+    ...GUIDES.map((g) => ({ url: absoluteUrl(guidePath(g.slug)), lastModified: g.checked })),
     // LK-189：新聞室與已發布的新聞稿（草稿後端就不給）
     { url: absoluteUrl("/press"), ...(press?.releases[0] ? { lastModified: press.releases[0].published_at } : {}) },
     ...(press?.releases ?? []).map((r) => ({ url: absoluteUrl(`/press/${r.slug}`), lastModified: r.updated_at })),

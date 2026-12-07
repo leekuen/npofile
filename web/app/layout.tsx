@@ -27,6 +27,7 @@ const FOOTER_GROUPS = [
       { href: "/diamond", label: "鑽石級組織" },
       { href: "/donors", label: "捐款企業" },
       { href: "/rankings", label: "年度募款排行" },
+      { href: "/guides", label: "捐款指南" },
     ],
   },
   {

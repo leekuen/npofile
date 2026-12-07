@@ -280,3 +280,51 @@ export function pressArticleJsonLd(
     ],
   };
 }
+
+/** 捐款指南列表（LK-251）：CollectionPage＋麵包屑＋各篇清單 */
+export function guidesIndexJsonLd(
+  pageUrl: string,
+  opts: { name: string; description: string; guides: { title: string; path: string }[] },
+): Record<string, unknown> {
+  const page = webPageLd(pageUrl, { name: opts.name, description: opts.description, type: "CollectionPage" });
+  page.mainEntity = {
+    "@type": "ItemList",
+    name: opts.name,
+    numberOfItems: opts.guides.length,
+    itemListElement: opts.guides.map((g, i) => ({ "@type": "ListItem", position: i + 1, name: g.title, url: abs(g.path) })),
+  };
+  return { "@context": "https://schema.org", "@graph": [page, breadcrumbLd(pageUrl, [{ name: opts.name, path: "/guides" }])] };
+}
+
+/** 單篇捐款指南（LK-251）：Article＋麵包屑（首頁 › 捐款指南 › 這一篇）＋頁面上那份常見問題 */
+export function guideArticleJsonLd(
+  pageUrl: string,
+  g: { title: string; description: string; path: string; published: string; checked: string; faq: { q: string; a: string }[]; citations: string[] },
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "@id": `${pageUrl}#article`,
+        url: pageUrl,
+        mainEntityOfPage: pageUrl,
+        headline: g.title,
+        description: g.description,
+        datePublished: g.published,
+        dateModified: g.checked,
+        inLanguage: "zh-Hant-TW",
+        image: [abs("/brand/og-default.png")],
+        author: { "@id": PUBLISHER_ID },
+        publisher: { "@id": PUBLISHER_ID },
+        isPartOf: { "@id": WEBSITE_ID },
+        citation: g.citations,
+      },
+      breadcrumbLd(pageUrl, [
+        { name: "捐款指南", path: "/guides" },
+        { name: g.title, path: g.path },
+      ]),
+      ...(g.faq.length > 0 ? [faqNode(pageUrl, g.faq)] : []),
+    ],
+  };
+}

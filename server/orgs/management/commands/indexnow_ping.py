@@ -10,6 +10,7 @@ IndexNow 是 Bing、Yandex、Naver、Seznam 等共用的「網址有更新」通
   python manage.py indexnow_ping              # 最近 26 小時有更新、有資料的組織頁（每天排程跑）
   python manage.py indexnow_ping --all        # 所有有資料的組織頁＋固定頁面＋捐款企業頁（第一次、或改版後）
   python manage.py indexnow_ping --dry-run    # 只印要送幾個網址，不送
+  python manage.py indexnow_ping --path /guides --path /guides/xxx   # 只送指定的網址（新頁面上線後送一次）
 """
 
 import json
@@ -28,7 +29,16 @@ from press.models import PressRelease
 
 ENDPOINT = "https://api.indexnow.org/indexnow"
 BATCH = 10_000  # IndexNow 一次最多 1 萬個網址
-STATIC_PAGES = ["/", "/about", "/penalty-levels", "/diamond", "/donors", "/for-orgs", "/press"]
+# LK-251：捐款指南，內容在前台程式碼裡（web/lib/guides.ts），新增或改名文章時這裡一起改
+GUIDE_PAGES = [
+    "/guides",
+    "/guides/check-before-donating",
+    "/guides/fundraising-permit",
+    "/guides/read-financial-reports",
+    "/guides/donation-tax-deduction",
+    "/guides/foundation-vs-association",
+]
+STATIC_PAGES = ["/", "/about", "/penalty-levels", "/diamond", "/donors", "/for-orgs", "/press", *GUIDE_PAGES]
 
 
 def collect_paths(full: bool, hours: int) -> list[str]:
@@ -56,6 +66,7 @@ class Command(BaseCommand):
         parser.add_argument("--all", action="store_true", help="送全部有資料的頁面，不只最近更新的")
         parser.add_argument("--hours", type=int, default=26, help="最近幾小時內更新的才送（預設 26，跟每天排程重疊一點）")
         parser.add_argument("--dry-run", action="store_true", help="只印網址數，不送")
+        parser.add_argument("--path", action="append", default=[], help="只送這些站內路徑（可重複，例 --path /guides）")
 
     def handle(self, *args, **opts):
         site = settings.SITE_URL.rstrip("/")
@@ -64,7 +75,7 @@ class Command(BaseCommand):
         if not key or host in ("localhost", "127.0.0.1") or not site.startswith("https://"):
             self.stdout.write(f"略過：SITE_URL={site} 不是正式網址或沒有金鑰")
             return
-        paths = collect_paths(opts["all"], opts["hours"])
+        paths = [p if p.startswith("/") else f"/{p}" for p in opts["path"]] or collect_paths(opts["all"], opts["hours"])
         self.stdout.write(f"要通知 {len(paths)} 個網址（{site}）")
         if opts["dry_run"] or not paths:
             return

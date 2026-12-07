@@ -212,6 +212,13 @@ async function AboutBody() {
           所以組織實際收到的捐款，通常比「公開募款」多。想看全部，請看組織頁「財務」分頁裡財報的
           <strong className="font-semibold">捐款收入</strong>。也因此，沒有公開募款紀錄不代表沒有人捐款；用這個數字比較組織規模時也要小心。
         </p>
+        <p>
+          勸募許可、財報、捐款抵稅的法規怎麼寫，見
+          <TextLink href="/guides" className="ml-1">
+            捐款指南
+          </TextLink>
+          。
+        </p>
       </Section>
 
       <Section id="period" title="收哪些期間">
