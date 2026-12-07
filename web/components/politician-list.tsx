@@ -89,8 +89,31 @@ export function PoliticianScopeLead() {
   );
 }
 
-/** 一列：名字（連政治人物頁）、稱呼、政黨標籤（LK-230）、各來源（0 筆不寫）。LK-253：政治獻金寫賸餘捐出總額（列表依它排序，金額加粗） */
-function Row({ p }: { p: PoliticianListRow }) {
+/** 同一個人（LK-253）：同名、政黨不衝突的幾筆紀錄（例：同一人當過議員又參選立委）合成一列；金額、筆數加總 */
+type Person = PoliticianListRow & { entries: PoliticianListRow[] };
+
+/** 同名但兩邊都填了政黨、而且不同，當成不同人（例：不同黨的同名政治人物）；其中一邊沒填政黨就併 */
+function mergePeople(rows: PoliticianListRow[]): Person[] {
+  const people: Person[] = [];
+  for (const r of rows) {
+    const same = people.find((p) => p.name === r.name && (!p.party || !r.party || p.party === r.party));
+    if (!same) {
+      people.push({ ...r, entries: [r] });
+      continue;
+    }
+    same.entries.push(r);
+    same.party ||= r.party;
+    same.fund_total += r.fund_total;
+    same.fund_count += r.fund_count;
+    same.news_count += r.news_count;
+  }
+  // 依合併後的賸餘捐出總額多到少；同額照後端順序（sort 是穩定排序）
+  return people.sort((x, y) => y.fund_total - x.fund_total);
+}
+
+/** 一列：名字（連金額最多那筆的政治人物頁）、政黨標籤（LK-230）、各來源（0 筆不寫）。
+ *  LK-253：政治獻金寫賸餘捐出總額（列表依它排序，金額加粗）；同一人有幾筆紀錄時，每個身分各連到自己的頁面 */
+function Row({ p }: { p: Person }) {
   const parts = [
     p.fund_count > 0 && (
       <span key="fund">
@@ -99,15 +122,28 @@ function Row({ p }: { p: PoliticianListRow }) {
     ),
     p.news_count > 0 && <span key="news">新聞 {formatNumber(p.news_count)} 筆</span>,
   ].filter(Boolean);
+  const many = p.entries.length > 1;
   return (
     <li className="py-3 first:pt-0 last:pb-0 md:flex md:items-baseline md:justify-between md:gap-4">
-      <p className="min-w-0">
-        <Link href={`/politicians/${p.id}`} className="font-semibold text-brand-800 underline-offset-2 hover:text-brand-950 hover:underline">
-          {p.name}
-        </Link>
-        {p.title && <span className="ml-2 text-sm text-ink-700">{p.title}</span>}
-        <PartyTag party={p.party} className="ml-2" />
-      </p>
+      <div className="min-w-0">
+        <p>
+          <Link href={`/politicians/${p.id}`} className="font-semibold text-brand-800 underline-offset-2 hover:text-brand-950 hover:underline">
+            {p.name}
+          </Link>
+          {!many && p.title && <span className="ml-2 text-sm text-ink-700">{p.title}</span>}
+          <PartyTag party={p.party} className="ml-2" />
+        </p>
+        {many && (
+          <p className="mt-0.5 text-sm text-ink-700">
+            {p.entries.map((e, i) => (
+              <span key={e.id}>
+                {i > 0 && <span className="text-ink-400">、</span>}
+                <TextLink href={`/politicians/${e.id}`}>{e.title || "政治獻金紀錄"}</TextLink>
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
       <p className="mt-0.5 shrink-0 text-sm text-ink-600 tabular-nums md:mt-0">
         {parts.map((x, i) => (
           <span key={i}>
@@ -120,13 +156,13 @@ function Row({ p }: { p: PoliticianListRow }) {
   );
 }
 
-/** 政治人物列表（LK-229）：只列有公開捐款紀錄的人，排序照後端（在任名冊在前、由申報建檔的參選人在後） */
+/** 政治人物列表（LK-229）：只列有公開捐款紀錄的人；LK-253 起同一人合成一列、依賸餘捐出總額多到少 */
 export async function PoliticianList({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const q = readQ(sp);
-  let rows: PoliticianListRow[];
+  let rows: Person[];
   try {
-    rows = await listPoliticians({ q });
+    rows = mergePeople(await listPoliticians({ q }));
   } catch (e) {
     if (e instanceof ApiUnavailableError) {
       return <ErrorBox title="目前讀不到政治人物資料">資料服務暫時沒有回應，請稍後重新整理。</ErrorBox>;
@@ -143,7 +179,7 @@ export async function PoliticianList({ searchParams }: { searchParams: Promise<S
     );
   }
   // LK-233：有哪幾個政黨按鈕看全部名單（名字篩選後人少，也不會全被併進「其他」）；按鈕上的人數算名字篩選後的
-  const all = q ? await listPoliticians({}).catch(() => rows) : rows;
+  const all = q ? await listPoliticians({}).then(mergePeople).catch(() => rows) : rows;
   const groups = partyGroups(all.map((p) => p.party));
   const asked = readParty(sp);
   const party = groups.some((g) => g.key === asked) ? asked : "";
