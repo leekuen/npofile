@@ -76,23 +76,16 @@ export async function PoliticianSearchForm({ searchParams }: { searchParams: Pro
   );
 }
 
-/** 收錄範圍（LK-253）：列表最前面反黃說明只收哪兩種紀錄、對外宣布的捐款（例：捐一個月薪水）不收 */
-export function PoliticianScopeNote() {
+const hl = "box-decoration-clone rounded-sm bg-yellow-300 px-1 font-bold text-ink-950";
+
+/** 色帶導言＋收錄範圍（LK-253）：只收哪兩種紀錄、對外宣布的捐款（例：捐一個月薪水）不收；重點反黃 */
+export function PoliticianScopeLead() {
   return (
-    <aside aria-label="收錄範圍" className="rounded-lg border-l-4 border-yellow-500 bg-yellow-100 p-4 text-ink-950 sm:p-5">
-      <p className="font-bold">這裡只收錄兩種有公開出處、對得到受贈單位與金額的紀錄：</p>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm font-semibold">
-        <li>
-          <mark className="bg-yellow-300 px-0.5 text-ink-950">政治獻金賸餘捐贈</mark>
-          ：選後用剩的政治獻金捐給公益團體，向監察院申報的紀錄（每月從政府資料開放平臺同步）
-        </li>
-        <li>新聞報導提到、以公職或參選人身分捐給本站組織的款項</li>
-      </ul>
-      <p className="mt-3 text-sm font-semibold">
-        <mark className="bg-yellow-300 px-0.5 text-ink-950">沒有收錄：</mark>
-        政治人物自己對外說明的捐款，例如「捐出一個月薪水」：這類說法沒有受贈單位與金額的公開紀錄，沒辦法完整對應。列表上沒有的人，不代表沒捐過。
-      </p>
-    </aside>
+    <>
+      只收錄兩種有公開出處的紀錄：<mark className={hl}>選後用剩的政治獻金捐給公益團體、向監察院申報的金額</mark>，以及
+      <mark className={hl}>新聞報導到的捐款</mark>。<mark className={hl}>政治人物自己對外說明的捐款（例如捐出一個月薪水）沒有收錄</mark>
+      ，因為沒有受贈單位與金額的公開紀錄，沒辦法完整對應；列表上沒有的人，不代表沒捐過。
+    </>
   );
 }
 
