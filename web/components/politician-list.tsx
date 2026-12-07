@@ -76,24 +76,28 @@ export async function PoliticianSearchForm({ searchParams }: { searchParams: Pro
   );
 }
 
-const hl = "box-decoration-clone rounded-sm bg-yellow-300 px-1 font-bold text-ink-950";
-
-/** 色帶導言＋收錄範圍（LK-253）：只收哪兩種紀錄、對外宣布的捐款（例：捐一個月薪水）不收；重點反黃 */
+/** 色帶導言＋收錄範圍（LK-253）：先講收什麼（一般字），只把「對外說明的捐款不收」反黃——全段只有這一個重點 */
 export function PoliticianScopeLead() {
   return (
     <>
-      只收錄兩種有公開出處的紀錄：<mark className={hl}>選後用剩的政治獻金捐給公益團體、向監察院申報的金額</mark>，以及
-      <mark className={hl}>新聞報導到的捐款</mark>。<mark className={hl}>政治人物自己對外說明的捐款（例如捐出一個月薪水）沒有收錄</mark>
-      ，因為沒有受贈單位與金額的公開紀錄，沒辦法完整對應；列表上沒有的人，不代表沒捐過。
+      收錄選後用剩的政治獻金捐給公益團體、向監察院申報的紀錄，以及新聞報導到的捐款。
+      <mark className="box-decoration-clone rounded-sm bg-yellow-300 px-1 font-bold text-ink-950">
+        政治人物對外說的捐款（例如捐出一個月薪水）不收錄
+      </mark>
+      ，因為對不到受贈單位與金額；列表上沒有的人，不代表沒捐過。
     </>
   );
 }
 
-/** 一列：名字（連政治人物頁）、稱呼、政黨標籤（LK-230）、各來源（0 筆不寫）。LK-253 起政治獻金寫賸餘捐出總額；不排名次 */
+/** 一列：名字（連政治人物頁）、稱呼、政黨標籤（LK-230）、各來源（0 筆不寫）。LK-253：政治獻金寫賸餘捐出總額（列表依它排序，金額加粗） */
 function Row({ p }: { p: PoliticianListRow }) {
-  const counts = [
-    p.fund_count > 0 && `政治獻金賸餘捐出 ${formatMoney(p.fund_total)}（${formatNumber(p.fund_count)} 筆）`,
-    p.news_count > 0 && `新聞 ${formatNumber(p.news_count)} 筆`,
+  const parts = [
+    p.fund_count > 0 && (
+      <span key="fund">
+        政治獻金賸餘捐出 <strong className="font-num font-bold text-ink-900">{formatMoney(p.fund_total)}</strong>（{formatNumber(p.fund_count)} 筆）
+      </span>
+    ),
+    p.news_count > 0 && <span key="news">新聞 {formatNumber(p.news_count)} 筆</span>,
   ].filter(Boolean);
   return (
     <li className="py-3 first:pt-0 last:pb-0 md:flex md:items-baseline md:justify-between md:gap-4">
@@ -104,7 +108,14 @@ function Row({ p }: { p: PoliticianListRow }) {
         {p.title && <span className="ml-2 text-sm text-ink-700">{p.title}</span>}
         <PartyTag party={p.party} className="ml-2" />
       </p>
-      <p className="mt-0.5 shrink-0 text-sm text-ink-600 tabular-nums md:mt-0">{counts.join("、")}</p>
+      <p className="mt-0.5 shrink-0 text-sm text-ink-600 tabular-nums md:mt-0">
+        {parts.map((x, i) => (
+          <span key={i}>
+            {i > 0 && "、"}
+            {x}
+          </span>
+        ))}
+      </p>
     </li>
   );
 }
@@ -148,6 +159,7 @@ export async function PoliticianList({ searchParams }: { searchParams: Promise<S
       <PoliticianOrgs pick={orgs} party={party} href={(round) => listHref(q, party, round)} />
       <p className="text-sm text-ink-700">
         {party ? `${party}共` : "共"} <strong className="tabular-nums">{formatNumber(shown.length)}</strong> 位
+        <span className="text-ink-500">・依政治獻金賸餘捐出金額，多到少</span>
       </p>
       {shown.length === 0 ? (
         <EmptyState title={`${party}沒有名字有「${q}」的政治人物`}>
