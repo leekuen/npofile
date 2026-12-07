@@ -508,6 +508,8 @@ export interface OrgFundGift extends FundGiftBase {
 export interface PoliticianListRow extends PoliticianRef {
   news_count: number;
   fund_count: number;
+  /** 政治獻金賸餘捐出的總金額（元）；沒有賸餘捐贈是 0（LK-253） */
+  fund_total: number;
 }
 
 /** 跟著政治人物一起捐（LK-235）：政治人物捐過、本站有資料、營運中的組織；後端已依捐過的人數排好 */
