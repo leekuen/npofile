@@ -23,7 +23,7 @@ from npofile_crawler.orgsite import is_crawlable_site as orgsite_is_crawlable
 from npofile_crawler.sources import SOURCES
 from npofile_crawler.website import clean as clean_website
 
-from orgs import annual_lists, period, scoring
+from orgs import annual_lists, donation_code_orgs, period, scoring
 from orgs import logo as org_logo
 from orgs import aliases as org_aliases
 from orgs.categorize import categorize
@@ -252,6 +252,11 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                 run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key in ("orgsite", "tpe_foundations") and (note := orgsite_targets.skipped_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if source.key == "einvoice_codes" and run.status == CrawlRun.Status.SUCCESS:
+                # 只在捐贈碼清單上、組織表沒有的統編補建組織（LK-248）；清單讀完了才補，讀到一半失敗的不補
+                stats, created = donation_code_orgs.add()
+                touched.update(created)
+                run.note = "；".join(x for x in (run.note, f"補建組織 {stats['created']} 個") if x)[:300]
             if source.key == "orgsite_impact" and (note := impact_targets.run_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if note := bank_targets.run_note(values):

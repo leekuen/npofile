@@ -93,8 +93,8 @@ class RegistryIngestTests(TestCase):
         self.assertEqual(DonationCode.objects.count(), 4)  # 統編不在名冊的也記下
         data = self.client.get("/api/orgs/92000392").json()
         self.assertEqual([(c["code"], c["short_name"]) for c in data["donation_codes"]], [("2718", "喜願協會")])
-        # 組織之後才進財政部名冊：清單沒變也對得到
-        Organization.objects.create(ubn="01031190", name="財團法人海棠文教基金會")
+        # 只在清單上的統編補建成組織（LK-248），捐贈碼照樣讀的時候用統編對
+        self.assertEqual(Organization.objects.get(ubn="01031190").name, "財團法人海棠文教基金會")
         self.assertEqual([c["code"] for c in self.client.get("/api/orgs/01031190").json()["donation_codes"]], ["1151"])
 
     def test_api_only_shows_matched_and_no_personal_data(self):
@@ -151,10 +151,12 @@ class RegistryIngestTests(TestCase):
         """W3：匯入名冊後重跑 classify_orgs，分類結果跟匯入前一樣。"""
         call_command("classify_orgs", stdout=StringIO())
         before = sorted(OrgCategory.objects.values_list("organization_id", "code", "source", "excluded"))
+        ids = set(Organization.objects.values_list("pk", flat=True))  # 捐贈碼清單補建的組織（LK-248）不算
         run_source(self.moe, items=moe_items(self.orgs))
         run_source(self.codes, items=code_items())
         call_command("classify_orgs", stdout=StringIO())
-        self.assertEqual(sorted(OrgCategory.objects.values_list("organization_id", "code", "source", "excluded")), before)
+        after = OrgCategory.objects.filter(organization_id__in=ids)
+        self.assertEqual(sorted(after.values_list("organization_id", "code", "source", "excluded")), before)
 
 
 MOI_PERSONAL = ("測試負責人", "測試理事長", "02-0000-0000", "測試區測試路")
