@@ -1,7 +1,7 @@
 ---
 id: LK-250
 title: SEO：組織工具包頁不給收錄、排行頁補標題與正本網址
-status: 開發中
+status: 完成
 roles: [訪客]
 owner: claude-cc-LK-250
 depends: []
@@ -58,3 +58,4 @@ Google Search Console（2026-12-07 使用者截圖）有 135 頁被判「這是�
 - 走查（HTML 檢查）W1 本機 build（API_BASE=正式站）`/orgs/72818419`：200、有 `<link rel="canonical">`、沒有 robots noindex。
 - 走查（HTML 檢查）W2 本機 build `/orgs/72818419/kit`：200、`<meta name="robots" content="noindex, follow"/>`、徽章區照常輸出。
 - 檢查：`next build`、`tsc --noEmit`、eslint 皆通過。
+- 走查（HTTP 腳本）W1 W2 正式站 2026-12-07 推送後約 11 分鐘生效：/orgs/72818419/kit 200＋noindex, follow；/orgs/72818419 canonical 指回自己、無 noindex。
