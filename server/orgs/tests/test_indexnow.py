@@ -46,6 +46,17 @@ class IndexNowTests(TestCase):
         self.assertIn("https://npofile.example/orgs/20000001", urls)
         self.assertNotIn("https://npofile.example/orgs/20000002", urls)
 
+    @override_settings(SITE_URL="https://npofile.example", INDEXNOW_KEY="abc123")
+    def test_path_sends_only_given_paths(self):
+        """LK-251：新頁面上線後只送指定的網址；--all 也帶上捐款指南"""
+        with mock.patch("urllib.request.urlopen", return_value=FakeResp()) as op:
+            call_command("indexnow_ping", "--path", "/guides", "--path", "guides/fundraising-permit", stdout=StringIO())
+        urls = json.loads(op.call_args.args[0].data)["urlList"]
+        self.assertEqual(urls, ["https://npofile.example/guides", "https://npofile.example/guides/fundraising-permit"])
+        with mock.patch("urllib.request.urlopen", return_value=FakeResp()) as op:
+            call_command("indexnow_ping", "--all", stdout=StringIO())
+        self.assertIn("https://npofile.example/guides/donation-tax-deduction", json.loads(op.call_args.args[0].data)["urlList"])
+
     @override_settings(SITE_URL="http://localhost:3000")
     def test_skips_non_production(self):
         out = StringIO()
