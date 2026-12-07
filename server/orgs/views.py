@@ -2,7 +2,7 @@ import io
 import re
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Case, Exists, IntegerField, OuterRef, Prefetch, Q, Value, When
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_safe
@@ -88,6 +88,29 @@ class OrganizationList(ListAPIView):
             # 結果卡的「又稱」要用；沒搜尋就不必多查一次
             qs = qs.prefetch_related("aliases")
         return qs.order_by(*ordering)
+
+    def list(self, request, *args, **kwargs):
+        """查資料庫零結果、只打了關鍵字（沒有其他條件）時，把「你可能在找」裡明確的幾筆直接當相近結果列出（LK-252）。
+        回應多一個 approximate: true，前台據此說明「沒有完全符合，以下是最接近的」；搜尋紀錄也分得出是靠相近結果。
+        有篩選條件時不放寬：查無可能是被條件濾掉，放寬反而列出不符條件的組織。"""
+        response = super().list(request, *args, **kwargs)
+        params = request.query_params
+        q = name_search.query_of(params)
+        if response.data.get("count") or not q or any(params.get(k, "").strip() for k in NARROWING_PARAMS):
+            return response
+        if params.get("page", "1").strip() not in ("", "1"):
+            return response
+        ids = search_suggest.confident_ids(q)
+        if not ids:
+            return response
+        order = Case(*(When(pk=pk, then=Value(i)) for i, pk in enumerate(ids)), output_field=IntegerField())
+        qs = similar.with_list_fields(Organization.objects.filter(pk__in=ids)).prefetch_related("aliases").order_by(order)
+        data = self.get_serializer(qs, many=True).data
+        return Response({"count": len(data), "next": None, "previous": None, "results": data, "approximate": True})
+
+
+# 會縮小範圍的篩選條件：有任何一個時，零結果不放寬成相近結果（LK-252）
+NARROWING_PARAMS = ("city", "status", "level", "level_min", "field", "sub", "target", "penalty", "ptype")
 
 
 @api_view(["GET"])

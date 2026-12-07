@@ -223,7 +223,14 @@ def record_search(request, data) -> SearchQuery | None:
     try:
         with transaction.atomic():
             return SearchQuery.objects.create(
-                day=day, query=query, result_count=count, device=device_of(user_agent), visitor=visitor
+                day=day,
+                query=query,
+                result_count=count,
+                # LK-252：只認 JSON 的 true，其他一律當沒有
+                approximate=data.get("approximate") is True,
+                filtered=data.get("filtered") is True,
+                device=device_of(user_agent),
+                visitor=visitor,
             )
     except IntegrityError:  # 今天這位訪客已經搜過這個字
         return None
@@ -284,7 +291,7 @@ def event_fields(data: dict, own: set[str]) -> tuple[str, str, str, int | None] 
     if kind == ActionEvent.Kind.SHARE:
         method = data.get("method")
         return (kind, ubn, method, None) if ubn and method in SHARE_METHODS else None
-    if kind == ActionEvent.Kind.SEARCH_CLICK:
+    if kind in (ActionEvent.Kind.SEARCH_CLICK, ActionEvent.Kind.RESCUE_CLICK):
         query = clean_query(data.get("q"))
         rank = clean_rank(data.get("rank"))
         return (kind, ubn, query, rank) if ubn and query and rank else None

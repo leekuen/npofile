@@ -54,6 +54,10 @@ class SearchQuery(models.Model):
     day = models.DateField("日期")
     query = models.CharField("關鍵字", max_length=100)
     result_count = models.PositiveIntegerField("結果筆數")
+    # LK-252：完全符合的是 0 筆、改列「相近結果」（你可能在找裡明確的幾筆）；這時 result_count 是相近結果的筆數
+    approximate = models.BooleanField("相近結果", default=False)
+    # LK-252：搜的當下有沒有縣市、領域、層級這類篩選條件（零結果可能是被條件濾掉）
+    filtered = models.BooleanField("有篩選條件", default=False)
     device = models.CharField("裝置", max_length=10, choices=PageView.Device.choices, default=PageView.Device.DESKTOP)
     visitor = models.CharField("當天訪客代號", max_length=16)
 
@@ -96,7 +100,7 @@ class CspReport(models.Model):
 
 
 class ActionEvent(models.Model):
-    """前台的一次「關鍵動作」（LK-207）：換分頁、去官網捐款、其他外連、分享推薦小卡、搜尋結果點擊。
+    """前台的一次「關鍵動作」（LK-207）：換分頁、去官網捐款、其他外連、分享推薦小卡、搜尋結果點擊、零結果時點「你可能在找」（LK-252）。
 
     同 PageView 不存 IP、不設 cookie，`visitor` 沿用當天雜湊（可跟同一天的瀏覽、搜尋對起來算漏斗）。
     外連只存目標網域、不存完整網址。只有管理員在後台流量統計頁看得到。
@@ -108,6 +112,7 @@ class ActionEvent(models.Model):
         OUTBOUND = "outbound", "其他外連"
         SHARE = "share", "分享推薦小卡"
         SEARCH_CLICK = "search_click", "搜尋結果點擊"
+        RESCUE_CLICK = "rescue_click", "點了「你可能在找」"
 
     created_at = models.DateTimeField("時間", auto_now_add=True, db_index=True)
     day = models.DateField("日期", db_index=True)

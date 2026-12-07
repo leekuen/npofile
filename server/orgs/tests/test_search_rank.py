@@ -66,7 +66,9 @@ class SearchRankTests(TestCase):
     def test_regex_special_chars_in_query(self):
         make_org("33333333", "財團法人C++(程式)教育基金會")
         self.assertEqual(self.ubns("C++(程式)"), ["33333333"])
-        self.assertEqual(self.ubns("家扶.*"), [])
+        # 「家扶.*」不當正規表示式：完全符合 0 筆；LK-252 起核心字「家扶」對到別名，改列成相近結果
+        data = self.client.get("/api/orgs", {"q": "家扶.*"}).json()
+        self.assertTrue(data["approximate"])
 
     def test_same_prefix_twice_is_not_head(self):
         """縣市只去一次：「台中市台中扶輪社」搜「扶輪」算中間包含；「台東扶輪社」算開頭。"""

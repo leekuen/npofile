@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { orgTab, orgUbn, outboundEvent, searchClickEvent, shareEvent, tabChange } from "./action-tracking.ts";
+import { orgTab, orgUbn, outboundEvent, rescueClickEvent, searchClickEvent, shareEvent, tabChange } from "./action-tracking.ts";
 
 const site = (path: string) => new URL(path, "https://npofile.leekuen.com");
 
@@ -61,4 +61,16 @@ test("分享推薦小卡只收四種", () => {
   assert.deepEqual(shareEvent("copy", here), { kind: "share", ubn: "12345678", method: "copy" });
   assert.equal(shareEvent("tweet", here), null);
   assert.equal(shareEvent("copy", site("/")), null);
+});
+
+test("零結果點「你可能在找」（LK-252）：另一種動作、名次不看頁碼", () => {
+  const here = site("/?q=%E5%A9%A6%E5%A5%B3%E6%95%91%E6%8F%B4%E5%9F%BA%E9%87%91%E6%9C%83&page=3");
+  assert.deepEqual(rescueClickEvent(site("/orgs/00969916"), here, 0), {
+    kind: "rescue_click",
+    ubn: "00969916",
+    q: "婦女救援基金會",
+    rank: 1,
+  });
+  assert.equal(rescueClickEvent(site("/categories/welfare"), here, 0), null);
+  assert.equal(rescueClickEvent(site("/orgs/00969916"), site("/"), 0), null);
 });

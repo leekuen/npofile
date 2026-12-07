@@ -83,9 +83,12 @@ class SearchTests(TestCase):
         self.assertEqual(self.ubns("948"), [])
 
     def test_eight_digits_unchanged(self):
-        """8 碼維持完全相同：打錯一碼不會在結果裡冒出別的組織（放到「你可能在找」）。"""
+        """8 碼維持完全相同：打錯一碼不算符合。LK-252 起完全符合 0 筆時改列成「相近結果」（approximate），不混進一般結果。"""
         self.assertEqual(self.ubns(TZUCHI), [TZUCHI])
-        self.assertEqual(self.ubns("94800553"), [])
+        self.assertNotIn("approximate", self.client.get("/api/orgs", {"q": TZUCHI}).json())
+        data = self.client.get("/api/orgs", {"q": "94800553"}).json()
+        self.assertTrue(data["approximate"])
+        self.assertEqual([r["ubn"] for r in data["results"]], [TZUCHI])
 
     def test_ubn_with_spaces(self):
         self.assertEqual(self.ubns("9480 0552"), [TZUCHI])

@@ -45,7 +45,8 @@ export function SearchRescue({
             <h3 id="rescue-suggest" className="text-sm font-medium text-ink-700">
               你可能在找
             </h3>
-            <ul className="mt-2 divide-y divide-dashed divide-ink-300 rounded-xl border border-ink-200 bg-white">
+            {/* data-rescue-suggest：點了記成「點了你可能在找」（LK-252，lib/action-tracking.ts） */}
+            <ul data-rescue-suggest className="mt-2 divide-y divide-dashed divide-ink-300 rounded-xl border border-ink-200 bg-white">
               {suggestions.map((o) => (
                 <li key={o.ubn}>
                   <Link

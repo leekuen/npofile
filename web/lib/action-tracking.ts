@@ -5,6 +5,7 @@
  * - `data-track="donate_click"`：「去官網捐款」按鈕（org-give.tsx；跟 GA4 的 LK-208 共用同一個標記）
  * - `data-track-share="open|download|share|copy"`：推薦小卡的按鈕（recommend-card-modal.tsx）
  * - 搜尋結果：組織列表那一區（`section[aria-labelledby="org-list-title"]`，org-search.tsx）裡指到 /orgs/<統編> 的連結
+ * - 「你可能在找」：零結果救援區裡 `data-rescue-suggest` 清單的組織連結（search-rescue.tsx，LK-252）
  * 換分頁靠網址：同一個 /orgs/<統編> 的 ?tab= 變了才算（由 page-view-tracker 的換頁監聽呼叫）。
  * 外連只送網域，不送完整網址。同一頁同一動作只送一次；後端另有 30 分鐘去重與每日上限。
  */
@@ -15,7 +16,8 @@ export type ActionEvent =
   | { kind: "share"; ubn: string; method: string }
   | SearchClick;
 
-export type SearchClick = { kind: "search_click"; ubn: string; q: string; rank: number };
+/** rescue_click：零結果救援區「你可能在找」的第幾個（LK-252） */
+export type SearchClick = { kind: "search_click" | "rescue_click"; ubn: string; q: string; rank: number };
 
 const ORG_PATH = /^\/orgs\/(\d{8})\/?$/;
 const SEARCH_PAGES = new Set(["/", "/diamond"]);
@@ -59,6 +61,12 @@ export function searchClickEvent(href: URL, here: URL, index: number): SearchCli
   return { kind: "search_click", ubn, q: q.slice(0, 100), rank: (page - 1) * SEARCH_PAGE_SIZE + index + 1 };
 }
 
+/** 零結果時點「你可能在找」（LK-252）：同搜尋結果點擊，但不分頁、另一種動作，後台用來看搜不到的字有沒有被建議救回 */
+export function rescueClickEvent(href: URL, here: URL, index: number): SearchClick | null {
+  const e = searchClickEvent(href, here, index);
+  return e && { ...e, kind: "rescue_click", rank: index + 1 };
+}
+
 export function shareEvent(method: string | undefined, here: URL): ActionEvent | null {
   const ubn = orgUbn(here.pathname);
   return ubn && method && SHARE_METHODS.has(method) ? { kind: "share", ubn, method } : null;
@@ -96,10 +104,11 @@ function eventFromClick(target: EventTarget | null): ActionEvent | null {
   const out = outboundEvent(href, here, a.dataset.track === "donate_click");
   if (out) return out;
   const list = a.closest(SEARCH_LIST_SELECTOR);
-  // 零結果救援區（LK-204）的「你可能在找」也在這一區裡，但不是搜尋結果，不算第幾筆
-  if (!list || a.closest("[data-search-rescue]")) return null;
+  if (!list) return null;
   const li = a.closest("li");
   const index = li?.parentElement ? Array.prototype.indexOf.call(li.parentElement.children, li) : -1;
+  // 零結果救援區（LK-204）的「你可能在找」也在這一區裡，但不是搜尋結果，另記一種動作（LK-252）；救援區裡其他連結（領域、申請收錄）不記
+  if (a.closest("[data-search-rescue]")) return a.closest("[data-rescue-suggest]") ? rescueClickEvent(href, here, index) : null;
   return searchClickEvent(href, here, index);
 }
 

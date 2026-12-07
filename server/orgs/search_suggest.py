@@ -116,7 +116,11 @@ def suggest(q: str) -> list[Organization]:
     digits = digits_of(q)
     if digits:
         cond = _ubn_q(digits)
-        return list(Organization.objects.filter(cond).order_by(*order)[:LIMIT]) if cond is not None else []
+        rows = list(Organization.objects.filter(cond).order_by(*order)[:LIMIT]) if cond is not None else []
+        # 8 碼只差一碼／兩碼打反的算「明確」（LK-252）；4～7 碼是「統編裡含這串」，太寬
+        for o in rows:
+            o.confident = len(digits) == 8
+        return rows
 
     frags = fragments(q)
     core = core_of(q)
@@ -165,7 +169,17 @@ def suggest(q: str) -> list[Organization]:
         .filter(Q(_tier__lt=2) | Q(_score__gte=need))
         .order_by("_tier", "-_tail", "-_score", *order)
     )
-    return list(qs[:LIMIT])
+    rows = list(qs[:LIMIT])
+    # 含核心字、別名（第 0 層）的算「明確」，查資料庫零結果時直接當相近結果列出（LK-252）；只靠片段的不算。
+    # 錯一個字（第 1 層）要核心字至少 4 個字才算：3 個字錯一個太寬（「伴侶盟」→「伴.盟」對到「夥伴聯盟」）
+    for o in rows:
+        o.confident = o._tier == 0 or (o._tier == 1 and (len(core) >= 4 or not _CJK.search(core)))
+    return rows
+
+
+def confident_ids(q: str) -> list[int]:
+    """查資料庫零結果時要直接列出的「相近結果」（LK-252）：suggest 裡算明確的那幾筆，照 suggest 的順序。"""
+    return [o.pk for o in suggest(q) if getattr(o, "confident", False)]
 
 
 # ── 錯字容忍（LK-212）────────────────────────────────────────────────

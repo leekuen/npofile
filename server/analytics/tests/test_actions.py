@@ -55,6 +55,12 @@ class ActionApiTests(TestCase):
         self.assertEqual((click.detail, click.rank), ("家扶 基金會", 22))
         self.assertTrue(ActionEvent.objects.filter(kind="share", detail="copy").exists())
 
+    def test_rescue_click(self):
+        # LK-252：零結果時點「你可能在找」
+        self.send({"kind": "rescue_click", "ubn": UBN, "q": "婦女救援基金會", "rank": 1})
+        ev = ActionEvent.objects.get()
+        self.assertEqual((ev.kind, ev.detail, ev.rank), ("rescue_click", "婦女救援基金會", 1))
+
     def test_bad_input_ignored(self):
         bad = [
             {"kind": "tab", "ubn": UBN, "tab": "basic"},  # 不在白名單的分頁

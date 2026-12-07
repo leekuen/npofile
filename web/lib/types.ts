@@ -39,6 +39,8 @@ export interface Page<T> {
   next: string | null;
   previous: string | null;
   results: T[];
+  /** 查資料庫：完全符合 0 筆、改列「你可能在找」裡最接近的幾筆時是 true（LK-252） */
+  approximate?: boolean;
 }
 
 /** 開放資料下載（LK-175）：/api/open-data 回的目前這一版；還沒產生過是 { available: false } */

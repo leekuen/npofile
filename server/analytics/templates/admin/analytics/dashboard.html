@@ -178,13 +178,27 @@
       <h2>搜不到的字（前 30）</h2>
       {% if s.search.zero %}
       <table class="pv-table">
-        <tr><td class="pv-note">關鍵字</td><td class="num pv-note">次數</td><td class="num pv-note">最後一次</td></tr>
+        <tr><td class="pv-note">關鍵字</td><td class="num pv-note">次數</td><td class="num pv-note">有篩選</td><td class="num pv-note">點了建議</td><td class="num pv-note">最後一次</td></tr>
         {% for r in s.search.zero %}
-        <tr><td class="path"><a href="/?q={{ r.query|urlencode }}" target="_blank" rel="noopener">{{ r.query }}</a></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.last|date:"m/d H:i" }}</td></tr>
+        <tr><td class="path"><a href="/?q={{ r.query|urlencode }}" target="_blank" rel="noopener">{{ r.query }}</a></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.filtered|intcomma }}</td><td class="num">{{ r.rescued|intcomma }}</td><td class="num">{{ r.last|date:"m/d H:i" }}</td></tr>
         {% endfor %}
       </table>
       {% else %}<div class="pv-empty">這段期間沒有找不到結果的搜尋。</div>{% endif %}
-      <div class="pv-note">共 {{ s.search.zero_total|intcomma }} 次搜尋找不到任何組織：可能是缺資料、名稱的別名沒收，或打錯字。</div>
+      <div class="pv-note">共 {{ s.search.zero_total|intcomma }} 次搜尋找不到任何組織：可能是缺資料、名稱的別名沒收，或打錯字。「有篩選」是搜的當下開著縣市、領域、層級這類條件的次數（可能是被條件濾掉）；「點了建議」是在「你可能在找」點進組織的次數。這兩欄從這個功能上線後才有紀錄。</div>
+    </div>
+
+    <div class="pv-box">
+      <h2>靠相近結果找到的字（前 30）</h2>
+      {% if s.search.approx %}
+      <table class="pv-table">
+        <tr><td class="pv-note">關鍵字</td><td class="num pv-note">次數</td><td class="num pv-note">最後一次</td></tr>
+        {% for r in s.search.approx %}
+        <tr><td class="path"><a href="/?q={{ r.query|urlencode }}" target="_blank" rel="noopener">{{ r.query }}</a></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.last|date:"m/d H:i" }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間沒有靠相近結果找到的搜尋。</div>{% endif %}
+      <div class="pv-note">共 {{ s.search.approx_total|intcomma }} 次：名稱沒有完全符合，站上改列最接近的幾個組織（少打字、簡稱、統編打錯一碼）。常出現的字可以考慮補成別名。</div>
+    </div>
     </div>
 
     <div class="pv-box">

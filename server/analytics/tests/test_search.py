@@ -12,7 +12,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from analytics import stats, tracking
-from analytics.models import PageView, SearchQuery
+from analytics.models import ActionEvent, PageView, SearchQuery
 
 from .test_analytics import CHROME, GOOGLEBOT, IPHONE
 
@@ -36,6 +36,14 @@ class SearchApiTests(TestCase):
         self.assertEqual(len(sq.visitor), 16)
         self.assertFalse({"ip", "user_agent", "ua"} & {f.name for f in SearchQuery._meta.get_fields()})
         self.assertEqual(PageView.objects.count(), 0)  # W1：不動瀏覽紀錄
+
+    def test_approximate_and_filtered_flags(self):
+        # LK-252：只認 JSON 的 true
+        self.send(None, None, raw=json.dumps({"q": "婦女救援基金會", "count": 1, "approximate": True, "filtered": False}))
+        self.send(None, None, raw=json.dumps({"q": "家扶", "count": 0, "filtered": True}), ip="5.6.7.8")
+        self.send(None, None, raw=json.dumps({"q": "世展", "count": 3, "approximate": "yes", "filtered": 1}))
+        rows = {r.query: (r.approximate, r.filtered) for r in SearchQuery.objects.all()}
+        self.assertEqual(rows, {"婦女救援基金會": (True, False), "家扶": (False, True), "世展": (False, False)})
 
     def test_query_truncated_to_100(self):
         self.send("字" * 150, 0)
@@ -117,6 +125,21 @@ class SearchDashboardTests(TestCase):
         self.assertEqual((s["total"], s["zero_total"]), (9, 3))
         self.assertEqual(stats.search_terms(timezone.localdate() - timedelta(days=89))["zero_total"], 4)
 
+    def test_zero_filtered_rescued_and_approx(self):
+        # LK-252
+        today = timezone.localdate()
+        SearchQuery.objects.filter(pk=SearchQuery.objects.filter(query="asdfqwer").order_by("pk").first().pk).update(filtered=True)
+        ActionEvent.objects.create(day=today, kind="rescue_click", org_ubn="12345678", detail="沒有這個", rank=1, visitor="x")
+        ActionEvent.objects.create(day=today, kind="search_click", org_ubn="12345678", detail="asdfqwer", rank=1, visitor="x")
+        SearchQuery.objects.create(day=today, query="婦女救援基金會", result_count=1, approximate=True, visitor="a1")
+        s = stats.search_terms(today - timedelta(days=29))
+        self.assertEqual(
+            [(r["query"], r["n"], r["filtered"], r["rescued"]) for r in s["zero"]],
+            [("asdfqwer", 2, 1, 0), ("沒有這個", 1, 0, 1)],
+        )
+        self.assertEqual([(r["query"], r["n"]) for r in s["approx"]], [("婦女救援基金會", 1)])
+        self.assertEqual(s["approx_total"], 1)
+
     def test_admin_dashboard_shows_search_boxes_and_keeps_views(self):
         admin = get_user_model().objects.create_superuser("admin", "a@example.com", "pw-123456")
         self.client.force_login(admin)
@@ -124,6 +147,7 @@ class SearchDashboardTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "熱門搜尋字")
         self.assertContains(res, "搜不到的字")
+        self.assertContains(res, "靠相近結果找到的字")
         self.assertContains(res, "asdfqwer")
         self.assertNotContains(res, "很久以前")
         self.assertEqual(res.context["s"]["views"], 1)  # W1：瀏覽數不受搜尋紀錄影響

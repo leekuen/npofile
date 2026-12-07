@@ -247,11 +247,25 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
         組織列表
       </h2>
       {/* LK-182：有關鍵字就記一筆搜尋（後台看熱門與搜不到的字），不顯示任何東西 */}
-      {query.q && <SearchTracker q={query.q} count={page.count} />}
+      {query.q && (
+        <SearchTracker
+          q={query.q}
+          count={page.count}
+          approximate={Boolean(page.approximate)}
+          filtered={chips.length > 1}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="mr-1 text-ink-700">
-          共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個組織
-        </span>
+        {page.approximate ? (
+          // LK-252：完全符合 0 筆，後端改列「你可能在找」裡最接近的幾筆
+          <span className="mr-1 text-ink-700">
+            沒有完全符合的組織，以下是名稱最接近的 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個
+          </span>
+        ) : (
+          <span className="mr-1 text-ink-700">
+            共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個組織
+          </span>
+        )}
         {chips.map((c) => (
           <Link
             key={c.label}

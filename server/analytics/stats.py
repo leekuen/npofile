@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.db.models import Avg, Count, Max
+from django.db.models import Avg, Count, Max, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -107,14 +107,32 @@ def search_terms(start_day, limit: int = 30) -> dict:
     zero = list(
         qs.filter(result_count=0)
         .values("query")
-        .annotate(n=Count("id"), last=Max("created_at"))
+        .annotate(n=Count("id"), last=Max("created_at"), filtered=Count("id", filter=Q(filtered=True)))
         .order_by("-n", "-last", "query")[:limit]
+    )
+    # LK-252：零結果時點了「你可能在找」幾次（同一段期間、同一個字）
+    rescued = dict(
+        ActionEvent.objects.filter(
+            day__gte=start_day, kind=ActionEvent.Kind.RESCUE_CLICK, detail__in=[r["query"] for r in zero]
+        )
+        .values("detail")
+        .annotate(n=Count("id"))
+        .values_list("detail", "n")
+    )
+    for r in zero:
+        r["rescued"] = rescued.get(r["query"], 0)
+    # LK-252：完全符合 0 筆、改列相近結果的字（不算在搜不到裡）
+    approx_qs = qs.filter(approximate=True)
+    approx = list(
+        approx_qs.values("query").annotate(n=Count("id"), last=Max("created_at")).order_by("-n", "-last", "query")[:limit]
     )
     return {
         "total": qs.count(),
         "zero_total": qs.filter(result_count=0).count(),
         "top": top,
         "zero": zero,
+        "approx_total": approx_qs.count(),
+        "approx": approx,
     }
 
 
