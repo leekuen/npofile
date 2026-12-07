@@ -69,6 +69,12 @@ def core_of(text: str) -> str:
     return key
 
 
+def tail_of(text: str) -> str:
+    """查詢結尾的組織形式（「中信基金會」→「基金會」）；整串只是通稱或沒有結尾回空字串（LK-246）。"""
+    key = name_key(text)
+    return next((t for t in _TAILS if key.endswith(t) and len(key) > len(t)), "")
+
+
 def fragments(q: str) -> list[str]:
     """查詢拆成片段：先依空白標點切段、每段再分英數與中文；英數 2 字以上一段，中文在通稱處斷開後 2 字一段、3 字以上拆相鄰兩字。"""
     out: list[str] = []
@@ -121,7 +127,12 @@ def suggest(q: str) -> list[Organization]:
     strong = Q()
     if len(core) >= 2:
         # 有別名被核心字整個包住（別名至少 2 字）：打「台灣兒童家扶基金會」→ 別名「家扶」。別名表只有幾百筆，直接在這裡比
-        inside = [org_id for org_id, key in OrgAlias.objects.values_list("organization_id", "name_key") if len(key) >= 2 and key in core]
+        # 別名含整個核心字也算（LK-246）：打「中信基金會」→ 別名「中信慈善基金會」（全名「中國信託」不含「中信」兩字相連）
+        inside = [
+            org_id
+            for org_id, key in OrgAlias.objects.values_list("organization_id", "name_key")
+            if len(key) >= 2 and (key in core or core in key)
+        ]
         strong = Q(name_key__contains=core)
         if inside:
             strong |= Q(pk__in=inside)
@@ -141,11 +152,18 @@ def suggest(q: str) -> list[Organization]:
     if typo:
         whens.append(When(typo, then=Value(1)))
     tier = Case(*whens, default=Value(2), output_field=IntegerField()) if whens else Value(2, output_field=IntegerField())
+    # 同一層裡，名稱結尾跟查詢的組織形式相同的先（LK-246）：「中信基金會」的基金會排在中信學校前面
+    tail = tail_of(q)
+    same_tail = (
+        Case(When(name_key__endswith=tail, then=Value(1)), default=Value(0), output_field=IntegerField())
+        if tail
+        else Value(0, output_field=IntegerField())
+    )
     qs = (
         Organization.objects.filter(cond)
-        .annotate(_score=score, _tier=tier)
+        .annotate(_score=score, _tier=tier, _tail=same_tail)
         .filter(Q(_tier__lt=2) | Q(_score__gte=need))
-        .order_by("_tier", "-_score", *order)
+        .order_by("_tier", "-_tail", "-_score", *order)
     )
     return list(qs[:LIMIT])
 

@@ -557,6 +557,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   contact_address: string;
   phone: string;
   website: string;
+  /** LK-238：Wikidata 項目編號（例 Q717899），沒有對照是空字串；只給 JSON-LD sameAs 用，畫面不顯示 */
+  wikidata_qid: string;
   purposes: string;
   source_links: SourceLink[];
   levels: DisclosureLevels;

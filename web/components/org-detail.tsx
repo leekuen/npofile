@@ -735,11 +735,22 @@ function CareEvaluationsCard({ evals, orgName }: { evals: CareEvaluation[]; orgN
   );
 }
 
-function SectionTitle({ children }: { children: ReactNode }) {
+/** help：這一區怎麼解讀的捐款指南（LK-251），標題旁一個小連結；沒給就跟原本一樣 */
+function SectionTitle({ children, help }: { children: ReactNode; help?: string }) {
+  if (!help) {
+    return (
+      <h2 className="mb-3 font-display text-xl font-bold text-ink-900">
+        {children}
+      </h2>
+    );
+  }
   return (
-    <h2 className="mb-3 font-display text-xl font-bold text-ink-900">
-      {children}
-    </h2>
+    <div className="mb-3 flex flex-wrap items-center gap-x-3 md:items-baseline">
+      <h2 className="font-display text-xl font-bold text-ink-900">{children}</h2>
+      <TextLink href={help} className="inline-flex min-h-11 items-center text-sm md:min-h-0">
+        怎麼看？
+      </TextLink>
+    </div>
   );
 }
 
@@ -834,7 +845,7 @@ function DonationsTab({ org }: { org: OrgDetail }) {
         </section>
       )}
       <section>
-        <SectionTitle>年度募款</SectionTitle>
+        <SectionTitle help="/guides/fundraising-permit">年度募款</SectionTitle>
         {years.length === 0 ? (
           <EmptyState title="近 5 年沒有收錄到募款紀錄">
             這個組織可能近年沒有向主管機關申請公益勸募。
@@ -1078,7 +1089,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
 
       {summary && (
         <section>
-          <SectionTitle>捐贈人清冊摘要</SectionTitle>
+          <SectionTitle help="/guides/check-before-donating#donor-lists">捐贈人清冊摘要</SectionTitle>
           <Card>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div>
@@ -1165,7 +1176,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
   return (
     <div className="space-y-6">
       <section>
-        <SectionTitle>每 100 元花在哪</SectionTitle>
+        <SectionTitle help="/guides/read-financial-reports#spending">每 100 元花在哪</SectionTitle>
         {spending.length === 0 ? (
           <EmptyState title="尚無資料">公開的財報或勸募結案報告裡，還沒有讀到可以分類的支出。</EmptyState>
         ) : (

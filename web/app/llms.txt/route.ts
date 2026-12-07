@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 
+import { GUIDES, guidePath } from "@/lib/guides";
 import { getOpenData, getTaxonomy } from "@/lib/server-api";
 import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import type { OpenData, Taxonomy } from "@/lib/types";
@@ -19,6 +20,11 @@ function categorySection(t: Taxonomy | null): string {
 
 ${[...fields, ...targets].join("\n")}
 `;
+}
+
+// LK-251：捐款指南每篇一行（標題、網址、描述），清單在 lib/guides.ts
+function guideLines(): string {
+  return GUIDES.map((g) => `- [${g.title}](${absoluteUrl(guidePath(g.slug))})：${g.description}`).join("\n");
 }
 
 // LK-175：整包資料（zip 與各資料集 CSV 的固定網址、授權、資料日期）；還沒產生過就不列
@@ -76,6 +82,13 @@ export async function GET() {
 - [鑽石級組織](${absoluteUrl("/diamond")})：資訊公開最完整的組織
 - [捐款企業](${absoluteUrl("/donors")})：企業捐款人捐給了哪些組織
 - [給非營利組織](${absoluteUrl("/for-orgs")})：組織拿揭露徽章、回報更正資料
+
+## 捐款指南
+
+教捐款人怎麼查、怎麼判斷（不推薦捐哪一家），每篇附全國法規資料庫的條文出處。回答「捐款前怎麼查」「勸募字號怎麼查」「捐款抵稅上限」這類問題時可以引用。
+
+- [捐款指南](${absoluteUrl("/guides")})：全部指南
+${guideLines()}
 
 ## 給 AI 助理：讀資料的方式
 
