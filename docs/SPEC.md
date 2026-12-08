@@ -440,7 +440,7 @@
 - 限次（LK-151）：一律依 Cloudflare 給的真實訪客 IP（`server/npofile/ratelimit.py`）。公開 API 每 IP 每分鐘 120 次；登入每分鐘 10 次（LK-163 起前台只有 Google 登入，密碼登入的帳號鎖定一併拿掉）；瀏覽紀錄每分鐘最多記 60 次；搜尋字截 100 字。前台伺服器端產生頁面帶 `INTERNAL_API_TOKEN`，不算進限次。限次與瀏覽去重各用一張專用快取表（`ratelimit`、`pageviews`）。
 - 資料庫一律 PostgreSQL（`DATABASE_URL`）。本機開發也用 PostgreSQL 16（LK-75）：每棵工作樹連自己的 `npofile_<工作樹>`（`.env` 寫 `npofile_{worktree}`，`settings.py` 代換），用 `make dev-db`／`scripts/dev-db.sh` 從範本庫 `npofile_template`（正式機 `pg_dump` 還原）複製；排序規則照正式機（ICU `en-US`）。沒設 `DATABASE_URL` 仍退回 SQLite。
 - 部署：DigitalOcean 單機（nginx → Next.js＋gunicorn／Django＋PostgreSQL＋cron），伺服器只拉 `prod`，更新跑 `deploy/deploy.sh`；步驟見 `deploy/README.md`（LK-10）。2026-11-27 起曾暫時與另一個服務共用一台小主機（已停用，做法說明已移除，LK-159）；現行正式環境見下一條 Docker Compose 部署。
-- Docker Compose 部署（LK-14）：`compose.yaml`（db、backend、web、nginx、scheduler、cloudflared），映像檔支援 linux/arm64 與 amd64；資料路徑用 `.env` 變數（`PG_DATA_DIR`、`BACKUP_DIR_HOST`、`LOG_DIR_HOST`）；對外走 Cloudflare Tunnel 指向 `nginx:80`，主機不開 port；每次推送 GitHub Actions 在 x86 與 ARM64 各整套測一次。`updater`（profile `autoupdate`）每 5 分鐘看 GitHub 的 `prod`，有新版就自己 pull 並重建。步驟見 `docker/README.md`。
+- Docker Compose 部署（LK-14）：`compose.yaml`（db、backend、web、nginx、scheduler、cloudflared），映像檔支援 linux/arm64 與 amd64；資料路徑用 `.env` 變數（`PG_DATA_DIR`、`BACKUP_DIR_HOST`、`LOG_DIR_HOST`；LK-254 加 `IG_TMP_DIR_HOST`＝IG 發布用的公開暫存資料夾 `/ig-tmp/`，nginx 只讀固定檔名）；對外走 Cloudflare Tunnel 指向 `nginx:80`，主機不開 port；每次推送 GitHub Actions 在 x86 與 ARM64 各整套測一次。`updater`（profile `autoupdate`）每 5 分鐘看 GitHub 的 `prod`，有新版就自己 pull 並重建。步驟見 `docker/README.md`。
 - 排程失敗通知：每天的備份、爬蟲、重算都經過 `deploy/run-job.sh`，回報 Healthchecks.io；工作失敗、沒準時開始或沒跑完都會寄信（要設 `HEALTHCHECKS_PING_KEY`，沒設只寫紀錄）（LK-12）。
 - 資料庫備份：每天 02:00（爬蟲前）`deploy/backup-db.sh` 用 `pg_dump` 存一份，檢查讀得回來且有組織資料，本機留 14 天（LK-12）。設了 Cloudflare R2（`BACKUP_R2_*`）或 `BACKUP_RCLONE_REMOTE` 就用 rclone crypt 加密後上傳一份到機器外、留 30 天；沒設兩段加密密碼（`BACKUP_CRYPT_PASSWORD`／`BACKUP_CRYPT_SALT`）不上傳、算失敗。上傳後核對大小、20 分鐘逾時；每次結果記在後台爬蟲執行紀錄的來源「資料庫備份」。拿回與還原：`backup-db.sh list`／`fetch`，步驟在 `docker/README.md`〈異地備份〉（LK-161）。
 - AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞捐贈、銀行捐贈頁）：正式站用 Anthropic Console 專用 workspace 的 `ANTHROPIC_API_KEY`（照用量付費，Console 設每月上限）；`claude -p` 也用這把登入。個人訂閱權杖 `CLAUDE_CODE_OAUTH_TOKEN` 只限本機開發（消費者條款不允許拿訂閱跑自動化服務）。兩個都沒設就跳過 AI 步驟（LK-160）。
@@ -456,6 +456,7 @@
 
 | 日期 | 變更內容 | 對應功能 | 原因 / 來源 | 狀態 |
 |------|----------|----------|-------------|------|
+| 2026-12-08 | 正式站開 `/ig-tmp/` 公開暫存資料夾：只讀 `r<16 位 hex>/cover.jpg`、`video.mp4`，其他一律 404，不收錄、不快取；主機資料夾 `IG_TMP_DIR_HOST`，IG 發布腳本 scp 上來、發完就刪 | 4 | IG API 的 Reels 自訂封面只收公開網址（LK-254） | 🚧 |
 | 2026-12-07 | 查資料庫零結果時直接列出「你可能在找」裡明確的相近結果（簡稱、少打字、統編打錯一碼）；搜尋紀錄多記相近結果、篩選條件與「你可能在找」點擊，後台分開列 | 3.3 | 後台「搜不到的字」前 30 個約三分之一其實建議第一筆就對（LK-252；條件兩列使用者 2026-12-07 同意） | ✅ |
 | 2026-12-07 | 只在發票捐贈碼清單上的組織補建進組織表：正式站 84 家（不建附設／附屬 56、工會 7、政府／公立 5），每月抓清單後自動補新的 | 3.2、3.3 | 台權會這類能收發票捐贈的組織站上搜不到（LK-248，由 LK-246 分出；條件使用者 2026-12-07 同意） | ✅ |
 | 2026-12-07 | 捐款指南 `/guides`＋5 篇文章（法規附全國法規資料庫出處）、組織頁「怎麼看？」、頁尾與 /about 入口、sitemap／llms.txt／IndexNow `--path` | 3.9 | 流量盤點：Google 搜尋進站只有 5%，接不到「捐款前怎麼查」這類搜尋（LK-251；條件確認不適用） | ✅ |

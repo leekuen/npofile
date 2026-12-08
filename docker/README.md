@@ -47,6 +47,7 @@ cp .env.example .env
 | `PG_DATA_DIR` | PostgreSQL 資料夾，例 `/Volumes/外接硬碟/npofile/postgres` |
 | `BACKUP_DIR_HOST` | 每天備份放哪，例 `/Volumes/外接硬碟/npofile/backups` |
 | `LOG_DIR_HOST` | 排程紀錄放哪，例 `/Volumes/外接硬碟/npofile/logs` |
+| `IG_TMP_DIR_HOST` | IG 發布腳本的暫存封面／影片（LK-254），公開在 `https://<DOMAIN>/ig-tmp/r<16 位 hex>/cover.jpg`（或 `video.mp4`），其他路徑一律 404。nginx 唯讀掛載；**先建好、擁有者改成 ssh 登入的帳號**，否則 Docker 會自己建成 root 的、腳本寫不進去：`mkdir -p data/ig-tmp`（`data/` 是 root 的就用 `docker run --rm -v "$PWD/data:/d" alpine sh -c 'mkdir -p /d/ig-tmp && chown 1000:1000 /d/ig-tmp'`，數字換成 `id -u`／`id -g`） |
 
 ```bash
 docker compose up -d --build
