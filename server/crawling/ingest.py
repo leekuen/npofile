@@ -164,6 +164,9 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         if only_ubns:  # crawl --ubn：會員頁那類「名稱對組織」的段落也只留指定組織（LK-83）
                             orgs = orgs.filter(ubn__in=only_ubns)
                         values["orgs"] = orgs.values_list("ubn", "name").iterator(chunk_size=5000)
+                    if "cancelled_ubns" in src.options:  # 同名多家時挑沒註銷的（LK-260）
+                        values["cancelled_ubns"] = set(Organization.objects.filter(
+                            status__in=[Organization.Status.CANCELLED, Organization.Status.REVOKED]).values_list("ubn", flat=True))
                     if "have" in src.options:  # 已經收過的財報（決算、會員財報備查後不會再變），不再下載
                         have = CrawlRecord.objects.filter(source=source)
                         if src.parser_version:  # 舊版規則解析的報告不算收過，重新下載再解析一次（LK-74）

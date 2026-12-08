@@ -88,6 +88,16 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(item.external_id, a.external_id(row))
 
 
+class AliveTests(unittest.TestCase):
+    def test_same_name_picks_the_one_not_cancelled(self):
+        orgs = [("94800552", "財團法人中華民國佛教慈濟慈善事業基金會"), ("38922027", "財團法人中華民國佛教慈濟慈善事業基金會"),
+                ("11111111", "社團法人中國工程師學會"), ("22222222", "財團法人中國工程師學會")]
+        m = a.AwardMatcher(orgs, cancelled=["38922027"])
+        self.assertEqual(a.match(m, "財團法人中華民國佛教慈濟慈善事業基金會"), "94800552")
+        self.assertEqual(a.match(m, "中國工程師學會"), "")  # 兩家都營運中：照舊不掛
+        self.assertEqual(a.match(a.AwardMatcher(orgs), "財團法人中華民國佛教慈濟慈善事業基金會"), "")
+
+
 class FetchTests(unittest.TestCase):
     def test_dedupes_and_counts_files(self):
         class Resp:

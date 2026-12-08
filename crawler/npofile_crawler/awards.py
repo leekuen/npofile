@@ -10,7 +10,8 @@
   人工整理、跟程式一起放在 data/awards_curated.csv（每列都有出處網址）。只存事實：年度、獎名、組別、得主名稱。
 
 名單沒有統編：照 OrgMatcher（loose_prefix）——名稱完全相同且唯一；名單沒寫「社團法人／財團法人」時，
-再拿去掉法人類別的組織名稱比一次，一樣要唯一。對不上的照存（統編空白），後台可手動指定。
+再拿去掉法人類別的組織名稱比一次，一樣要唯一。同名多家而且只有一家沒註銷的（例：慈濟基金會另有一個已註銷的舊統編），
+掛沒註銷的那家。對不上的照存（統編空白），後台可手動指定。
 """
 
 from __future__ import annotations
@@ -123,12 +124,25 @@ def external_id(row: Row) -> str:
     return f"{row.award}-{row.year}-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:12]}"
 
 
-def match(matcher: OrgMatcher, name: str) -> str:
+class AwardMatcher:
+    """先用全部組織比；對不到（含同名多家）再只用沒註銷的組織比一次。"""
+
+    def __init__(self, orgs: Iterable[tuple[str, str]], cancelled: Iterable[str] = ()):
+        pairs = list(orgs)
+        dead = set(cancelled)
+        self.all = OrgMatcher(pairs, loose_prefix=True)
+        self.alive = OrgMatcher([p for p in pairs if p[0] not in dead], loose_prefix=True) if dead else None
+
+    def match(self, name: str) -> tuple[str, str] | None:
+        return self.all.match(name) or (self.alive.match(name) if self.alive else None)
+
+
+def match(matcher: OrgMatcher | AwardMatcher, name: str) -> str:
     hit = matcher.match(name)
     return hit[0] if hit else ""
 
 
-def to_item(row: Row, matcher: OrgMatcher) -> Item:
+def to_item(row: Row, matcher: OrgMatcher | AwardMatcher) -> Item:
     return Item(
         kind="award",
         ubn=match(matcher, row.name),
@@ -151,9 +165,9 @@ def dataset_files(client: PoliteClient, dataset_id: int) -> list[str]:
 
 
 def fetch(client: PoliteClient, limit: int | None = None, orgs: Iterable[tuple[str, str]] = (),
-          listed: list[int] | None = None) -> Iterator[Item]:
-    """公益貢獻獎各資料集＋人工名單。limit 算的是 Item 數；listed[0] 記讀到幾份檔。"""
-    matcher = OrgMatcher(orgs, loose_prefix=True)
+          listed: list[int] | None = None, cancelled_ubns: Iterable[str] = ()) -> Iterator[Item]:
+    """公益貢獻獎各資料集＋人工名單。limit 算的是 Item 數；listed[0] 記讀到幾份檔；cancelled_ubns＝已註銷組織的統編。"""
+    matcher = AwardMatcher(orgs, cancelled_ubns)
 
     def rows() -> Iterator[Row]:
         curated = parse_curated(CURATED.read_text(encoding="utf-8")) if CURATED.exists() else []

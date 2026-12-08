@@ -77,6 +77,15 @@ class AwardIngestTests(TestCase):
         self.assertEqual(rematch(), 1)  # 104 年優等
         self.assertEqual(OrgAward.objects.get(organization__ubn="55555555").year, 104)
 
+    def test_rematch_same_name_cancelled_skipped(self):
+        run_source(self.source, items=items(self.orgs))
+        dead = Organization.objects.create(ubn="66666666", name="財團法人罕見疾病基金會", status=Organization.Status.CANCELLED)
+        self.assertEqual(rematch(), 0)  # 同名另一家已註銷：仍掛營運中那家
+        dead.status = Organization.Status.ACTIVE
+        dead.save()
+        self.assertEqual(rematch(), 1)  # 兩家都營運中：分不出來，拿掉
+        self.assertFalse(OrgAward.objects.filter(award="chuanshan", organization__isnull=False).exists())
+
     def test_org_api(self):
         run_source(self.source, items=items(self.orgs))
         data = self.client.get("/api/orgs/33333333").json()

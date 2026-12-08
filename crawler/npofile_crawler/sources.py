@@ -27,6 +27,7 @@ class Source:
     # orgs_city＝（統編, 名稱, 所在縣市）名冊、seen_regs＝已存過的法院登記公告編號、floor_reached＝法院登記公告回補完了沒、listed＝列表讀到幾筆（[0]，給 crawl 判斷網站改版）、
     # targets＝要爬的（統編, 官網）、extractor＝讀報告數字的 financials.ClaudeExtractor（沒設金鑰是 None）、seen_docs＝已讀過數字的檔案網址
     # have＝已經收過的財報編號（不再下載）、have_hashes＝已收過的清冊檔內容雜湊（payload sha256，LK-236）、labor_docs＝別的勞動來源已收過的處分字號（同一張處分不收兩次）
+    # cancelled_ubns＝已註銷、已撤銷組織的統編（LK-260 獲獎紀錄：同名多家時挑沒註銷的）
     # skipped＝讀不到、略過的檔的原因（list，寫進執行紀錄的備註，LK-109）
     # mission_raw＝主管機關名冊的宗旨（LK-65）、mission_targets＝要找成立宗旨的（統編, 名稱, 官網）、summarizer＝整理介紹的 mission.ClaudeSummarizer／ClaudeCodeSummarizer（都沒設是 None）、
     # mission_seen＝{統編: 上次抓到的宗旨原文雜湊}（沒變就不再送審）
@@ -191,8 +192,9 @@ SOURCES = {
                "政府公開資料＋人工整理：內政部全國性社會團體公益貢獻獎（含 104～105 年舊制工作評鑑）讀政府資料開放平臺 CSV；"
                "傳善獎、醫療奉獻獎團體獎、國家永續發展獎民間團體類、天下永續公民獎非營利組織組讀程式附的人工名單（每列有出處）。"
                "得主名稱跟組織名稱完全相同且唯一（名單沒寫法人類別時去掉法人類別再比）才對到組織；"
-               "對不上的照存（組織空白），在後台「獲獎紀錄」指定組織。不影響揭露指數；每 30 天整份重抓一次",
-               options=("orgs", "listed"), every_days=30),
+               "同名多家而且只有一家沒註銷（撤銷）的，掛那一家；對不上的照存（組織空白），在後台「獲獎紀錄」指定組織。"
+               "不影響揭露指數；每 30 天整份重抓一次",
+               options=("orgs", "listed", "cancelled_ubns"), every_days=30),
         Source("judicial", judicial.SOURCE_NAME, judicial.LIST_PAGE, True, judicial.fetch,
                "政府公開資料：司法院每天公告的社團法人、財團法人設立、變更、解散、清算登記（108-12-09 起全部保留）；"
                "法人名稱跟組織名稱完全相同且唯一才連（同名的用法院所在縣市挑），對不到的記下不顯示、後台可手動指定；"

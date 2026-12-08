@@ -4,8 +4,7 @@
 from __future__ import annotations
 
 from django.db.models import QuerySet
-from npofile_crawler.awards import match
-from npofile_crawler.grants import OrgMatcher
+from npofile_crawler.awards import AwardMatcher, match
 
 from .models import Organization, OrgAward
 
@@ -13,7 +12,11 @@ from .models import Organization, OrgAward
 def rematch(queryset: QuerySet | None = None) -> int:
     """回傳組織有變動的筆數。"""
     qs = (queryset if queryset is not None else OrgAward.objects.all()).filter(org_manual=False)
-    m = OrgMatcher(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000), loose_prefix=True)
+    m = AwardMatcher(
+        Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000),
+        Organization.objects.filter(
+            status__in=[Organization.Status.CANCELLED, Organization.Status.REVOKED]).values_list("ubn", flat=True),
+    )
     rows = list(qs.only("id", "name", "organization_id"))
     ubns = {r.id: match(m, r.name) for r in rows}
     ids = dict(Organization.objects.filter(ubn__in={u for u in ubns.values() if u}).values_list("ubn", "id"))
