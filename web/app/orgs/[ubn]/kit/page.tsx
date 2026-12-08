@@ -62,9 +62,9 @@ async function KitView({ params }: { params: Promise<{ ubn: string }> }) {
       <section aria-labelledby="claim" className="surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="space-y-1">
           <SectionHeading id="claim">認領這個組織頁</SectionHeading>
-          <p className="text-sm text-ink-700">承辦人認領後，可以自己上傳標誌與活動照片。</p>
+          <p className="text-sm text-ink-700">認領後可以看同議題組織的完整資助者名單，也可以自己上傳標誌與活動照片。</p>
         </div>
-        <TextLink href={`/orgs/${org.ubn}/manage`} className="shrink-0">
+        <TextLink href={`/orgs/${org.ubn}/manage?from=kit`} className="shrink-0">
           前往組織管理
         </TextLink>
       </section>

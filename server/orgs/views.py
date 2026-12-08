@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db.models import Case, Exists, IntegerField, OuterRef, Prefetch, Q, Value, When
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_safe
 from rest_framework.decorators import api_view
 from rest_framework.generics import ListAPIView
@@ -196,8 +197,12 @@ def organization_share(request, ubn):
 def organization_peer_funders(request, ubn):
     """同議題組織的資助者（LK-120）：組織頁「誰捐給他」分頁最下面那一段。跟組織資料分開一支，彙整走共用快取。
     資料不足（同領域有資助紀錄的其他組織少於 3 家、或組織沒有分類）回 {"peer_funders": null}。"""
+    from community.claims import can_manage
+
     org = get_object_or_404(Organization.objects.only("id", "ubn"), ubn=ubn)
-    return Response({"peer_funders": peer_funders.for_org(org)})
+    resp = Response({"peer_funders": peer_funders.for_org(org, full=can_manage(request.user, org))})
+    _private(resp)
+    return resp
 
 
 @api_view(["GET"])
@@ -211,11 +216,26 @@ def organization_similar(request, ubn):
 @api_view(["GET"])
 def organization_peer_funder_records(request, ubn):
     """展開一個資助者的逐筆（哪家、哪年、多少、出處）。funder 是上一支回的 key；不認得回 404。"""
+    from community.claims import can_manage
+
     org = get_object_or_404(Organization.objects.only("id", "ubn"), ubn=ubn)
-    data = peer_funders.records_for(org, request.query_params.get("funder", "").strip())
+    funder = request.query_params.get("funder", "").strip()
+    data = peer_funders.records_for(org, funder)
     if data is None:
         raise Http404
-    return Response(data)
+    # LK-255：第 4 名以後只給這個組織已核准的管理者與本站管理員
+    if not can_manage(request.user, org) and funder not in peer_funders.public_keys(org):
+        resp = Response({"detail": "完整名單只開放給這個組織的管理者"}, status=403)
+    else:
+        resp = Response(data)
+    _private(resp)
+    return resp
+
+
+def _private(resp):
+    """依登入身分回不同內容（LK-255）：不能讓 CDN、共用快取把完整版給下一位。"""
+    resp["Cache-Control"] = "private, no-store"
+    patch_vary_headers(resp, ("Cookie",))
 
 
 def organization_badge(request, ubn):

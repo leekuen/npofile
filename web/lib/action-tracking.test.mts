@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { orgTab, orgUbn, outboundEvent, rescueClickEvent, searchClickEvent, shareEvent, tabChange } from "./action-tracking.ts";
+import { orgTab, orgUbn, outboundEvent, rescueClickEvent, searchClickEvent, shareEvent, tabChange, unlockEvent } from "./action-tracking.ts";
 
 const site = (path: string) => new URL(path, "https://npofile.leekuen.com");
 
@@ -73,4 +73,10 @@ test("零結果點「你可能在找」（LK-252）：另一種動作、名次�
   });
   assert.equal(rescueClickEvent(site("/categories/welfare"), here, 0), null);
   assert.equal(rescueClickEvent(site("/orgs/00969916"), site("/"), 0), null);
+});
+
+test("同議題資助者解鎖（LK-255）：只在組織頁上算", () => {
+  assert.deepEqual(unlockEvent(site("/orgs/12345678?tab=donations")), { kind: "unlock_click", ubn: "12345678" });
+  assert.equal(unlockEvent(site("/orgs/12345678/manage")), null);
+  assert.equal(unlockEvent(site("/")), null);
 });

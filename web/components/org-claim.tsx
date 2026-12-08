@@ -164,7 +164,9 @@ function ApplyForm({
     setSending(true);
     setError("");
     try {
-      onChange(await api<OrgClaimState>(url, { method: "POST", body: { name: name.trim(), email: email.trim() } }));
+      // LK-255：從哪裡點進管理頁（?from=peer-funders／kit），只給管理員看認領從哪來；登入來回網址會保留
+      const source = new URLSearchParams(window.location.search).get("from") ?? "";
+      onChange(await api<OrgClaimState>(url, { method: "POST", body: { name: name.trim(), email: email.trim(), source } }));
     } catch (err) {
       setError((err as Error).message);
     } finally {

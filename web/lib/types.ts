@@ -1116,6 +1116,8 @@ export type PeerFunders = {
   since_roc_year: number;
   recent_since_roc_year: number;
   groups: { key: "private" | "government"; label: string; funders: PeerFunder[] }[];
+  /** LK-255：公開版每組只列前 3 名，這裡是各組還藏了幾家；完整版（本組織已核准管理者、本站管理員）是 null */
+  locked: { private: number; government: number } | null;
 };
 
 export type PeerFunderRecords = {

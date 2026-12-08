@@ -6,6 +6,7 @@
  * - `data-track-share="open|download|share|copy"`：推薦小卡的按鈕（recommend-card-modal.tsx）
  * - 搜尋結果：組織列表那一區（`section[aria-labelledby="org-list-title"]`，org-search.tsx）裡指到 /orgs/<統編> 的連結
  * - 「你可能在找」：零結果救援區裡 `data-rescue-suggest` 清單的組織連結（search-rescue.tsx，LK-252）
+ * - `data-track-unlock`：同議題資助者的解鎖按鈕「認領這個組織頁」（peer-funders.tsx，LK-255）
  * 換分頁靠網址：同一個 /orgs/<統編> 的 ?tab= 變了才算（由 page-view-tracker 的換頁監聽呼叫）。
  * 外連只送網域，不送完整網址。同一頁同一動作只送一次；後端另有 30 分鐘去重與每日上限。
  */
@@ -14,6 +15,7 @@ export type ActionEvent =
   | { kind: "tab"; ubn: string; tab: string }
   | { kind: "donate" | "outbound"; ubn: string; host: string }
   | { kind: "share"; ubn: string; method: string }
+  | { kind: "unlock_click"; ubn: string }
   | SearchClick;
 
 /** rescue_click：零結果救援區「你可能在找」的第幾個（LK-252） */
@@ -67,6 +69,12 @@ export function rescueClickEvent(href: URL, here: URL, index: number): SearchCli
   return e && { ...e, kind: "rescue_click", rank: index + 1 };
 }
 
+/** 同議題資助者解鎖按鈕（LK-255）：只在組織頁上算 */
+export function unlockEvent(here: URL): ActionEvent | null {
+  const ubn = orgUbn(here.pathname);
+  return ubn ? { kind: "unlock_click", ubn } : null;
+}
+
 export function shareEvent(method: string | undefined, here: URL): ActionEvent | null {
   const ubn = orgUbn(here.pathname);
   return ubn && method && SHARE_METHODS.has(method) ? { kind: "share", ubn, method } : null;
@@ -93,6 +101,7 @@ function eventFromClick(target: EventTarget | null): ActionEvent | null {
   const here = new URL(location.href);
   const shareEl = target.closest<HTMLElement>("[data-track-share]");
   if (shareEl) return shareEvent(shareEl.dataset.trackShare, here);
+  if (target.closest("[data-track-unlock]")) return unlockEvent(here);
   const a = target.closest<HTMLAnchorElement>("a[href]");
   if (!a) return null;
   let href: URL;

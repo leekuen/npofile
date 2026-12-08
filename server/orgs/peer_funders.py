@@ -5,6 +5,8 @@
 - 資助紀錄：近 5 年、沒被標重複（`period.donation_q`，LK-48）的企業／團體捐款，加上政府補助（`period.grant_q`，
   跨來源重複照組織頁的 `distinct_grants` 只留一筆）。個人、匿名、被隱藏、名稱被遮的一律不列不計。
 - 彙整以領域為單位算一次放共用快取（資料庫快取，LK-56），key 跟著資料變動；組織頁另外打這支，不拖慢組織資料那一支。
+- 公開版／完整版（LK-255）：完整名單只給這個組織已核准的管理者與本站管理員（`community.claims.can_manage`）；
+  其他人每組只看前 `PUBLIC_SHOWN` 名，第 4 名以後只回家數（`locked`），逐筆展開也只接受前 3 名的 key。
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ RECENT_YEARS = 3  # 「近 3 年有沒有」：今年往前 2 個民國年度
 CACHE_SECONDS = 24 * 3600
 STAMP_SECONDS = 300
 CACHE_VERSION = "v1"
+PUBLIC_SHOWN = 3  # 公開版每組列幾名（LK-255）
 
 PRIVATE, GOVERNMENT = "private", "government"
 GROUP_LABELS = {PRIVATE: "企業與基金會", GOVERNMENT: "政府補助"}
@@ -228,7 +231,8 @@ def _summaries(data: dict, org_id: int) -> list[dict]:
     return out
 
 
-def for_org(org: Organization) -> dict | None:
+def for_org(org: Organization, full: bool = True) -> dict | None:
+    """full=False 是公開版：每組只留前 PUBLIC_SHOWN 名，其餘只回家數 locked。full=True 時 locked 是 None。"""
     picked = pick_field(org)
     if picked is None:
         return None
@@ -236,8 +240,12 @@ def for_org(org: Organization) -> dict | None:
     funders = _summaries(data, org.pk)
     parent = taxonomy.PARENT.get(code)
     groups = []
+    locked = {PRIVATE: 0, GOVERNMENT: 0}
     for g in (PRIVATE, GOVERNMENT):
         items = [{k: v for k, v in f.items() if k != "group"} for f in funders if f["group"] == g]
+        if not full:
+            locked[g] = max(len(items) - PUBLIC_SHOWN, 0)
+            items = items[:PUBLIC_SHOWN]
         if items:
             groups.append({"key": g, "label": GROUP_LABELS[g], "funders": items})
     return {
@@ -249,7 +257,18 @@ def for_org(org: Organization) -> dict | None:
         "since_roc_year": period.since_roc_year(),
         "recent_since_roc_year": _recent_since(),
         "groups": groups,
+        "locked": None if full else locked,
     }
+
+
+def public_keys(org: Organization) -> set[str]:
+    """公開版看得到的資助者 key（每組前 PUBLIC_SHOWN 名）：逐筆展開只接受這些。"""
+    picked = pick_field(org)
+    if picked is None:
+        return set()
+    _code, data = picked
+    funders = _summaries(data, org.pk)
+    return {f["key"] for g in (PRIVATE, GOVERNMENT) for f in [x for x in funders if x["group"] == g][:PUBLIC_SHOWN]}
 
 
 def records_for(org: Organization, funder_key: str) -> dict | None:

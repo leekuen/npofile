@@ -118,6 +118,17 @@
     </div>
 
     <div class="pv-box">
+      <h2>同議題資助者解鎖（LK-255）</h2>
+      <table class="pv-table">
+        <tr><th></th><th class="num">點擊</th><th class="num">開始認領</th><th class="num">核准</th></tr>
+        {% for r in s.unlock %}
+        <tr><td>近 {{ r.days }} 天</td><td class="num">{{ r.clicks|intcomma }}</td><td class="num">{{ r.claims|intcomma }}</td><td class="num">{{ r.approved|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      <div class="pv-note">點擊＝組織頁「認領這個組織頁」解鎖按鈕（同一位訪客同一組織 30 分鐘內只算一次）；開始認領＝從解鎖卡進管理頁送出的認領申請，核准＝其中目前已核准的。不跟著上面的期間切換。</div>
+    </div>
+
+    <div class="pv-box">
       <h2>分享推薦小卡</h2>
       <table class="pv-table">
         {% for r in s.actions.share %}

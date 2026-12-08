@@ -300,6 +300,9 @@ def org_claim(request, ubn):
         claim = claim or OrgClaim(user=request.user, organization=org)
         claim.name = ser.validated_data["name"]
         claim.email = ser.validated_data["email"]
+        # LK-255：記第一次帶來源的那一趟（之後沒帶 ?from= 的重送不蓋掉）
+        if ser.validated_data["source"] and not claim.source:
+            claim.source = ser.validated_data["source"]
         claim.reason = ""
         claim.code_hash, claim.code_sent_at, claim.code_attempts = "", None, 0
         claim.decided_at, claim.decided_by = None, None

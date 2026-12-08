@@ -199,9 +199,19 @@ class OrgClaimSerializer(serializers.Serializer):
     name = serializers.CharField(min_length=1, max_length=30, trim_whitespace=True,
                                  error_messages={"blank": "請填姓名", "max_length": "姓名最多 30 字"})
     email = serializers.EmailField(max_length=254, error_messages={"invalid": "信箱格式不對", "blank": "請填單位信箱"})
+    # LK-255：從哪裡點進管理頁（?from=）；不認得的一律記「其他」，沒帶就空白
+    source = serializers.CharField(required=False, allow_blank=True, max_length=40, default="")
 
     def validate_email(self, value):
         return value.strip().lower()
+
+    def validate_source(self, value):
+        from .models import OrgClaim
+
+        value = (value or "").strip()
+        if not value:
+            return ""
+        return value if value in OrgClaim.Source.values else OrgClaim.Source.OTHER
 
 
 _URL_MSG = "請貼完整的網址（http:// 或 https:// 開頭）"
