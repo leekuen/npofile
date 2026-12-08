@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring, search_suggest, similar
 from . import logo as org_logo
 from . import mission as org_mission
-from .models import AnnualFundraising, CareEvaluation, ControlYuanCase, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
+from .models import AnnualFundraising, CareEvaluation, OrgAward, ControlYuanCase, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
 from .serializers import (
     DonorDetailSerializer,
     DonorListSerializer,
@@ -144,6 +144,8 @@ def organization_detail(request, ubn):
             Prefetch("court_registrations", queryset=CourtRegistration.objects.order_by("-posted_on", "-id")),
             # 兒少安置機構評鑑（LK-174）全部年度、新到舊；同一年度附設好幾家的照名單序號
             Prefetch("care_evaluations", queryset=CareEvaluation.objects.order_by("-year", "seq")),
+            # 獲獎紀錄（LK-260）全部年度、新到舊
+            Prefetch("awards", queryset=OrgAward.objects.order_by("-year", "award", "level", "id")),
             "categories",
             "registry_entries",
         ).select_related("mission")

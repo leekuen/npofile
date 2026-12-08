@@ -11,6 +11,7 @@ from . import mission as org_mission
 from .models import (
     AnnualFundraising,
     CareEvaluation,
+    OrgAward,
     ControlYuanCase,
     CourtRegistration,
     Donation,
@@ -197,6 +198,14 @@ class CareEvaluationSerializer(serializers.ModelSerializer):
         )
 
 
+class OrgAwardSerializer(serializers.ModelSerializer):
+    """獲獎紀錄（LK-260）：只當參考資訊（不影響揭露指數）。name 是得獎名單上的名稱（可能跟組織名稱不同）。"""
+
+    class Meta:
+        model = OrgAward
+        fields = ("award", "award_name", "organizer", "year", "level", "name", "source_url", "file_url")
+
+
 def court_dissolution(regs: list) -> dict | None:
     """最新一筆是解散或清算終結登記 → 頁首標示用的日期、法院；否則 None。regs 要已照新到舊排好。"""
     latest = regs[0] if regs else None
@@ -267,6 +276,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     court_dissolution = serializers.SerializerMethodField()
     # 兒少安置機構評鑑（LK-174）：新到舊；沒有是空陣列
     care_evaluations = CareEvaluationSerializer(many=True)
+    # 獲獎紀錄（LK-260）：新到舊；沒有是空陣列
+    awards = OrgAwardSerializer(many=True)
     registries = RegistryEntrySerializer(source="registry_entries", many=True)
     donation_codes = serializers.SerializerMethodField()
     donations = serializers.SerializerMethodField()
@@ -303,7 +314,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "ubn", "name", "org_type", "representative", "registered_address", "contact_address", "phone",
             "website", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
-            "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
+            "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "awards", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
             "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "wikidata_qid", "updated_at", "has_data",
         )

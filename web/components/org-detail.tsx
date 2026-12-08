@@ -13,6 +13,7 @@ import { DisclosureChecklist } from "./disclosure-checklist";
 import { GRANT_AGENCIES, noPenaltyText, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type {
   CareEvaluation,
+  OrgAward,
   ControlYuanCase,
   CourtRegistration,
   Grant,
@@ -732,6 +733,77 @@ function CareEvaluationsCard({ evals, orgName }: { evals: CareEvaluation[]; orgN
         </p>
       </div>
     </details>
+  );
+}
+
+const AWARDS_SHOWN = 5;
+const LEGAL_PREFIX = /^(社團法人|財團法人)/;
+
+/** 名單上的名稱跟組織名稱只差「社團法人／財團法人」或台臺時，不另外寫「名單上寫」 */
+function sameOrgName(a: string, b: string) {
+  const norm = (s: string) => s.replace(/\s/g, "").replace(/臺/g, "台").replace(LEGAL_PREFIX, "");
+  return norm(a) === norm(b);
+}
+
+function AwardRow({ a, orgName }: { a: OrgAward; orgName: string }) {
+  // 公益貢獻獎的獎名自帶「109年度」，左邊已經有年度就拿掉
+  const title = a.award_name.replace(/^\d{2,3}\s*年度?\s*/, "");
+  const showLevel = a.level && a.level !== "得獎";
+  return (
+    <li className="flex gap-3 border-t border-ink-100 pt-2 first:border-t-0 first:pt-0">
+      <span className="w-9 shrink-0 pt-px text-sm tabular-nums text-ink-600">{a.year}</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-ink-900">
+          {title}
+          {showLevel && <span className="ml-1.5 font-normal text-ink-700">{a.level}</span>}
+        </p>
+        <p className="text-xs text-ink-600">
+          {[a.organizer, sameOrgName(a.name, orgName) ? "" : `名單上寫「${a.name}」`].filter(Boolean).join("・")}
+          {a.source_url && (
+            <>
+              <span aria-hidden className="mx-1.5 text-ink-400">
+                ·
+              </span>
+              <TextLink href={a.source_url}>原始名單</TextLink>
+            </>
+          )}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+/** 獲獎紀錄（LK-260）：有得獎才出現；新到舊，前 5 筆直接列，其餘收在「看全部」 */
+function AwardsCard({ awards, orgName }: { awards: OrgAward[]; orgName: string }) {
+  if (awards.length === 0) return null;
+  const shown = awards.slice(0, AWARDS_SHOWN);
+  const rest = awards.slice(AWARDS_SHOWN);
+  return (
+    <section aria-labelledby="org-awards" className="surface px-4 py-4 sm:px-5">
+      <h2 id="org-awards" className="font-display text-lg font-bold text-ink-900">
+        獲獎紀錄
+      </h2>
+      <ul className="mt-3 space-y-2 text-sm">
+        {shown.map((a) => (
+          <AwardRow key={`${a.award}-${a.year}-${a.level}-${a.name}`} a={a} orgName={orgName} />
+        ))}
+      </ul>
+      {rest.length > 0 && (
+        <details className="group mt-2">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-sm text-brand-800 underline underline-offset-2 group-open:hidden">
+            看全部 {awards.length} 筆
+          </summary>
+          <ul className="mt-2 space-y-2 border-t border-ink-100 pt-2 text-sm">
+            {rest.map((a) => (
+              <AwardRow key={`${a.award}-${a.year}-${a.level}-${a.name}`} a={a} orgName={orgName} />
+            ))}
+          </ul>
+        </details>
+      )}
+      <p className="mt-3 border-t border-ink-100 pt-3 text-xs leading-relaxed text-ink-600">
+        來自主辦單位公布的得獎名單；獲獎不影響揭露層級。
+      </p>
+    </section>
   );
 }
 
@@ -1795,7 +1867,7 @@ function KindCard({ kind, org, wide, index }: { kind: CardKind; org: OrgDetail; 
 }
 
 /** 總覽（LK-104）：④ 主卡「錢從哪來」→ ⑤ 小卡（捐款專案、錢怎麼用、紀錄、政府補助）→ 做了什麼、新聞（有資料才出）
- * → 揭露檢核表 → 淺灰一列：層級補充、資料更新與回報、一句話重點（LK-79）→ 兒少安置機構評鑑（有資料才出，LK-174）→ 法院登記異動 */
+ * → 獲獎紀錄（有資料才出，LK-260）→ 揭露檢核表 → 淺灰一列：層級補充、資料更新與回報、一句話重點（LK-79）→ 兒少安置機構評鑑（有資料才出，LK-174）→ 法院登記異動 */
 function OverviewTab({ org }: { org: OrgDetail }) {
   const news = org.news ?? [];
   const newsGifts = org.news_gifts ?? [];
@@ -1823,6 +1895,7 @@ function OverviewTab({ org }: { org: OrgDetail }) {
         </div>
       ))}
       <ImpactPreview org={org} index={kinds.length + 1} />
+      <AwardsCard awards={org.awards ?? []} orgName={org.name} />
       {news.length > 0 && <OrgNews news={news} />}
       {newsGifts.length > 0 && <OrgNewsGifts gifts={newsGifts} />}
       {fundGifts.length > 0 && <OrgFundGifts gifts={fundGifts} />}

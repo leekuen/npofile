@@ -332,6 +332,23 @@ export interface CareEvaluation {
   file_url: string;
 }
 
+/** 獲獎紀錄（LK-260）：知名 NPO 獎項的得獎名單，只是參考資訊（不影響揭露層級） */
+export interface OrgAward {
+  /** 獎項代號，例 social_contribution、chuanshan */
+  award: string;
+  /** 當年的獎名（改過名的照當年寫） */
+  award_name: string;
+  organizer: string;
+  /** 民國年 */
+  year: number;
+  /** 等級或組別，例 金質獎、甲等、得獎 */
+  level: string;
+  /** 得獎名單上的名稱（可能跟組織名稱不同） */
+  name: string;
+  source_url: string;
+  file_url: string;
+}
+
 export interface Grant {
   id: number;
   year: number;
@@ -583,6 +600,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   court_registrations: CourtRegistration[];
   court_dissolution: CourtDissolution | null;
   care_evaluations: CareEvaluation[];
+  /** 獲獎紀錄（LK-260）新到舊；舊版 API 沒有這欄 */
+  awards?: OrgAward[];
   /** 主管機關名冊與發票捐贈碼（LK-32）：沒有資料是空陣列 */
   registries: RegistryEntry[];
   donation_codes: DonationCode[];

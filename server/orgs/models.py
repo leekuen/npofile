@@ -743,6 +743,40 @@ class CareEvaluation(models.Model):
         return f"{self.year} 年度 {self.name} {self.grade}"
 
 
+class OrgAward(models.Model):
+    """獲獎紀錄（LK-260）：知名 NPO 獎項的得獎名單，一筆＝獎項＋年度＋名單上的名稱＋等級。
+
+    只當參考資訊顯示在組織頁：不進揭露指數、不影響排序與層級（scoring 不讀這張表）。
+    名單沒有統編：名稱完全相同且唯一才自動對到組織；對不到的也存（organization 空白、前台不顯示），
+    後台可手動指定；指定過的重新匯入不會改掉。"""
+
+    organization = models.ForeignKey(
+        Organization, on_delete=models.SET_NULL, null=True, blank=True, related_name="awards", verbose_name="組織",
+    )
+    org_manual = models.BooleanField(
+        "組織由管理員指定", default=False, help_text="管理員指定（或清掉）過組織就會勾起；重新匯入不會改掉。"
+    )
+    external_id = models.CharField("來源編號", max_length=60, unique=True)
+    award = models.CharField("獎項代號", max_length=30, db_index=True)
+    award_name = models.CharField("獎名（當年）", max_length=100)
+    organizer = models.CharField("主辦單位", max_length=100, blank=True)
+    year = models.PositiveSmallIntegerField("年度（民國）", db_index=True)
+    level = models.CharField("等級／組別", max_length=50, blank=True)
+    name = models.CharField("名單上的名稱", max_length=200, db_index=True)
+    source_name = models.CharField("來源名稱", max_length=100, blank=True)
+    source_url = HttpURLField("出處網址", max_length=500, blank=True)
+    file_url = HttpURLField("名單檔案網址", max_length=500, blank=True)
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "獲獎紀錄"
+        verbose_name_plural = "獲獎紀錄"
+        ordering = ["-year", "award", "name"]
+
+    def __str__(self):
+        return f"{self.award_name} {self.level} {self.name}"
+
+
 class RegistryEntry(SourceMixin):
     """主管機關名冊上的一家（LK-32 教育部主管的教育財團法人；LK-191 內政部的寺廟、宗教基金會、全國性人民團體）。
 
