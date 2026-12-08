@@ -35,9 +35,9 @@ function openDataSection(d: Extract<OpenData, { available: true }> | null): stri
 ## 整包資料下載
 
 要大量分析時不必一頁一頁讀：每天更新的 CSV 與 JSON，網址固定、永遠是最新一版（資料日期 ${d.data_date}）。授權：${d.license.name}（要註明出處）；原始政府資料依《${d.gov_license.name}》。
-說明與欄位定義見 [開放資料](${absoluteUrl("/data")})。
+說明與欄位定義見 [開放資料](${absoluteUrl("/data")})。企業捐款明細不提供整批下載，請看各組織頁與捐款企業頁。
 
-- [全部資料集（zip）](${absoluteUrl(`/data/${d.zip.alias}`)})：含 README.md、datapackage.json 與下面 7 份資料
+- [全部資料集（zip）](${absoluteUrl(`/data/${d.zip.alias}`)})：含 README.md、datapackage.json 與下面 ${d.datasets.length} 份資料
 ${files.join("\n")}
 `;
 }
@@ -99,7 +99,7 @@ ${guideLines()}
 
 ## API
 
-- 公開唯讀 API（免申請、免金鑰，每個 IP 每分鐘 60 次、每天 5,000 次）：OpenAPI 規格 ${absoluteUrl("/api/v1/openapi.json")}，中文文件 ${absoluteUrl("/developers")}。
+- 公開唯讀 API（免申請、免金鑰，每個 IP 每分鐘 60 次、每天 5,000 次；捐款類另計每天 500 次）：OpenAPI 規格 ${absoluteUrl("/api/v1/openapi.json")}，中文文件 ${absoluteUrl("/developers")}。
 - 用統一編號查組織：${absoluteUrl("/api/v1/orgs/<統一編號>")}（回傳一句話摘要、近 5 年公開募款、裁罰筆數、資料日期與 Markdown 版網址）。
 
 ## MCP 伺服器

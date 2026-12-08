@@ -130,11 +130,15 @@ export default function DevelopersPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li>每個 IP 每分鐘 60 次、每天 5,000 次。</li>
           <li>
+            捐款類（<Code>{"/orgs/{ubn}/donors"}</Code>、<Code>/donors</Code>、<Code>{"/donors/{id}"}</Code>）另計每天 500 次；
+            <Code>{"/donors/{id}"}</Code> 只回捐款最多的 10 個受贈組織，完整名單看捐款企業頁。
+          </li>
+          <li>
             超過回 429，<Code>Retry-After</Code> 標頭是幾秒後再試。
           </li>
           <li>
             回應標頭 <Code>X-RateLimit-Remaining</Code> 是這一分鐘還剩幾次，<Code>X-RateLimit-Reset</Code> 是幾秒後重新計算；
-            <Code>X-RateLimit-Remaining-Day</Code> 是今天還剩幾次。
+            <Code>X-RateLimit-Remaining-Day</Code> 是今天還剩幾次，捐款類另看 <Code>X-RateLimit-Remaining-Donors-Day</Code>。
           </li>
         </ul>
       </DocSection>
@@ -202,7 +206,7 @@ export default function DevelopersPage() {
           <TextLink href="/data" className="mx-1">
             開放資料
           </TextLink>
-          （CSV、JSON，每天更新），不必一頁一頁打 API。
+          （CSV、JSON，每天更新），不必一頁一頁打 API。企業捐款明細不提供整批下載，請看各組織頁與捐款企業頁。
         </p>
       </DocSection>
 

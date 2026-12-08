@@ -208,7 +208,7 @@ type OpenDataLdInput = {
   datasets: { name: string; title: string; csv: { name: string; bytes: number }; json: { name: string; bytes: number } }[];
 };
 
-/** 開放資料下載（LK-175）：每個檔一個 DataDownload（7 份資料 × CSV、JSON，加整包 zip），授權與資料日期 */
+/** 開放資料下載（LK-175）：每個檔一個 DataDownload（每份資料 × CSV、JSON，加整包 zip；LK-256 起捐款兩份不再提供），授權與資料日期 */
 function openDataLd(d: OpenDataLdInput): Record<string, unknown> {
   const dl = (name: string, file: string, format: string, bytes: number) => ({
     "@type": "DataDownload",

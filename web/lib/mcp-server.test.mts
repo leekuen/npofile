@@ -195,6 +195,26 @@ test("search_donors 與 get_donor：企業與團體、附捐款企業頁網址",
   assert.match(missing.text, /^查無編號 99 的捐款企業或團體/);
 });
 
+test("get_donor：v1 只回前 10 個受贈組織時（LK-256），「還有 N 個」照 total_orgs 算", async () => {
+  const donor = {
+    id: 8, name: "大企業股份有限公司", kind_label: "企業", ubn: "", total_5y: 900000, org_count: 63, donation_count: 80,
+    url: `${SITE}/donors/8`,
+  };
+  const orgs = Array.from({ length: 10 }, (_, i) => ({
+    ubn: String(20000000 + i), name: `受贈協會${i + 1}`, total: 10000, count: 1, years: [114], url: `${SITE}/orgs/${20000000 + i}`,
+  }));
+  const deps = fakeDeps({
+    "/donors/8": {
+      status: 200,
+      body: { meta, data: { ...donor, registered_name: "", since_roc_year: 110, organizations: orgs, total_orgs: 63 } },
+    },
+  });
+  const one = await call(deps, "get_donor", { id: 8 });
+  assert.ok(one.text.includes("## 捐給哪些組織（依金額前 10 個）"));
+  assert.ok(one.text.includes("10. 受贈協會10"));
+  assert.ok(one.text.includes(`還有 53 個組織，請到網站看：${SITE}/donors/8`));
+});
+
 test("list_categories：列出領域、細項與服務對象代碼", async () => {
   const deps = fakeDeps({
     "/taxonomy": {

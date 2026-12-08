@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from django.conf import settings
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"  # LK-256：DonorDetail 加 total_orgs、organizations_url；受贈組織只回前 10
 
 
 def _t(kind: str, nullable: bool) -> str | list[str]:
@@ -320,7 +320,9 @@ SCHEMAS["DonorDetail"] = obj(
             "description": "政策性捐助（不算在 total_5y）；沒有是 null",
             "oneOf": [obj({"total": integer("合計（元）", 1000000), "count": integer("筆數", 2)}), {"type": "null"}],
         },
-        "organizations": array(ref("DonorOrg"), "捐給哪些組織（近 5 年，金額由多到少；政策性捐助排最後）"),
+        "organizations": array(ref("DonorOrg"), "捐給哪些組織（近 5 年，金額由多到少；政策性捐助排最後），只回前 10 個；完整名單看 organizations_url"),
+        "total_orgs": integer("捐給幾個組織（含政策性捐助受贈單位）；超過 10 個時 organizations 只列前 10", 63),
+        "organizations_url": string("完整受贈組織名單：本站捐款企業頁", f"{URL}/donors/123", fmt="uri"),
     }
 )
 
@@ -380,14 +382,15 @@ PAGE = _param("page", "頁數（從 1 開始，每頁 20 筆）", {"type": "inte
 UBN = _param("ubn", "統一編號（8 碼數字）", {"type": "string", "pattern": r"^\d{8}$"}, "path", True, "52628812")
 
 
-def _responses(schema: str, *, not_found=False, bad=True) -> dict:
+def _responses(schema: str, *, not_found=False, bad=True, donor=False) -> dict:
     err = {"content": {"application/json": {"schema": ref("Error")}}}
     out = {"200": {"description": "成功", "content": {"application/json": {"schema": ref(schema)}}}}
     if bad:
         out["400"] = {**err, "description": "參數錯誤"}
     if not_found:
         out["404"] = {**err, "description": "查無資料"}
-    out["429"] = {**err, "description": "超過限次（每個 IP 每分鐘 60、每天 5,000）；看 Retry-After 標頭幾秒後再試",
+    limits = "每個 IP 每分鐘 60、每天 5,000" + ("，捐款類另計每天 500" if donor else "")
+    out["429"] = {**err, "description": f"超過限次（{limits}）；看 Retry-After 標頭幾秒後再試",
                   "headers": {"Retry-After": {"description": "幾秒後再試", "schema": {"type": "integer"}}}}
     out["503"] = {**err, "description": "服務暫時無法使用"}
     return out
@@ -434,7 +437,7 @@ PATHS = {
     "/api/v1/orgs/{ubn}/donors": _op(
         "getOrganizationDonors", "捐給組織的企業與團體",
         "近 5 年具名捐款的企業與團體，依金額由多到少，每頁 20 筆。個人捐款人不在 API 裡，要看請到組織頁。",
-        "OrgDonorsResponse", [UBN, PAGE], not_found=True,
+        "OrgDonorsResponse", [UBN, PAGE], not_found=True, donor=True,
     ),
     "/api/v1/donors": _op(
         "searchDonors", "搜尋捐款企業與團體",
@@ -445,13 +448,15 @@ PATHS = {
             _param("kind", "類型：company（企業）、group（團體）", {"type": "string", "enum": list(KINDS)}, example="company"),
             PAGE,
         ],
+        donor=True,
     ),
     "/api/v1/donors/{id}": _op(
         "getDonor", "捐款企業或團體",
-        "基本資料、近 5 年合計、捐給哪些組織。已被合併的編號回 404，error.moved_to 是合併後的編號。",
+        "基本資料、近 5 年合計、捐給哪些組織（只回前 10 個，total_orgs 是總數，完整名單看 organizations_url）。"
+        "已被合併的編號回 404，error.moved_to 是合併後的編號。",
         "DonorDetailResponse",
         [_param("id", "捐款人編號（從 /api/v1/donors 或本站網址 /donors/<編號> 取得）", {"type": "integer"}, "path", True, 123)],
-        not_found=True,
+        not_found=True, donor=True,
     ),
     "/api/v1/taxonomy": _op(
         "getTaxonomy", "領域與服務對象分類", "分類代碼、名稱與各有幾個組織；category 參數用這裡的代碼。",
@@ -470,8 +475,9 @@ def spec() -> dict:
             "version": VERSION,
             "summary": "台灣非營利組織的公開募款、裁罰、政府補助與企業捐款（唯讀）",
             "description": (
-                "免申請、免金鑰，全部 GET、回 JSON（UTF-8）。限次：每個 IP 每分鐘 60 次、每天 5,000 次，"
-                "超過回 429 並帶 Retry-After。v1 的欄位只加不刪；要刪會開 v2 並提前 3 個月在文件頁公告。"
+                "免申請、免金鑰，全部 GET、回 JSON（UTF-8）。限次：每個 IP 每分鐘 60 次、每天 5,000 次；"
+                "捐款類（/orgs/{ubn}/donors、/donors、/donors/{id}）另計每天 500 次。超過回 429 並帶 Retry-After。"
+                "不提供整批下載捐款資料；企業捐款明細請看各組織頁與捐款企業頁。v1 的欄位只加不刪；要刪會開 v2 並提前 3 個月在文件頁公告。"
                 "個人捐款人不在 API 裡。引用時請註明「資料來源：非營利檔案 NPOFile」與資料日期，並連回 meta.source_url。"
             ),
             "license": {"name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant"},
