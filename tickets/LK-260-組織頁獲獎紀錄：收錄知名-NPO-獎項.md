@@ -1,9 +1,9 @@
 ---
 id: LK-260
 title: 組織頁獲獎紀錄：收錄知名 NPO 獎項
-status: 開發中
+status: 待開發
 roles: [捐款人, 管理員]
-owner: claude-cc-LK-260
+owner:
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-08
@@ -116,3 +116,6 @@ updated: 2026-12-08
   - W3 20 家有獲獎紀錄的組織重算揭露層級，前後完全相同。
 - 測試：爬蟲 `tests/test_awards.py` 13 項、後端 `crawling/tests/test_awards.py` 9 項；全套後端 1,277 項只有來源清單測試要補新來源，已補。
 
+### 2026-12-08 保留
+
+- 使用者在確認條件時回「這個先不做好了」：不上線、不合進 prod。程式、人工名單（155 列）、測試都留在 `feature/LK-260`（66a6f20f），之後要做從這條分支接著做；條件確認 4 條都還沒答。
