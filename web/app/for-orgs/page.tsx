@@ -9,7 +9,8 @@ import { faqPageJsonLd } from "@/lib/structured-data";
 // LK-148：每頁自己的描述與 canonical（帶 ?page=、?q= 的都指回這一頁）
 export const metadata: Metadata = {
   title: "給非營利組織",
-  description: "非營利組織不必註冊、不必付費：看懂本站的揭露層級怎麼算、怎麼提升，拿揭露徽章放官網，發現資料有誤時怎麼回報更正。",
+  description:
+    "看資料不必註冊、不必付費；認領組織頁後，可以看同議題組織的完整資助者名單。也說明揭露層級怎麼算、怎麼提升，拿揭露徽章放官網，發現資料有誤時怎麼回報更正。",
   alternates: { canonical: "/for-orgs" },
 };
 
@@ -18,7 +19,7 @@ const LEVELS = [1, 2, 3, 4];
 const FAQ = [
   {
     q: "要註冊或付費嗎？",
-    a: "不用。本站只整理政府與公開來源的資料，組織不必註冊、不必填表，也不收任何費用。",
+    a: "看資料不用。本站只整理政府與公開來源的資料，組織不必註冊、不必填表。認領組織頁也免費：用 Google 帳號登入、填單位信箱確認是承辦人，之後可以看同議題組織的完整資助者名單，也可以自己上傳標誌與活動照片。",
   },
   {
     q: "可以自己改本站上的資料嗎？",
@@ -87,6 +88,18 @@ export default function ForOrgsPage() {
         </form>
         <p className="text-sm text-ink-600">
           工具包網址是 <code className="font-mono text-xs">/orgs/統一編號/kit</code>。
+        </p>
+      </section>
+
+      {/* LK-255：認領的好處講在這裡；入口在組織工具包 */}
+      <section aria-labelledby="claim" className="surface space-y-3 p-4 sm:p-5">
+        <SectionHeading id="claim">認領可以做什麼</SectionHeading>
+        <ul className="list-disc space-y-1 pl-5 text-ink-700">
+          <li>看同議題組織的完整資助者名單：哪些企業、基金會與政府機關資助了跟你們做同樣事情的組織，每一筆哪一年、多少、出處。沒認領的人每類只看得到前 3 名。</li>
+          <li>自己上傳組織標誌與活動照片。</li>
+        </ul>
+        <p className="text-sm text-ink-600">
+          在上面找到你們的組織頁，點「你是這個組織？」，在組織工具包按「前往組織管理」。認領免費，用 Google 帳號登入、填單位信箱確認是承辦人。
         </p>
       </section>
 

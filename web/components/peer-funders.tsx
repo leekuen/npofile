@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/client-api";
@@ -8,7 +9,8 @@ import type { PeerFunder, PeerFunderRecords, PeerFunders as PeerFundersData } fr
 
 import { ErrorBox, Skeleton, TextLink } from "./ui";
 
-// 每一組先列 3 個，其餘收在「再看 N 個」裡（LK-140：這段是延伸參考，份量壓低）
+// 每一組先列 3 個，其餘收在「再看 N 個」裡（LK-140：這段是延伸參考，份量壓低）。
+// 公開版（LK-255）後端本來就只給前 3 個，其餘換成下面的解鎖卡。
 const SHOWN = 3;
 
 function FunderName({ f }: { f: PeerFunder }) {
@@ -163,6 +165,36 @@ function FunderGroup({ ubn, label, funders }: { ubn: string; label: string; fund
   );
 }
 
+/** 公開版前 3 名之後（LK-255）：還藏了幾家、認領後可以看完整名單 */
+function UnlockCard({ ubn, locked }: { ubn: string; locked: { private: number; government: number } }) {
+  const total = locked.private + locked.government;
+  const parts = [
+    locked.private > 0 && `企業與基金會 ${formatNumber(locked.private)} 家`,
+    locked.government > 0 && `政府補助 ${formatNumber(locked.government)} 家`,
+  ].filter(Boolean);
+  return (
+    <div className="surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="min-w-0">
+        <p className="font-semibold text-ink-900">
+          還有 <span className="font-num tabular-nums">{formatNumber(total)}</span> 家資助者
+          {parts.length > 0 && <span className="font-normal text-ink-700">（{parts.join("、")}）</span>}
+        </p>
+        <p className="mt-1 text-sm text-ink-700">認領這個組織頁後，可以看完整名單和每一筆紀錄。</p>
+      </div>
+      <div className="shrink-0 sm:text-right">
+        <Link
+          href={`/orgs/${ubn}/manage?from=peer-funders`}
+          data-track-unlock=""
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-400 px-4 text-sm font-semibold text-brand-900 hover:bg-brand-300 max-sm:w-full"
+        >
+          認領這個組織頁
+        </Link>
+        <p className="mt-1.5 text-xs text-ink-600">不是這個組織？完整名單只開放給該組織</p>
+      </div>
+    </div>
+  );
+}
+
 /** 同議題組織的資助者（LK-120；LK-140 改成延伸參考區）：「募款與捐款人」分頁最下面；資料不足時整段不出 */
 export function PeerFunders({ ubn }: { ubn: string }) {
   const [data, setData] = useState<PeerFundersData | null | undefined>(undefined);
@@ -217,6 +249,11 @@ export function PeerFunders({ ubn }: { ubn: string }) {
         </span>
         <h2 id="peer-funders-title" className="mt-2 font-display text-xl font-bold text-ink-900">
           誰在資助其他{field}組織
+          {data.locked === null && (
+            <span className="ml-2 inline-block rounded-full bg-emerald-50 px-2.5 py-0.5 align-middle font-sans text-xs font-semibold text-emerald-800 ring-1 ring-emerald-600/30 ring-inset">
+              已認領：完整名單
+            </span>
+          )}
         </h2>
         <p className="mt-1 mb-4 text-sm text-ink-600">
           以下是另外 {formatNumber(data.peer_org_count)} 個{field}組織，{data.since_roc_year} 年起公開紀錄裡的資助者。金額是給那些組織的，不是給本會的；有資助本會的會另外標「也資助本會」。
@@ -225,6 +262,7 @@ export function PeerFunders({ ubn }: { ubn: string }) {
           {data.groups.map((g) => (
             <FunderGroup key={g.key} ubn={ubn} label={g.label} funders={g.funders} />
           ))}
+          {data.locked && data.locked.private + data.locked.government > 0 && <UnlockCard ubn={ubn} locked={data.locked} />}
         </div>
       </div>
     </section>

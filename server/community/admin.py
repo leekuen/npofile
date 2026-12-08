@@ -297,13 +297,13 @@ class OrgClaimAdmin(admin.ModelAdmin):
     退回、撤銷在單筆頁改狀態並寫原因；撤銷後這個帳號立即不能再管理這個組織頁。"""
 
     form = OrgClaimForm
-    list_display = ("organization", "name", "email", "method", "status", "created_at", "decided_at")
-    list_filter = ("status", "method")
+    list_display = ("organization", "name", "email", "method", "status", "source", "created_at", "decided_at")
+    list_filter = ("status", "method", "source")
     search_fields = ("name", "email", "organization__name", "organization__ubn")
-    readonly_fields = ("organization", "user", "name", "email", "method", "org_contact", "created_at",
+    readonly_fields = ("organization", "user", "name", "email", "method", "source", "org_contact", "created_at",
                        "decided_at", "decided_by")
-    fields = ("organization", "org_contact", "user", "name", "email", "method", "created_at", "status", "reason",
-              "decided_at", "decided_by")
+    fields = ("organization", "org_contact", "user", "name", "email", "method", "source", "created_at", "status",
+              "reason", "decided_at", "decided_by")
     actions = ["approve_selected"]
 
     def has_add_permission(self, request):

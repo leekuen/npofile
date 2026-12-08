@@ -223,6 +223,7 @@ def summary(days: int) -> dict:
         "search": search_terms(start_day),
         "funnel": funnel(qs, start_day, bots["visitors"]),
         "actions": actions(start_day),
+        "unlock": unlock_funnel(today),
         "bots": {"visitors": len(bots["visitors"]), "views": bots["views"]},
         "visitors": visitors,
         "per_visitor": round(views / visitors, 1) if visitors else 0,
@@ -385,3 +386,21 @@ def actions(start_day) -> dict:
         "ranks": ranks,
         "click_terms": click_terms,
     }
+
+
+def unlock_funnel(today) -> list[dict]:
+    """同議題資助者解鎖（LK-255）：近 7 天／近 30 天的點擊、從解鎖卡來的認領（開始／核准）。
+    認領撤回是刪掉那一筆，所以不會算進來；核准＝目前狀態是「已核准」。"""
+    from community.models import OrgClaim
+
+    rows = []
+    for days in (7, 30):
+        start = today - timedelta(days=days - 1)
+        claims = OrgClaim.objects.filter(source=OrgClaim.Source.PEER_FUNDERS, created_at__date__gte=start)
+        rows.append({
+            "days": days,
+            "clicks": ActionEvent.objects.filter(kind=ActionEvent.Kind.UNLOCK_CLICK, day__gte=start).count(),
+            "claims": claims.count(),
+            "approved": claims.filter(status=OrgClaim.Status.APPROVED).count(),
+        })
+    return rows

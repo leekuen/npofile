@@ -217,6 +217,14 @@ class OrgClaim(models.Model):
         DOMAIN = "domain", "官網網域信箱（驗證碼）"
         MANUAL = "manual", "管理員人工核准"
 
+    class Source(models.TextChoices):
+        """從哪裡點進管理頁（LK-255）：只有管理員在後台看得到，拿來算「同議題資助者解鎖」帶來幾件認領。"""
+
+        NONE = "", "（沒有標記）"
+        PEER_FUNDERS = "peer-funders", "同議題資助者解鎖"
+        KIT = "kit", "組織工具包"
+        OTHER = "other", "其他"
+
     class Status(models.TextChoices):
         PENDING_CODE = "pending_code", "等輸入驗證碼"
         PENDING_REVIEW = "pending_review", "等管理員確認"
@@ -234,6 +242,8 @@ class OrgClaim(models.Model):
     code_sent_at = models.DateTimeField("驗證碼寄出時間", null=True, blank=True, editable=False)
     code_attempts = models.PositiveSmallIntegerField("驗證碼錯誤次數", default=0, editable=False)
     reason = models.CharField("退回／撤銷原因", max_length=300, blank=True, help_text="申請人看得到。")
+    source = models.CharField("從哪裡來", max_length=20, choices=Source.choices, blank=True, default="", db_index=True,
+                              help_text="從哪裡點進管理頁送出申請（LK-255）；只有管理員看得到。")
     created_at = models.DateTimeField("申請時間", auto_now_add=True)
     decided_at = models.DateTimeField("核准／退回／撤銷時間", null=True, blank=True)
     decided_by = models.ForeignKey(

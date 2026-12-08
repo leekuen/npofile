@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.management import call_command
 from django.db import connection
@@ -20,7 +21,9 @@ def roc_now():
 class PeerFunderTests(TestCase):
     def setUp(self):
         cache.clear()
+        # 這裡測口徑，用本站管理員看完整版；公開版只列前 3 名的規則在 test_peer_funders_lock（LK-255）
         self.api = APIClient()
+        self.api.force_authenticate(get_user_model().objects.create_user("staff", "s@x.org", is_staff=True))
         self.n = 0
         y = roc_now()
         # 小類「家庭支持」：本組織 me＋5 家有資助紀錄的其他組織＋1 家沒有紀錄的

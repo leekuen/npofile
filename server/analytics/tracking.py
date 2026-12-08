@@ -295,6 +295,8 @@ def event_fields(data: dict, own: set[str]) -> tuple[str, str, str, int | None] 
         query = clean_query(data.get("q"))
         rank = clean_rank(data.get("rank"))
         return (kind, ubn, query, rank) if ubn and query and rank else None
+    if kind == ActionEvent.Kind.UNLOCK_CLICK:
+        return (kind, ubn, "", None) if ubn else None
     return None
 
 
