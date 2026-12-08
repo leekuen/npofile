@@ -151,11 +151,11 @@ async function AboutBody() {
           <TextLink href="/terms" className="ml-1">
             服務條款
           </TextLink>
-          。整份資料可到
+          。組織名冊、勸募、裁罰、政府補助可到
           <TextLink href="/data" className="mx-1">
             開放資料
           </TextLink>
-          下載。
+          整包下載；企業捐款明細請看各組織頁與捐款企業頁，不提供整批下載。
         </p>
       </Section>
 

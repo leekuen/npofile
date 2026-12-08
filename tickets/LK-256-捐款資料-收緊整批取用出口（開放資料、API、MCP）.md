@@ -1,9 +1,9 @@
 ---
 id: LK-256
 title: 捐款資料-收緊整批取用出口（開放資料、API、MCP）
-status: 待開發        # 待開發 | 開發中 | 完成 | 作廢
+status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
 roles: [管理員, 記者／研究者]
-owner:
+owner: Claude（dev session，2026-12-08）
 depends: []
 spec: docs/SPEC.md#35-捐贈人清冊與捐款企業-
 created: 2026-12-08
@@ -59,12 +59,12 @@ updated: 2026-12-08
 ## 驗收標準
 
 - [ ] W1 `/data` 只列 5 個資料集、有「企業捐款明細不提供整批下載」說明；`/data/donations.csv`、`/data/donors.csv` 回 404。
-- [ ] W2 本機跑一次 `export_open_data`：產出 5 個資料集、沒有 donations／donors 檔，README 不再提到它們。
-- [ ] 同一個 IP 打捐款類 v1 第 501 次回 429，回應標頭寫出捐款類上限；其他 v1 端點不受影響（W3）。
-- [ ] `/api/v1/donors/<受贈超過 10 家的企業>` 只回 10 個組織、帶 `total_orgs` 與企業頁網址；`openapi.json` 同步。
+- [x] W2 本機跑一次 `export_open_data`：產出 5 個資料集、沒有 donations／donors 檔，README 不再提到它們。
+- [x] W3 同一個 IP 打捐款類 v1 第 501 次回 429，回應標頭寫出捐款類上限；其他 v1 端點不受影響。
+- [x] `/api/v1/donors/<受贈超過 10 家的企業>` 只回 10 個組織、帶 `total_orgs` 與企業頁網址；`openapi.json` 同步。
 - [ ] W4 MCP `get_donor`、`search_donors` 各問一次正常。
-- [ ] W5 企業頁與組織頁捐款人排行跟改之前一樣。
-- [ ] `/about`、`llms.txt`、`/terms`、頁尾沒有再說捐款資料可整批下載。
+- [x] W5 企業頁與組織頁捐款人排行跟改之前一樣。
+- [x] `/about`、`llms.txt`、`/terms`、頁尾沒有再說捐款資料可整批下載。
 
 ## 邊界（明確不做什麼）
 
@@ -76,5 +76,22 @@ updated: 2026-12-08
 
 ## 開發備註（/dev 填寫）
 
-- 實作決策、風險、對應 commit / PR。
 - 開票時的 prod 查詢：`cache/lk-open-data-q.py`、`cache/lk-256-q.py`（不進版控）。
+- **開放資料**：`open_data.DATASETS` 拿掉 `donations`、`donors`（連同 `donations_rows`／`donors_rows` 與只給它用的 `donor_rules.open_data_donations`）；README「限制」改寫、datapackage 描述拿掉捐款。
+  舊檔網址不用另寫 404：`open_data_file` 只給 manifest 上的檔名，新版本換上後 `donations.*`、`donors.*` 自然 404（測試鎖住）。
+- **v1 限次**：`npofile.ratelimit.V1DonorDayThrottle`（scope `v1_donor_day`，`500/day`），掛在 `DonorV1View`（`OrgDonors`、`DonorList`、`DonorDetail` 繼承）；跟 `v1_min`、`v1_day` 並存，三道都檢查、任一擋就 429。
+  站內 SSR（沒 CF-Connecting-IP／帶站內密鑰）照 `V1Throttle.is_internal` 不計；MCP 本來就帶訪客真實 IP、不帶站內密鑰（LK-178 刻意的），所以 MCP 查捐款照訪客算進 500——這是要的（不然 MCP 變成繞路），不算誤擋。
+  回應標頭多 `X-RateLimit-Limit-Donors-Day`、`X-RateLimit-Remaining-Donors-Day`（CORS expose 一起加）。捐款類 429 的訊息改成「企業捐款明細請看各組織頁與捐款企業頁，不提供整批下載」，原本那句「整批資料請改用開放資料下載」只留給其他端點（走查時發現的）。
+- **`/donors/<id>` 前 10**：`DONOR_ORGS_LIMIT = 10`，加 `total_orgs`（`donor_by_org` 全部筆數，含政策性捐助受贈單位）與 `organizations_url`（企業頁）；openapi `VERSION` 1.0.0 → 1.1.0、`LOCKED_FIELDS` 與 `web/lib/api-docs.json` 範例同步。
+  「欄位只加不刪」沒破：`organizations` 還在，只是筆數上限，文件頁與 openapi 都寫明。
+- **MCP**：`get_donor` 的「還有 N 個組織」改看 `total_orgs`（不改的話 v1 只回 10 筆後永遠算成 0，會漏掉這句）；兩支工具說明加「不提供整批資料」；429 訊息補「捐款企業類每天 500 次」。
+- **文字**：`/data` 資料集清單下面一句「企業捐款明細請看各組織頁與捐款企業頁，不提供整批下載」（捐款企業連到 `/donors`）；`/data` metadata 描述、`/about#sources` 末句、`/developers` 限次與整批資料兩段、`llms.txt`（資料集份數改成照實際數、API 限次、整包段加一句）。
+  `/terms` 與頁尾查過沒有說捐款可整批下載的字，沒改。`/about#donors`「企業與團體捐款人全部列出」講的是網頁上看得到，照舊。
+- **部署時要做（上 prod 那次）**：部署後在主機跑一次 `export_open_data`，再把 `OPEN_DATA_DIR/releases/` 下 CURRENT 以外的舊版本資料夾刪掉——舊版本裡還有 `donations.*`、`donors.*`（`_prune` 會留 2 份，不刪的話舊檔在主機上多留一天，雖然網址已經 404）。
+- **驗證**：`make test-server`（全套）、`make test-web` 158 個、`make lint-web`、`make build-web` 過。
+- 走查（HTTP 腳本）W1 開放資料、W2 匯出排程、W3 其他 v1 端點、W5 企業頁與組織頁捐款人資料：本機 `npofile_lk_256`（從範本複製）跑 `export_open_data` 產出 organizations 102,164／fundraising 5,176／penalties 1,013／grants 18,630／taxonomy 56 五份、沒有 donations／donors 檔、README 不提；`/api/open-data/files/donations.csv`、`donors.csv`、`.json` 都 404，其餘 200；stats、orgs、grants、penalties、fundraising、taxonomy 回 200、標頭 60／5000、沒有捐款類標頭；捐款類三支標頭 500 遞減；同一 IP 第 501 次 `/api/v1/donors/34` 回 429（每分鐘那道暫時放寬才打得到 501），同 IP 打 stats 照 200；遠雄人壽（受贈 79 個）v1 回 10 個、`total_orgs` 79、前 10 跟前台 `/api/donors/34` 一致，前台 API 照舊 79 個；沒 CF 標頭（站內 SSR）不計次。腳本 `cache/lk256-walk.py`（不進版控）。
+
+⚠️ 走查未完成
+· 沒走的是：W4 MCP `get_donor`、`search_donors` 實際呼叫；W1 `/data` 頁面那句新說明的畫面
+· 為什麼：  開瀏覽器預覽（Next 前台＋後端）要使用者在電腦上核准，這輪沒有回應；MCP 走 Next 的 `/mcp`，沒起前台打不到。MCP 的邏輯有 node 測試（含 v1 只回 10 筆時「還有 53 個組織」），v1 的實際回應已用 HTTP 腳本確認
+· 誰該補走：dev session，使用者核准預覽之後、推 prod 之前

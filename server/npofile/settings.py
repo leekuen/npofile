@@ -192,6 +192,8 @@ REST_FRAMEWORK = {
         # 公開唯讀 API v1（LK-176）：每個 IP 每分鐘 60、每天 5,000
         "v1_min": "60/min",
         "v1_day": "5000/day",
+        # 捐款類三支 v1 另計（LK-256）：每個 IP 每天 500，整批翻完誰捐給誰要很多天
+        "v1_donor_day": "500/day",
     },
     "EXCEPTION_HANDLER": "npofile.errors.exception_handler",
 }

@@ -94,6 +94,14 @@ class V1DayThrottle(V1Throttle):
     scope = "v1_day"
 
 
+class V1DonorDayThrottle(V1Throttle):
+    """捐款類 v1（LK-256）：/orgs/<ubn>/donors、/donors、/donors/<id> 另計每個 IP 每天的上限，
+    跟 v1_min／v1_day 並存、先到先擋——一般查詢不受影響，整批翻完「誰捐給誰」要花很多天。
+    站內 SSR 不算（同 V1Throttle）；MCP 帶訪客真實 IP，照訪客算。"""
+
+    scope = "v1_donor_day"
+
+
 class AuthThrottle(IPRateThrottle):
     scope = "auth"
 

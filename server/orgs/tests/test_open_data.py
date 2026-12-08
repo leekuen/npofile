@@ -57,17 +57,21 @@ class OpenDataTests(TestCase):
         data = json.loads((self.release() / "organizations.json").read_text(encoding="utf-8"))
         self.assertEqual(len(data), Organization.objects.count())
 
-    def test_no_individual_donors_anywhere(self):
-        self.build()
-        rows = read_csv(self.release() / "donations.csv")
-        self.assertEqual([r["donor_name"] for r in rows], ["某某股份有限公司"])
-        self.assertTrue(all(r["donor_kind"] in ("企業", "團體") for r in rows))
-        self.assertEqual(rows[0]["purpose"], "")  # 「無」當空值
-        for name in ("donations", "donors", "organizations"):
-            text = (self.release() / f"{name}.json").read_text(encoding="utf-8")
-            for secret in ("王大明", "手動輸入個人", "被隱藏公司"):
-                self.assertNotIn(secret, text)
-        self.assertEqual([r["name"] for r in read_csv(self.release() / "donors.csv")], ["某某股份有限公司"])
+    def test_no_donation_datasets(self):
+        """LK-256：企業與團體捐款明細、捐款企業不再整批匯出；任何一份檔都不帶捐款人名字。"""
+        m = self.build()
+        self.assertEqual([d["name"] for d in m["datasets"]], ["organizations", "fundraising", "penalties", "grants", "taxonomy"])
+        files = {p.name for p in self.release().iterdir()}
+        for gone in ("donations.csv", "donations.json", "donors.csv", "donors.json"):
+            self.assertNotIn(gone, files)
+        readme = (self.release() / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("donations", readme)
+        self.assertNotIn("### donors", readme)
+        self.assertIn("不提供整批下載", readme)
+        with zipfile.ZipFile(self.release() / m["zip"]["name"]) as z:
+            blob = b"".join(z.read(n) for n in z.namelist()).decode("utf-8-sig", errors="ignore")
+        for secret in ("某某股份有限公司", "王大明", "手動輸入個人", "被隱藏公司"):
+            self.assertNotIn(secret, blob)
 
     def test_penalties_only_shown_ones(self):
         self.build()
@@ -85,8 +89,8 @@ class OpenDataTests(TestCase):
         for ds in open_data.DATASETS:
             self.assertIn(f"{ds.name}.csv", names)
             self.assertIn(f"{ds.name}.json", names)
-        self.assertEqual(len(open_data.DATASETS), 7)
-        self.assertEqual(len(names), 16)
+        self.assertEqual(len(open_data.DATASETS), 5)
+        self.assertEqual(len(names), 12)
 
     def test_failed_export_keeps_old_files(self):
         self.build()
@@ -137,7 +141,7 @@ class OpenDataServingTests(TestCase):
         alias = self.client.get("/api/open-data/files/npofile-open-data.zip")
         self.assertEqual(alias.status_code, 200)
         self.assertIn(m["zip"]["name"], alias["Content-Disposition"])
-        for bad in ("manifest.json", "..%2Fsettings.py", "CURRENT", "nope.csv"):
+        for bad in ("manifest.json", "..%2Fsettings.py", "CURRENT", "nope.csv", "donations.csv", "donors.csv", "donations.json", "donors.json"):
             self.assertEqual(self.client.get(f"/api/open-data/files/{bad}").status_code, 404, bad)
 
     def test_not_rate_limited(self):

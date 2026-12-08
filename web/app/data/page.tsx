@@ -13,7 +13,7 @@ import type { OpenData } from "@/lib/types";
 // LK-175：開放資料下載頁。檔案每天由後端產生，網址固定（/data/organizations.csv），永遠是最新一版
 export const metadata: Metadata = {
   title: "開放資料",
-  description: "整包下載非營利組織名冊、公開勸募、裁罰、政府補助、企業與團體捐款與領域分類（CSV、JSON），附授權與欄位說明，每天更新。",
+  description: "整包下載非營利組織名冊、公開勸募、裁罰、政府補助與領域分類（CSV、JSON），附授權與欄位說明，每天更新。",
   alternates: { canonical: "/data" },
 };
 
@@ -109,6 +109,14 @@ async function DataBody() {
           也可以單獨下載 <a href={`/data/${data.readme.name}`} className="text-brand-800 underline underline-offset-2">README.md</a>、
           <a href={`/data/${data.datapackage.name}`} className="text-brand-800 underline underline-offset-2">datapackage.json</a>
           （Frictionless Data 格式，給程式讀）。
+        </p>
+        {/* LK-256：企業與團體捐款不整批提供（整包「誰捐給誰」就能做出同議題資助者，那是認領組織的工具 LK-255） */}
+        <p className="text-sm text-ink-700">
+          企業捐款明細請看各組織頁與
+          <TextLink href="/donors" className="mx-1">
+            捐款企業
+          </TextLink>
+          頁，不提供整批下載。
         </p>
       </section>
 

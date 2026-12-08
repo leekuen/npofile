@@ -3,7 +3,8 @@
 - 跟前台用的 /api/* 共用查詢與口徑（scoring、donor_rules、period、category_api），但輸出格式在這裡自己寫，
   欄位由 orgs/tests/test_api_v1.py 鎖住：只加不刪，要刪就開 v2。
 - 個人捐款人一律不出現：捐款人只走 donor_rules.public_donors()／corporate_ranking()（企業與團體）。
-- 不用登入、不帶 cookie；依真實 IP 限次（每分鐘 60、每天 5,000，npofile.ratelimit.V1*Throttle）。
+- 不用登入、不帶 cookie；依真實 IP 限次（每分鐘 60、每天 5,000，npofile.ratelimit.V1*Throttle）；
+  捐款類三支另計每天 500（LK-256，DonorV1View），/donors/<id> 的受贈組織只回前 10。
 - CORS 只開在這一組（Access-Control-Allow-Origin: *，只允許 GET）。
 """
 
@@ -25,7 +26,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.views import exception_handler as drf_exception_handler
 
-from npofile.ratelimit import V1DayThrottle, V1MinuteThrottle
+from npofile.ratelimit import V1DayThrottle, V1DonorDayThrottle, V1MinuteThrottle
 
 from .. import category_api, donor_merge, donor_rules, name_search, period, scoring, taxonomy
 from ..categorize import org_filter_q
@@ -82,7 +83,12 @@ def exception_handler(exc, context):
     data = response.data
     message = str(data.get("detail", "")) if isinstance(data, dict) else ""
     if isinstance(exc, exceptions.Throttled):
-        message = f"請求太頻繁，請 {math.ceil(exc.wait) if exc.wait else 60} 秒後再試；整批資料請改用開放資料下載。"
+        # 捐款類不提供整批下載（LK-256），不能叫人去開放資料找
+        hint = (
+            "企業捐款明細請看各組織頁與捐款企業頁，不提供整批下載"
+            if isinstance(context.get("view"), DonorV1View) else "整批資料請改用開放資料下載"
+        )
+        message = f"請求太頻繁，請 {math.ceil(exc.wait) if exc.wait else 60} 秒後再試；{hint}。"
     elif isinstance(exc, exceptions.NotFound) and message in ("", "Not found.", "未找到。"):
         message = "找不到這筆資料。"
     error = {"code": ERROR_CODES.get(response.status_code, "error"), "message": message}
@@ -180,7 +186,8 @@ class V1View(APIView):
         response["Access-Control-Allow-Methods"] = "GET, HEAD, OPTIONS"
         response["Access-Control-Expose-Headers"] = (
             "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, "
-            "X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day, Retry-After"
+            "X-RateLimit-Limit-Day, X-RateLimit-Remaining-Day, "
+            "X-RateLimit-Limit-Donors-Day, X-RateLimit-Remaining-Donors-Day, Retry-After"
         )
         response["Access-Control-Max-Age"] = "86400"
         response["Cache-Control"] = CACHE_CONTROL if response.status_code == 200 else "no-store"
@@ -193,10 +200,19 @@ class V1View(APIView):
                 response["X-RateLimit-Limit"] = str(limit)
                 response["X-RateLimit-Remaining"] = str(remaining)
                 response["X-RateLimit-Reset"] = str(reset)
+            elif isinstance(throttle, V1DonorDayThrottle):
+                response["X-RateLimit-Limit-Donors-Day"] = str(limit)
+                response["X-RateLimit-Remaining-Donors-Day"] = str(remaining)
             else:
                 response["X-RateLimit-Limit-Day"] = str(limit)
                 response["X-RateLimit-Remaining-Day"] = str(remaining)
         return response
+
+
+class DonorV1View(V1View):
+    """捐款類 v1（LK-256）：另外多一個每天的上限，擋整批翻完「誰捐給誰」；單頁網站照舊完整公開。"""
+
+    throttle_classes = [*V1View.throttle_classes, V1DonorDayThrottle]
 
 
 # ── 組織 ─────────────────────────────────────────────────────────────
@@ -432,7 +448,7 @@ class OrgGrants(V1View):
         })
 
 
-class OrgDonors(V1View):
+class OrgDonors(DonorV1View):
     """捐給這個組織的企業與團體（近 5 年、具名、依金額排序）；個人捐款人不回，要看請到組織頁。"""
 
     def get(self, request, ubn):
@@ -474,7 +490,7 @@ def donor_row(request, d: Donor) -> dict:
     }
 
 
-class DonorList(V1View):
+class DonorList(DonorV1View):
     """範圍同 /donors 排行：近 5 年有捐款、沒隱藏的企業與團體，不含政策性捐助（LK-144）。"""
 
     def get(self, request):
@@ -500,7 +516,10 @@ class DonorList(V1View):
         return Response({"meta": meta(source), **paginate(request, [donor_row(request, d) for d in rows], count, page)})
 
 
-class DonorDetail(V1View):
+DONOR_ORGS_LIMIT = 10  # /donors/<id> 受贈組織只回前幾名（同 MCP get_donor）；完整名單看捐款企業頁（LK-256）
+
+
+class DonorDetail(DonorV1View):
     def get(self, request, donor_id):
         if not donor_id.isdigit():
             raise BadParam("捐款人編號要是整數。")
@@ -525,8 +544,10 @@ class DonorDetail(V1View):
                     "penalty_count": o["penalty_count"], "policy": o["policy"],
                     "url": org_url(o["ubn"]), "api_url": api_url(request, f"/orgs/{o['ubn']}"),
                 }
-                for o in orgs
+                for o in orgs[:DONOR_ORGS_LIMIT]
             ],
+            "total_orgs": len(orgs),
+            "organizations_url": site_url(f"/donors/{donor.id}"),
         }
         return Response({"meta": meta(f"/donors/{donor.id}"), "data": data})
 

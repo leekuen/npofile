@@ -1,8 +1,10 @@
 """開放資料下載（LK-175）：每天把站上已公開的政府來源事實欄位整包輸出成 CSV＋JSON，附說明、授權與 zip。
 
 放哪些、不放哪些（條件已由使用者 2026-12-02 確認）：
-- 放：組織名冊、公開勸募、裁罰（組織頁直接顯示的）、政府補助、企業與團體的捐款、捐款企業排行、領域分類。
+- 放：組織名冊、公開勸募、裁罰（組織頁直接顯示的）、政府補助、領域分類。
 - 不放：個人捐款人（誰看得到只由 donor_rules 決定）、群眾集資、官網財報與年報、AI 整理的理念句、留言。
+- 企業與團體捐款明細、捐款企業（LK-256 拿掉）：一整包「誰捐給誰」下載就能自己做出同議題資助者（LK-255 只給認領組織），
+  所以不提供整批下載；同樣內容在各組織頁、捐款企業頁照舊公開。
 
 怎麼換上：先整份產生到 releases/<編號>/，全部成功才改 CURRENT（一個小檔，原子替換）；
 任何一步失敗，CURRENT 不動，舊檔照舊可下載。公開服務見 orgs/views.py 的 open_data_file。
@@ -26,8 +28,8 @@ from pathlib import Path
 from django.conf import settings
 from django.utils import timezone
 
-from . import donor_rules, period, scoring, taxonomy
-from .models import Donation, Grant, Organization, OrgCategory, Penalty, Project
+from . import period, scoring, taxonomy
+from .models import Grant, Organization, OrgCategory, Penalty, Project
 from .serializers import distinct_grants
 
 LICENSE_NAME = "CC BY 4.0"
@@ -170,38 +172,6 @@ def grants_rows() -> Iterator[dict]:
             }
 
 
-def donations_rows() -> Iterator[dict]:
-    labels = dict(Donation._meta.get_field("donor").related_model.Kind.choices)
-    qs = (
-        donor_rules.open_data_donations(Donation.objects.all())
-        .annotate(roc=donor_rules.roc_year())
-        .order_by("organization__ubn", "id")
-        .values_list(
-            "organization__ubn", "donor_id", "donor__name", "donor__kind", "donated_on", "roc", "month_only", "amount",
-            "amount_note", "purpose", "source_url",
-        )
-    )
-    for ubn, donor_id, name, kind, donated, roc, month_only, amount, note, purpose, url in _chunked(qs):
-        yield {
-            "ubn": ubn, "donor_id": donor_id, "donor_name": name, "donor_kind": labels[kind],
-            "donated_on": _iso(donated), "date_precision": "月" if month_only else ("日" if donated else ""),
-            "year_roc": roc, "year_ad": _ad(roc),
-            # 金額寫成範圍等讀不出確定數字的，金額留空、原文放 amount_note（站上也不算進加總）
-            "amount": None if note else amount, "amount_note": note,
-            "purpose": donor_rules.clean_purpose(purpose), "source_url": url,
-        }
-
-
-def donors_rows() -> Iterator[dict]:
-    labels = dict(Donation._meta.get_field("donor").related_model.Kind.choices)
-    qs = donor_rules.public_donors().order_by("pk")
-    for d in _chunked(qs):
-        yield {
-            "donor_id": d.pk, "name": d.name, "kind": labels[d.kind], "ubn": d.ubn, "total_5y": d.total,
-            "org_count": d.org_count, "url": _site(f"/donors/{d.pk}"),
-        }
-
-
 def taxonomy_rows() -> Iterator[dict]:
     for f in taxonomy.FIELDS:
         yield {"code": f.code, "name": f.label, "parent_code": "", "kind": "領域"}
@@ -273,37 +243,6 @@ DATASETS: tuple[Dataset, ...] = (
         grants_rows,
     ),
     Dataset(
-        "donations", "企業與團體捐款", "清冊與依法公開資料上，企業與團體捐給組織的明細（近 5 年；個人與匿名不放）。", "/about#donors",
-        (
-            F("ubn", "受贈組織統編", "string", "收到捐款的組織。"),
-            F("donor_id", "捐款人編號", "integer", "對應 donors 的 donor_id，也是本站捐款企業頁網址 /donors/<編號>。"),
-            F("donor_name", "捐款人名稱", "string", "企業或團體名稱。"),
-            F("donor_kind", "捐款人類型", "string", "企業或團體。"),
-            F("donated_on", "捐款日期", "date", "ISO 日期；年度清冊只有年度的留空。"),
-            F("date_precision", "日期精確度", "string", "日：到日；月：來源只公開月份，日期是該月最後一天；空白：沒有日期。"),
-            F("year_roc", "年度（民國）", "integer", "清冊年度，或捐款日期的年度。"),
-            F("year_ad", "年度（西元）", "integer", "同上，換算成西元。"),
-            F("amount", "金額", "integer", "新臺幣元；來源只寫範圍的留空，原文見 amount_note。"),
-            F("amount_note", "金額原文", "string", "金額讀不出確定數字時的原文；站上不算進加總。"),
-            F("purpose", "用途", "string", "捐贈用途；來源沒寫或寫「無」的留空。"),
-            F("source_url", "來源網址", "string", "清冊或公開資訊頁面。"),
-        ),
-        donations_rows,
-    ),
-    Dataset(
-        "donors", "捐款企業", "「捐款企業」排行上的企業與團體（近 5 年；政策性捐助分開，不計入）。", "/about#donors",
-        (
-            F("donor_id", "捐款人編號", "integer", "本站編號。"),
-            F("name", "名稱", "string", "同公司不同寫法已合併。"),
-            F("kind", "類型", "string", "企業或團體。"),
-            F("ubn", "統一編號", "string", "對得到商工登記才有，沒有的留空。"),
-            F("total_5y", "近 5 年合計", "integer", "新臺幣元；不含政策性捐助。"),
-            F("org_count", "受贈組織數", "integer", "近 5 年捐給幾個組織。"),
-            F("url", "本站網址", "string", "NPOFile 的捐款企業頁。"),
-        ),
-        donors_rows,
-    ),
-    Dataset(
         "taxonomy", "領域與服務對象", "組織分類表：領域（大類、小類）與服務對象的代碼、名稱、上層。", "/about#categories",
         (
             F("code", "代碼", "string", "例：welfare、welfare.family、target.children。"),
@@ -367,10 +306,9 @@ def readme_text(data_date: str, infos: dict[str, dict]) -> str:
         "",
         f"- 公開募款不是全部捐款：fundraising 只有申請勸募許可的公開募款，定期定額、會員、企業指定捐贈等不在內（{_site('/about#public-raised')}）。",
         f"- 裁罰以原機關公告為準：penalties 只放組織頁直接顯示的（重大與近 5 年一般），摘要可能被截斷（分級見 {_site('/penalty-levels')}）。",
-        "- 募款、補助、捐款只收近 5 年（民國年度）；裁罰不受年限。",
+        "- 募款、補助只收近 5 年（民國年度）；裁罰不受年限。",
         "- 揭露層級只代表資料公開了多少，不是組織好壞的評價。",
-        "- 不含：個人捐款人、群眾集資專案、組織官網的財報與年報內容、AI 整理的介紹、使用者留言。",
-        "- donations 的捐款人編號不一定都在 donors 裡：donors 跟「捐款企業」排行一樣，政策性捐助不計入。",
+        "- 不含：捐款明細與捐款企業（企業與團體的捐款請看各組織頁與捐款企業頁，不提供整批下載）、群眾集資專案、組織官網的財報與年報內容、AI 整理的介紹、使用者留言。",
         "",
         "## 檔案",
         "",
@@ -399,7 +337,7 @@ def datapackage(data_date: str, infos: dict[str, dict]) -> dict:
     return {
         "name": "npofile-open-data",
         "title": "非營利檔案 NPOFile 開放資料",
-        "description": "台灣非營利組織的名冊、公開勸募、裁罰、政府補助、企業與團體捐款、領域分類。",
+        "description": "台灣非營利組織的名冊、公開勸募、裁罰、政府補助、領域分類。",
         "homepage": _site("/data"),
         "version": data_date,
         "created": data_date,

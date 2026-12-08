@@ -89,7 +89,7 @@ async function getV1<T>(deps: McpDeps, path: string): Promise<T> {
 /** v1 出錯時給 AI 看的中文訊息；查無資料的訊息由各工具自己給 */
 function v1Failure(e: unknown, notFound: string, source: string): CallToolResult {
   if (!(e instanceof V1Error)) throw e;
-  if (e.status === 429) return fail("查詢太頻繁，請稍後再試（每個 IP 每分鐘 60 次、每天 5,000 次）。", source);
+  if (e.status === 429) return fail("查詢太頻繁，請稍後再試（每個 IP 每分鐘 60 次、每天 5,000 次；捐款企業類每天 500 次）。", source);
   if (e.status === 404) return fail(notFound, source);
   if (e.status === 400 && e.message) return fail(`查詢條件有誤：${e.message}`, source);
   return fail("資料服務暫時沒有回應，請稍後再試。", source);
@@ -131,6 +131,8 @@ interface DonorDetailData extends DonorRow {
   registered_name: string;
   since_roc_year: number;
   organizations: { ubn: string; name: string; total: number; count: number; years: number[]; url: string }[];
+  /** v1 只回前 10 個受贈組織（LK-256），這是總數；舊版回應沒有這欄 */
+  total_orgs?: number;
 }
 
 interface TaxNode {
@@ -225,7 +227,7 @@ export function createMcpServer(deps: McpDeps): McpServer {
     {
       title: "搜尋捐款企業與團體",
       description:
-        "搜尋近 5 年有具名捐款給非營利組織的企業與團體（不含個人），最多回 10 筆：名稱、類型、近 5 年捐款合計、捐給幾個組織、捐款企業頁網址。只列事實、不背書。",
+        "搜尋近 5 年有具名捐款給非營利組織的企業與團體（不含個人），最多回 10 筆：名稱、類型、近 5 年捐款合計、捐給幾個組織、捐款企業頁網址。不提供整批資料。只列事實、不背書。",
       inputSchema: {
         q: z.string().optional().describe("企業或團體名稱、8 碼統一編號"),
         kind: z.enum(["company", "group"]).optional().describe("company＝企業、group＝團體"),
@@ -260,7 +262,7 @@ export function createMcpServer(deps: McpDeps): McpServer {
     {
       title: "查捐款企業或團體",
       description:
-        "用編號（search_donors 結果裡的編號）查一個捐款企業或團體：近 5 年捐款合計、捐給哪些組織（依金額排序前 10）、捐款企業頁網址。只列事實、不背書。",
+        "用編號（search_donors 結果裡的編號）查一個捐款企業或團體：近 5 年捐款合計、捐給哪些組織（依金額排序前 10）、捐款企業頁網址。不提供整批資料。只列事實、不背書。",
       inputSchema: { id: z.union([z.number().int(), z.string()]).describe("捐款人編號，例：1234") },
       annotations: { title: "查捐款企業或團體", ...READ_ONLY },
     },
@@ -279,6 +281,8 @@ export function createMcpServer(deps: McpDeps): McpServer {
       }
       const d = body.data;
       const orgs = d.organizations.slice(0, SEARCH_LIMIT);
+      // v1 只回前 10 個受贈組織（LK-256），總數看 total_orgs
+      const totalOrgs = d.total_orgs ?? d.organizations.length;
       const lines = [
         `# ${d.name}（編號 ${d.id}）`,
         `- 類型：${d.kind_label}`,
@@ -287,13 +291,13 @@ export function createMcpServer(deps: McpDeps): McpServer {
         `- 近 5 年（民國 ${d.since_roc_year} 年起）捐款合計：${formatMoney(d.total_5y)}，共 ${d.donation_count} 筆，捐給 ${d.org_count} 個組織`,
         `- 捐款企業頁：${d.url}`,
         "",
-        `## 捐給哪些組織${d.organizations.length > orgs.length ? `（依金額前 ${orgs.length} 個）` : ""}`,
+        `## 捐給哪些組織${totalOrgs > orgs.length ? `（依金額前 ${orgs.length} 個）` : ""}`,
         ...orgs.map(
           (o, i) => `${i + 1}. ${o.name}（統一編號 ${o.ubn}）｜${formatMoney(o.total)}，${o.count} 筆｜${o.url}`,
         ),
       ].filter((l) => l !== null);
-      const more = d.organizations.length > orgs.length
-        ? `\n還有 ${d.organizations.length - orgs.length} 個組織，請到網站看：${d.url}`
+      const more = totalOrgs > orgs.length
+        ? `\n還有 ${totalOrgs - orgs.length} 個組織，請到網站看：${d.url}`
         : "";
       return ok(lines.join("\n") + more, body.meta, d.url);
     },

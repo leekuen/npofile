@@ -15,7 +15,7 @@ from django.db import OperationalError
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
-from npofile.ratelimit import V1DayThrottle
+from npofile.ratelimit import V1DayThrottle, V1DonorDayThrottle
 from orgs.api_v1 import openapi
 from orgs.api_v1.summary import summary_sentence
 from orgs.models import (
@@ -69,7 +69,9 @@ LOCKED_FIELDS = {
     "TaxonomyResponse": {"meta", "data"},
     "StatsResponse": {"meta", "data"},
 }
-LOCKED_FIELDS["DonorDetail"] = LOCKED_FIELDS["DonorListItem"] | {"registered_name", "since_roc_year", "policy", "organizations"}
+LOCKED_FIELDS["DonorDetail"] = LOCKED_FIELDS["DonorListItem"] | {
+    "registered_name", "since_roc_year", "policy", "organizations", "total_orgs", "organizations_url",
+}
 
 SCHEMAS = openapi.SCHEMAS
 
@@ -256,6 +258,24 @@ class NumbersTests(Fixture):
         self.assertEqual([o["ubn"] for o in v1["organizations"]], [o["ubn"] for o in site["organizations"]])
         self.assertEqual(v1["organizations"][0]["penalty_count"], 2)
 
+    def test_donor_detail_only_top_10_orgs(self):
+        """LK-256：/donors/<id> 受贈組織只回前 10（同 MCP get_donor），附總數與企業頁網址；前台企業頁照舊完整。"""
+        big = Donor.objects.create(name="大方股份有限公司", kind=Donor.Kind.COMPANY)
+        on = date.today() - timedelta(days=5)
+        for i in range(12):
+            o = Organization.objects.create(ubn=f"3000{i:04d}", name=f"受贈基金會{i}")
+            Donation.objects.create(organization=o, donor=big, amount=1000 * (i + 1), donated_on=on)
+        v1 = self.get(f"/api/v1/donors/{big.id}").json()["data"]
+        self.assertEqual(len(v1["organizations"]), 10)
+        self.assertEqual(v1["total_orgs"], 12)
+        self.assertTrue(v1["organizations_url"].endswith(f"/donors/{big.id}"))
+        self.assertEqual(v1["organizations"][0]["ubn"], "30000011")  # 金額最多的在前
+        site = self.get(f"/api/donors/{big.id}").json()
+        self.assertEqual(len(site["organizations"]), 12)
+        self.assertEqual([o["ubn"] for o in v1["organizations"]], [o["ubn"] for o in site["organizations"]][:10])
+        small = self.get(f"/api/v1/donors/{self.company.id}").json()["data"]
+        self.assertEqual(small["total_orgs"], len(small["organizations"]))
+
     def test_search_by_alias_ubn_and_filters(self):
         self.assertEqual(self.get("/api/v1/orgs?q=家扶").json()["results"][0]["ubn"], UBN)
         self.assertEqual(self.get(f"/api/v1/orgs?q={UBN}").json()["count"], 1)
@@ -389,6 +409,40 @@ class RateLimitTests(Fixture):
     def test_site_ssr_not_limited(self):
         # 沒有 CF-Connecting-IP＝站內（Next 伺服器端），不算進 v1 限次
         self.assertEqual({self.get("/api/v1/stats").status_code for _ in range(65)}, {200})
+
+    def test_donor_endpoints_have_own_daily_limit(self):
+        """LK-256：捐款類三支另計每天上限（正式 500），三支共用一個額度；其他 v1 端點不受影響。"""
+        r = self.get("/api/v1/donors", **VISITOR)
+        self.assertEqual(r["X-RateLimit-Limit-Donors-Day"], "500")
+        self.assertEqual(r["X-RateLimit-Remaining-Donors-Day"], "499")
+        self.assertEqual(r["X-RateLimit-Limit-Day"], "5000")
+        self.assertNotIn("X-RateLimit-Limit-Donors-Day", self.get("/api/v1/stats", **VISITOR))
+        self.assertIn("X-RateLimit-Remaining-Donors-Day", r["Access-Control-Expose-Headers"])
+
+    @mock.patch.object(
+        V1DonorDayThrottle, "THROTTLE_RATES", {**settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"], "v1_donor_day": "3/day"}
+    )
+    def test_donor_daily_limit_blocks_only_donor_endpoints(self):
+        codes = [
+            self.get("/api/v1/donors", **VISITOR).status_code,
+            self.get(f"/api/v1/orgs/{UBN}/donors", **VISITOR).status_code,
+            self.get(f"/api/v1/donors/{self.company.id}", **VISITOR).status_code,
+        ]
+        self.assertEqual(codes, [200, 200, 200])
+        for url in ("/api/v1/donors", f"/api/v1/orgs/{UBN}/donors", f"/api/v1/donors/{self.company.id}"):
+            blocked = self.get(url, **VISITOR)
+            self.assertEqual(blocked.status_code, 429, url)
+            self.assertEqual(blocked.json()["error"]["code"], "rate_limited")
+            self.assertIn("不提供整批下載", blocked.json()["error"]["message"])
+            self.assertNotIn("開放資料", blocked.json()["error"]["message"])
+            self.assertTrue(int(blocked["Retry-After"]) > 0)
+        # 其他端點、別的 IP、站內 SSR 都照常
+        for url in ("/api/v1/stats", f"/api/v1/orgs/{UBN}", f"/api/v1/orgs/{UBN}/grants", "/api/v1/taxonomy"):
+            self.assertEqual(self.get(url, **VISITOR).status_code, 200, url)
+        self.assertEqual(self.get("/api/v1/donors", HTTP_CF_CONNECTING_IP="198.51.100.9").status_code, 200)
+        self.assertEqual({self.get("/api/v1/donors").status_code for _ in range(5)}, {200})
+        # 前台的捐款企業頁 API（/api/*）不受影響
+        self.assertEqual(self.get(f"/api/donors/{self.company.id}", **VISITOR).status_code, 200)
 
     def test_v1_does_not_use_up_site_api_quota(self):
         for _ in range(61):

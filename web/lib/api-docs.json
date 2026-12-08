@@ -422,7 +422,7 @@
       "id": "donor",
       "path": "/api/v1/donors/{id}",
       "title": "捐款企業或團體",
-      "purpose": "基本資料、近 5 年合計、捐給哪些組織。已合併的編號回 404，error.moved_to 是合併後的編號。",
+      "purpose": "基本資料、近 5 年合計、捐給哪些組織（只回前 10 個，total_orgs 是總數，完整名單看 organizations_url）。已合併的編號回 404，error.moved_to 是合併後的編號。",
       "params": [
         {
           "name": "id",
@@ -471,7 +471,9 @@
               "url": "{SITE}/orgs/92393002",
               "api_url": "{SITE}/api/v1/orgs/92393002"
             }
-          ]
+          ],
+          "total_orgs": 8,
+          "organizations_url": "{SITE}/donors/68"
         }
       }
     },
