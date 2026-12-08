@@ -4,7 +4,10 @@ import type { ReactNode } from "react";
 import { DocSection } from "@/components/doc-page";
 import { HeroSearch } from "@/components/page-hero";
 import { TextLink } from "@/components/ui";
+import { POPULAR_GROUPS } from "@/lib/guide-orgs";
 import { formatGuideDate, type Guide, guidePath, GUIDES, LAWS, type LawKey, lawUrl, MOHW_CHARITY_SYSTEM, NTBNA_E_RECEIPT } from "@/lib/guides";
+
+import { GuideCausePicks, GuideGroup } from "./guide-cards";
 
 // LK-251：捐款指南各篇的內文。標題、問答、出處在 lib/guides.ts；這裡只放正文。
 // 法條一律用 <Law>，連到全國法規資料庫的條文頁。
@@ -426,12 +429,75 @@ function FoundationVsAssociation() {
   );
 }
 
+function PopularCharities() {
+  return (
+    <>
+      <DocSection id="how" title="這份名單怎麼來">
+        <p>
+          名單彙整自網路上常見的捐款推薦文章（出處列在文末），再補上幾家常被提起的大型機構，只收本站查得到統一編號的。本站沒有收費，也不替任何一家背書；每家附上的是公開資料，比較的判斷留給你。
+        </p>
+        <p>每一類的卡片依揭露層級高到低排。層級只代表資料公開得齊不齊，不代表服務做得好不好。</p>
+      </DocSection>
+      {POPULAR_GROUPS.map((g) => (
+        <GuideGroup key={g.id} group={g} />
+      ))}
+      <ReadCard />
+    </>
+  );
+}
+
+/** 資料卡每一行在看什麼（兩篇清單型共用） */
+function ReadCard() {
+  return (
+    <DocSection id="read-card" title="資料卡怎麼看">
+      <Bullets>
+        <li>
+          <strong>揭露層級</strong>：右上角的獎牌，依組織公開了哪些資料評分，算法見<TextLink href="/about">資料說明</TextLink>。
+        </li>
+        <li>
+          <strong>重大裁罰</strong>：衛福部、環境部、勞動部、工程會公告的裁罰裡有沒有重大的，點了看紀錄；分級方式見
+          <TextLink href="/penalty-levels">裁罰怎麼分級</TextLink>。
+        </li>
+        <li>
+          <strong>捐款用途</strong>：正在募款的公益勸募活動，沒有的話是最近一次。
+        </li>
+        <li>
+          <strong>經費</strong>：最近一年財報裡每 100 元花在服務、行政、募款各多少；沒有財報時寫近 5 年公開募款金額。怎麼讀見
+          <G slug="read-financial-reports">怎麼看非營利組織的財務報表</G>。
+        </li>
+      </Bullets>
+    </DocSection>
+  );
+}
+
+function DonateByCause() {
+  return (
+    <>
+      <DocSection id="how" title="怎麼挑的">
+        <p>跟本站首頁「幫我挑」同一套挑法，資料每天更新：</p>
+        <Bullets>
+          <li>有重大裁罰紀錄的不列。</li>
+          <li>近 5 年有公益勸募紀錄，或現在正在募款。</li>
+          <li>依揭露層級、有沒有進行中的募款、近 5 年公開募款金額排序；名稱看得出跟這個領域相關的優先。</li>
+        </Bullets>
+        <p>
+          每個領域只列三家。想看常被推薦的大型機構，見<G slug="popular-charities">捐款機構推薦</G>。
+        </p>
+      </DocSection>
+      <GuideCausePicks />
+      <ReadCard />
+    </>
+  );
+}
+
 const BODIES: Record<string, () => ReactNode> = {
   "check-before-donating": CheckBeforeDonating,
   "fundraising-permit": FundraisingPermit,
   "read-financial-reports": ReadFinancialReports,
   "donation-tax-deduction": DonationTaxDeduction,
   "foundation-vs-association": FoundationVsAssociation,
+  "popular-charities": PopularCharities,
+  "donate-by-cause": DonateByCause,
 };
 
 export function GuideBody({ guide }: { guide: Guide }) {
@@ -450,7 +516,7 @@ export function GuideBody({ guide }: { guide: Guide }) {
           ))}
         </dl>
       </DocSection>
-      <DocSection id="sources" title="法規出處">
+      <DocSection id="sources" title={guide.sourcesTitle ?? "法規出處"}>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
           {guide.sources.map((s) => (
             <li key={s.url}>

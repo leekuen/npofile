@@ -625,3 +625,31 @@ class PoolTests(PickBase):
         r = APIClient().get("/api/home/guide/pool", {"pick": "animal", "round": 1}).json()["pool"]
         self.assertEqual((r["code"], r["round"], r["rounds"], [o["ubn"] for o in r["orgs"]]), ("animal", 1, 3, u[3:6]))
         self.assertIsNone(APIClient().get("/api/home/guide/pool", {"pick": "x"}).json()["pool"])
+
+
+class ListCardsTests(PickBase):
+    """捐款指南文章裡指定名單的資料卡（LK-259）。"""
+
+    def test_order_skip_unknown_and_major_penalty(self):
+        a = self.org("10000001", "甲基金會", level=4)
+        b = self.org("10000002", "乙協會", level=1)
+        self.raised(a, 5000)
+        self.live(b, "冬季送暖")
+        Penalty.objects.create(organization=b, level=Penalty.Level.MAJOR, level_source=Penalty.LevelSource.ADMIN,
+                               decided_on=self.today)
+        r = home.list_cards({"ubn": "10000002, 99999999,10000001,10000002,abc", "field": "welfare"})
+        self.assertEqual([o["ubn"] for o in r["orgs"]], ["10000002", "10000001"])  # 照順序、去重、查不到與格式錯的跳過
+        self.assertEqual([o["major_penalty"] for o in r["orgs"]], [True, False])
+        self.assertEqual(r["orgs"][0]["campaign"]["name"], "冬季送暖")
+        self.assertEqual(r["orgs"][1]["raised_5y"], 5000)
+
+    def test_limit_and_empty(self):
+        ubns = ",".join(f"2{i:07d}" for i in range(home.LIST_CARDS_MAX + 5))
+        self.assertEqual(len(home.parse_ubns(ubns)), home.LIST_CARDS_MAX)
+        self.assertEqual(home.list_cards({})["orgs"], [])
+
+    def test_api(self):
+        self.org("10000001", "甲基金會")
+        r = APIClient().get("/api/orgs-cards", {"ubn": "10000001", "field": "nope"}).json()
+        self.assertEqual([o["ubn"] for o in r["orgs"]], ["10000001"])
+        self.assertIn("penalty_sources", r)

@@ -14,6 +14,7 @@ urlpatterns = [
     path("home/guide/pool", views.home_guide_pool, name="home-guide-pool"),
     path("filters", views.filters, name="filters"),
     path("orgs", views.OrganizationList.as_view(), name="org-list"),
+    path("orgs-cards", views.org_list_cards, name="org-list-cards"),  # 捐款指南文章裡的資料卡（LK-259）
     path("orgs-suggest", views.organization_suggest, name="org-suggest"),  # 搜尋零結果的「你可能在找」（LK-204）
     path("orgs/<str:ubn>/badge.svg", views.organization_badge, name="org-badge"),
     path("orgs/<str:ubn>/share", views.organization_share, name="org-share"),

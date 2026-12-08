@@ -1,4 +1,5 @@
-// LK-251：捐款指南文章（教人怎麼查、怎麼判斷；不推薦捐哪一家、不給稅務個案建議）。
+// LK-251：捐款指南文章（教人怎麼查、怎麼判斷；不給稅務個案建議）。
+// LK-259 加兩篇清單型：〈捐款機構推薦〉列網路常被推薦的機構（不是本站背書）、〈各議題捐款推薦〉沿用首頁「幫我挑」的挑法，都附本站資料卡。
 // 內容放程式碼庫、不做後台。每篇的標題、描述、問答、出處都在這裡，頁面、sitemap、llms.txt、結構化資料共用這一份；
 // 內文在 components/guide-articles.tsx。法規一律連全國法規資料庫的條文頁，改文章時重查並更新 checked。
 
@@ -23,7 +24,23 @@ export type Guide = {
   /** 頁面下方「常見問題」那一區，同一份也給 FAQPage 結構化資料 */
   faq: GuideFaq[];
   sources: GuideSource[];
+  /** 出處那一節的標題；沒寫是「法規出處」（LK-259 清單型文章的出處不全是法規） */
+  sourcesTitle?: string;
 };
+
+import { POPULAR_COUNT, POPULAR_GROUPS } from "./guide-orgs.ts";
+
+/** 〈各議題捐款推薦〉的目錄（LK-259）：首頁「幫我挑」的公益大類（orgs/taxonomy.py FIELDS，不含非公益類） */
+export const CAUSE_FIELDS = [
+  ["welfare", "社會福利"],
+  ["education", "教育"],
+  ["culture", "文化藝術"],
+  ["health", "醫療健康"],
+  ["environment", "環境保護"],
+  ["animal", "動物保護"],
+  ["international", "國際援助"],
+  ["rights", "人權與公民"],
+] as const;
 
 const LAW = "https://law.moj.gov.tw/LawClass/LawSingle.aspx";
 /** 全國法規資料庫單一條文頁 */
@@ -55,6 +72,8 @@ export const NTBNA_E_RECEIPT: GuideSource = {
   label: "財政部北區國稅局：綜合所得稅捐贈扣除額單據電子化",
   url: "https://www.ntbna.gov.tw/singlehtml/374fe8c4b18e48c691a6806ac02b9984?cntId=451ecf2257904fbb9f2b33d8194b74f3",
 };
+
+export const EINVOICE_PLATFORM: GuideSource = { label: "財政部電子發票整合服務平台（愛心碼查詢）", url: "https://www.einvoice.nat.gov.tw/" };
 
 const PUBLISHED = "2026-12-07";
 const CHECKED = "2026-12-07";
@@ -279,6 +298,82 @@ export const GUIDES: Guide[] = [
       lawSource("charity", 5),
       lawSource("charity", 6),
     ],
+  },
+  {
+    slug: "popular-charities",
+    title: `捐款機構推薦：網路常推薦的 ${POPULAR_COUNT} 家，公開資料一次比`,
+    description:
+      "家扶、創世、世界展望會、伊甸、勵馨、綠色和平……網路上常被推薦的捐款機構，依兒少、老人與身障、婦女、醫療、環境、動物、教育分類，每家附揭露層級、捐款用途、經費去向與有沒有重大裁罰。",
+    eyebrow: "捐款指南",
+    lead: "網路上的捐款推薦文章多半只列名字和官網。這裡把常被推薦的機構分類整理，每家附上公開資料，比較完再決定捐給誰。",
+    published: "2026-12-08",
+    checked: "2026-12-08",
+    toc: [
+      ["how", "這份名單怎麼來"],
+      ...POPULAR_GROUPS.map((g) => [g.id, g.title] as const),
+      ["read-card", "資料卡怎麼看"],
+      ["faq", "常見問題"],
+      ["sources", "出處"],
+    ],
+    faq: [
+      {
+        q: "這份名單是本站推薦的嗎？",
+        a: "不是。名單彙整自網路上常見的捐款推薦文章，本站沒有收費、也沒有替任何機構背書，只在每家旁邊附上公開資料。卡片依揭露層級高到低排，層級只代表資料公開得齊不齊，不代表做得好不好。",
+      },
+      {
+        q: "小額捐款可以怎麼捐？",
+        a: "多數機構官網都有信用卡、轉帳、郵政劃撥等捐款方式，可以單次也可以定期定額。不方便捐錢的話，結帳時把電子發票捐給機構的愛心碼也是一種方式，愛心碼可以在財政部電子發票整合服務平台查詢。",
+      },
+      {
+        q: "捐給這些機構可以抵稅嗎？",
+        a: "個人捐給教育、文化、公益、慈善機構或團體，報綜合所得稅時可以列舉扣除，上限是綜合所得總額的 20%（所得稅法第 17 條），要保留收據或確認受贈單位已上傳捐贈資料。實際認定以國稅局為準。",
+      },
+      {
+        q: "我想捐的機構不在名單上，怎麼查？",
+        a: "用機構名稱或統一編號在本站搜尋，組織頁有一樣的資料：勸募活動、財報、裁罰紀錄、捐贈名單清冊。名單只是起點，查一家組織的完整步驟見〈捐款前怎麼查一個基金會或協會〉。",
+      },
+    ],
+    sources: [
+      { label: "104 職場力：公益捐款平台與捐款單位整理（名單參考）", url: "https://blog.104.com.tw/charity-donations-taiwan/" },
+      { label: "羅慧夫顱顏基金會：捐款機構推薦（名單參考）", url: "https://www.nncf.org/news/index/1/best-charities-to-donate" },
+      { label: "台灣一起夢想公益協會：捐款指南（名單參考）", url: "https://510.org.tw/agencies/faq" },
+      lawSource("incomeTax", 17),
+      EINVOICE_PLATFORM,
+    ],
+    sourcesTitle: "出處",
+  },
+  {
+    slug: "donate-by-cause",
+    title: "各議題捐款推薦：社福、教育、醫療、環境、動物保護怎麼挑",
+    description:
+      "依你關心的議題找捐款對象：每個領域列出資料公開最齊、沒有重大裁罰、近 5 年有公開募款的三個組織，附理念、捐款用途與經費去向，資料每天跟著更新。",
+    eyebrow: "捐款指南",
+    lead: "不知道要捐給誰，可以先從關心的議題開始。每個領域先列三個資料公開最齊的組織，挑法寫在最前面。",
+    published: "2026-12-08",
+    checked: "2026-12-08",
+    toc: [
+      ["how", "怎麼挑的"],
+      ...CAUSE_FIELDS.map(([code, label]) => [`field-${code}`, label] as const),
+      ["read-card", "資料卡怎麼看"],
+      ["faq", "常見問題"],
+      ["sources", "出處"],
+    ],
+    faq: [
+      {
+        q: "推薦的組織是怎麼挑的？",
+        a: "跟本站首頁「幫我挑」同一套：先排除有重大裁罰紀錄的，再只看近 5 年有公益勸募或正在募款的，依揭露層級、有沒有進行中的募款、近 5 年公開募款金額排序，名稱看得出跟這個領域相關的優先。資料每天更新，推薦也會跟著變。",
+      },
+      {
+        q: "為什麼我知道的大型機構不在這裡？",
+        a: "每個領域只列三家，而且只看本站收得到的公開資料。沒有辦公益勸募、或財報沒有公開在本站找得到的地方，層級就比較低，不一定代表做得不好。常被推薦的大型機構整理在〈捐款機構推薦〉。",
+      },
+      {
+        q: "捐給這些組織可以抵稅嗎？",
+        a: "個人捐給教育、文化、公益、慈善機構或團體，報綜合所得稅時可以列舉扣除，上限是綜合所得總額的 20%（所得稅法第 17 條）。實際認定以國稅局為準。",
+      },
+    ],
+    sources: [lawSource("incomeTax", 17), MOHW_CHARITY_SYSTEM],
+    sourcesTitle: "出處",
   },
 ];
 

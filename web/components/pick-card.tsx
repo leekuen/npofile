@@ -64,13 +64,23 @@ export function PickCard({ o, field, penaltySources }: { o: FieldPickOrg; field?
             </li>
           )}
           <li className="relative z-10">
-            <Link
-              href={`${base}?tab=penalties`}
-              title={penaltySources.length ? `查過的來源：${penaltySources.join("、")}` : undefined}
-              className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 ring-1 ring-emerald-200 transition-colors hover:bg-emerald-100"
-            >
-              <span aria-hidden>✓</span>無重大裁罰
-            </Link>
+            {/* 有重大裁罰（LK-259）：只有指定名單的卡片會出現；首頁、領域頁的卡片本來就不列 */}
+            {o.major_penalty ? (
+              <Link
+                href={`${base}?tab=penalties`}
+                className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-red-800 ring-1 ring-red-200 transition-colors hover:bg-red-100"
+              >
+                <span aria-hidden>!</span>有重大裁罰紀錄
+              </Link>
+            ) : (
+              <Link
+                href={`${base}?tab=penalties`}
+                title={penaltySources.length ? `查過的來源：${penaltySources.join("、")}` : undefined}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 ring-1 ring-emerald-200 transition-colors hover:bg-emerald-100"
+              >
+                <span aria-hidden>✓</span>無重大裁罰
+              </Link>
+            )}
           </li>
         </ul>
 

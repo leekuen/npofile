@@ -25,7 +25,7 @@ export function DocPage({
   return (
     <div className="space-y-8 md:space-y-12">
       <PageHero eyebrow={eyebrow} title={title} lead={lead} />
-      <div className="grid gap-8 lg:grid-cols-[12rem_minmax(0,48rem)] lg:gap-14">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[12rem_minmax(0,48rem)] lg:gap-14">
         <nav aria-label="本頁內容" className="lg:sticky lg:top-24 lg:self-start">
           <ul className="flex flex-wrap gap-2 lg:block lg:space-y-0.5 lg:border-l lg:border-ink-200">
             {toc.map(([id, label]) => (

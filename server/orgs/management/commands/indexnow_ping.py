@@ -37,6 +37,8 @@ GUIDE_PAGES = [
     "/guides/read-financial-reports",
     "/guides/donation-tax-deduction",
     "/guides/foundation-vs-association",
+    "/guides/popular-charities",  # LK-259
+    "/guides/donate-by-cause",
 ]
 STATIC_PAGES = ["/", "/about", "/penalty-levels", "/diamond", "/donors", "/for-orgs", "/press", *GUIDE_PAGES]
 

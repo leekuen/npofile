@@ -412,6 +412,12 @@ def home_guide(request):
 
 
 @api_view(["GET"])
+def org_list_cards(request):
+    """指定名單的推薦卡（LK-259 捐款指南）：?ubn=a,b,c&field=welfare，照順序回、查不到跳過、最多 60 家。"""
+    return Response(home.list_cards(request.query_params))
+
+
+@api_view(["GET"])
 def home_guide_pool(request):
     """引導模式「再推薦三個」（LK-80）：一個領域第 round 輪的三個推薦；不認得的領域回 {"pool": null}。"""
     return Response({"pool": home.pool(request.query_params)})

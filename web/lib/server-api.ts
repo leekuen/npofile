@@ -13,6 +13,7 @@ import type {
   Filters,
   Guide,
   GuidePool,
+  ListCards,
   OpenData,
   OrgDetail,
   OrgShareCard,
@@ -229,6 +230,12 @@ export async function getGuidePool(pick: string, care = "", round = 0) {
   const params = new URLSearchParams({ pick, round: String(round) });
   if (care) params.set("care", care);
   return (await get<{ pool: GuidePool | null }>(`/api/home/guide/pool?${params}`))?.pool ?? null;
+}
+
+/** 指定名單的推薦卡（LK-259 捐款指南）：照給的順序、查不到的跳過 */
+export async function getListCards(ubns: readonly string[], field: string) {
+  const params = new URLSearchParams({ ubn: ubns.join(","), field });
+  return (await get<ListCards>(`/api/orgs-cards?${params}`))!;
 }
 
 export async function getFieldPicks(query: OrgQuery) {
