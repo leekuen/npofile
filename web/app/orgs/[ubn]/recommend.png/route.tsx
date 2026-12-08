@@ -29,7 +29,6 @@ const MUTED = "#4b5f62";
 const BODY = "#334d52";
 const BORDER = "#cde2de";
 const ALERT = "#991b1b"; // 重大裁罰：深紅（同組織頁與 LK-95）
-const WARN = "#b45309"; // 一般裁罰：琥珀（同組織頁與 LK-143）
 
 const CACHE_HEADERS = { "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400" };
 
@@ -69,7 +68,7 @@ async function renderRecommendCard(ubn: string, sloganKey: RecommendSloganKey): 
   const penalized = org.penalty_count_5y > 0;
   const penaltyValue = penalized ? penaltyLevelText(org.penalty_count_5y, org.penalty_major_count ?? 0) : "0 筆";
   const penaltyCategory = penalized ? penaltyCategoryText(org.penalty_categories ?? []) : "";
-  const penaltyColor = !penalized ? INK : (org.penalty_major_count ?? 0) > 0 ? ALERT : WARN;
+  const penaltyColor = (org.penalty_major_count ?? 0) > 0 ? ALERT : INK; // LK-257：只有一般裁罰用一般字色，重大才紅
   const disclaimer = cardDisclaimer(penalized);
   const letter = avatarLetter(org.name);
   const letterBg = avatarColor(org.primary_field);

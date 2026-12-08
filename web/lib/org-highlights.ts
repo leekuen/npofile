@@ -274,18 +274,20 @@ export type StatCell = {
   value: string;
   unit: string;
   sub: string;
-  /** 裁罰格（LK-143）：有重大＝alert（深紅），只有一般＝warn（警示色） */
-  tone?: "alert" | "warn";
+  /** 裁罰格（LK-143）：只有重大才上數字帶，深紅 */
+  tone?: "alert";
   /** 副標下多一行（裁罰只有 1 筆時的事由摘要） */
   note?: string;
   spark?: number[];
 };
 
-/** 有資料才出，順序：裁罰（有重大紅、只有一般警示色）> 募款 > 達成 > 年報 > 補助，最多 4 格 */
+/** 有資料才出，順序：重大裁罰（深紅）> 募款 > 達成 > 年報 > 補助，最多 4 格。
+ * 只有一般裁罰不上數字帶（LK-257）：數字帶是首屏重點，因勞動法令這類一般裁罰被罰的組織不該一進頁就是裁罰；
+ * 一般裁罰仍在「受裁罰紀錄」分頁（分頁上有紅色筆數）與總覽的紀錄卡 */
 export function statCells(org: Org, today = todayIso()): StatCell[] {
   const cells: StatCell[] = [];
   const penalty = penaltySummary(org);
-  if (penalty) {
+  if (penalty?.tone === "major") {
     cells.push({
       key: "penalty",
       tab: "penalties",
@@ -293,7 +295,7 @@ export function statCells(org: Org, today = todayIso()): StatCell[] {
       value: formatNumber(org.penalty_count_5y),
       unit: "筆",
       sub: penalty.text,
-      tone: penalty.tone === "major" ? "alert" : "warn",
+      tone: "alert",
       note: penalty.note ?? undefined,
     });
   }

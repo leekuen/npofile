@@ -145,14 +145,13 @@ function Sparkline({ values }: { values: number[] }) {
 /** 手機兩欄：第一格整列寬；格數是偶數時最後一格也整列寬，不留半格空白。桌機一列排完 */
 const STAT_TONES = {
   alert: { bg: "bg-red-900/70", soft: "text-red-100" },
-  warn: { bg: "bg-amber-700/90", soft: "text-amber-50" },
 } as const;
 
 function StatBox({ cell, ubn, index, total }: { cell: StatCell; ubn: string; index: number; total: number }) {
   const first = index === 0;
   const wide = first || (total % 2 === 0 && index === total - 1);
   const border = first ? "" : `max-md:border-t md:border-l ${index === 2 && !wide ? "max-md:border-l" : ""}`;
-  // 裁罰格（LK-143）：有重大深紅、只有一般用警示色（琥珀，同首頁「一般」的標籤色）；其他格沿用深綠底
+  // 裁罰格（LK-143）：只有重大才有（LK-257），深紅；其他格沿用深綠底
   const tone = cell.tone ? STAT_TONES[cell.tone] : null;
   const soft = tone?.soft ?? "text-brand-200";
   return (
@@ -222,7 +221,6 @@ const TONES = {
   fin: { bar: "border-t-violet-700", chip: "bg-violet-50 text-violet-800", icon: "bg-violet-700", link: "text-violet-800" },
   rec: { bar: "border-t-emerald-700", chip: "bg-emerald-50 text-emerald-800", icon: "bg-emerald-700", link: "text-emerald-800" },
   alert: { bar: "border-t-red-700", chip: "bg-red-50 text-red-800", icon: "bg-red-700", link: "text-red-800" },
-  warn: { bar: "border-t-amber-600", chip: "bg-amber-50 text-amber-800", icon: "bg-amber-600", link: "text-amber-800" },
   plain: { bar: "border-t-ink-300", chip: "bg-ink-100 text-ink-700", icon: "bg-ink-500", link: "text-brand-800" },
 } as const;
 type Tone = keyof typeof TONES;
@@ -484,10 +482,12 @@ export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolea
   // 沒有裁罰（LK-183）：寫查了幾個來源、來源數連到資料說明；沒資料的組織用灰色，不打勾
   const sourceCount = `${PENALTY_SOURCE_COUNT} 個裁罰來源`;
   const [before, after] = noPenaltyText(org.has_data).split(sourceCount);
+  // 重大才用紅色警告；只有一般裁罰降成中性灰（LK-257：照實寫出筆數與類型，但不用警示色）
+  const major = penalty?.tone === "major";
   return (
     <HighlightCard
-      tone={penalty ? (penalty.tone === "major" ? "alert" : "warn") : org.has_data ? "rec" : "plain"}
-      icon={penalty ? "!" : org.has_data ? "✓" : "i"}
+      tone={major ? "alert" : penalty ? "plain" : org.has_data ? "rec" : "plain"}
+      icon={major ? "!" : penalty ? "i" : org.has_data ? "✓" : "i"}
       tag="紀錄"
       wide={wide}
       index={index}

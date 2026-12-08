@@ -177,7 +177,7 @@ test("有裁罰：沒有裁罰徽章、數字帶第一格是裁罰；有重大�
   assert.equal(statusBadges({ ...junyi, court_dissolution: {} as never }, NO_PERMIT_DAY).length, 0);
 });
 
-test("只有一般 1 筆（LK-143，家扶那一筆）：警示色、寫等級與類型＋事由摘要", () => {
+test("只有一般 1 筆（家扶那一筆）：摘要寫等級與類型＋事由，但不上數字帶（LK-257）", () => {
   const penalties = [
     {
       category: "labor",
@@ -191,10 +191,9 @@ test("只有一般 1 筆（LK-143，家扶那一筆）：警示色、寫等級�
   ] as never;
   const s = penaltySummary({ penalty_count_5y: 1, penalty_major_count: 0, penalties });
   assert.deepEqual(s, { tone: "general", text: "一般 1 筆・勞動法令", note: "事業單位勞動場所發生災害之罹災人數在一人以上，且…" });
-  const cell = statCells({ ...junyi, penalty_count_5y: 1, penalty_major_count: 0, penalties }, TODAY)[0];
-  assert.equal(cell.tone, "warn");
-  assert.equal(cell.sub, "一般 1 筆・勞動法令");
-  assert.equal(cell.note, s?.note);
+  const cells = statCells({ ...junyi, penalty_count_5y: 1, penalty_major_count: 0, penalties }, TODAY);
+  assert.equal(cells.some((c) => c.key === "penalty"), false);
+  assert.equal(cells[0].key, "raised");
   assert.equal(penaltySummary({ penalty_count_5y: 0, penalty_major_count: 0, penalties }), null);
 });
 
@@ -224,7 +223,7 @@ test("類型：筆數多的在前，同筆數照固定順序；收起來的不�
 });
 
 test("數字帶最多 4 格，補助排最後被擠掉；完全沒資料就是空的", () => {
-  const org = { ...junyi, penalty_count_5y: 1, grants: [{ amount: 1000 }] as never };
+  const org = { ...junyi, penalty_count_5y: 1, penalty_major_count: 1, grants: [{ amount: 1000 }] as never };
   assert.deepEqual(statCells(org, TODAY).map((c) => c.key), ["penalty", "raised", "goals", "docs"]);
   const empty = {
     ...junyi,

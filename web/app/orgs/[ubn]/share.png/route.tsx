@@ -20,7 +20,6 @@ const MIST = "#EDF6F4";
 const GLASS = "#56C2B0";
 const MUTED = "#4b5f62";
 const ALERT = "#991b1b"; // 有重大裁罰：跟組織頁裁罰卡一樣用深紅（字本身寫了等級與筆數，顏色只是輔助）
-const WARN = "#b45309"; // 只有一般裁罰：警示色琥珀（LK-143，同組織頁裁罰卡）
 
 // 社群平台、瀏覽器與中間的快取都可以留一小時；後端資料一天重算一次，不必更即時
 const CACHE_HEADERS = { "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400" };
@@ -61,7 +60,7 @@ async function renderShareImage(ubn: string): Promise<Uint8Array | null> {
   const penaltyCategory = penalized
     ? penaltyCategoryText(org.penalty_categories ?? [])
     : `查了 ${PENALTY_SOURCE_COUNT} 個來源`;
-  const penaltyColor = !penalized ? INK : (org.penalty_major_count ?? 0) > 0 ? ALERT : WARN;
+  const penaltyColor = (org.penalty_major_count ?? 0) > 0 ? ALERT : INK; // LK-257：只有一般裁罰用一般字色，重大才紅
 
   const footer = shareImageFooter(penalized); // LK-158：圖被轉傳出去也看得到來源與「以原機關公告為準」
 
