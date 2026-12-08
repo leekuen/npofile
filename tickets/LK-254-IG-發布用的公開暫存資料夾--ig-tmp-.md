@@ -63,5 +63,7 @@ NPOFile 的 IG 帳號用腳本（`tools/publish_ig.py`，在另一個工作區�
 
 - 純基礎設施設定，使用者看不到也按不到 → 不需要走查畫面；W1／W2 以 curl 驗證。
 - nginx 正規式含 `{16}` 一定要加引號，否則 `nginx -t` 失敗（`unknown directive "16}/…"`）——第一次沒加，在主機上用一次性容器測出來才改。
-- 縮小走查（四題全否）。走查（HTTP 腳本）W1 全站其他路徑、W2 nginx 容器啟動：設定檔以一次性 nginx:1.28-alpine 容器在正式主機上實測，`nginx -t` 通過、容器正常啟動，既有 location 未改動；主機掛載點上線前先建好（擁有者 leekuen）。上線後再以正式站首頁、`/api/`、`/static/admin/` 與 `docker compose ps nginx` 複驗。
-  - 合格路徑 `r0123456789abcdef/cover.jpg` 200、`image/jpeg`、帶 X-Robots-Tag／Cache-Control: no-store／nosniff；`/ig-tmp`、`/ig-tmp/`、`/ig-tmp/r…/`、`/ig-tmp/x.txt`、大寫 hex、`cover.jpgx`、`../`、`%2e%2e` 都 404；POST 403。
+- 縮小走查（四題全否）：純設定，以一次性 nginx:1.28-alpine 容器在正式主機上實測（2026-12-08）。
+- 走查（HTTP 腳本）W1 全站其他路徑：既有 location 未改動、`nginx -t` 通過；上線後以正式站首頁、`/api/`、`/static/admin/` 複驗。
+- 走查（HTTP 腳本）W2 nginx 容器啟動：一次性容器正常啟動；主機掛載點上線前先建好（擁有者 leekuen），上線後看 `docker compose ps nginx`。
+- 走查（HTTP 腳本）新路徑：`r0123456789abcdef/cover.jpg` 200、`image/jpeg`、帶 X-Robots-Tag／Cache-Control: no-store／nosniff；`/ig-tmp`、`/ig-tmp/`、`/ig-tmp/r…/`、`/ig-tmp/x.txt`、大寫 hex、`cover.jpgx`、`../`、`%2e%2e` 都 404；POST 403。
