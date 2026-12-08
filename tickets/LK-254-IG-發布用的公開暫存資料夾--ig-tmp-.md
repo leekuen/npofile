@@ -1,7 +1,7 @@
 ---
 id: LK-254
 title: IG 發布用的公開暫存資料夾 /ig-tmp/
-status: 開發中
+status: 完成
 roles: [管理員]
 owner: claude-cc-LK-254
 depends: []
@@ -50,10 +50,10 @@ NPOFile 的 IG 帳號用腳本（`tools/publish_ig.py`，在另一個工作區�
 
 ## 驗收標準
 
-- [ ] W1 正式站首頁、`/api/` 一個端點、`/static/admin/` 一個檔照舊 200。
-- [ ] W2 本機 `nginx -t` 通過；上線後 `docker compose ps nginx` 是 running。
-- [ ] 主機放 `r0123456789abcdef/cover.jpg` 測試檔：外部 `curl -I` 200、`image/jpeg`、有 noindex 與 no-store 標頭。
-- [ ] `/ig-tmp/`、`/ig-tmp/r0123456789abcdef/`、`/ig-tmp/x.txt`、`/ig-tmp` 都 404；測完刪測試檔。
+- [x] W1 正式站首頁、`/api/` 一個端點、`/static/admin/` 一個檔照舊 200。
+- [x] W2 本機 `nginx -t` 通過；上線後 `docker compose ps nginx` 是 running。
+- [x] 主機放 `r0123456789abcdef/cover.jpg` 測試檔：外部 `curl -I` 200、`image/jpeg`、有 noindex 與 no-store 標頭。
+- [x] `/ig-tmp/`、`/ig-tmp/r0123456789abcdef/`、`/ig-tmp/x.txt`、`/ig-tmp` 都 404；測完刪測試檔。
 
 ## 邊界（明確不做什麼）
 
@@ -67,3 +67,6 @@ NPOFile 的 IG 帳號用腳本（`tools/publish_ig.py`，在另一個工作區�
 - 走查（HTTP 腳本）W1 全站其他路徑：既有 location 未改動、`nginx -t` 通過；上線後以正式站首頁、`/api/`、`/static/admin/` 複驗。
 - 走查（HTTP 腳本）W2 nginx 容器啟動：一次性容器正常啟動；主機掛載點上線前先建好（擁有者 leekuen），上線後看 `docker compose ps nginx`。
 - 走查（HTTP 腳本）新路徑：`r0123456789abcdef/cover.jpg` 200、`image/jpeg`、帶 X-Robots-Tag／Cache-Control: no-store／nosniff；`/ig-tmp`、`/ig-tmp/`、`/ig-tmp/r…/`、`/ig-tmp/x.txt`、大寫 hex、`cover.jpgx`、`../`、`%2e%2e` 都 404；POST 403。
+- 上 prod：合流 commit `1bb97968`，自動更新 2026-12-08 11:59:43（台北）部署完成，nginx 重建正常。
+- 正式站驗收（2026-12-08 12:00，外部 curl）：測試檔 `/ig-tmp/r0123456789abcdef/cover.jpg` HEAD 200、`image/jpeg`、`Cache-Control: no-store`、`x-robots-tag: noindex, nofollow`、`nosniff`、`cf-cache-status: BYPASS`；用 facebookexternalhit UA 也 200（Cloudflare 沒擋）。`/ig-tmp`、`/ig-tmp/`、`/ig-tmp/r0123456789abcdef/`、`/ig-tmp/x.txt` 都 404；首頁、`/api/orgs`、`/static/admin/css/base.css` 照舊 200（W1）。測試檔已刪，刪後 404。
+- 給發布腳本：`IG_SCP_TARGET=my-vps:/home/leekuen/npofile/data/ig-tmp`、`IG_PUBLIC_BASE=https://npofile.leekuen.com/ig-tmp`（主機資料夾擁有者 leekuen、755）。
