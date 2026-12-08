@@ -58,11 +58,11 @@ updated: 2026-12-08
 
 ## 驗收標準
 
-- [ ] W1 `/data` 只列 5 個資料集、有「企業捐款明細不提供整批下載」說明；`/data/donations.csv`、`/data/donors.csv` 回 404。
+- [x] W1 `/data` 只列 5 個資料集、有「企業捐款明細不提供整批下載」說明；`/data/donations.csv`、`/data/donors.csv` 回 404。
 - [x] W2 本機跑一次 `export_open_data`：產出 5 個資料集、沒有 donations／donors 檔，README 不再提到它們。
 - [x] W3 同一個 IP 打捐款類 v1 第 501 次回 429，回應標頭寫出捐款類上限；其他 v1 端點不受影響。
 - [x] `/api/v1/donors/<受贈超過 10 家的企業>` 只回 10 個組織、帶 `total_orgs` 與企業頁網址；`openapi.json` 同步。
-- [ ] W4 MCP `get_donor`、`search_donors` 各問一次正常。
+- [x] W4 MCP `get_donor`、`search_donors` 各問一次正常。
 - [x] W5 企業頁與組織頁捐款人排行跟改之前一樣。
 - [x] `/about`、`llms.txt`、`/terms`、頁尾沒有再說捐款資料可整批下載。
 
@@ -91,7 +91,6 @@ updated: 2026-12-08
 - **驗證**：`make test-server`（全套）、`make test-web` 158 個、`make lint-web`、`make build-web` 過。
 - 走查（HTTP 腳本）W1 開放資料、W2 匯出排程、W3 其他 v1 端點、W5 企業頁與組織頁捐款人資料：本機 `npofile_lk_256`（從範本複製）跑 `export_open_data` 產出 organizations 102,164／fundraising 5,176／penalties 1,013／grants 18,630／taxonomy 56 五份、沒有 donations／donors 檔、README 不提；`/api/open-data/files/donations.csv`、`donors.csv`、`.json` 都 404，其餘 200；stats、orgs、grants、penalties、fundraising、taxonomy 回 200、標頭 60／5000、沒有捐款類標頭；捐款類三支標頭 500 遞減；同一 IP 第 501 次 `/api/v1/donors/34` 回 429（每分鐘那道暫時放寬才打得到 501），同 IP 打 stats 照 200；遠雄人壽（受贈 79 個）v1 回 10 個、`total_orgs` 79、前 10 跟前台 `/api/donors/34` 一致，前台 API 照舊 79 個；沒 CF 標頭（站內 SSR）不計次。腳本 `cache/lk256-walk.py`（不進版控）。
 
-⚠️ 走查未完成
-· 沒走的是：W4 MCP `get_donor`、`search_donors` 實際呼叫；W1 `/data` 頁面那句新說明的畫面
-· 為什麼：  開瀏覽器預覽（Next 前台＋後端）要使用者在電腦上核准，這輪沒有回應；MCP 走 Next 的 `/mcp`，沒起前台打不到。MCP 的邏輯有 node 測試（含 v1 只回 10 筆時「還有 53 個組織」），v1 的實際回應已用 HTTP 腳本確認
-· 誰該補走：dev session，使用者核准預覽之後、推 prod 之前
+- 走查（真人眼看）W1 `/data` 頁、W4 MCP、W5 捐款企業頁（2026-12-08 使用者核准預覽後補走；本機前台 next start＋後端，資料庫同上）：`/data` 列 5 個資料集，資料集清單下方「也可以單獨下載 README.md…」下一行是「企業捐款明細請看各組織頁與捐款企業頁，不提供整批下載。」（「捐款企業」連到 `/donors`，字級與上一行相同、不擠）；經前台網址 `/data/donations.csv`、`donors.csv`、`.json` 回 404，`organizations.csv`、`grants.csv`、zip 回 200；`/llms.txt` 寫「下面 5 份資料」、整包段那句說明、API 限次含「捐款類另計每天 500 次」。
+  MCP 對 `/mcp` 發 initialize／tools/list／tools/call：兩支捐款工具說明有「不提供整批資料」；`search_donors`「遠雄」回 1 筆；`get_donor` 34 列前 10 個組織，最後寫「還有 69 個組織，請到網站看：…/donors/34」（79−10，`total_orgs` 生效）。企業頁 `/donors/34` 照舊「捐給 79 個組織，共 334 筆」、頁上 79 個組織連結。
+  走查時踩到的環境事：前台 rewrites 在 build 時就把 `API_BASE` 寫死，本機要指到別的後端埠得帶 `API_BASE` 重 build，不然 `/data/*`、`/api/*` 轉發全 500（跟本票無關）。
