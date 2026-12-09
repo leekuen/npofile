@@ -40,7 +40,6 @@ import { OrgNewsGifts } from "./news-gifts";
 import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { OrgTabs } from "./org-tabs";
-import { RecommendCardButton } from "./recommend-card-modal";
 import { ShareButton } from "./share-button";
 import { canRecommendOrg } from "@/lib/recommend-card";
 import { financeFigures, latestContributions, raisedByYear } from "@/lib/org-highlights";
@@ -197,7 +196,6 @@ export async function OrgDetailView({
                 itemId={org.ubn}
                 recommend={canRecommendOrg(org) ? { ubn: org.ubn, orgName: org.name } : undefined}
               />
-              {canRecommendOrg(org) && <RecommendCardButton ubn={org.ubn} orgName={org.name} />}
             </div>
             {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
             {org.court_dissolution && (

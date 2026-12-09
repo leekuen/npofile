@@ -28,37 +28,10 @@ function detectCanSharePng(filename: string): boolean {
 }
 
 /**
- * 組織社群推薦小卡入口與預覽視窗（AGY-01）：
+ * 組織社群推薦小卡預覽視窗（AGY-01）：入口在分享視窗的「改做成推薦小卡」（LK-264 拿掉頁首獨立按鈕）。
  * 僅在「有公開資料」且「營運中」的組織頁出現（由呼叫端以 canRecommendOrg 控制）。
  * 免登入，點開可切換 3 句預設標語、預覽 4:5 小卡、一鍵下載 PNG（手機支援原生分享）或複製連結。
  */
-export function RecommendCardButton({ ubn, orgName }: { ubn: string; orgName: string }) {
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  const close = useCallback(() => {
-    setOpen(false);
-    // 關掉視窗後把焦點還給原按鈕（鍵盤無障礙）
-    requestAnimationFrame(() => triggerRef.current?.focus());
-  }, []);
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        data-track-share="open"
-        onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-semibold text-brand-900 shadow-[0_1px_2px_rgba(15,58,66,0.06)] ring-1 ring-brand-300 ring-inset transition-colors hover:bg-brand-50 active:scale-[0.98] sm:min-h-9"
-      >
-        <ShareCardIcon />
-        分享推薦小卡
-      </button>
-      {open && <RecommendCardDialog ubn={ubn} orgName={orgName} onClose={close} />}
-    </>
-  );
-}
-
 export function RecommendCardDialog({
   ubn,
   orgName,
@@ -333,15 +306,5 @@ export function RecommendCardDialog({
         </div>
       </div>
     </div>
-  );
-}
-
-function ShareCardIcon() {
-  return (
-    <svg aria-hidden width="16" height="16" viewBox="0 0 20 20" fill="none" className="shrink-0">
-      <rect x="3" y="2.5" width="14" height="15" rx="2.5" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M6.5 7.5h7M6.5 11h4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      <circle cx="13.5" cy="13.5" r="1.2" fill="currentColor" />
-    </svg>
   );
 }
