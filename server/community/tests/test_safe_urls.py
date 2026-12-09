@@ -85,7 +85,7 @@ class HttpOnlyUrlTests(TestCase):
         self.assertEqual(org.donate_url, "")
         org.donate_url = "https://example.org/donate/?a=1"
         org.save()
-        res = APIClient().get("/api/orgs/12345678/")
+        res = APIClient().get("/api/orgs/12345678")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["donate_url"], "https://example.org/donate/?a=1")
         self.assertEqual(res.json()["website"], "https://example.org")
