@@ -93,7 +93,7 @@ export function LevelPill({ org }: { org: OrgDetail }) {
   return (
     <Link
       href={`/orgs/${org.ubn}#${CHECKLIST_ID}`}
-      className="group/badge inline-flex min-h-11 items-center"
+      className="group/badge inline-flex min-h-11 items-center sm:min-h-0"
     >
       <span className="inline-flex items-center gap-1.5 rounded-full bg-white py-1 pr-3 pl-1 text-xs font-semibold text-ink-800 ring-1 ring-brand-200 ring-inset group-hover/badge:bg-brand-50">
         {lv.active ? (
