@@ -232,8 +232,10 @@ function ShareDialog({
               type="button"
               onClick={onRecommend}
               data-track-share="open"
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-800 underline-offset-2 hover:underline"
+              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-800 underline-offset-2 hover:underline"
             >
+              {/* 頁首獨立的「分享推薦小卡」按鈕拿掉後（LK-264），入口只剩這一行：加圖示讓它好認 */}
+              <ShareCardIcon />
               改做成推薦小卡（4:5 圖片）›
             </button>
           </div>
@@ -282,6 +284,16 @@ function ChannelIcon({ channel }: { channel: ShareChannel }) {
           {s.glyph}
         </text>
       )}
+    </svg>
+  );
+}
+
+function ShareCardIcon() {
+  return (
+    <svg aria-hidden width="16" height="16" viewBox="0 0 20 20" fill="none" className="shrink-0">
+      <rect x="3" y="2.5" width="14" height="15" rx="2.5" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M6.5 7.5h7M6.5 11h4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="13.5" cy="13.5" r="1.2" fill="currentColor" />
     </svg>
   );
 }

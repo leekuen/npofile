@@ -7,9 +7,9 @@ import type { CategoryTag, OrgCategories, Taxonomy } from "@/lib/types";
 export const INFERRED_CATEGORY_NOTE = "依名稱推測，可能有誤";
 
 /** 推測的分類用虛線框＋「推測」字樣，跟官方分得出來（不只靠顏色）。 */
-export function CategoryChip({ tag, link = true }: { tag: CategoryTag; link?: boolean }) {
+export function CategoryChip({ tag, link = true, className = "" }: { tag: CategoryTag; link?: boolean; className?: string }) {
   const inferred = tag.source === "inferred";
-  const cls = `inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${
+  const cls = `${className} inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${
     inferred ? "border border-dashed border-ink-400 text-ink-700" : "border border-brand-600/40 bg-brand-50 text-brand-900"
   }`;
   const body = (
@@ -36,20 +36,38 @@ export function CategoryChip({ tag, link = true }: { tag: CategoryTag; link?: bo
 
 export function OrgCategoryTags({ categories }: { categories: OrgCategories }) {
   if (!categories.fields.length && !categories.targets.length) return null;
+  // 手機（<768px，LK-265）只露第一顆（主要領域；沒有領域時是第一個服務對象），其餘收進「＋N」，點了全部展開；
+  // 電腦版照舊全列。純 CSS：group/cat 只掛在這一層，打開旁邊的「基本資料 ▾」不會連帶展開
+  const total = categories.fields.reduce((n, f) => n + 1 + f.subs.length, 0) + categories.targets.length;
+  const more = total - 1;
+  const rest = "max-md:hidden max-md:group-has-[details[open]]/cat:inline-flex";
+  const primaryIsField = categories.fields.length > 0;
   return (
-    <div className="flex flex-wrap items-center gap-1.5" aria-label="分類">
-      {categories.fields.map((f) => (
-        <span key={f.code} className="inline-flex flex-wrap items-center gap-1">
+    <div className="group/cat flex flex-wrap items-center gap-1.5" aria-label="分類">
+      {categories.fields.map((f, i) => (
+        <span key={f.code} className={`inline-flex flex-wrap items-center gap-1 ${i > 0 ? rest : ""}`}>
           <CategoryChip tag={f} />
           {f.subs.map((s) => (
-            <CategoryChip key={s.code} tag={s} />
+            <CategoryChip key={s.code} tag={s} className={rest} />
           ))}
         </span>
       ))}
-      {categories.targets.length > 0 && <span className="mx-1 text-xs text-ink-500">服務對象</span>}
-      {categories.targets.map((t) => (
-        <CategoryChip key={t.code} tag={t} />
+      {categories.targets.length > 0 && (
+        <span className={`mx-1 text-xs text-ink-500 ${rest}`}>服務對象</span>
+      )}
+      {categories.targets.map((t, i) => (
+        <CategoryChip key={t.code} tag={t} className={primaryIsField || i > 0 ? rest : ""} />
       ))}
+      {more > 0 && (
+        <details className="md:hidden open:hidden">
+          <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden">
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-brand-800 ring-1 ring-brand-300 ring-inset">
+              ＋{more}
+              <span className="sr-only"> 個分類，點了全部顯示</span>
+            </span>
+          </summary>
+        </details>
+      )}
     </div>
   );
 }
