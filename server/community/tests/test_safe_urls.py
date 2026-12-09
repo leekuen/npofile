@@ -76,6 +76,20 @@ class HttpOnlyUrlTests(TestCase):
         org.refresh_from_db()
         self.assertEqual(org.website, "https://example.org")
 
+    def test_donate_url_http_only_and_in_org_api(self):
+        """LK-268：捐款頁同樣只收 http/https，組織詳情 API 會回傳（前台「去官網捐款」優先連它）。"""
+        org = Organization.objects.create(
+            ubn="12345678", name="測試基金會", website="https://example.org", donate_url="javascript:alert(1)"
+        )
+        org.refresh_from_db()
+        self.assertEqual(org.donate_url, "")
+        org.donate_url = "https://example.org/donate/?a=1"
+        org.save()
+        res = APIClient().get("/api/orgs/12345678")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["donate_url"], "https://example.org/donate/?a=1")
+        self.assertEqual(res.json()["website"], "https://example.org")
+
     def test_bare_domain_gets_https_not_blank(self):
         """舊資料寫成 www.example.org（沒寫協定）存檔時補 https://，不被清掉。"""
         org = Organization.objects.create(ubn="12345678", name="測試基金會", website="www.example.org/about")

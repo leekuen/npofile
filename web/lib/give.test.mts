@@ -87,6 +87,20 @@ test("官網不是 http(s) 不做成按鈕", () => {
   assert.equal(giveBlock(org({ website: "/orgs/1" }), TODAY), null);
 });
 
+test("有捐款頁（LK-268）：按鈕連捐款頁，不連官網", () => {
+  const b = giveBlock(org({ donate_url: "https://example.org/donate/" }), TODAY);
+  assert.equal(b?.website, "https://example.org/donate/");
+});
+
+test("捐款頁空白或不是 http(s)：退回官網", () => {
+  assert.equal(giveBlock(org({ donate_url: "" }), TODAY)?.website, "https://example.org/");
+  assert.equal(giveBlock(org({ donate_url: "javascript:alert(1)" }), TODAY)?.website, "https://example.org/");
+});
+
+test("沒有官網但有捐款頁：照樣放按鈕", () => {
+  assert.equal(giveBlock(org({ website: "", donate_url: "https://example.org/donate/" }), TODAY)?.website, "https://example.org/donate/");
+});
+
 test("已解散、廢止或向法院辦理解散：不放官網捐款按鈕", () => {
   assert.equal(giveBlock(org({ status: "cancelled" }), TODAY), null);
   assert.equal(giveBlock(org({ court_dissolution: { posted_on: "2026-01-01" } }), TODAY), null);

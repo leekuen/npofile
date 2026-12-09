@@ -301,7 +301,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         model = Organization
         fields = (
             "ubn", "name", "org_type", "representative", "registered_address", "contact_address", "phone",
-            "website", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
+            "website", "donate_url", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",

@@ -178,7 +178,7 @@ class OrganizationAdmin(admin.ModelAdmin):
     actions = ["unlock_fields"]
     fieldsets = (
         (None, {"fields": ("ubn", "name", "status", "disclosure_level", "policy_funding")}),
-        ("基本資料", {"fields": ("org_type", "representative", "registered_address", "contact_address", "phone", "website", "city", "purposes")}),
+        ("基本資料", {"fields": ("org_type", "representative", "registered_address", "contact_address", "phone", "website", "donate_url", "city", "purposes")}),
         ("來源與爬蟲", {"fields": ("source_links", "locked_fields", "created_at", "updated_at"), "classes": ("collapse",)}),
     )
 

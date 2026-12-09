@@ -46,6 +46,8 @@ class Organization(models.Model):
     contact_address = models.CharField("聯絡地址", max_length=300, blank=True)
     phone = models.CharField("電話", max_length=50, blank=True)
     website = HttpURLField("官網", max_length=500, blank=True)
+    # 捐款頁（LK-268）：只由後台填、爬蟲不碰；有填時前台「去官網捐款」連這裡，沒填退回官網
+    donate_url = HttpURLField("捐款頁", max_length=500, blank=True, help_text="有填時「去官網捐款」按鈕連到這裡；沒填就連官網。")
     city = models.CharField("所在縣市", max_length=10, blank=True, db_index=True)
     purposes = models.CharField("勸募用途", max_length=300, blank=True)
     status = models.CharField("營運狀態", max_length=10, choices=Status.choices, default=Status.ACTIVE, db_index=True)
