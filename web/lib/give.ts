@@ -19,14 +19,18 @@ export function activePermits(projects: Project[], today: string): Project[] {
     .sort((a, b) => (a.end_date as string).localeCompare(b.end_date as string));
 }
 
-type GiveOrg = Pick<OrgDetail, "projects" | "website" | "status" | "court_dissolution">;
+type GiveOrg = Pick<OrgDetail, "projects" | "website" | "donate_url" | "status" | "court_dissolution">;
+
+const linkable = (url: string | undefined): url is string => !!url && /^https?:\/\//i.test(url) && isSafeHref(url);
 
 /** 這塊要放什麼：permits 空＝不寫「合法募款中」；website null＝不放按鈕；兩者都沒有回 null（整塊不出現）。
+ * website 是「去官網捐款」要連的網址：有合格的捐款頁（LK-268）就用捐款頁，否則退回官網。
  * 已解散、廢止或向法院辦理解散的組織不放官網捐款按鈕（還在期間內的許可照列，那是政府資料）。 */
 export function giveBlock(org: GiveOrg, today: string): { permits: Project[]; website: string | null } | null {
   const permits = activePermits(org.projects, today);
   const canGive = org.status === "active" && !org.court_dissolution;
-  const website = canGive && org.website && /^https?:\/\//i.test(org.website) && isSafeHref(org.website) ? org.website : null;
+  const target = linkable(org.donate_url) ? org.donate_url : linkable(org.website) ? org.website : null;
+  const website = canGive ? target : null;
   if (!permits.length && !website) return null;
   return { permits, website };
 }
