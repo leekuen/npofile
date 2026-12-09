@@ -129,6 +129,19 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
   const showPicks = current === 1 && !query.q && Boolean(query.field || query.sub || query.target);
   // LK-184：手機（<768px）有關鍵字或條件時，篩選收成一顆按鈕、統計收起、領域列移到結果下面，結果先出現；電腦版不變
   const searching = isSearching(query);
+  const numberNotes = (
+    <>
+      {/* LK-167：右欄與排序用的「公開募款」不是全部捐款 */}
+      <p className="text-xs text-ink-600">
+        「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
+        <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+          說明
+        </TextLink>
+      </p>
+      {/* LK-158：右欄的層級與裁罰旁邊就有中性說明 */}
+      <LevelPenaltyNote />
+    </>
+  );
   const categories = (
     <CategoryBrowser
       taxonomy={taxonomy}
@@ -141,11 +154,12 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
   return (
     <div className="space-y-8">
       {/* LK-126：搜尋區改成和首頁同一套深色色帶；模式切換放在色帶最上面 */}
-      <section aria-labelledby="search-title" className={`${heroBand} pt-6 pb-10 md:pb-12`}>
+      {/* LK-266：手機搜尋後只留切換、搜尋框、篩選，大標題改成只給讀屏（區塊仍以它命名），結果先進第一個畫面；電腦版不變 */}
+      <section aria-labelledby="search-title" className={`${heroBand} pt-6 pb-10 md:pb-12 ${searching ? "max-md:pt-3 max-md:pb-4" : ""}`}>
         <ModeTabs mode="db" tone="dark" />
-        <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-stretch lg:gap-10">
+        <div className={`mt-7 ${searching ? "max-md:mt-3" : ""} grid gap-8 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-stretch lg:gap-10`}>
         <div className="min-w-0 space-y-5">
-        <h1 id="search-title" className={`animate-rise relative isolate max-w-2xl ${heroTitle}`}>
+        <h1 id="search-title" className={`animate-rise relative isolate max-w-2xl ${heroTitle} ${searching ? "max-md:sr-only" : ""}`}>
           查一個非營利組織的<Marker>募款</Marker>與<Marker delay={1}>裁罰</Marker>紀錄
         </h1>
         <form
@@ -294,17 +308,23 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
           ))}
         </p>
       )}
-      <div className="space-y-1">
-        {/* LK-167：右欄與排序用的「公開募款」不是全部捐款 */}
-        <p className="text-xs text-ink-600">
-          「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
-          <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
-            說明
-          </TextLink>
-        </p>
-        {/* LK-158：右欄的層級與裁罰旁邊就有中性說明 */}
-        <LevelPenaltyNote />
-      </div>
+      {searching ? (
+        <>
+          <div className="space-y-1 max-md:hidden">{numberNotes}</div>
+          {/* LK-266：手機搜尋後兩段說明收成一行，點了展開原文（LK-158 中性說明一點就看得到） */}
+          <details className="group/notes md:hidden">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-sm font-medium text-brand-800 underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+              這些數字怎麼看
+              <span aria-hidden className="ml-1 inline-block transition-transform group-open/notes:rotate-180">
+                ▾
+              </span>
+            </summary>
+            <div className="space-y-1 pb-2">{numberNotes}</div>
+          </details>
+        </>
+      ) : (
+        <div className="space-y-1">{numberNotes}</div>
+      )}
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82），不逐筆動 */}
       <Swap k={`${query.q}|${query.city}|${query.status}|${query.level}|${query.penalty}|${query.ptype}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}>
