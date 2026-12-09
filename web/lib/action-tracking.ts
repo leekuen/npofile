@@ -145,12 +145,9 @@ export function installActionTracking(): [() => void, () => void] {
 
   const emit = (e: ActionEvent | null) => {
     if (!e) return;
-    // 分享按鈕每按一次都算（LK-263）；其他動作同一頁只送一次
-    if (e.kind !== "page_share") {
-      const key = eventKey(e);
-      if (sent.has(key)) return;
-      sent.add(key);
-    }
+    const key = eventKey(e);
+    if (sent.has(key)) return;
+    sent.add(key);
     send(e);
   };
 
