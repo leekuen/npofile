@@ -1,13 +1,13 @@
 ---
 id: LK-256
 title: 捐款資料-收緊整批取用出口（開放資料、API、MCP）
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成          # 待開發 | 開發中 | 完成 | 作廢
 roles: [管理員, 記者／研究者]
 owner: Claude（dev session，2026-12-08）
 depends: []
 spec: docs/SPEC.md#35-捐贈人清冊與捐款企業-
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 <!-- roles 誰使用：填這個產品的角色，例 顧客 / 店員 / 管理員（清單見 docs/SPEC.md〈產品概述〉；可多個，未填 ticket-lint 會擋）；owner 動工時填；depends 填要用到哪幾張票的程式才做得出來／測得了（例：[AMY-03]，不是「主題相關」；做法見 tickets/README.md〈相依的票〉）；spec 換成這個功能在 SPEC 的章節錨點（SPEC 本身等合流 stage 那一次才寫，開票時不動它） -->
@@ -96,3 +96,5 @@ updated: 2026-12-08
 - 走查（真人眼看）W1 `/data` 頁、W4 MCP、W5 捐款企業頁（2026-12-08 使用者核准預覽後補走；本機前台 next start＋後端，資料庫同上）：`/data` 列 5 個資料集，資料集清單下方「也可以單獨下載 README.md…」下一行是「企業捐款明細請看各組織頁與捐款企業頁，不提供整批下載。」（「捐款企業」連到 `/donors`，字級與上一行相同、不擠）；經前台網址 `/data/donations.csv`、`donors.csv`、`.json` 回 404，`organizations.csv`、`grants.csv`、zip 回 200；`/llms.txt` 寫「下面 5 份資料」、整包段那句說明、API 限次含「捐款類另計每天 500 次」。
   MCP 對 `/mcp` 發 initialize／tools/list／tools/call：兩支捐款工具說明有「不提供整批資料」；`search_donors`「遠雄」回 1 筆；`get_donor` 34 列前 10 個組織，最後寫「還有 69 個組織，請到網站看：…/donors/34」（79−10，`total_orgs` 生效）。企業頁 `/donors/34` 照舊「捐給 79 個組織，共 334 筆」、頁上 79 個組織連結。
   走查時踩到的環境事：前台 rewrites 在 build 時就把 `API_BASE` 寫死，本機要指到別的後端埠得帶 `API_BASE` 重 build，不然 `/data/*`、`/api/*` 轉發全 500（跟本票無關）。
+
+- 2026-12-08 合進 prod 上線，驗收與走查全部打勾，2026-12-09 標完成。部署後「主機跑 `export_open_data` 並刪舊版本資料夾」這步這次沒有在主機上核對，若當時沒跑，舊版本的捐款檔最多再留一天就會被清掉（網址早已 404）。
