@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { formatMoney, formatNumber, formatRocDate } from "@/lib/format";
+import { formatCompact, formatMoney, formatNumber, formatRocDate } from "@/lib/format";
 import { jsonLdString } from "@/lib/org-seo";
 import { ApiUnavailableError, getCategory, getTopics } from "@/lib/server-api";
 import { absoluteUrl, PUBLIC_RAISED_HREF } from "@/lib/site";
@@ -57,19 +57,55 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
         ]}
         title={c.dimension === "target" ? `服務${c.label}的組織` : c.label}
       >
-        <dl className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
+        {/* LK-267：手機（<768px）首屏要看得到主要動作與三個數字：動作緊接標題、數字併成一張卡、兩句說明收成一行可展開。
+            電腦版維持原樣（下面 hidden md:* 那幾塊），只在手機換這幾塊。 */}
+        <div className="flex flex-wrap items-center gap-3 pt-1 text-sm md:hidden">
+          <Link
+            href={listHref(c)}
+            className="inline-flex min-h-11 items-center rounded-xl bg-brand-400 px-4 font-semibold text-brand-900 shadow-sm transition-colors hover:bg-brand-300"
+          >
+            看全部 {formatNumber(c.org_count)} 個組織
+          </Link>
+          <ShareButton
+            path={`/categories/${c.code}`}
+            title={`${c.dimension === "target" ? `服務${c.label}的組織` : c.label}｜非營利檔案`}
+            contentType="category"
+            itemId={c.code}
+          />
+        </div>
+        <dl className="surface grid grid-cols-[auto_1fr_auto] divide-x divide-ink-100 py-3 md:hidden">
+          <CompactStat label="組織" value={formatNumber(c.org_count)} />
+          <CompactStat label="近 5 年公開募款" value={c.raised_5y >= 1e4 ? `${formatCompact(c.raised_5y)}元` : formatMoney(c.raised_5y)} />
+          <CompactStat label="受裁罰的組織" value={formatNumber(c.penalized_5y)} alert={c.penalized_5y > 0} />
+        </dl>
+        <details className="group/note text-xs text-ink-600 md:hidden">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-semibold text-brand-800 [&::-webkit-details-marker]:hidden">
+            數字怎麼算<span className="font-normal text-ink-600">（募款自民國 {c.since_roc_year} 年起）</span>
+            <span aria-hidden className="transition-transform group-open/note:rotate-180">
+              ▾
+            </span>
+          </summary>
+          <p>
+            「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
+            <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
+              說明
+            </TextLink>
+          </p>
+          <p className="mt-1">分類依官方勸募用途與組織名稱推測，可能有誤。</p>
+        </details>
+        <dl className="hidden grid-cols-1 gap-3 pt-2 sm:grid-cols-3 md:grid">
           <Stat label="組織" value={formatNumber(c.org_count)} />
           <Stat label={`近 5 年公開募款（民國 ${c.since_roc_year} 年起）`} value={formatMoney(c.raised_5y)} />
           <Stat label="受裁罰的組織" value={formatNumber(c.penalized_5y)} tone={c.penalized_5y > 0 ? "alert" : "default"} />
         </dl>
         {/* LK-167 */}
-        <p className="text-xs text-ink-600">
+        <p className="hidden text-xs text-ink-600 md:block">
           「公開募款」只算申請勸募許可的募款與群眾集資，不是組織全部的捐款。
           <TextLink href={PUBLIC_RAISED_HREF} className="ml-1">
             說明
           </TextLink>
         </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-2 text-sm">
+        <div className="hidden flex-wrap items-center gap-x-4 gap-y-3 pt-2 text-sm md:flex">
           <Link
             href={listHref(c)}
             className="rounded-xl bg-brand-400 px-4 py-2.5 font-semibold text-brand-900 shadow-sm transition-colors hover:bg-brand-300"
@@ -93,6 +129,16 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
             </span>
           )}
         </div>
+        {c.subs.length > 0 && (
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm md:hidden">
+            <span className="text-ink-600">細分：</span>
+            {c.subs.map((s) => (
+              <TextLink key={s.code} href={`/categories/${s.code}`}>
+                {s.label}
+              </TextLink>
+            ))}
+          </p>
+        )}
         {cityTopics.length > 0 && (
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
             <span className="text-ink-600">各縣市：</span>
@@ -103,7 +149,7 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
             ))}
           </p>
         )}
-        <p className="text-xs text-ink-600">分類依官方勸募用途與組織名稱推測，可能有誤。</p>
+        <p className="hidden text-xs text-ink-600 md:block">分類依官方勸募用途與組織名稱推測，可能有誤。</p>
       </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -172,6 +218,16 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
         )}
       </Section>
     </ListOriginTracker>
+  );
+}
+
+/** 手機版統計卡裡的一欄（LK-267）：小標籤在上、數字在下，三欄並排塞進一張卡 */
+function CompactStat({ label, value, alert = false }: { label: string; value: string; alert?: boolean }) {
+  return (
+    <div className="min-w-0 px-3 first:pl-4 last:pr-4">
+      <dt className="text-xs whitespace-nowrap text-ink-600">{label}</dt>
+      <dd className={`mt-0.5 font-num text-lg font-semibold tabular-nums ${alert ? "text-red-700" : "text-ink-900"}`}>{value}</dd>
+    </div>
   );
 }
 

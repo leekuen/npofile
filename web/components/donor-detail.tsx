@@ -42,7 +42,7 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
         crumbs={[{ href: "/donors", label: "捐款企業" }]}
         title={donor.name}
         aside={
-          <Card className="w-full shrink-0 bg-gradient-to-br from-white to-brand-50/60 sm:w-72">
+          <Card className="hidden w-full shrink-0 bg-gradient-to-br from-white to-brand-50/60 sm:w-72 md:block">
             <p className="text-sm text-ink-600">近 5 年清冊上的捐款總額</p>
             <p className="mt-1 font-num text-2xl font-bold tabular-nums text-ink-900">{formatMoney(donor.total)}</p>
             <p className="mt-1 text-sm text-ink-600">
@@ -56,17 +56,33 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
           </Card>
         }
       >
-        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-600">
-          <span className="rounded bg-ink-100 px-1.5 text-ink-700">{donor.kind_label}</span>
-          {donor.ubn && <span className="font-num tabular-nums">統一編號 {donor.ubn}</span>}
-        </p>
-        <div>
-          <ShareButton
-            path={`/donors/${donor.id}`}
-            title={`${donor.name}的公開捐款紀錄｜非營利檔案`}
-            contentType="donor"
-            itemId={String(donor.id)}
-          />
+        {/* LK-267：手機（<768px）總額卡撐掉半個首屏，改成標題下一段緊湊數字；電腦版仍是右邊那張卡（aside） */}
+        <div className="md:hidden">
+          <p className="text-xs text-ink-600">近 5 年清冊上的捐款總額</p>
+          <p className="font-num text-2xl font-bold tabular-nums text-ink-900">{formatMoney(donor.total)}</p>
+          <p className="text-sm text-ink-600">
+            捐給 {formatNumber(donor.org_count)} 個組織，共 {formatNumber(donor.donation_count)} 筆
+            {donor.policy && (
+              <>
+                ；不含{donor.policy.label} <span className="tabular-nums">{formatMoney(donor.policy.total)}</span>
+              </>
+            )}
+          </p>
+        </div>
+        {/* 手機：種類、統編與分享同一列；電腦版（md:block）維持上下兩行 */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 md:block md:space-y-2">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-ink-600">
+            <span className="rounded bg-ink-100 px-1.5 text-ink-700">{donor.kind_label}</span>
+            {donor.ubn && <span className="font-num tabular-nums">統一編號 {donor.ubn}</span>}
+          </p>
+          <div>
+            <ShareButton
+              path={`/donors/${donor.id}`}
+              title={`${donor.name}的公開捐款紀錄｜非營利檔案`}
+              contentType="donor"
+              itemId={String(donor.id)}
+            />
+          </div>
         </div>
       </PageHeader>
 
