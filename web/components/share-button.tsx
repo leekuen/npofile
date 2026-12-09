@@ -183,6 +183,7 @@ function ShareDialog({
                     target={c.key === "messenger" ? undefined : "_blank"}
                     rel="noopener noreferrer"
                     onClick={() => track(c.key)}
+                    data-track-page-share={c.key}
                     className="flex w-16 flex-col items-center gap-1.5 rounded-xl py-1.5 text-xs font-medium text-ink-800 transition-colors hover:bg-ink-50"
                   >
                     <ChannelIcon channel={c.key} />
@@ -210,7 +211,7 @@ function ShareDialog({
               <button
                 type="button"
                 onClick={handleCopy}
-                data-track-share="copy"
+                data-track-page-share="copy"
                 aria-live="polite"
                 className="min-h-11 shrink-0 rounded-xl bg-brand-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-800"
               >

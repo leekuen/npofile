@@ -2,7 +2,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { orgTab, orgUbn, outboundEvent, rescueClickEvent, searchClickEvent, shareEvent, tabChange, unlockEvent } from "./action-tracking.ts";
+import {
+  orgTab,
+  orgUbn,
+  outboundEvent,
+  pageShareEvent,
+  rescueClickEvent,
+  searchClickEvent,
+  shareEvent,
+  tabChange,
+  unlockEvent,
+} from "./action-tracking.ts";
 
 const site = (path: string) => new URL(path, "https://npofile.leekuen.com");
 
@@ -79,4 +89,23 @@ test("同議題資助者解鎖（LK-255）：只在組織頁上算", () => {
   assert.deepEqual(unlockEvent(site("/orgs/12345678?tab=donations")), { kind: "unlock_click", ubn: "12345678" });
   assert.equal(unlockEvent(site("/orgs/12345678/manage")), null);
   assert.equal(unlockEvent(site("/")), null);
+});
+
+test("分享視窗按鈕（LK-263）", () => {
+  assert.deepEqual(pageShareEvent("line", site("/orgs/12345678?tab=finance")), {
+    kind: "page_share",
+    ubn: "12345678",
+    channel: "line",
+    page: "/orgs/12345678",
+  });
+  assert.deepEqual(pageShareEvent("copy", site("/donors/68")), { kind: "page_share", ubn: "", channel: "copy", page: "/donors/68" });
+  assert.deepEqual(pageShareEvent("x", site("/categories/welfare.family/")), {
+    kind: "page_share",
+    ubn: "",
+    channel: "x",
+    page: "/categories/welfare.family",
+  });
+  assert.equal(pageShareEvent("email", site("/donors/68")), null);
+  assert.equal(pageShareEvent("line", site("/")), null);
+  assert.equal(pageShareEvent(undefined, site("/donors/68")), null);
 });

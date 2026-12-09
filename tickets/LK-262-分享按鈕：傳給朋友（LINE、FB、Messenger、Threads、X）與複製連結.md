@@ -1,7 +1,7 @@
 ---
 id: LK-262
 title: 分享按鈕：傳給朋友（LINE、FB、Messenger、Threads、X）與複製連結
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成        # 待開發 | 開發中 | 完成 | 作廢
 roles: [訪客, 捐款人]
 owner: claude-cc-LK-262
 depends: []
@@ -78,4 +78,5 @@ updated: 2026-12-09
 - 走查（HTML 檢查）W3 /donors/68 有分享鈕，網址欄＝…/donors/68，無推薦小卡連結；375 寬不破版。
 - 走查（HTML 檢查）W4 /categories/welfare.family 分享鈕在「看全部 719 個組織」旁，網址欄＝…/categories/welfare.family；375 寬不破版。
 - 電腦版只出現 LINE、Facebook、Threads、X 四顆；手機（Android UA）多 Messenger。各連結都帶本頁網址（不含 ?tab）。
+- 正式站驗收（2026-12-09）：/orgs/72818419 分享視窗網址欄＝https://npofile.leekuen.com/orgs/72818419，LINE／Facebook／Threads／X 都帶正式網址；/donors/68 也有分享鈕。
 - 沒走的是：「複製連結」成功的那一下——代理瀏覽器不准寫剪貼簿，只驗到備援（網址自動選取＋提示）；實機上一般瀏覽器會顯示「✓ 已複製」，請上線後手按一次。

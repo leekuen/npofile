@@ -129,6 +129,31 @@
     </div>
 
     <div class="pv-box">
+      <h2>分享按鈕（LK-263）</h2>
+      {% with ps=s.actions.page_share %}
+      <table class="pv-table">
+        <tr><th>管道</th><th class="num">次數</th></tr>
+        {% for r in ps.channels %}
+        <tr><td>{{ r.label }}</td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+        <tr><th>哪一種頁</th><th class="num">次數</th></tr>
+        {% for r in ps.kinds %}
+        <tr><td>{{ r.label }}</td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      <h2>最常被分享的頁（前 15）</h2>
+      {% if ps.pages %}
+      <table class="pv-table">
+        {% for r in ps.pages %}
+        <tr><td><a href="{{ r.page }}" target="_blank" rel="noopener">{{ r.name }}</a> <span class="path">{{ r.page }}</span></td><td class="num">{{ r.n|intcomma }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<div class="pv-empty">這段期間還沒有人按分享。</div>{% endif %}
+      <div class="pv-note">組織頁、捐款企業頁、領域頁「分享」視窗裡的按鈕，共 {{ ps.total|intcomma }} 次。同一人同一頁同一管道一天只算一次；按了就算，不知道對方有沒有真的送出；管理員自己按的不算。這些按鈕不算進「其他外連」。</div>
+      {% endwith %}
+    </div>
+
+    <div class="pv-box">
       <h2>分享推薦小卡</h2>
       <table class="pv-table">
         {% for r in s.actions.share %}

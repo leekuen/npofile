@@ -254,6 +254,16 @@ TAB_LABELS = {
     "penalties": "受裁罰紀錄",
 }
 SHARE_LABELS = {"open": "打開推薦小卡", "download": "下載圖片", "share": "手機分享", "copy": "複製連結"}
+# 分享視窗（LK-263）：detail 是「管道 頁面路徑」
+PAGE_SHARE_LABELS = {
+    "line": "LINE",
+    "facebook": "Facebook",
+    "messenger": "Messenger",
+    "threads": "Threads",
+    "x": "X",
+    "copy": "複製連結",
+}
+PAGE_SHARE_KINDS = (("/orgs/", "組織頁"), ("/donors/", "捐款企業頁"), ("/categories/", "領域頁"))
 RANK_BUCKETS = ((1, 1, "第 1 筆"), (2, 2, "第 2 筆"), (3, 3, "第 3 筆"), (4, 5, "第 4–5 筆"), (6, 10, "第 6–10 筆"), (11, None, "第 11 筆以後"))
 
 # 疑似連結預覽爬蟲：同一頁、前後相隔不超過 PREVIEW_GAP_SECONDS 秒、至少 PREVIEW_MIN_VISITORS 位「當天只看一頁、
@@ -360,6 +370,8 @@ def actions(start_day) -> dict:
     }
     share = [{"label": label, "n": share_counts.get(key, 0)} for key, label in SHARE_LABELS.items()]
 
+    page_share = page_share_stats(events.filter(kind=ActionEvent.Kind.PAGE_SHARE))
+
     clicks = events.filter(kind=ActionEvent.Kind.SEARCH_CLICK)
     click_total = clicks.count()
     ranks = []
@@ -382,9 +394,49 @@ def actions(start_day) -> dict:
         "outbound_total": events.filter(kind=ActionEvent.Kind.OUTBOUND).count(),
         "share": share,
         "share_total": sum(s["n"] for s in share),
+        "page_share": page_share,
         "click_total": click_total,
         "ranks": ranks,
         "click_terms": click_terms,
+    }
+
+
+def page_share_stats(qs) -> dict:
+    """分享視窗按鈕（LK-263）：各管道、各頁面種類、最常被分享的頁（前 15，附名稱）。"""
+    from orgs import taxonomy
+    from orgs.models import Donor
+
+    by_channel = {k: 0 for k in PAGE_SHARE_LABELS}
+    by_kind = {label: 0 for _, label in PAGE_SHARE_KINDS}
+    by_page: dict[str, int] = {}
+    for r in qs.values("detail").annotate(n=Count("id")):
+        channel, _, page = r["detail"].partition(" ")
+        if channel in by_channel:
+            by_channel[channel] += r["n"]
+        for prefix, label in PAGE_SHARE_KINDS:
+            if page.startswith(prefix):
+                by_kind[label] += r["n"]
+        by_page[page] = by_page.get(page, 0) + r["n"]
+    top = sorted(by_page.items(), key=lambda kv: (-kv[1], kv[0]))[:15]
+
+    org_ids = [p.split("/")[2] for p, _ in top if p.startswith("/orgs/")]
+    donor_ids = [int(p.split("/")[2]) for p, _ in top if p.startswith("/donors/")]
+    org_names = dict(Organization.objects.filter(ubn__in=org_ids).values_list("ubn", "name"))
+    donor_names = dict(Donor.objects.filter(id__in=donor_ids).values_list("id", "name"))
+
+    def name(page: str) -> str:
+        key = page.split("/")[2]
+        if page.startswith("/orgs/"):
+            return org_names.get(key, "（名冊查無）")
+        if page.startswith("/donors/"):
+            return donor_names.get(int(key), "（查無此企業）")
+        return taxonomy.LABELS.get(key, key)
+
+    return {
+        "total": sum(by_channel.values()),
+        "channels": [{"label": PAGE_SHARE_LABELS[k], "n": n} for k, n in by_channel.items()],
+        "kinds": [{"label": k, "n": n} for k, n in by_kind.items()],
+        "pages": [{"page": p, "name": name(p), "n": n} for p, n in top],
     }
 
 

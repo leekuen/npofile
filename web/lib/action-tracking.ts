@@ -4,6 +4,7 @@
  * 不改各頁元件：整頁一個點擊監聽（捕獲階段，click＋中鍵 auxclick），靠既有連結網址與少數 data 屬性判斷：
  * - `data-track="donate_click"`：「去官網捐款」按鈕（org-give.tsx；跟 GA4 的 LK-208 共用同一個標記）
  * - `data-track-share="open|download|share|copy"`：推薦小卡的按鈕（recommend-card-modal.tsx）
+ * - `data-track-page-share="line|facebook|messenger|threads|x|copy"`：分享視窗的按鈕（share-button.tsx，LK-263）；組織、捐款企業、領域頁都算，不再算成外連
  * - 搜尋結果：組織列表那一區（`section[aria-labelledby="org-list-title"]`，org-search.tsx）裡指到 /orgs/<統編> 的連結
  * - 「你可能在找」：零結果救援區裡 `data-rescue-suggest` 清單的組織連結（search-rescue.tsx，LK-252）
  * - `data-track-unlock`：同議題資助者的解鎖按鈕「認領這個組織頁」（peer-funders.tsx，LK-255）
@@ -15,6 +16,7 @@ export type ActionEvent =
   | { kind: "tab"; ubn: string; tab: string }
   | { kind: "donate" | "outbound"; ubn: string; host: string }
   | { kind: "share"; ubn: string; method: string }
+  | { kind: "page_share"; ubn: string; channel: string; page: string }
   | { kind: "unlock_click"; ubn: string }
   | SearchClick;
 
@@ -24,6 +26,9 @@ export type SearchClick = { kind: "search_click" | "rescue_click"; ubn: string; 
 const ORG_PATH = /^\/orgs\/(\d{8})\/?$/;
 const SEARCH_PAGES = new Set(["/", "/diamond"]);
 const SHARE_METHODS = new Set(["open", "download", "share", "copy"]);
+const PAGE_SHARE_CHANNELS = new Set(["line", "facebook", "messenger", "threads", "x", "copy"]);
+/** 有分享按鈕的頁（LK-262）：組織、捐款企業、領域 */
+const SHARE_PAGE = /^\/(?:orgs\/\d{8}|donors\/\d+|categories\/[A-Za-z0-9._-]+)$/;
 /** org-search.tsx 每頁筆數：第 2 頁第 1 筆＝21 */
 export const SEARCH_PAGE_SIZE = 20;
 export const SEARCH_LIST_SELECTOR = 'section[aria-labelledby="org-list-title"]';
@@ -80,6 +85,13 @@ export function shareEvent(method: string | undefined, here: URL): ActionEvent |
   return ubn && method && SHARE_METHODS.has(method) ? { kind: "share", ubn, method } : null;
 }
 
+/** 分享視窗的按鈕（LK-263）：頁面只收有分享按鈕的那三種，路徑去掉結尾斜線 */
+export function pageShareEvent(channel: string | undefined, here: URL): ActionEvent | null {
+  const page = here.pathname.replace(/\/+$/, "");
+  if (!channel || !PAGE_SHARE_CHANNELS.has(channel) || !SHARE_PAGE.test(page)) return null;
+  return { kind: "page_share", ubn: orgUbn(page), channel, page };
+}
+
 /** 同一頁同一動作只送一次的鍵 */
 export function eventKey(e: ActionEvent): string {
   return JSON.stringify(e);
@@ -99,6 +111,8 @@ function send(event: ActionEvent) {
 function eventFromClick(target: EventTarget | null): ActionEvent | null {
   if (!(target instanceof Element)) return null;
   const here = new URL(location.href);
+  const pageShareEl = target.closest<HTMLElement>("[data-track-page-share]");
+  if (pageShareEl) return pageShareEvent(pageShareEl.dataset.trackPageShare, here);
   const shareEl = target.closest<HTMLElement>("[data-track-share]");
   if (shareEl) return shareEvent(shareEl.dataset.trackShare, here);
   if (target.closest("[data-track-unlock]")) return unlockEvent(here);
