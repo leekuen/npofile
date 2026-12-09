@@ -48,6 +48,7 @@ import {
   GrantsCard,
   HighlightCard,
   LevelCard,
+  LevelPill,
   MoneyCard,
   ProjectsCard,
   RecordCard,
@@ -158,7 +159,7 @@ export async function OrgDetailView({
       >
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:items-start lg:gap-8">
           <div className="min-w-0 space-y-3">
-            <nav aria-label="位置" className="text-sm text-ink-600">
+            <nav aria-label="位置" className="text-sm text-ink-600 max-md:has-[[data-crumb-home]]:hidden">
               {/* 從列表點進來的換成「‹ 回到搜尋結果」（LK-205）；從外部直接進來的維持「組織」 */}
               <OrgCrumb
                 ubn={org.ubn}
@@ -181,7 +182,8 @@ export async function OrgDetailView({
                 {org.name}
               </h1>
               <div className="col-span-2 sm:col-span-1 sm:col-start-2">
-                <StatusBadges org={org} />
+                {/* 手機（LK-265）：層級大卡改成徽章列最前面的一顆膠囊 */}
+                <StatusBadges org={org} lead={<LevelPill org={org} />} />
               </div>
             </div>
             {org.mission && <MissionBlurb mission={org.mission} />}
@@ -213,8 +215,8 @@ export async function OrgDetailView({
               </div>
             )}
           </div>
-          {/* ② 揭露層級 */}
-          <LevelCard org={org} />
+          {/* ② 揭露層級（手機改成名稱下方的層級膠囊 LevelPill，LK-265） */}
+          <LevelCard org={org} className="max-md:hidden" />
         </div>
       </header>
 
@@ -332,7 +334,7 @@ function DataNotice({ ubn, report }: { ubn: string; report?: "image" | "wrong" }
   );
 }
 
-/** 組織理念（LK-54／LK-65）：一句話粗體；介紹只露 2 行，「看更多」展開全文、AI 註記與原文出處（LK-104） */
+/** 組織理念（LK-54／LK-65）：一句話粗體；介紹只露 2 行（手機 1 行，LK-265），「看更多」展開全文、AI 註記與原文出處（LK-104） */
 function MissionBlurb({ mission }: { mission: OrgMission }) {
   const full = mission.text.trim() !== mission.summary.trim();
   const intro = (mission.intro ?? []).join("");
@@ -345,10 +347,13 @@ function MissionBlurb({ mission }: { mission: OrgMission }) {
     <div className="group/mission max-w-3xl space-y-1">
       <p className="text-base font-bold text-ink-900 sm:text-lg">{mission.summary}</p>
       {intro && (
-        <p className="line-clamp-2 text-sm text-ink-700 group-has-[details[open]]/mission:line-clamp-none sm:text-base">{intro}</p>
+        <p className="line-clamp-2 text-sm text-ink-700 group-has-[details[open]]/mission:line-clamp-none max-md:line-clamp-1 max-md:group-has-[details[open]]/mission:line-clamp-none sm:text-base">
+          {intro}
+        </p>
       )}
       <details className="group/more text-sm text-ink-600">
-        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center font-semibold text-brand-800 underline-offset-2 hover:underline md:min-h-0">
+        {/* 手機往上疊 8px（點擊區仍 44px，只蓋到上面不能點的介紹文字），首屏多省一點（LK-265） */}
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center font-semibold text-brand-800 underline-offset-2 hover:underline max-md:-mt-2 md:min-h-0">
           <span className="group-open/more:hidden">{intro ? "看更多" : full ? "看原文" : "出處"}</span>
           <span className="hidden group-open/more:inline">收起</span>
         </summary>

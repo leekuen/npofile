@@ -35,11 +35,13 @@ const tabHref = (ubn: string, tab: string) => (tab === "overview" ? `/orgs/${ubn
 
 /** 名稱正下方的徽章：只放可驗證、全部準時這類事實；點了到對應分頁。
  * 綠色 ✓＝有資料可比對的事實；灰色 i＝沒資料的組織查不到裁罰（LK-183，不當成好消息） */
-export function StatusBadges({ org }: { org: OrgDetail }) {
+export function StatusBadges({ org, lead }: { org: OrgDetail; lead?: ReactNode }) {
   const badges = statusBadges(org);
-  if (!badges.length) return null;
+  if (!badges.length && !lead) return null;
   return (
-    <ul className="flex flex-wrap gap-x-2 max-sm:-my-2 sm:gap-y-2" aria-label="紀錄重點">
+    <ul className={`flex flex-wrap gap-x-2 max-sm:-my-2 sm:gap-y-2 ${badges.length ? "" : "md:hidden"}`} aria-label="紀錄重點">
+      {/* lead：只在手機出現的層級膠囊（LK-265）；電腦版這格不顯示 */}
+      {lead && <li className="md:hidden">{lead}</li>}
       {badges.map((b) => (
         <li key={b.key}>
           {/* 手機點擊區 44px（LK-101），膠囊本身維持小尺寸 */}
@@ -83,14 +85,44 @@ function BadgeLink({ href, fallback, children }: { href?: string; fallback: stri
   );
 }
 
-/** 揭露層級卡：桌機在身分帶右側（直式），手機在身分帶下方一條（橫式） */
-export function LevelCard({ org }: { org: OrgDetail }) {
+/** 揭露層級膠囊（手機 <768px，LK-265）：取代層級大卡，放在名稱下方徽章列最前面；
+ * 獎牌＋層名＋「N 層已達 M 層」，點了到檢核表。不分層級的組織寫「…的組織不分層級」 */
+export function LevelPill({ org }: { org: OrgDetail }) {
+  const lv = org.levels;
+  const met = lv.layers.filter((l) => l.met).length;
+  return (
+    <Link
+      href={`/orgs/${org.ubn}#${CHECKLIST_ID}`}
+      className="group/badge inline-flex min-h-11 items-center"
+    >
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-white py-1 pr-3 pl-1 text-xs font-semibold text-ink-800 ring-1 ring-brand-200 ring-inset group-hover/badge:bg-brand-50">
+        {lv.active ? (
+          <>
+            <LevelBadge level={lv.level} />
+            {levelCaption(lv.level)}
+            <span className="font-normal text-ink-600">
+              {lv.layers.length} 層已達 <span className="tabular-nums">{met}</span> 層
+            </span>
+          </>
+        ) : (
+          <span className="pl-2">{org.status_label}的組織不分層級</span>
+        )}
+        <span aria-hidden className="text-brand-800">
+          ›
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** 揭露層級卡：桌機在身分帶右側（直式），手機在身分帶下方一條（橫式；<768px 改用 LevelPill，LK-265） */
+export function LevelCard({ org, className = "" }: { org: OrgDetail; className?: string }) {
   const lv = org.levels;
   const met = lv.layers.filter((l) => l.met).length;
   return (
     <section
       aria-label="揭露層級"
-      className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[0_2px_10px_rgba(15,58,66,0.08)] ring-1 ring-brand-100 lg:flex-col lg:gap-0 lg:px-4 lg:py-4 lg:text-center"
+      className={`${className} flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[0_2px_10px_rgba(15,58,66,0.08)] ring-1 ring-brand-100 lg:flex-col lg:gap-0 lg:px-4 lg:py-4 lg:text-center`}
     >
       <p className="hidden text-xs font-semibold text-ink-500 lg:block">揭露層級</p>
       <span className="scale-[0.6] -m-4 lg:m-0 lg:mt-2 lg:scale-90">

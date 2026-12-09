@@ -118,8 +118,9 @@ function useListOrigin(ubn: string): ListOrigin | null {
 export function OrgCrumb({ ubn, className }: { ubn: string; className: string }) {
   const origin = useListOrigin(ubn);
   if (!origin) {
+    // data-crumb-home：組織頁手機版（LK-265）整列收起這個預設麵包屑，「‹ 回到搜尋結果」照舊出
     return (
-      <Link href="/" className={className}>
+      <Link href="/" className={className} data-crumb-home="">
         組織
       </Link>
     );
