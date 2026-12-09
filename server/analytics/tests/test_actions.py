@@ -217,3 +217,73 @@ class PruneActionsTests(TestCase):
         call_command("prune_pageviews", stdout=out)
         self.assertEqual(list(ActionEvent.objects.values_list("detail", flat=True)), ["grants"])
         self.assertIn("關鍵動作：刪掉 1 筆", out.getvalue())
+
+
+class PageShareTests(TestCase):
+    """LK-263：分享視窗的按鈕（組織、捐款企業、領域頁）"""
+
+    def setUp(self):
+        cache.clear()
+        Organization.objects.create(ubn=UBN, name="測試基金會")
+
+    def send(self, data):
+        return self.client.post("/api/ev", json.dumps(data), content_type="text/plain", HTTP_USER_AGENT=CHROME)
+
+    def test_recorded_with_channel_and_page(self):
+        self.send({"kind": "page_share", "ubn": "99999999", "channel": "line", "page": f"/orgs/{UBN}"})
+        self.send({"kind": "page_share", "channel": "copy", "page": "/donors/68"})
+        self.send({"kind": "page_share", "channel": "x", "page": "/categories/welfare.family"})
+        rows = set(ActionEvent.objects.values_list("kind", "org_ubn", "detail"))
+        self.assertEqual(
+            rows,
+            {
+                ("page_share", UBN, f"line /orgs/{UBN}"),  # 統編從路徑取，不信前台送的
+                ("page_share", "", "copy /donors/68"),
+                ("page_share", "", "x /categories/welfare.family"),
+            },
+        )
+
+    def test_bad_input_ignored(self):
+        for data in (
+            {"kind": "page_share", "channel": "email", "page": "/donors/68"},
+            {"kind": "page_share", "channel": "line", "page": "/"},
+            {"kind": "page_share", "channel": "line", "page": "/orgs/123"},
+            {"kind": "page_share", "channel": "line", "page": "/donors/68?x=1"},
+            {"kind": "page_share", "channel": "line", "page": "https://evil.example/donors/68"},
+            {"kind": "page_share", "channel": "line"},
+        ):
+            self.send(data)
+        self.assertEqual(ActionEvent.objects.count(), 0)
+
+    def test_stats_and_dashboard(self):
+        from orgs.models import Donor
+
+        donor = Donor.objects.create(name="測試企業股份有限公司")
+        today = timezone.localdate()
+        for visitor, detail, ubn in (
+            ("a", f"line /orgs/{UBN}", UBN),
+            ("b", f"facebook /orgs/{UBN}", UBN),
+            ("a", f"copy /donors/{donor.id}", ""),
+            ("c", "x /categories/welfare.family", ""),
+        ):
+            ActionEvent.objects.create(day=today, visitor=visitor, kind="page_share", detail=detail, org_ubn=ubn)
+        ActionEvent.objects.create(day=today, visitor="d", kind="share", detail="copy", org_ubn=UBN)
+
+        ps = stats.summary(30)["actions"]["page_share"]
+        self.assertEqual(ps["total"], 4)
+        self.assertEqual({r["label"]: r["n"] for r in ps["channels"]}, {
+            "LINE": 1, "Facebook": 1, "Messenger": 0, "Threads": 0, "X": 1, "複製連結": 1,
+        })
+        self.assertEqual({r["label"]: r["n"] for r in ps["kinds"]}, {"組織頁": 2, "捐款企業頁": 1, "領域頁": 1})
+        self.assertEqual(ps["pages"][0], {"page": f"/orgs/{UBN}", "name": "測試基金會", "n": 2})
+        names = {r["page"]: r["name"] for r in ps["pages"]}
+        self.assertEqual(names[f"/donors/{donor.id}"], "測試企業股份有限公司")
+        self.assertNotEqual(names["/categories/welfare.family"], "welfare.family")
+        # 推薦小卡的統計不受影響
+        self.assertEqual({r["label"]: r["n"] for r in stats.summary(30)["actions"]["share"]}["複製連結"], 1)
+
+        admin = get_user_model().objects.create_superuser("boss", "b@example.com", "pw")
+        self.client.force_login(admin)
+        res = self.client.get("/admin/analytics/pageview/")
+        self.assertContains(res, "分享按鈕（LK-263）")
+        self.assertContains(res, "測試企業股份有限公司")

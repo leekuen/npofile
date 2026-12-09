@@ -240,6 +240,9 @@ def record_search(request, data) -> SearchQuery | None:
 
 ORG_TABS = {"overview", "donations", "impact", "finance", "projects", "grants", "penalties"}
 SHARE_METHODS = {"open", "download", "share", "copy"}
+# 分享視窗的管道與有分享按鈕的頁（LK-262／LK-263）
+PAGE_SHARE_CHANNELS = {"line", "facebook", "messenger", "threads", "x", "copy"}
+SHARE_PAGE_RE = re.compile(r"^/(?:orgs/(\d{8})|donors/\d{1,10}|categories/[A-Za-z0-9._-]{1,60})$")
 EVENT_DEDUPE_SECONDS = 30 * 60
 # 每位訪客一天最多記幾筆、全站一天最多記幾筆：不用登入就能送，防灌；正常流量遠低於此
 MAX_EVENTS_PER_VISITOR_DAY = 200
@@ -291,6 +294,13 @@ def event_fields(data: dict, own: set[str]) -> tuple[str, str, str, int | None] 
     if kind == ActionEvent.Kind.SHARE:
         method = data.get("method")
         return (kind, ubn, method, None) if ubn and method in SHARE_METHODS else None
+    if kind == ActionEvent.Kind.PAGE_SHARE:
+        channel, page = data.get("channel"), data.get("page")
+        m = SHARE_PAGE_RE.match(page) if isinstance(page, str) else None
+        if channel not in PAGE_SHARE_CHANNELS or not m:
+            return None
+        # 組織頁的統編從路徑取，不信前台另送的
+        return kind, m.group(1) or "", f"{channel} {page}", None
     if kind in (ActionEvent.Kind.SEARCH_CLICK, ActionEvent.Kind.RESCUE_CLICK):
         query = clean_query(data.get("q"))
         rank = clean_rank(data.get("rank"))
