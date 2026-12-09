@@ -12,6 +12,7 @@ import type { CategoryOverview } from "@/lib/types";
 
 import { ListOriginTracker } from "./list-origin";
 import { PenaltyLevelTag } from "./penalty-level";
+import { ShareButton } from "./share-button";
 import { Card, EmptyState, ErrorBox, PageHeader, LevelBadge, SectionHeading, Stat, TextLink, PageLoader } from "./ui";
 
 function listHref(c: CategoryOverview) {
@@ -75,6 +76,12 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
           >
             看全部 {formatNumber(c.org_count)} 個組織
           </Link>
+          <ShareButton
+            path={`/categories/${c.code}`}
+            title={`${c.dimension === "target" ? `服務${c.label}的組織` : c.label}｜非營利檔案`}
+            contentType="category"
+            itemId={c.code}
+          />
           {c.subs.length > 0 && (
             <span className="flex flex-wrap gap-x-3 gap-y-1">
               <span className="text-ink-600">細分：</span>

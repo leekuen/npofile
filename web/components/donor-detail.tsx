@@ -10,6 +10,7 @@ import { donorPageJsonLd } from "@/lib/structured-data";
 import type { CompanyEsg, DonorDetail, DonorDisasters } from "@/lib/types";
 
 import { DonorTrendChart } from "./financial-chart";
+import { ShareButton } from "./share-button";
 import { Card, ErrorBox, PageHeader, SourceNote, TextLink, PageLoader } from "./ui";
 
 export async function DonorDetailView({ params }: { params: Promise<{ id: string }> }) {
@@ -59,6 +60,14 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
           <span className="rounded bg-ink-100 px-1.5 text-ink-700">{donor.kind_label}</span>
           {donor.ubn && <span className="font-num tabular-nums">統一編號 {donor.ubn}</span>}
         </p>
+        <div>
+          <ShareButton
+            path={`/donors/${donor.id}`}
+            title={`${donor.name}的公開捐款紀錄｜非營利檔案`}
+            contentType="donor"
+            itemId={String(donor.id)}
+          />
+        </div>
       </PageHeader>
 
       {/* 只捐政策性捐助的（LK-144）：概況四格全是不算的，整塊不出現，頁首總額旁已寫出政策性捐助金額 */}

@@ -59,7 +59,7 @@ export function RecommendCardButton({ ubn, orgName }: { ubn: string; orgName: st
   );
 }
 
-function RecommendCardDialog({
+export function RecommendCardDialog({
   ubn,
   orgName,
   onClose,

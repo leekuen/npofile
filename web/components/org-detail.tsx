@@ -41,6 +41,7 @@ import { OrgNews } from "./org-news";
 import { OrgStickyBar } from "./org-sticky-bar";
 import { OrgTabs } from "./org-tabs";
 import { RecommendCardButton } from "./recommend-card-modal";
+import { ShareButton } from "./share-button";
 import { canRecommendOrg } from "@/lib/recommend-card";
 import { financeFigures, latestContributions, raisedByYear } from "@/lib/org-highlights";
 import {
@@ -189,6 +190,13 @@ export async function OrgDetailView({
             {/* 首屏只放出口；許可文號、收據提醒在分頁內容之後的捐款區（LK-200） */}
             <div className="flex flex-wrap items-start gap-2 pt-0.5">
               <OrgGiveButton org={org} />
+              <ShareButton
+                path={`/orgs/${org.ubn}`}
+                title={`${org.name}｜非營利檔案`}
+                contentType="org"
+                itemId={org.ubn}
+                recommend={canRecommendOrg(org) ? { ubn: org.ubn, orgName: org.name } : undefined}
+              />
               {canRecommendOrg(org) && <RecommendCardButton ubn={org.ubn} orgName={org.name} />}
             </div>
             {org.logo && <LogoCredit logo={org.logo} reportHref={reportHref(org.ubn, tab)} />}
