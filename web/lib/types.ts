@@ -995,6 +995,14 @@ export interface FieldPickOrg {
   spending: string | null;
   /** 近期新聞（LK-55）：最近一則（近 90 天）；null 是沒有（寫「尚無資料」） */
   news: NewsItem | null;
+  /** 有沒有重大裁罰（LK-259）：只有指定名單的卡片（/api/orgs-cards）才有；首頁、領域頁的卡片本來就不列有重大裁罰的 */
+  major_penalty?: boolean;
+}
+
+/** 指定名單的推薦卡（LK-259 捐款指南） */
+export interface ListCards {
+  penalty_sources: string[];
+  orgs: FieldPickOrg[];
 }
 
 export interface PickMission {

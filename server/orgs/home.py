@@ -42,6 +42,9 @@ PICK_SCAN = 3000  # 依揭露層級排好的候選，最多看這麼多個找「
 GUIDE_CACHE_SECONDS = 6 * 3600
 # 回傳的欄位改了（例 LK-78 加 subs、logo_url）就加一：快取 key 跟著換，換版後不會拿到少欄位的舊結果
 GUIDE_SHAPE = 4  # 3：領域方塊加 thumbs（LK-131）；4：領域加 topics、targets（LK-141）
+# 指定名單的推薦卡（LK-259 捐款指南〈常被推薦的機構〉）：一次最多幾家、快取多久
+LIST_CARDS_MAX = 60
+LIST_CARDS_CACHE_SECONDS = 3600
 TOPIC_LIMIT = 3  # 領域頁「看得出主題的組織裡」列幾個小類、幾個服務對象（LK-141）
 # 服務對象至少占這個領域多少組織才寫「常服務…」（LK-141）：prod 12/1 動物保護掛「長者」的只有 2.1%，多是分類誤判
 TARGET_MIN_SHARE = 0.03
@@ -310,6 +313,46 @@ def _care_order(candidates: list[Organization], code: str, cares: tuple[str, ...
         return (-sum(org.id in has[c] for c in cares), _related(code, org), i)
 
     return [o for _, o in sorted(enumerate(candidates), key=key)[:limit]]
+
+
+def parse_ubns(raw: str | None) -> list[str]:
+    """網址的 ubn=a,b,c → 8 碼數字、去重、保留順序，最多 LIST_CARDS_MAX 個（LK-259）。"""
+    seen: list[str] = []
+    for u in (raw or "").split(","):
+        u = u.strip()
+        if re.fullmatch(r"\d{8}", u) and u not in seen:
+            seen.append(u)
+    return seen[:LIST_CARDS_MAX]
+
+
+def list_cards(params) -> dict:
+    """指定名單的推薦卡（LK-259）：照給的統編順序回卡片，查不到的跳過。
+    名單是文章寫的、不經推薦篩選，所以多帶 major_penalty（有沒有重大裁罰，LK-84 同一個判斷），前台卡片照實寫。
+    field＝卡片的領域色與「跟這個領域相關的募款」優先，不認得就不分領域。"""
+    ubns = parse_ubns(params.get("ubn"))
+    field = (params.get("field") or "").strip()
+    if field not in {f.code for f in taxonomy.FIELDS}:
+        field = ""
+    if not ubns:
+        return {"penalty_sources": list(PENALTY_SOURCES.values()), "orgs": []}
+    key = (f"home:list:v1:{field}:{','.join(ubns)}:"
+           + hashlib.sha1(_data_stamp().encode()).hexdigest())
+    data = cache.get(key)
+    if data is None:
+        today = timezone.localdate()
+        since = period.since_roc_year()
+        raised = (AnnualFundraising.objects.filter(organization=OuterRef("pk"), year__gte=since)
+                  .values("organization").annotate(s=Sum("raised")).values("s"))
+        major = Penalty.objects.filter(organization=OuterRef("pk"), level=Penalty.Level.MAJOR)
+        by_ubn = {o.ubn: o for o in logo.with_logo(Organization.objects.filter(ubn__in=ubns))
+                  .annotate(raised_5y=Subquery(raised), major=Exists(major))}
+        orgs = [by_ubn[u] for u in ubns if u in by_ubn]
+        cards = _cards(field, orgs, today)
+        for card, org in zip(cards, orgs):
+            card["major_penalty"] = org.major
+        data = {"penalty_sources": list(PENALTY_SOURCES.values()), "orgs": cards}
+        cache.set(key, data, LIST_CARDS_CACHE_SECONDS)
+    return data
 
 
 def _data_stamp() -> str:

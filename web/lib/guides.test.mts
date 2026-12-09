@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { POPULAR_COUNT, POPULAR_GROUPS } from "./guide-orgs.ts";
 import { formatGuideDate, getGuide, guidePath, GUIDES, lawUrl } from "./guides.ts";
 import { guideArticleJsonLd } from "./structured-data.ts";
 
@@ -11,7 +12,7 @@ test("代稱不重複、標題與描述各篇不同", () => {
     const values = GUIDES.map((g) => g[key]);
     assert.equal(new Set(values).size, values.length, key);
   }
-  assert.equal(GUIDES.length, 5);
+  assert.equal(GUIDES.length, 7);
 });
 
 test("每篇都有常見問題、出處與目錄裡的 faq／sources 錨點；出處都是 https", () => {
@@ -55,4 +56,17 @@ test("Article＋麵包屑＋FAQPage", () => {
   assert.deepEqual(types, ["Article", "BreadcrumbList", "FAQPage"]);
   const crumbs = (ld["@graph"] as Record<string, unknown>[])[1].itemListElement as { name: string }[];
   assert.deepEqual(crumbs.map((c) => c.name), ["首頁", "捐款指南", g.title]);
+});
+
+test("捐款機構推薦名單（LK-259）：統編 8 碼不重複、一次查詢不超過後端上限 60、領域代碼認得", () => {
+  const ubns = POPULAR_GROUPS.flatMap((g) => g.orgs.map(([u]) => u));
+  assert.ok(ubns.every((u) => /^\d{8}$/.test(u)));
+  assert.equal(new Set(ubns).size, ubns.length);
+  assert.equal(POPULAR_COUNT, ubns.length);
+  const fields = new Set(["welfare", "education", "culture", "health", "environment", "animal", "international", "rights"]);
+  for (const g of POPULAR_GROUPS) {
+    assert.ok(g.orgs.length <= 60, g.id);
+    assert.ok(fields.has(g.field), g.id);
+  }
+  assert.ok(getGuide("popular-charities")!.title.includes(String(POPULAR_COUNT)));
 });
