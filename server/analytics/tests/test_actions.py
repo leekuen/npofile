@@ -243,6 +243,12 @@ class PageShareTests(TestCase):
             },
         )
 
+    def test_every_click_counts(self):
+        # 使用者決定：分享按鈕不做 30 分鐘去重（推薦小卡等其他動作照舊）
+        for _ in range(3):
+            self.send({"kind": "page_share", "channel": "line", "page": "/donors/68"})
+        self.assertEqual(ActionEvent.objects.filter(kind="page_share").count(), 3)
+
     def test_bad_input_ignored(self):
         for data in (
             {"kind": "page_share", "channel": "email", "page": "/donors/68"},

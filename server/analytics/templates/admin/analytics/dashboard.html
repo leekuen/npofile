@@ -149,7 +149,7 @@
         {% endfor %}
       </table>
       {% else %}<div class="pv-empty">這段期間還沒有人按分享。</div>{% endif %}
-      <div class="pv-note">組織頁、捐款企業頁、領域頁「分享」視窗裡的按鈕，共 {{ ps.total|intcomma }} 次。按了就算，不知道對方有沒有真的送出；同一位訪客同一頁同一管道 30 分鐘內只算一次。這些按鈕不算進「其他外連」。</div>
+      <div class="pv-note">組織頁、捐款企業頁、領域頁「分享」視窗裡的按鈕，共 {{ ps.total|intcomma }} 次。每按一次都算（同一人重複按也算），不知道對方有沒有真的送出；管理員自己按的不算。這些按鈕不算進「其他外連」。</div>
       {% endwith %}
     </div>
 

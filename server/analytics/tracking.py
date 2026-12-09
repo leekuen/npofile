@@ -325,7 +325,8 @@ def record_event(request, data) -> ActionEvent | None:
     visitor = visitor_hash(client_ip(request), user_agent, day)
     cache = caches["pageviews"]
     key = "ev:" + hashlib.sha1(f"{visitor}|{kind}|{ubn}|{detail}|{rank}".encode()).hexdigest()
-    if not cache.add(key, 1, EVENT_DEDUPE_SECONDS):
+    # 分享按鈕每按一次都算（LK-263 使用者決定）；其他動作 30 分鐘內只記一次
+    if kind != ActionEvent.Kind.PAGE_SHARE and not cache.add(key, 1, EVENT_DEDUPE_SECONDS):
         return None
     today = ActionEvent.objects.filter(day=day)
     if today.filter(visitor=visitor).count() >= MAX_EVENTS_PER_VISITOR_DAY or today.count() >= MAX_EVENTS_PER_DAY:
