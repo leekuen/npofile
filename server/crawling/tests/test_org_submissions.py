@@ -150,6 +150,15 @@ class ReadTests(TestCase):
         d = OrgDocument.objects.get()
         self.assertEqual((d.year, d.kind, d.url, d.source_name), (YEAR, "work", pdf, "組織提供"))
 
+    def test_pdf_title_ignores_note(self):
+        """補充說明不當標題、只進審核備註（LK-273）。"""
+        pdf = f"{SITE}/files/fin.pdf"
+        self.submit(pdf, kind="financial", note="請幫我更新")
+        self.run_queue({pdf: ("application/pdf", "")})
+        rec = CrawlRecord.objects.get(kind="document")
+        self.assertEqual(rec.payload["title"], f"{YEAR}年度財務報告")
+        self.assertIn("說明：請幫我更新", rec.review_note)
+
     def test_page_finds_reports_on_it(self):
         page = f"{SITE}/disclosure"
         html = (f'<html><head><title>資訊公開</title></head><body>'

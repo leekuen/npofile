@@ -95,7 +95,8 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]
     check_public(sub.url)
     ubn = sub.organization.ubn
     label = orgsite.KIND_LABELS[sub.kind]
-    default_title = (sub.note.strip()[:100] or f"{sub.year}年度{label}")
+    # 補充說明不當標題（LK-273：曾出現「管理員代送：#13、#14 貼的頁面…」）；說明照樣寫進審核備註（_review_note）
+    default_title = f"{sub.year}年度{label}"
     docs: list[orgsite.DocLink] = []
     if orgsite.is_document_url(sub.url):
         final = orgsite._final_url(client, sub.url)

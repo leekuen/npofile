@@ -169,6 +169,8 @@ class DocLink:
     probe: bool = False  # 不是 .pdf 結尾的下載網址：要連過去看是不是 PDF（LK-218；discover 看完就清掉）
     # 可以讀數字的檔案網址（LK-218）：下載網址確認是 PDF → 就是 url；網頁形式的報告頁裡找到的 PDF → 那個檔
     file_url: str = ""
+    # 下載網址連過去不是 PDF 時，看這段字決定要不要照舊列成網頁形式的報告（LK-273 前的標題算法；不進資料內容）
+    probe_hint: str = ""
 
     @property
     def is_file(self) -> bool:
@@ -333,7 +335,7 @@ def flipbook_doc(client: PoliteClient, url: str, found_on: str) -> DocLink | Non
     year, kind = find_year(title), classify(title)
     if year is None or kind is None:
         return None
-    return DocLink(year, kind, title[:200], pdf.group(0), found_on)
+    return DocLink(year, kind, (clean_title(title) or title)[:200], pdf.group(0), found_on)
 
 
 def _clean(text: str) -> str:
@@ -371,15 +373,82 @@ def _context(a, year: int | None, kind: str | None) -> tuple[int | None, str | N
 
 
 def _title(own: str, url_text: str, year: int, label: str) -> str:
+    """own 是連結字（parse_links 給的是 _link_title 挑過、清過的那一段）；不能用就退回檔名，再退回「YYYY 年度○○」。"""
     filename = url_text.rsplit("/", 1)[-1]
     stem, _, ext = filename.rpartition(".")
-    if own and not GENERIC_TITLES.match(own) and not re.fullmatch(r"[\d\s年度]+", own):
+    stem = clean_title(stem)
+    if _usable_title(own):
         title = own
     elif stem and ext.lower() in ("pdf", "xlsx", "ods") and not re.fullmatch(r"[\d_\-]+", stem):
         title = stem
     else:
         title = f"{year} 年度{label}"
     return title[:200]
+
+
+def _raw_title(own: str, url_text: str, year: int, label: str) -> str:
+    """LK-273 以前的標題算法（三段接起來的整串、不清），只給 probe_links 判斷用，不顯示。"""
+    filename = url_text.rsplit("/", 1)[-1]
+    stem, _, ext = filename.rpartition(".")
+    if own and not GENERIC_TITLES.match(own) and not re.fullmatch(r"[\d\s年度]+", own):
+        return own[:200]
+    if stem and ext.lower() in ("pdf", "xlsx", "ods") and not re.fullmatch(r"[\d_\-]+", stem):
+        return stem[:200]
+    return f"{year} 年度{label}"
+
+
+# 報告標題的清法（LK-273）：官網連結常把檔案格式徽章（PDF）、下載按鈕的字（點選下載…PDF檔案）跟報告名稱寫在一起
+_FORMAT_WORD = r"(?:pdf|docx?|xlsx?|ods|odt)"
+_DOWNLOAD_WORD = r"(?:點選下載|點此下載|點我下載|按此下載|檔案下載)"
+_TITLE_HEAD_RE = re.compile(rf"^(?:{_FORMAT_WORD}(?![a-z])(?!\s*版)|{_DOWNLOAD_WORD}|下載)[\s:：_\-|｜]*", re.I)
+_TITLE_TAIL_RE = re.compile(rf"[\s_\-.|｜]*(?:{_FORMAT_WORD}\s*檔案?|(?<![a-z]){_FORMAT_WORD}|檔案)$", re.I)
+_CJK = "一-鿿"
+_TITLE_UNDERSCORE_RE = re.compile(rf"(?<=[{_CJK}])_+|_+(?=[{_CJK}])")
+_TITLE_MIDDLE_DOWNLOAD_RE = re.compile(rf"\s*{_DOWNLOAD_WORD}\s*")
+
+
+def clean_title(text: str) -> str:
+    """去掉開頭、結尾的檔案格式字與下載用語，中文字旁邊的底線拿掉；只清頭尾，名稱中間的字不動。
+    例：「PDF 中華民國114年_年度收支決算」→「中華民國114年年度收支決算」；清完可能是空的（整段都是按鈕字）。"""
+    text = _clean(text)
+    while True:
+        cleaned = _TITLE_TAIL_RE.sub("", _TITLE_HEAD_RE.sub("", text)).strip()
+        if cleaned == text:
+            break
+        text = cleaned
+    return _TITLE_UNDERSCORE_RE.sub("", text).strip()
+
+
+def clean_stored_title(text: str) -> str:
+    """已經存下來的標題（以前是連結字、title、aria-label 接在一起，LK-273）：在中間的下載用語切開，
+    每段各自清過；兩段一樣（或一段包含另一段）留長的那段，不然留看得出年度的那段、再不然第一段。清不出東西就原樣。
+    例：「PDF 中華民國114年_年度報告 點選下載 中華民國114年_年度報告 PDF檔案」→「中華民國114年年度報告」。"""
+    parts = [p for p in (clean_title(p) for p in _TITLE_MIDDLE_DOWNLOAD_RE.split(_clean(text))) if p]
+    if not parts:
+        return _clean(text)
+    pick = parts[0]
+    for other in parts[1:]:
+        if other in pick:
+            continue
+        if pick in other:
+            pick = other
+        elif find_year(pick) is None and find_year(other) is not None:
+            pick = other
+    twice = re.fullmatch(r"(.+?) \1", pick)  # 連結字跟 title 屬性一模一樣、中間沒有下載字
+    return twice.group(1) if twice else pick
+
+
+def _usable_title(text: str) -> bool:
+    return bool(text) and not GENERIC_TITLES.match(text) and not re.fullmatch(r"[\d\s年度]+", text)
+
+
+def _link_title(a) -> str:
+    """連結要顯示的標題：先用連結自己的字，不能用（清完是空的、只寫「PDF」「下載」或數字）才看 title 屬性、再看 aria-label。
+    能用的有好幾個時，挑第一個看得出年度的（連結字只寫「年度報告」、title 才寫「2023年度報告」）。都不能用回空字串。
+    年度與種類照舊看三段接起來的整串，這裡只決定標題（LK-273）。"""
+    usable = [t for t in (clean_title(a.get_text(" ")), clean_title(a.get("title", "")), clean_title(a.get("aria-label", "")))
+              if _usable_title(t)]
+    return next((t for t in usable if find_year(t) is not None), usable[0] if usable else "")
 
 
 def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> tuple[list[DocLink], list[str]]:
@@ -395,6 +464,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
             continue
         url = urljoin(page_url, href).split("#", 1)[0]
         own = _clean(" ".join([a.get_text(" "), a.get("title", ""), a.get("aria-label", "")]))
+        name = _link_title(a)  # 標題另外挑（LK-273）；年度、種類照舊看 own
         url_text = unquote(urlparse(url).path)
         # 檔名放在整段路徑前面：連結字沒寫年度時，先看檔名的年度，資料夾（/report/2025/、/June2024/）
         # 常是上架那年、不是報告年度（LK-107：「聖道兒童之家2024服務成果報告」放在 /report/2025/）
@@ -407,7 +477,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
             if year is None:
                 year, _, _ = _context(a, None, "skip")
             if year is not None:
-                docs[url] = DocLink(year, LIST_PREFIX + list_dir, _title(own, url_text, year, "捐贈名單清冊"), url, page_url)
+                docs[url] = DocLink(year, LIST_PREFIX + list_dir, _title(name, url_text, year, "捐贈名單清冊"), url, page_url)
             if list_nav is not None and same_host and not ANY_FILE_RE.search(urlparse(url).path):
                 list_nav.append(url)  # 清冊總表頁、或清冊網頁裡其實只放檔案連結（LK-166）：往下看
             continue
@@ -422,7 +492,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
                 year, _, _ = _context(a, None, "skip")
             if year is not None:
                 docs[url] = DocLink(year, LIST_PREFIX + annual_donors.UNKNOWN,
-                                    _title(own, url_text, year, "捐贈名單清冊"), url, page_url)
+                                    _title(name, url_text, year, "捐贈名單清冊"), url, page_url)
                 continue
         if (list_nav is not None and same_host and not ANY_FILE_RE.search(urlparse(url).path) and LIST_NAV_RE.search(own)
                 and not NOT_LIST_LINK_RE.search(own) and not annual_donors.not_annual(own)):
@@ -441,7 +511,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
                 continue
             if kind == "financial" and campaign_post(page_url):
                 kind = "work"  # 勸募活動結案文章裡的「收支表」只算那一檔活動，不是整個組織的財報（LK-170）
-            docs[url] = DocLink(year, kind, _title(own, url_text, year, KIND_LABELS[kind]), url, page_url)
+            docs[url] = DocLink(year, kind, _title(name, url_text, year, KIND_LABELS[kind]), url, page_url)
             continue
         if url not in docs and _download_candidate(url, page_url):
             # 不是 .pdf 結尾的下載網址（LK-218）：年度與種類跟檔案一樣看（連結字、檔名、外層），之後連過去確認是不是 PDF
@@ -453,10 +523,11 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
             if year is not None and kind is not None:
                 if kind == "financial" and campaign_post(page_url):
                     kind = "work"
-                docs[url] = DocLink(year, kind, _title(own, url_text, year, KIND_LABELS[kind]), url, page_url, probe=True)
+                docs[url] = DocLink(year, kind, _title(name, url_text, year, KIND_LABELS[kind]), url, page_url, probe=True,
+                                    probe_hint=_raw_title(own, url_text, year, KIND_LABELS[kind]))
                 continue
         if url not in docs:
-            web = _web_report(own, url_text, url, page_url)
+            web = _web_report(own, url_text, url, page_url, name)
             if web is not None:
                 docs[url] = web
         parts = urlparse(url)
@@ -515,7 +586,7 @@ def _embedded_docs(soup: BeautifulSoup, page_url: str) -> list[DocLink]:
         if kind == "financial" and campaign_post(page_url):
             kind = "work"  # 勸募活動結案文章（同 LK-170）
         title = page_title if page_title and classify_parts(page_title) else (own or kind_text)
-        out.append(DocLink(year, kind, title[:200], canonical_url(src), page_url))
+        out.append(DocLink(year, kind, (clean_title(title) or title)[:200], canonical_url(src), page_url))
     return out
 
 
@@ -570,7 +641,7 @@ def blogger_docs(client: PoliteClient, robots, root: str, seen: set[str]) -> lis
     return found
 
 
-def _web_report(own: str, url_text: str, url: str, page_url: str) -> DocLink | None:
+def _web_report(own: str, url_text: str, url: str, page_url: str, name: str | None = None) -> DocLink | None:
     """不是檔案網址的報告連結（LK-89）：同站網頁 → 網頁形式的年報／工作報告；同組織網域的其他主機或短網址服務
     → 先記下、discover 再追一次轉址。年度與種類只看連結自己的字與網址（不看外層），總列表頁看不出年度就不收。"""
     own_all = f"{own} {url_text}"
@@ -579,7 +650,8 @@ def _web_report(own: str, url_text: str, url: str, page_url: str) -> DocLink | N
     year, kind = find_year(own_all), classify(own_all)
     if year is None or kind is None:
         return None
-    title = _title(own, url_text, year, KIND_LABELS[kind])
+    # own 拿來判斷年度、種類；標題用 name（_link_title 挑過的連結字，LK-273），沒給就清 own
+    title = _title(clean_title(own) if name is None else name, url_text, year, KIND_LABELS[kind])
     if _host(url) == _host(page_url):
         # 年度寫在連結字上：導覽列「年度報告」連到最新一期、網址帶西元的，標題不清楚；WordPress 文章網址的日期也不算
         # 「報告」也要寫在連結字上：網址分類叫 annual-report 的雙月大事紀不算（向陽協會 /news/annual-report/）
@@ -636,9 +708,10 @@ def probe_links(client: PoliteClient, docs: Iterable[DocLink]) -> list[DocLink]:
             tried += 1
             is_pdf = is_pdf_url(client, d.url)
         if is_pdf:
-            out.append(replace(d, probe=False, file_url=d.url))
-        elif (d.doc_kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(d.title) and find_year(d.title) is not None):
-            out.append(replace(d, probe=False))  # 跟以前一樣列成網頁形式的報告
+            out.append(replace(d, probe=False, probe_hint="", file_url=d.url))
+        elif (d.doc_kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(hint := d.probe_hint or d.title)
+              and find_year(hint) is not None):
+            out.append(replace(d, probe=False, probe_hint=""))  # 跟以前一樣列成網頁形式的報告
     return out
 
 
@@ -660,7 +733,7 @@ def _report_files(html: str, page_url: str, year: int) -> list[DocLink]:
         file_year = find_year(own_all)
         if file_year is not None and file_year != year:
             continue  # 別年度的檔（頁尾的歷年報告）
-        files[url] = DocLink(year, kind or "annual", _title(own, url_text, year, "報告"), url, page_url)
+        files[url] = DocLink(year, kind or "annual", _title(_link_title(a), url_text, year, "報告"), url, page_url)
         if len(files) >= MAX_FOLLOW_FILES:
             break
     return sorted(files.values(), key=lambda d: (d.doc_kind != "financial", _partial_statement(d.title)))

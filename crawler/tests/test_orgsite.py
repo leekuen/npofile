@@ -1070,3 +1070,64 @@ class ExtractorOutcomeTests(unittest.TestCase):
         self.assertEqual(financials.outcome(f, None), financials.EMPTY)
         self.assertEqual(financials.outcome(f, {"x": 1}), financials.OK)
         self.assertFalse(financials.exhausted(f))
+
+
+class ReportTitleTests(unittest.TestCase):
+    """報告標題不帶檔案格式徽章與下載按鈕的字（LK-273）；年度、種類照舊看連結字、title、aria-label 接起來的整串。"""
+
+    TDTB = """<html><body>
+<a href="https://tdtb.org/File/download?fileUUID=621814bd-1" title="點選下載 中華民國114年_年度收支決算 PDF檔案" download="">
+  <label class="badge bg-danger">PDF</label>
+  中華民國114年_年度收支決算
+</a></body></html>"""
+
+    def _one(self, html, page="https://npo.example.org/disclosure"):
+        docs, _ = orgsite.parse_links(html, page)
+        self.assertEqual(len(docs), 1, docs)
+        return docs[0]
+
+    def test_badge_and_download_words_left_out(self):
+        d = self._one(self.TDTB, "https://tdtb.org/about")
+        self.assertEqual(d.title, "中華民國114年年度收支決算")
+        self.assertEqual((d.year, d.doc_kind), (114, "financial"))
+
+    def test_generic_link_text_falls_back_to_title_attribute(self):
+        d = self._one('<a href="/files/a.pdf" title="點選下載 2023年度財務報告 PDF檔案">PDF</a>')
+        self.assertEqual(d.title, "2023年度財務報告")
+        d = self._one('<a href="/files/a.pdf" title="點選下載 2023年度財務報告 PDF檔案">下載</a>')
+        self.assertEqual(d.title, "2023年度財務報告")
+
+    def test_title_attribute_with_year_wins_over_bare_link_text(self):
+        d = self._one('<a href="/files/a.pdf" title="2023年度財務報告">財務報告</a>')
+        self.assertEqual((d.title, d.year), ("2023年度財務報告", 112))
+
+    def test_all_generic_keeps_filename_or_year_label(self):
+        d = self._one('<div><p>2023 財務報告</p><a href="/files/fin_2023.pdf" title="下載">PDF</a></div>')
+        self.assertEqual(d.title, "fin_2023")
+        d = self._one('<div><p>2023 財務報告</p><a href="/files/2023.pdf" title="PDF">下載</a></div>')
+        self.assertEqual(d.title, "112 年度財務報告")
+
+    def test_clean_title(self):
+        cases = {
+            "PDF 中華民國114年_年度報告": "中華民國114年年度報告",
+            "點選下載 2023年度財務報告 PDF檔案": "2023年度財務報告",
+            "2023 年報 (PDF 檔)": "2023 年報 (PDF 檔)",  # 括號包著的不動
+            "2023 年報 PDF 檔": "2023 年報",
+            "2023年報.pdf": "2023年報",
+            "PDF 版年報": "PDF 版年報",  # 名稱本身的「PDF 版」不清
+            "下載": "",
+            "PDF": "",
+            "2023_2024 年報": "2023_2024 年報",  # 數字之間的底線不動
+        }
+        for raw, want in cases.items():
+            self.assertEqual(orgsite.clean_title(raw), want, raw)
+
+    def test_clean_stored_title(self):
+        stored = "PDF 中華民國114年_年度報告 點選下載 中華民國114年_年度報告 PDF檔案"
+        self.assertEqual(orgsite.clean_stored_title(stored), "中華民國114年年度報告")
+        self.assertEqual(orgsite.clean_stored_title("2023年報 2023年報"), "2023年報")
+        self.assertEqual(orgsite.clean_stored_title("年度報告 點選下載 2023年度報告 PDF檔案"), "2023年度報告")
+        self.assertEqual(orgsite.clean_stored_title("下載"), "下載")  # 清完是空的就原樣
+        for t in (stored, "2023年度財務報告", "PDF 版年報"):
+            once = orgsite.clean_stored_title(t)
+            self.assertEqual(orgsite.clean_stored_title(once), once, t)

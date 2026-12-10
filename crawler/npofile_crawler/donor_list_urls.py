@@ -92,7 +92,7 @@ def find_lists(html: str, page_url: str) -> list[orgsite.DocLink]:
             continue
         kind = hinted_direction(own_all, page_heading) or UNKNOWN
         found[url] = orgsite.DocLink(year, orgsite.LIST_PREFIX + kind,
-                                     orgsite._title(own, url_text, year, "捐贈名單清冊"), url, page_url)
+                                     orgsite._title(orgsite._link_title(a), url_text, year, "捐贈名單清冊"), url, page_url)
     return sorted(found.values(), key=lambda d: (-d.year, d.url))
 
 
