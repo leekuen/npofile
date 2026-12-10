@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { jsonLdString } from "@/lib/org-seo";
 import { type Inline, type PressKit, parseBody, plainBody, pressDate, updatedLater } from "@/lib/press";
 import { ApiUnavailableError, getPressIndex, getPressRelease } from "@/lib/server-api";
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, SITE_EMAIL } from "@/lib/site";
 import { pressArticleJsonLd } from "@/lib/structured-data";
 
 import { PressCopy } from "./press-copy";
@@ -67,16 +67,20 @@ export function PressBody({ body }: { body: string }) {
   );
 }
 
-/** 媒體聯絡：後台沒填就請記者用回報表單 */
+/** 媒體聯絡：後台沒填就請記者寫信到官方信箱或用回報表單（LK-276） */
 export function PressContact({ contact }: { contact: string }) {
   if (!contact) {
     return (
       <p className="text-ink-700">
-        採訪或其他問題，請用
+        採訪或其他問題，請寫信到
+        <TextLink href={`mailto:${SITE_EMAIL}`} className="mx-1">
+          {SITE_EMAIL}
+        </TextLink>
+        ，或用
         <TextLink href="/about#report" className="mx-1">
           資料說明的回報表單
         </TextLink>
-        留言，不用登入。
+        留言（不用登入）。
       </p>
     );
   }

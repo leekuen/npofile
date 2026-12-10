@@ -4,7 +4,7 @@ import { CiteTemplates } from "@/components/cite-templates";
 import { PageHeader, SectionHeading, TextLink } from "@/components/ui";
 import { CITE_DATA_LINKS, LEVEL_NOTE, PENALTY_NOTE, PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/cite";
 import { jsonLdString } from "@/lib/org-seo";
-import { absoluteUrl, SITE_URL } from "@/lib/site";
+import { absoluteUrl, SITE_EMAIL, SITE_URL } from "@/lib/site";
 import { citePageJsonLd } from "@/lib/structured-data";
 
 // LK-180：給記者、研究者的引用指引
@@ -124,7 +124,11 @@ export default function CitePage() {
           <TextLink href="/about#report" className="mx-1">
             資料說明的回報表單
           </TextLink>
-          留言，不用登入。
+          留言（不用登入），或寫信到
+          <TextLink href={`mailto:${SITE_EMAIL}`} className="mx-1">
+            {SITE_EMAIL}
+          </TextLink>
+          。
         </p>
       </section>
     </div>

@@ -12,8 +12,9 @@ import { MotionProvider } from "@/components/motion";
 import { PageViewTracker } from "@/components/page-view-tracker";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 import { jsonLdString } from "@/lib/org-seo";
-import { SITE_DESCRIPTION, SITE_INSTAGRAM_URL, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_EMAIL, SITE_INSTAGRAM_URL, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { InstagramIcon } from "@/components/instagram-icon";
+import { MailIcon } from "@/components/mail-icon";
 import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
@@ -107,6 +108,8 @@ const SITE_JSON_LD = {
       publishingPrinciples: `${SITE_URL}/about`,
       // LK-225：官方社群帳號
       sameAs: [SITE_INSTAGRAM_URL],
+      // LK-276：官方聯絡信箱
+      email: SITE_EMAIL,
     },
   ],
 };
@@ -169,17 +172,27 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                       檔案
                     </span>
                   </p>
-                  {/* LK-225：官方 IG；手機點擊區 44px */}
-                  <a
-                    href={SITE_INSTAGRAM_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink-200 px-3.5 text-sm text-ink-700 hover:border-brand-300 hover:text-brand-800 md:min-h-9"
-                  >
-                    <InstagramIcon className="size-4" />
-                    在 Instagram 追蹤我們
-                    <span className="text-ink-500">@npofile</span>
-                  </a>
+                  {/* LK-225 官方 IG、LK-276 官方信箱；手機點擊區 44px */}
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={SITE_INSTAGRAM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink-200 px-3.5 text-sm text-ink-700 hover:border-brand-300 hover:text-brand-800 md:min-h-9"
+                    >
+                      <InstagramIcon className="size-4" />
+                      在 Instagram 追蹤我們
+                      <span className="text-ink-500">@npofile</span>
+                    </a>
+                    <a
+                      href={`mailto:${SITE_EMAIL}`}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink-200 px-3.5 text-sm text-ink-700 hover:border-brand-300 hover:text-brand-800 md:min-h-9"
+                    >
+                      <MailIcon className="size-4" />
+                      寫信給我們
+                      <span className="text-ink-500">{SITE_EMAIL}</span>
+                    </a>
+                  </div>
                 </div>
                 <nav aria-label="頁尾" className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:gap-x-14">
                   {FOOTER_GROUPS.map((group) => (

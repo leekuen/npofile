@@ -2,7 +2,7 @@ import { connection } from "next/server";
 
 import { GUIDES, guidePath } from "@/lib/guides";
 import { getOpenData, getTaxonomy } from "@/lib/server-api";
-import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
+import { absoluteUrl, SITE_DESCRIPTION, SITE_EMAIL, SITE_NAME } from "@/lib/site";
 import type { OpenData, Taxonomy } from "@/lib/types";
 
 // LK-79：llms.txt（llmstxt.org 的格式）——給 AI 助理一頁看懂這個網站是什麼、資料從哪來、該看哪幾頁。
@@ -111,6 +111,7 @@ ${guideLines()}
 
 「<組織名稱>，非營利檔案 NPOFile，資料截至民國 <年/月/日>，${absoluteUrl("/orgs/<統一編號>")}」——組織頁與 Markdown 版都寫了資料日期。
 其他格式（捐款企業頁、整個資料庫）與引用前要注意的限制：[引用與媒體](${absoluteUrl("/cite")})
+聯絡本站（資料更正、採訪、合作）：${SITE_EMAIL}
 本站自己發布的新聞稿、Logo 與標準簡介：[新聞室](${absoluteUrl("/press")})（RSS：${absoluteUrl("/press/feed.xml")}）
 ${categorySection(taxonomy)}${openDataSection(openData)}## 其他
 
