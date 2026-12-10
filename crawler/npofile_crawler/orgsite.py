@@ -399,7 +399,7 @@ def _raw_title(own: str, url_text: str, year: int, label: str) -> str:
 
 # 報告標題的清法（LK-273）：官網連結常把檔案格式徽章（PDF）、下載按鈕的字（點選下載…PDF檔案）跟報告名稱寫在一起
 _FORMAT_WORD = r"(?:pdf|docx?|xlsx?|ods|odt)"
-_DOWNLOAD_WORD = r"(?:(?:另)?開啟?新視窗(?:到|下載|前往)?|點擊將下載檔案|點選下載|點此下載|點我下載|按此下載|檔案下載|下載檔案|\[下載\]|\[另開新視窗\])"
+_DOWNLOAD_WORD = r"(?:(?:另)?開啟?新視窗[，,]?(?:到|下載|前往|連結至)?|點擊將下載檔案|點選下載|點此下載|點我下載|按此下載|檔案下載|下載檔案|\[下載\]|\[另開新視窗\])"
 _TITLE_SEP = r"[\s:：_\-|｜>＞›»➤📥]*"
 _TITLE_HEAD_RE = re.compile(
     rf"^[\s📥➤]*(?:{_FORMAT_WORD}(?![a-z])(?!\s*版)|{_DOWNLOAD_WORD}|下載|按此閱讀|點此閱讀"
@@ -428,7 +428,7 @@ def clean_title(text: str) -> str:
     text = _clean(text)
     while True:
         text = _unwrap(text)
-        cleaned = _TITLE_TAIL_RE.sub("", _TITLE_HEAD_RE.sub("", text)).lstrip(" :：|｜>＞›»➤📥").rstrip(" ，,、").strip()
+        cleaned = _TITLE_TAIL_RE.sub("", _TITLE_HEAD_RE.sub("", text)).lstrip(" :：|｜>＞›»➤📥，,").rstrip(" ，,、").strip()
         if repeat := _NAME_THEN_SAME_RE.fullmatch(cleaned):
             cleaned = repeat.group(1)  # 「X.pdf(X)」：括號裡又寫一次名稱
         if cleaned == text:

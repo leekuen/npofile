@@ -1130,6 +1130,7 @@ class ReportTitleTests(unittest.TestCase):
             "| Size: 2 MB 2023-06-12 111財務報表_大龍峒": "111財務報表 大龍峒",
             "113弱勢家庭節慶關懷成果報告<中市社團字第1120151050號>": "113弱勢家庭節慶關懷成果報告<中市社團字第1120151050號>",
             "pdf 開啟新視窗到 2022年年報.pdf": "2022年年報",
+            "開啟新視窗，連結至：Climate Transition Finance Handbook - June 2023": "Climate Transition Finance Handbook - June 2023",
             "➤2023 Peace Winds Annual Report (PDF)": "2023 Peace Winds Annual Report",
         }
         for raw, want in cases.items():
