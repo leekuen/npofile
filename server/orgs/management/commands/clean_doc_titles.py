@@ -16,15 +16,19 @@ def new_title(old: str) -> str | None:
     return new if new and new != old else None
 
 
-def changes() -> list[tuple[str, object, str, str, int, str, str]]:
-    """要改的：（種類, 那一筆, 欄位, 組織, 年度, 舊標題, 新標題）。"""
+def changes() -> tuple[list[tuple[str, object, str, str, int, str, str]], int]:
+    """要改的：（種類, 那一筆, 欄位, 組織, 年度, 舊標題, 新標題），以及管理員鎖定、不改的年度財務筆數。"""
     out = []
+    locked = 0
     for doc in OrgDocument.objects.select_related("organization").only("id", "year", "title", "organization__name"):
         if new := new_title(doc.title):
             out.append(("報告文件", doc, "title", doc.organization.name, doc.year, doc.title, new))
     for fy in (FinancialYear.objects.exclude(document_title="").select_related("organization")
-               .only("id", "year", "document_title", "organization__name")):
+               .only("id", "year", "document_title", "locked", "organization__name")):
         if new := new_title(fy.document_title):
+            if fy.locked:  # 管理員在後台改過、鎖定的不動
+                locked += 1
+                continue
             out.append(("年度財務", fy, "document_title", fy.organization.name, fy.year, fy.document_title, new))
     pending = (CrawlRecord.objects.filter(status=CrawlRecord.Status.PENDING, kind__in=list(RECORD_FIELDS))
                .select_related("source"))
@@ -33,7 +37,7 @@ def changes() -> list[tuple[str, object, str, str, int, str, str]]:
         old = (rec.payload or {}).get(key) or ""
         if new := new_title(old):
             out.append(("待審核", rec, key, rec.ubn, (rec.payload or {}).get("year"), old, new))
-    return out
+    return out, locked
 
 
 def _save_record(rec: CrawlRecord, key: str, new: str) -> bool:
@@ -55,9 +59,11 @@ class Command(BaseCommand):
         parser.add_argument("--apply", action="store_true", help="真的寫入（不加只列出）")
 
     def handle(self, *args, apply, **opts):
-        rows = changes()
+        rows, locked = changes()
         for kind, _obj, _key, who, year, old, new in rows:
             self.stdout.write(f"{kind}\t{who}\t{year}\t{old}\t→\t{new}")
+        if locked:
+            self.stdout.write(f"另有 {locked} 筆年度財務是管理員鎖定的，不改")
         if not apply:
             self.stdout.write(f"（試算）會改 {len(rows)} 筆；加 --apply 才寫入")
             return

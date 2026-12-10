@@ -58,3 +58,10 @@ class CleanDocTitlesTests(TestCase):
                          Item("document", self.org.ubn, self.rec.payload, external_id="x3").content_hash(self.source.key))
         self.assertEqual(self.done.payload["title"], DIRTY)  # 已審核的紀錄不動
         self.assertIn("會改 0 筆", self.run_cmd())
+
+    def test_locked_financial_year_untouched(self):
+        FinancialYear.objects.filter(pk=self.fy.pk).update(locked=True)
+        out = self.run_cmd("--apply")
+        self.assertIn("1 筆年度財務是管理員鎖定的", out)
+        self.fy.refresh_from_db()
+        self.assertEqual(self.fy.document_title, DIRTY)
