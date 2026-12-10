@@ -60,9 +60,7 @@ updated: 2026-12-10
 
 ## 開發備註（/dev 填寫）
 
-- 走查（本機 next dev，API 接正式站唯讀，2026-12-10）：
-  · W1 頁尾 Instagram 旁多一顆「寫信給我們 npofile@gmail.com」，`mailto:`；375 寬兩顆上下排、點擊區 44px、無橫向捲動；750 寬並排；1280 寬並排在左欄、右側三組連結位置不變。
-  · W2 /about#report「也可以寫信到 npofile@gmail.com」；/privacy「誰在收集」、/terms 回報段、/cite「聯絡」、/press「媒體聯絡」（正式站後台沒填，顯示預設文字）都有信箱連結，表單連結照舊。
-  · 全站 JSON-LD Organization 有 `"email":"npofile@gmail.com"`；/llms.txt 有「聯絡本站（資料更正、採訪、合作）：npofile@gmail.com」。
+- 走查（真人眼看）W1 全站頁尾：Instagram 旁多一顆「寫信給我們 npofile@gmail.com」（`mailto:`），375 寬兩顆上下排、點擊區 44px、無橫向捲動，750 寬並排，1280 寬並排在左欄、右側三組連結位置不變；W2 聯絡文字：/about#report「也可以寫信到 npofile@gmail.com」，/privacy「誰在收集」、/terms 回報段、/cite「聯絡」、/press「媒體聯絡」（正式站後台沒填，顯示預設文字）都有信箱連結，表單連結照舊。（本機 next dev、API 接正式站唯讀，2026-12-10）
+- 全站 JSON-LD Organization 有 `"email":"npofile@gmail.com"`；/llms.txt 有「聯絡本站（資料更正、採訪、合作）：npofile@gmail.com」。
 - 檢查：前台 tsc、eslint 通過；前台純邏輯測試 168 項通過。沒動後端。
 
