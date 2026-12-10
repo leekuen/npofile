@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { DocPage, DocSection } from "@/components/doc-page";
 import { TextLink } from "@/components/ui";
+import { SITE_EMAIL } from "@/lib/site";
 
 // LK-157：網址固定 /terms——已填在 Google Cloud OAuth 品牌頁，不要改名
 export const metadata: Metadata = {
@@ -100,7 +101,11 @@ export default function TermsPage() {
           <TextLink href="/about#report" className="mx-1">
             資料有誤回報
           </TextLink>
-          表單告訴我們，不用登入。本站會在 30 天內處理；需要回覆的，請留下聯絡 Email。
+          表單告訴我們，不用登入；也可以寫信到
+          <TextLink href={`mailto:${SITE_EMAIL}`} className="mx-1">
+            {SITE_EMAIL}
+          </TextLink>
+          。本站會在 30 天內處理；用表單需要回覆的，請留下聯絡 Email。
         </p>
         <p>
           組織想補充年報、財報，或提供捐款資料，請看
