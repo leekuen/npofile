@@ -1128,6 +1128,9 @@ class ReportTitleTests(unittest.TestCase):
             "[ 📥 下載：114年度完整工作報告書 (PDF) ]": "114年度完整工作報告書",
             "點此下載＞ 113人安財務報表暨會計師查核報告": "113人安財務報表暨會計師查核報告",
             "| Size: 2 MB 2023-06-12 111財務報表_大龍峒": "111財務報表 大龍峒",
+            "113弱勢家庭節慶關懷成果報告<中市社團字第1120151050號>": "113弱勢家庭節慶關懷成果報告<中市社團字第1120151050號>",
+            "pdf 開啟新視窗到 2022年年報.pdf": "2022年年報",
+            "➤2023 Peace Winds Annual Report (PDF)": "2023 Peace Winds Annual Report",
         }
         for raw, want in cases.items():
             self.assertEqual(orgsite.clean_title(raw), want, raw)
@@ -1150,6 +1153,13 @@ class ReportTitleTests(unittest.TestCase):
         self.assertEqual(orgsite.clean_stored_title("成果統計 仁啟年度服務成果統計，下載檔案(sjc-annual2022.pdf)"),
                          "成果統計 仁啟年度服務成果統計")
         self.assertEqual(orgsite.clean_stored_title("〖 2023年芒草心年報PDF請點此下載 〗"), "2023年芒草心年報")
+        self.assertEqual(orgsite.clean_stored_title("下載 另開新視窗下載 112年度 年報 (112annualreport.pdf)"), "112年度 年報")
+        self.assertEqual(orgsite.clean_stored_title("檔案下載 下載李美蓉基金會112年度四大財務報表.pdf(新視窗開啟)"),
+                         "李美蓉基金會112年度四大財務報表")
+        self.assertEqual(orgsite.clean_stored_title("115年勸募成果報告書.pdf 115年勸募成果報告書.pdf(另開新視窗)"), "115年勸募成果報告書")
+        self.assertEqual(orgsite.clean_stored_title("國合會2025年報_20260630.pdf 將另開新視窗下載國合會2025年報_20260630.pdf"),
+                         "國合會2025年報 20260630")
+        self.assertEqual(orgsite.clean_stored_title("111年度服務成果統計 另開新視窗前往 111年度服務成果統計.pdf"), "111年度服務成果統計")
         self.assertEqual(orgsite.clean_stored_title("[ 📥 下載：114年度完整工作報告書 (PDF) ]"), "114年度完整工作報告書")
         self.assertEqual(orgsite.clean_stored_title("111年仁啟財務報表 [下載]111年仁啟財務報表(111sjcworkreport.pdf)"),
                          "111年仁啟財務報表")
