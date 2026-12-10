@@ -399,33 +399,64 @@ def _raw_title(own: str, url_text: str, year: int, label: str) -> str:
 
 # 報告標題的清法（LK-273）：官網連結常把檔案格式徽章（PDF）、下載按鈕的字（點選下載…PDF檔案）跟報告名稱寫在一起
 _FORMAT_WORD = r"(?:pdf|docx?|xlsx?|ods|odt)"
-_DOWNLOAD_WORD = r"(?:點選下載|點此下載|點我下載|按此下載|檔案下載)"
-_TITLE_HEAD_RE = re.compile(rf"^(?:{_FORMAT_WORD}(?![a-z])(?!\s*版)|{_DOWNLOAD_WORD}|下載)[\s:：_\-|｜]*", re.I)
-_TITLE_TAIL_RE = re.compile(rf"[\s_\-.|｜]*(?:{_FORMAT_WORD}\s*檔案?|(?<![a-z]){_FORMAT_WORD}|檔案)$", re.I)
-_CJK = "一-鿿"
+_DOWNLOAD_WORD = r"(?:點擊將下載檔案|點選下載|點此下載|點我下載|按此下載|檔案下載|下載檔案|\[下載\]|\[另開新視窗\])"
+_TITLE_SEP = r"[\s:：_\-|｜>＞›»📥]*"
+_TITLE_HEAD_RE = re.compile(
+    rf"^[\s📥]*(?:{_FORMAT_WORD}(?![a-z])(?!\s*版)|{_DOWNLOAD_WORD}|下載|按此閱讀|點此閱讀"
+    rf"|size:\s*[\d.]+\s*[kmg]?b(?:\s*\d{{4}}-\d{{1,2}}-\d{{1,2}})?){_TITLE_SEP}", re.I)  # 檔案清單的「Size: 2 MB 2023-06-09」
+_TITLE_TAIL_RE = re.compile(
+    rf"[\s_\-.,，、|｜]*(?:[(（]\s*(?:{_FORMAT_WORD}\s*檔?|另開新視窗|開新視窗|新視窗|[^()（）]*\.{_FORMAT_WORD})\s*[)）]"
+    rf"|(?:(?<![a-z]){_FORMAT_WORD})?\s*請(?:點此|點選|點我|按此)?下載"  # 「年報PDF請點此下載」；「補助申請」的請不動
+    rf"|{_FORMAT_WORD}\s*檔案?|(?<![a-z]){_FORMAT_WORD}|檔案)$", re.I)
+_TITLE_BRACKETS = {"[": "]", "〖": "〗", "【": "】", "「": "」"}
+_NAME_THEN_SAME_RE = re.compile(rf"(.+?)(?:\.{_FORMAT_WORD})?\s*[(（]\1[)）]", re.I)
+_CJK = "\u4e00-\u9fff"
 _TITLE_UNDERSCORE_RE = re.compile(rf"(?<=[{_CJK}])_+|_+(?=[{_CJK}])")
-_TITLE_MIDDLE_DOWNLOAD_RE = re.compile(rf"\s*{_DOWNLOAD_WORD}\s*")
+_TITLE_MIDDLE_DOWNLOAD_RE = re.compile(rf"\s*請?{_DOWNLOAD_WORD}{_TITLE_SEP}|\s+下載(?=\S)")
+STORED_TITLE_MIN = 4  # 舊標題清完太短（「成果」「附件」）就不改：本來就看不出是什麼，改了也沒比較好
+
+
+def _unwrap(text: str) -> str:
+    """整段用括號包起來的拿掉外層：「〖 2023年報PDF請點此下載 〗」。"""
+    return text[1:-1].strip() if len(text) > 1 and _TITLE_BRACKETS.get(text[0]) == text[-1] else text
 
 
 def clean_title(text: str) -> str:
-    """去掉開頭、結尾的檔案格式字與下載用語，中文字旁邊的底線拿掉；只清頭尾，名稱中間的字不動。
+    """去掉開頭、結尾的檔案格式字、下載用語、「(pdf檔)」「(另開新視窗)」；只清頭尾，名稱中間的字不動。
+    中文字旁邊的底線：「114年_年度」拿掉，其他換成空白（「財務報表_大龍峒」→「財務報表 大龍峒」）。
     例：「PDF 中華民國114年_年度收支決算」→「中華民國114年年度收支決算」；清完可能是空的（整段都是按鈕字）。"""
     text = _clean(text)
     while True:
-        cleaned = _TITLE_TAIL_RE.sub("", _TITLE_HEAD_RE.sub("", text)).strip()
+        text = _unwrap(text)
+        cleaned = _TITLE_TAIL_RE.sub("", _TITLE_HEAD_RE.sub("", text)).strip(" :：|｜>＞›»📥").rstrip("，,、").strip()
+        if repeat := _NAME_THEN_SAME_RE.fullmatch(cleaned):
+            cleaned = repeat.group(1)  # 「X.pdf(X)」：括號裡又寫一次名稱
         if cleaned == text:
             break
         text = cleaned
-    return _TITLE_UNDERSCORE_RE.sub("", text).strip()
+    text = re.sub(r"年_+", "年", text)
+    return _clean(_TITLE_UNDERSCORE_RE.sub(" ", text))
+
+
+def _same_twice(text: str) -> str | None:
+    """「X X.pdf」「X X(pdf檔)」：連結字跟 title 屬性是同一個名稱，留一個。"""
+    for i, ch in enumerate(text):
+        if ch == " ":
+            left, right = clean_title(text[:i]), clean_title(text[i + 1:])
+            if left and left == right:
+                return left
+    return None
 
 
 def clean_stored_title(text: str) -> str:
     """已經存下來的標題（以前是連結字、title、aria-label 接在一起，LK-273）：在中間的下載用語切開，
-    每段各自清過；兩段一樣（或一段包含另一段）留長的那段，不然留看得出年度的那段、再不然第一段。清不出東西就原樣。
+    每段各自清過；兩段一樣（或一段包含另一段）留長的那段，不然留看得出年度的那段、再不然第一段。
+    清完太短、或只剩「PDF」「查看」這種字就原樣不動。
     例：「PDF 中華民國114年_年度報告 點選下載 中華民國114年_年度報告 PDF檔案」→「中華民國114年年度報告」。"""
-    parts = [p for p in (clean_title(p) for p in _TITLE_MIDDLE_DOWNLOAD_RE.split(_clean(text))) if p]
+    original = _clean(text)
+    parts = [p for p in (_same_twice(p) or clean_title(p) for p in _TITLE_MIDDLE_DOWNLOAD_RE.split(_unwrap(original))) if p]
     if not parts:
-        return _clean(text)
+        return original
     pick = parts[0]
     for other in parts[1:]:
         if other in pick:
@@ -434,8 +465,8 @@ def clean_stored_title(text: str) -> str:
             pick = other
         elif find_year(pick) is None and find_year(other) is not None:
             pick = other
-    twice = re.fullmatch(r"(.+?) \1", pick)  # 連結字跟 title 屬性一模一樣、中間沒有下載字
-    return twice.group(1) if twice else pick
+    pick = _same_twice(pick) or pick
+    return pick if _usable_title(pick) and len(pick) >= STORED_TITLE_MIN else original
 
 
 def _usable_title(text: str) -> bool:

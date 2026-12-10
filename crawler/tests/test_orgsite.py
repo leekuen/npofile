@@ -1111,13 +1111,23 @@ class ReportTitleTests(unittest.TestCase):
         cases = {
             "PDF 中華民國114年_年度報告": "中華民國114年年度報告",
             "點選下載 2023年度財務報告 PDF檔案": "2023年度財務報告",
-            "2023 年報 (PDF 檔)": "2023 年報 (PDF 檔)",  # 括號包著的不動
+            "2023 年報 (PDF 檔)": "2023 年報",
             "2023 年報 PDF 檔": "2023 年報",
             "2023年報.pdf": "2023年報",
             "PDF 版年報": "PDF 版年報",  # 名稱本身的「PDF 版」不清
             "下載": "",
             "PDF": "",
             "2023_2024 年報": "2023_2024 年報",  # 數字之間的底線不動
+            "111財務報表_大龍峒": "111財務報表 大龍峒",  # 中文旁的底線換空白，只有「年_」直接拿掉
+            "惠光114年_決算備查公文(pdf檔) (另開新視窗)": "惠光114年決算備查公文",
+            "點此下載 > 113年度工作報告": "113年度工作報告",
+            "[下載]114年仁愛基金會財務報表.pdf": "114年仁愛基金會財務報表",
+            "2022年芒草心年報PDF請點此下載": "2022年芒草心年報",
+            "114年度補助申請": "114年度補助申請",  # 結尾的「請」要接下載才清
+            "〖 2023年芒草心年報PDF請點此下載 〗": "2023年芒草心年報",
+            "[ 📥 下載：114年度完整工作報告書 (PDF) ]": "114年度完整工作報告書",
+            "點此下載＞ 113人安財務報表暨會計師查核報告": "113人安財務報表暨會計師查核報告",
+            "| Size: 2 MB 2023-06-12 111財務報表_大龍峒": "111財務報表 大龍峒",
         }
         for raw, want in cases.items():
             self.assertEqual(orgsite.clean_title(raw), want, raw)
@@ -1128,6 +1138,23 @@ class ReportTitleTests(unittest.TestCase):
         self.assertEqual(orgsite.clean_stored_title("2023年報 2023年報"), "2023年報")
         self.assertEqual(orgsite.clean_stored_title("年度報告 點選下載 2023年度報告 PDF檔案"), "2023年度報告")
         self.assertEqual(orgsite.clean_stored_title("下載"), "下載")  # 清完是空的就原樣
+        self.assertEqual(orgsite.clean_stored_title("下載成果檔案"), "下載成果檔案")  # 清完太短（「成果」）也原樣
+        self.assertEqual(orgsite.clean_stored_title("查看 PDF"), "查看 PDF")
+        self.assertEqual(orgsite.clean_stored_title("114年仁愛基金會財務報表 [下載]114年仁愛基金會財務報表.pdf"),
+                         "114年仁愛基金會財務報表")
+        self.assertEqual(orgsite.clean_stored_title("115年夏令營成果.pdf 下載115年夏令營成果.pdf"), "115年夏令營成果")
+        self.assertEqual(orgsite.clean_stored_title("惠光114年_決算備查公文 惠光114年_決算備查公文(pdf檔) (另開新視窗)"),
+                         "惠光114年決算備查公文")
+        self.assertEqual(orgsite.clean_stored_title("點此下載 > 113年度工作報告 113年度工作報告"), "113年度工作報告")
+        self.assertEqual(orgsite.clean_stored_title("111年度財務報表 [另開新視窗]111年度財務報表(pdf檔)"), "111年度財務報表")
+        self.assertEqual(orgsite.clean_stored_title("成果統計 仁啟年度服務成果統計，下載檔案(sjc-annual2022.pdf)"),
+                         "成果統計 仁啟年度服務成果統計")
+        self.assertEqual(orgsite.clean_stored_title("〖 2023年芒草心年報PDF請點此下載 〗"), "2023年芒草心年報")
+        self.assertEqual(orgsite.clean_stored_title("[ 📥 下載：114年度完整工作報告書 (PDF) ]"), "114年度完整工作報告書")
+        self.assertEqual(orgsite.clean_stored_title("111年仁啟財務報表 [下載]111年仁啟財務報表(111sjcworkreport.pdf)"),
+                         "111年仁啟財務報表")
+        self.assertEqual(orgsite.clean_stored_title(
+            "112年度會計師查核報告.pdf 112年度會計師查核報告.pdf(112年度會計師查核報告)(另開新視窗)"), "112年度會計師查核報告")
         for t in (stored, "2023年度財務報告", "PDF 版年報"):
             once = orgsite.clean_stored_title(t)
             self.assertEqual(orgsite.clean_stored_title(once), once, t)
