@@ -9,7 +9,7 @@ import { formatMoney } from "@/lib/format";
 import { ApiUnavailableError, getOpenData, getStats } from "@/lib/server-api";
 import { ReportForm } from "@/components/report-form";
 import { jsonLdString } from "@/lib/org-seo";
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, SITE_EMAIL } from "@/lib/site";
 import { DATA_SOURCES } from "@/lib/sources";
 import { siteDatasetJsonLd } from "@/lib/structured-data";
 import { ScrollToHash } from "@/components/hash-highlight";
@@ -185,7 +185,11 @@ async function AboutBody() {
       <Section id="report" title="資料有誤怎麼辦">
         <p>
           看到錯的、少的，或希望下架的內容（例如個人資料），填下面的表單就會送到管理員手上，不用登入。
-          在組織頁底下回報，會自動帶上是哪個組織。
+          在組織頁底下回報，會自動帶上是哪個組織。也可以寫信到
+          <TextLink href={`mailto:${SITE_EMAIL}`} className="mx-1">
+            {SITE_EMAIL}
+          </TextLink>
+          。
         </p>
         <div className="surface px-4 py-4 sm:px-5">
           <ReportForm />

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { DataRow, DocPage, DocSection } from "@/components/doc-page";
 import { ReportForm } from "@/components/report-form";
 import { TextLink } from "@/components/ui";
+import { SITE_EMAIL } from "@/lib/site";
 import { GA_MEASUREMENT_ID } from "@/lib/ga";
 
 // LK-157：網址固定 /privacy——已填在 Google Cloud OAuth 品牌頁（Google 登入要有隱私權政策才能發布），不要改名
@@ -36,7 +37,11 @@ export default function PrivacyPage() {
       <DocSection id="who" title="誰在收集">
         <p>
           收集與使用這些資料的是「非營利檔案 NPOFile」（網址 npofile.leekuen.com，以下稱本站），一個個人經營、不以營利為目的的公開資料整理專案。
-          對這份政策有疑問，或要行使下面說的權利，請用本頁最下面的表單聯絡。
+          對這份政策有疑問，或要行使下面說的權利，請用本頁最下面的表單，或寫信到
+          <TextLink href={`mailto:${SITE_EMAIL}`} className="mx-1">
+            {SITE_EMAIL}
+          </TextLink>
+          。
         </p>
       </DocSection>
 
