@@ -15,6 +15,8 @@ import { jsonLdString } from "@/lib/org-seo";
 import { SITE_DESCRIPTION, SITE_EMAIL, SITE_INSTAGRAM_URL, SITE_NAME, SITE_OG_IMAGE, SITE_URL } from "@/lib/site";
 import { InstagramIcon } from "@/components/instagram-icon";
 import { MailIcon } from "@/components/mail-icon";
+import { HeartIcon } from "@/components/heart-icon";
+import { SUPPORT_URL } from "@/lib/ads";
 import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
@@ -192,6 +194,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                       寫信給我們
                       <span className="text-ink-500">{SITE_EMAIL}</span>
                     </a>
+                    {/* LK-289：小額支持；沒設 SUPPORT_URL 就不出現 */}
+                    {SUPPORT_URL && (
+                      <a
+                        href={SUPPORT_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-track="support_click"
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-brand-300 bg-brand-50 px-3.5 text-sm font-medium text-brand-800 hover:border-brand-500 md:min-h-9"
+                      >
+                        <HeartIcon className="size-4" />
+                        支持 NPOFile
+                      </a>
+                    )}
                   </div>
                 </div>
                 <nav aria-label="頁尾" className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:gap-x-14">

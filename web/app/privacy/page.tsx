@@ -4,6 +4,7 @@ import { DataRow, DocPage, DocSection } from "@/components/doc-page";
 import { ReportForm } from "@/components/report-form";
 import { TextLink } from "@/components/ui";
 import { SITE_EMAIL } from "@/lib/site";
+import { ADSENSE_CLIENT } from "@/lib/ads";
 import { GA_MEASUREMENT_ID } from "@/lib/ga";
 
 // LK-157：網址固定 /privacy——已填在 Google Cloud OAuth 品牌頁（Google 登入要有隱私權政策才能發布），不要改名
@@ -149,9 +150,12 @@ export default function PrivacyPage() {
 
       <DocSection id="cookies" title="Cookie 與瀏覽統計">
         <p>
-          {GA_MEASUREMENT_ID
-            ? "本站用兩個必要的 Cookie，另加 Google Analytics 的統計 Cookie；沒有廣告 Cookie："
-            : "本站只用兩個必要的 Cookie，沒有廣告或第三方追蹤 Cookie："}
+          {/* LK-289：有開 AdSense 時這段不能再說「沒有廣告 Cookie」 */}
+          {ADSENSE_CLIENT
+            ? `本站用兩個必要的 Cookie${GA_MEASUREMENT_ID ? "、Google Analytics 的統計 Cookie" : ""}，另有 Google AdSense 的廣告 Cookie：`
+            : GA_MEASUREMENT_ID
+              ? "本站用兩個必要的 Cookie，另加 Google Analytics 的統計 Cookie；沒有廣告 Cookie："
+              : "本站只用兩個必要的 Cookie，沒有廣告或第三方追蹤 Cookie："}
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>登入 Cookie：登入後記住你是誰，登出或過期就失效。</li>
@@ -162,13 +166,18 @@ export default function PrivacyPage() {
               <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">_ga_*</code>）：用一組隨機代號分辨同一個瀏覽器，統計整體看了哪些頁、按了哪些按鈕（例如「去官網捐款」）、從哪個搜尋字詞進來。最長保存 2 年；統計資料在 Google 保留 14 個月。
             </li>
           )}
+          {ADSENSE_CLIENT && (
+            <li>
+              Google AdSense 廣告 Cookie：搜尋結果最下方有一格廣告，由 Google 決定播哪則廣告，可能用 Cookie 記錄你在各網站看過的廣告、依興趣挑選。廣告不影響組織的排序、揭露層級或任何資料；本站不收組織的錢。
+            </li>
+          )}
         </ul>
         <p>
           {GA_MEASUREMENT_ID ? "本站自己的瀏覽統計不用 Cookie。" : "瀏覽統計不用 Cookie。"}不想被計入，在本站任一網址後面加上 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=1</code> 開一次（例：
           <TextLink href="/?notrack=1" className="mx-1">
             npofile.leekuen.com/?notrack=1
           </TextLink>
-          ），這個瀏覽器之後就不再送出統計{GA_MEASUREMENT_ID ? "，也不再載入 Google Analytics" : ""}；這個設定只存在你的瀏覽器裡。要恢復，改用 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=0</code>。
+          ），這個瀏覽器之後就不再送出統計{GA_MEASUREMENT_ID ? "，也不再載入 Google Analytics" : ""}{ADSENSE_CLIENT ? "與廣告" : ""}；這個設定只存在你的瀏覽器裡。要恢復，改用 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=0</code>。
         </p>
         {GA_MEASUREMENT_ID && (
           <p>
@@ -177,6 +186,19 @@ export default function PrivacyPage() {
               Google Analytics 停用外掛程式
             </TextLink>
             ，在所有網站停用。
+          </p>
+        )}
+        {ADSENSE_CLIENT && (
+          <p>
+            不想看到依興趣挑選的廣告，可以到
+            <TextLink href="https://adssettings.google.com/" className="mx-1">
+              Google 廣告設定
+            </TextLink>
+            關閉個人化廣告；Google 怎麼使用這些資料，見
+            <TextLink href="https://policies.google.com/technologies/partner-sites" className="mx-1">
+              Google 如何使用合作夥伴網站的資訊
+            </TextLink>
+            。來自歐洲經濟區、英國與瑞士的訪客，會先看到 Google 的同意視窗。
           </p>
         )}
       </DocSection>
@@ -193,6 +215,11 @@ export default function PrivacyPage() {
           {GA_MEASUREMENT_ID && (
             <li>
               <strong className="font-semibold">Google Analytics</strong>：瀏覽統計（看了哪些頁、按了哪些按鈕、裝置與粗略地區）交給 Google 彙整成報表，見上面〈Cookie 與瀏覽統計〉。
+            </li>
+          )}
+          {ADSENSE_CLIENT && (
+            <li>
+              <strong className="font-semibold">Google AdSense</strong>：搜尋結果最下方那一格廣告由 Google 播放，Google 會收到你的瀏覽器資訊與 Cookie，見上面〈Cookie 與瀏覽統計〉。不含你的帳號、Email 或留言。
             </li>
           )}
           <li>
