@@ -44,7 +44,8 @@ FIELDS: tuple[Category, ...] = (
         Category("welfare.family", "家庭支持", Rule(r"家庭|家扶(?!輪)|親職|單親")),
         Category("welfare.longterm", "長期照顧", Rule(r"長照|長期照顧|安養|養護|護理之家|日間照顧|日照中心|照顧服務")),
         Category("welfare.emergency", "急難救助", Rule(r"急難|救難|救援隊|搜救|賑災|災民|災後", unless=ANIMAL_CONTEXT)),
-        Category("welfare.employment", "就業與培力", Rule(r"就業|庇護工場|職訓|職業重建|培力")),
+        # 「培力」單獨出現太廣（志工培力、教師培力、音樂藝術培力、環權培力都會中）：只認跟就業有關的寫法（LK-285）
+        Category("welfare.employment", "就業與培力", Rule(r"就業|庇護工場|職訓|職業重建|自立培力")),
     )),
     Category("education", "教育", Rule(r"教育|文教|學苑|書院|學校|國小|國中|高中|大學"), (
         Category("education.tutoring", "學童課輔與助學", Rule(r"課輔|課後|助學|獎學|清寒學|學童")),
