@@ -10,4 +10,5 @@ urlpatterns = [
     path("api/", include("analytics.urls")),
     path("api/", include("press.urls")),  # LK-189 新聞室
     path("api/", include("politicians.urls")),  # LK-227 政治人物
+    path("api/", include("sponsor.urls")),  # LK-295 贊助 NPOFile
 ]

@@ -7,7 +7,7 @@
 # 每天 02:30 跑所有啟用中的爬蟲來源（每次抓幾筆照管理後台的設定）
 30 2 * * * /app/deploy/run-job.sh crawl python manage.py crawl all
 # 每天 05:30 清掉近 5 年以外的資料與 400 天前的瀏覽紀錄（LK-94）、退回或撤回超過 180 天的收錄申請（LK-221）、重算揭露指數（「近五年」隨日期移動）；重新對上市櫃公司 ESG 到企業捐款人（LK-39）
-30 5 * * * /app/deploy/run-job.sh scores bash -c "python manage.py prune_old_records && python manage.py prune_pageviews && python manage.py prune_org_applications && python manage.py add_recipient_orgs && python manage.py recompute_scores && python manage.py match_court_registrations && python manage.py sync_esg --link-only && python manage.py warm_peer_funders"
+30 5 * * * /app/deploy/run-job.sh scores bash -c "python manage.py prune_old_records && python manage.py prune_pageviews && python manage.py prune_sponsors && python manage.py prune_org_applications && python manage.py add_recipient_orgs && python manage.py recompute_scores && python manage.py match_court_registrations && python manage.py sync_esg --link-only && python manage.py warm_peer_funders"
 # 每天 06:45 產生開放資料下載檔（LK-175；CSV＋JSON＋zip 放進共用 volume，/data 頁提供下載；排在 05:30 重算之後，全部成功才換上、失敗時舊檔照舊）
 45 6 * * * /app/deploy/run-job.sh opendata python manage.py export_open_data
 # 每天 09:15 用 IndexNow 通知 Bing 等搜尋引擎最近 26 小時更新過的組織頁（LK-148；ChatGPT 搜尋用 Bing 的索引；排在夜間爬取與 05:30 重算之後，不是正式網址就自動略過）

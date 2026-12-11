@@ -83,6 +83,7 @@ INSTALLED_APPS = [
     "analytics",
     "press",
     "politicians",  # LK-227 政治人物名冊
+    "sponsor",  # LK-295 贊助 NPOFile（Portaly 金流）
 ]
 
 MIDDLEWARE = [
@@ -191,6 +192,8 @@ REST_FRAMEWORK = {
         "claim_send": "5/hour",  # 組織認領送出申請／重寄驗證碼（LK-193）
         "auth": "10/min",
         "report_create": "10/hour",
+        "sponsor_checkout": "10/hour",  # 贊助建結帳（LK-295）
+        "sponsor_manage": "5/hour",  # 每月贊助管理連結（LK-295）
         "pv": "60/min",
         "sq": "30/min",
         "ev": "60/min",  # 前台關鍵動作（LK-207）
@@ -234,6 +237,12 @@ GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 _RUNNING_TESTS = sys.argv[1:2] == ["test"]
 TURNSTILE_SITE_KEY = "" if _RUNNING_TESTS else os.environ.get("TURNSTILE_SITE_KEY", "")
 TURNSTILE_SECRET_KEY = "" if _RUNNING_TESTS else os.environ.get("TURNSTILE_SECRET_KEY", "")
+
+# 贊助 NPOFile（LK-295，Portaly Payment）：兩個都設才開放贊助頁；測試金鑰 pcs_test_、正式金鑰 pcs_live_，程式不用改。
+# 跑 manage.py test 時一律清空（測試用 override_settings 自己給）。金鑰不要寫進 log、不要貼進對話。
+PORTALY_API_KEY = "" if _RUNNING_TESTS else os.environ.get("PORTALY_API_KEY", "")
+PORTALY_CALLBACK_SECRET = "" if _RUNNING_TESTS else os.environ.get("PORTALY_CALLBACK_SECRET", "")
+PORTALY_API_HOST = os.environ.get("PORTALY_API_HOST", "") or "https://portaly.ai"
 
 # 新的資料回報寄 Email 給管理員（LK-99）：REPORT_NOTIFY_EMAIL（逗號分隔）與 EMAIL_HOST 都有設才寄
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000")
