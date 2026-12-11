@@ -75,3 +75,31 @@ NPOFile 目前沒有任何收入。先用最輕、最不傷中立性的兩種方
 ## 開發備註（/dev 填寫）
 
 - 版位示意已在主 session 給案主看過（2026-12-11）。
+- 實作：
+  - `web/lib/ads.ts`：三個環境變數的格式檢查。發布商 ID 要是 ca-pub-16 位數字，版位 ID 只收數字，支持連結只收 https；不合格就當沒設。測試在 `lib/ads.test.mts`。
+  - `components/ad-slot.tsx`：唯一的版位，放在 `org-search.tsx` 分頁之後。
+    - 只有**有結果**時才出現。零結果時救援區塊已經很長，所以不放；相近結果算有結果，會出現。
+    - 換條件或翻頁時用 key 重新掛載，避免同一格重複 push。
+    - 預留固定高度：手機 100px、電腦 90px。
+    - Google 沒有廣告可播時（`data-ad-status=unfilled`）整格收起來。
+    - 開過 `?notrack=1` 的瀏覽器不載入 Google 的程式，跟 GA 一致。
+  - 頁尾支持按鈕放在 `app/layout.tsx`，沿用 IG／寫信按鈕的樣式與 44px 點擊區，用品牌淺底和愛心圖示區分。點擊用 `data-track="support_click"` 送 GA 事件。
+  - `app/ads.txt/route.ts`：有發布商 ID 才輸出 `google.com, pub-…, DIRECT, f08c47fec0942fa0`，沒有就回 404。
+  - CSP：Google 官方只支援 nonce＋strict-dynamic，並明說不支援自己列網域清單（support.google.com/adsense/answer/16283098）。本站開了 cacheComponents，沒辦法每次換 nonce。目前的 CSP 只回報不擋，所以開廣告時把 script／img／frame／connect 放寬到 `https:`，免得違規回報被灌滿。**LK-153 之後要把 CSP 改成正式擋時，開著廣告就要重新評估這一段。** 沒開廣告時 CSP 一字不變。
+  - 隱私權頁：開廣告時，「沒有廣告 Cookie」那句換掉，另補廣告 Cookie 說明、Google 廣告設定連結、歐洲訪客同意視窗，〈會交給誰〉也加上 AdSense。沒開時文字不變。
+  - 部署設定補了 `compose.yaml`、`web/Dockerfile` 的 build args，`docker/README.md` 也補了說明。`ADSENSE_CLIENT`、`ADSENSE_SLOT_SEARCH`、`SUPPORT_URL` 都要重新 build web 才會生效。
+  - 關於頁的「NPOFile 怎麼維持」段落這次沒做，票上原本就標為可選。
+- 檢查結果：前台 174 個測試全過，tsc、lint、build 都通過，兩次 build（沒設、設假值）都成功。
+- 走查級別：縮小走查。不動權限、狀態流程、金錢或不可逆動作；新東西都要設了環境變數才會出現。
+- 走查（真人眼看）W1、W2、W4：用本機 `next start`（3289），資料接正式站 API。
+  - 設假值時：
+    - W1 頁尾出現「支持 NPOFile」，另開新分頁，高 36px（手機 44px 以上）。
+    - W2 搜「家扶」，版位在「第 1 / 2 頁」分頁之後、頁尾之前；翻到第 2 頁還在；搜「報到者」（相近結果）時出現；搜不存在的字（零結果）時不出現。
+    - W4 手機 375px 寬時，版位寬 343px，position 是 static，不黏底，也沒有橫向捲軸。
+    - `?notrack=1` 時沒有載入 adsbygoogle.js，版位高度 0。
+    - `/ads.txt` 輸出正確。
+  - 不設時：搜「家扶」沒有版位、沒有任何 googlesyndication 請求，頁尾只有 IG／寫信兩顆，跟現在一樣；`/ads.txt` 回 404。
+- 走查（HTTP 標頭）W3：
+  - 不設時，CSP 字串跟改前一樣，因為只在 `ADS_ON` 時才多加 ` https:`。Google 登入、Turnstile、GA 用到的網域都沒有被拿掉。
+  - 設假值時，四個指令都是在原本的清單上多加 `https:`，等於只放寬、沒有收緊，原本可以的不會變成違規。
+  - 主控台沒有新的錯誤。
