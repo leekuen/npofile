@@ -103,6 +103,12 @@ jobs:
           docker compose exec -T -u app -w /app/crawler backend python -m unittest discover -s tests -p test_twnpos.py -k OcrInstalledTests 2>&1 | tee /tmp/ocr-test.txt
           tail -n 1 /tmp/ocr-test.txt | grep -qx "OK"
 
+      - name: SVG 標誌轉檔在映像檔裡裝得到、擋得住危險寫法（LK-291）
+        run: |
+          set -o pipefail
+          docker compose exec -T -u app -w /app/crawler backend python -m unittest tests.test_logo.SvgTests 2>&1 | tee /tmp/svg-test.txt
+          tail -n 1 /tmp/svg-test.txt | grep -qx "OK"
+
       - name: 排程 container 跑一次備份
         run: |
           set -e

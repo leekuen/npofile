@@ -15,7 +15,9 @@
 
 架站／募款平台自己的圖（平台圖示、預設分享圖、地圖截圖，PLATFORM_ASSET_RE）不收；平台子網域上的網站圖示也不收（LK-177）。
 
-下載後縮成最長邊 THUMB_MAX 的 WebP，只回傳縮圖（不留原尺寸）。SVG 讀不了，跳過換下一張。
+下載後縮成最長邊 THUMB_MAX 的 WebP，只回傳縮圖（不留原尺寸）。
+SVG（LK-291）先過內容檢查（svg_problem：不准連本機檔／外部資源、實體、文字、濾鏡等），
+再用 resvg 轉成點陣圖走同一套檢查；沒過或轉不了就跳過換下一張。
 遵守 robots.txt；請求間隔由 PoliteClient 控制（每秒一個）。
 
 Item 種類：logo {image_b64, sha256, width, height, format, method, image_url, page_url}
@@ -24,11 +26,16 @@ Item 種類：logo {image_b64, sha256, width, height, format, method, image_url,
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import io
 import itertools
 import logging
+import importlib.util
 import re
+import subprocess
+import sys
+import zlib
 from collections.abc import Iterable, Iterator
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from dataclasses import dataclass
@@ -60,6 +67,27 @@ OG_FLAT_COLORS = 32
 OG_LOGO_URL_RE = re.compile(r"logo|icon|標誌|商標|會徽", re.I)
 # 白色標誌（透明底）：不透明的部分平均亮度超過這個，放在白底上看不到
 LIGHT_LUMA = 235
+
+# SVG（LK-291）：官網的 SVG 是不可信的 XML，轉檔前先擋危險或會很慢的寫法。
+# 實測 resvg 會照 <image href> 讀本機檔、會展開 <!ENTITY>，所以 href 只准同檔參照與內嵌點陣圖。
+# 會讓轉檔變很慢的寫法先用大小與結構上限擋，漏網的由子程序逾時（SVG_TIMEOUT）兜底。
+MAX_SVG_BYTES = 1024 * 1024  # 原檔與 svgz 解壓後都算
+MAX_SVG_ELEMENTS = 5000
+SVG_HREF_RE = re.compile(r"""href\s*=\s*(["'])(.*?)\1""", re.I | re.S)
+SVG_SAFE_HREF_RE = re.compile(r"#|data:image/(png|jpe?g|gif|webp)[;,]", re.I)
+# 繪圖軟體（Illustrator 等）匯出常帶 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "…svg11.dtd">：
+# 只准這種標準宣告、而且沒有 [ … ] 內部宣告（實體只能寫在內部宣告裡）；其他 DOCTYPE（自訂外部 DTD 等）一律不用
+SVG_DOCTYPE_RE = re.compile(r"<!doctype([^>]*)>?", re.I)
+SVG_STANDARD_DOCTYPE_RE = re.compile(r"""\s+svg\s+public\s+["']-//w3c//dtd svg [\d.]+( (basic|tiny))?//en["']\s+["']http://www\.w3\.org/graphics/svg/[\w./-]+\.dtd["']\s*$""", re.I)
+SVG_URL_RE = re.compile(r"""url\(\s*["']?\s*([^)"'\s]*)""", re.I)
+SVG_BANNED = (
+    ("<!entity", "有實體宣告"),
+    ("@import", "引用外部樣式"),
+    ("<text", "有文字（伺服器字型和官網不同，標誌會缺字）"),
+    ("<pattern", "有重複圖樣（轉檔可能很慢）"),
+    ("<filter", "有濾鏡（轉檔可能很慢）"),
+    ("<foreignobject", "嵌了 HTML"),
+)
 
 LOGO_RE = re.compile(r"logo|標誌|商標|會徽|徽章|識別", re.I)
 # 架站／募款平台自己的圖（LK-177）：平台的圖示、預設分享圖、地圖截圖——放在每個用這個平台的組織頁上都一樣，不是組織的標誌
@@ -220,7 +248,7 @@ def candidates(html: str, page_url: str, org_name: str = "") -> list[Candidate]:
     seen: set[str] = set()
     unique = []
     for c in out:
-        if c.url in seen or _is_svg(c.url) or not c.url.lower().startswith(("http://", "https://")):
+        if c.url in seen or not c.url.lower().startswith(("http://", "https://")):
             continue
         if is_platform_asset(c.url):
             continue
@@ -262,8 +290,10 @@ def looks_like_photo(image) -> bool:
     return color_count(image) > PHOTO_COLORS
 
 
-def rejection(image, method: str, url: str = "") -> str | None:
-    """這張圖不能當標誌的原因；可以用回 None。image 是 PIL 圖，url 是圖片網址（og:image 要看）。"""
+def rejection(image, method: str, url: str = "", vector: bool = False) -> str | None:
+    """這張圖不能當標誌的原因；可以用回 None。image 是 PIL 圖，url 是圖片網址（og:image 要看）。
+    vector：純向量的 SVG（沒有內嵌點陣圖）不可能是照片，轉出來的漸層、反鋸齒顏色多也不算照片（LK-291）。"""
+    is_photo = (not vector) and looks_like_photo(image)
     w, h = image.size
     if not w or not h:
         return "讀不到尺寸"
@@ -272,14 +302,14 @@ def rejection(image, method: str, url: str = "") -> str | None:
     ratio = w / h
     if ratio > MAX_RATIO or ratio < 1 / MAX_RATIO:
         return f"太扁或太長（{w}×{h}）"
-    if method == "logo_alt" and looks_like_photo(image):
+    if method == "logo_alt" and is_photo:
         return "只有 alt 寫組織名稱、圖看起來是照片（海報、活動照），不用"
-    if method == "platform_avatar" and looks_like_photo(image):
+    if method == "platform_avatar" and is_photo:
         return "平台頁的頭像是照片，不是標誌，不用"
     if method == "og_image":
         if not (SQUARE_RANGE[0] <= ratio <= SQUARE_RANGE[1]):
             return f"og:image 不是方形（{w}×{h}），多半是活動照片或橫幅"
-        if looks_like_photo(image):
+        if is_photo:
             return "og:image 看起來是照片，不用"
         if not OG_LOGO_URL_RE.search(unquote(urlparse(url).path)) and color_count(image) > OG_FLAT_COLORS:
             return "og:image 網址沒寫明是標誌、顏色也不少，多半是主視覺插畫，不用"
@@ -317,6 +347,109 @@ def open_image(data: bytes):
         return None
 
 
+def looks_like_svg(url: str, ctype: str, data: bytes) -> bool:
+    """網址、回應類型或內容開頭看得出是 SVG（有些網站 SVG 回 text/plain 或 octet-stream）。"""
+    if _is_svg(url) or "svg" in (ctype or "").lower():
+        return True
+    head = data[:512].lstrip().lower()
+    return head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in data[:4096].lower())
+
+
+def svg_text(data: bytes) -> str | None:
+    """SVG 原檔轉成文字：svgz（gzip）先解壓；原檔或解壓後超過 MAX_SVG_BYTES、不是 UTF-8 都回 None。"""
+    if len(data) > MAX_SVG_BYTES:
+        return None
+    if data[:2] == b"\x1f\x8b":
+        try:
+            raw = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(data, MAX_SVG_BYTES + 1)  # 最多解這麼多，防壓縮炸彈
+        except (zlib.error, gzip.BadGzipFile):
+            return None
+        if len(raw) > MAX_SVG_BYTES:
+            return None
+        data = raw
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+
+
+def svg_problem(text: str) -> str | None:
+    """SVG 不能轉的原因；可以轉回 None。官網的 SVG 不可信：擋讀本機檔／外部資源、實體展開，和會讓轉檔很慢的寫法。"""
+    low = text.lower()
+    for decl in SVG_DOCTYPE_RE.findall(text):
+        if "[" in decl or not SVG_STANDARD_DOCTYPE_RE.match(decl):
+            return "DOCTYPE 不是標準宣告（可能定義實體或引用外部檔）"
+    for needle, why in SVG_BANNED:
+        if needle in low:
+            return why
+    for _, href in SVG_HREF_RE.findall(text):
+        href = href.strip()
+        if href and not SVG_SAFE_HREF_RE.match(href):
+            return "連到檔案或外部資源（只准同檔參照和內嵌 PNG／JPEG／GIF／WebP）"
+    for ref in SVG_URL_RE.findall(text):
+        if ref and not SVG_SAFE_HREF_RE.match(ref):
+            return "樣式連到外部資源"
+    if low.count("<") > MAX_SVG_ELEMENTS:
+        return f"元素太多（超過 {MAX_SVG_ELEMENTS} 個）"
+    return None
+
+
+# 轉檔在子程序跑（LK-291）：實測一條十萬個頂點的路徑配 marker 會讓 resvg 跑超過 25 秒、在執行緒裡殺不掉，
+# 所以每張 SVG 開一個子程序，逾時就砍掉；Linux 上再限記憶體。子程序只載 resvg，不載本專案的程式。
+SVG_TIMEOUT = 10.0  # 秒；正常的標誌 0.3 秒內轉完
+SVG_MEMORY = 1024 * 1024 * 1024  # 子程序可用的虛擬記憶體上限（只在有 resource 模組的系統生效）
+_SVG_CHILD = r"""
+import struct, sys, tempfile
+try:
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (int(sys.argv[2]), int(sys.argv[2])))
+except Exception:
+    pass
+import resvg_py
+text = sys.stdin.buffer.read().decode("utf-8")
+side = int(sys.argv[1])
+def render(**size):
+    with tempfile.TemporaryDirectory(prefix="npofile-svg-") as empty:
+        return bytes(resvg_py.svg_to_bytes(svg_string=text, resources_dir=empty, skip_system_fonts=True, **size))
+png = render(width=side)
+w, h = struct.unpack(">II", png[16:24])
+if h > w:
+    png = render(height=side)
+sys.stdout.buffer.write(png)
+"""
+
+
+def svg_image(data: bytes, url: str = ""):
+    """把 SVG 轉成 PIL 圖（RGBA，最長邊 THUMB_MAX）；回傳（圖, 是否純向量, 不能用的原因）。不能用時圖是 None。
+    沒裝 resvg-py 的環境 SVG 照以前跳過。"""
+    text = svg_text(data)
+    if text is None:
+        return None, False, "檔案太大、壓縮炸彈或不是 UTF-8"
+    if (why := svg_problem(text)) is not None:
+        return None, False, why
+    if importlib.util.find_spec("resvg_py") is None:
+        return None, False, "沒有安裝 resvg-py"
+    from PIL import Image
+
+    try:
+        done = subprocess.run(
+            [sys.executable, "-I", "-c", _SVG_CHILD, str(THUMB_MAX), str(SVG_MEMORY)],
+            input=text.encode("utf-8"), capture_output=True, timeout=SVG_TIMEOUT, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        log.info("logo: svg %s timed out", url)
+        return None, False, f"轉檔超過 {SVG_TIMEOUT:g} 秒"
+    if done.returncode != 0 or not done.stdout:
+        log.info("logo: svg %s failed: %s", url, done.stderr.decode("utf-8", "replace")[-300:])
+        return None, False, "轉不出圖"
+    try:
+        img = Image.open(io.BytesIO(done.stdout))
+        img.load()
+    except Exception:
+        return None, False, "轉不出圖"
+    return img.convert("RGBA"), "data:image/" not in text.lower(), None
+
+
 def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots | None = None) -> Logo | None:
     """讀官網首頁、依序試候選圖，回傳第一張可用的縮圖；都不行回 None。"""
     robots = robots or _Robots(client, website)
@@ -334,12 +467,19 @@ def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots
         except Exception as exc:  # 一張圖讀不到（含太大）就試下一張
             log.info("logo: %s %s failed: %s", cand.method, cand.url, exc)
             continue
-        if len(got.content) > MAX_IMAGE_BYTES or "svg" in got.headers.get("content-type", ""):
+        if len(got.content) > MAX_IMAGE_BYTES:
             continue
-        image = open_image(got.content)
+        vector = False
+        if looks_like_svg(cand.url, got.headers.get("content-type", ""), got.content):
+            image, vector, why = svg_image(got.content, cand.url)
+            if image is None:
+                log.info("logo: skip svg %s %s: %s", cand.method, cand.url, why)
+                continue
+        else:
+            image = open_image(got.content)
         if image is None:
             continue
-        if (why := rejection(image, cand.method, cand.url)) is not None:
+        if (why := rejection(image, cand.method, cand.url, vector=vector)) is not None:
             log.info("logo: skip %s %s: %s", cand.method, cand.url, why)
             continue
         data, w, h = thumbnail(image)
