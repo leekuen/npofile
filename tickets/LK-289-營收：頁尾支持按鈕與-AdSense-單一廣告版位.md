@@ -99,7 +99,7 @@ NPOFile 目前沒有任何收入。先用最輕、最不傷中立性的兩種方
     - `?notrack=1` 時沒有載入 adsbygoogle.js，版位高度 0。
     - `/ads.txt` 輸出正確。
   - 不設時：搜「家扶」沒有版位、沒有任何 googlesyndication 請求，頁尾只有 IG／寫信兩顆，跟現在一樣；`/ads.txt` 回 404。
-- 走查（HTTP 標頭）W3：
+- 走查（HTTP 腳本）W3（curl 讀 CSP 標頭）：
   - 不設時，CSP 字串跟改前一樣，因為只在 `ADS_ON` 時才多加 ` https:`。Google 登入、Turnstile、GA 用到的網域都沒有被拿掉。
   - 設假值時，四個指令都是在原本的清單上多加 `https:`，等於只放寬、沒有收緊，原本可以的不會變成違規。
   - 主控台沒有新的錯誤。
