@@ -157,4 +157,4 @@ updated: 2026-12-11
 
 ## 開發備註（/dev 填寫）
 
-- 開票時查的現況：`community/models.py` DataReport、OrgSubmission；`crawling/org_submissions.py`（`read`、`process`、`check_public`、`safe_client`）；`crawler/npofile_crawler/financials.py` `CliExtractor.args()`；`npofile/ai.py` `claude_cli()`；12/10 人工處理腳本 `donorhelps/data-fixes/2026-12-10-data-reports-7-10.py`（不在 repo）。
+- 開票時查的現況：`community/models.py` DataReport、OrgSubmission；`crawling/org_submissions.py`（`read`、`process`、`check_public`、`safe_client`）；`crawler/npofile_crawler/financials.py` `ClaudeCodeExtractor.args()`；`npofile/ai.py` `claude_cli()`；12/10 人工處理腳本 `donorhelps/data-fixes/2026-12-10-data-reports-7-10.py`（不在 repo）。
