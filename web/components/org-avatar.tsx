@@ -14,6 +14,7 @@ import { avatarColor, avatarLetter } from "@/lib/org-avatar";
  *   每一列名稱起點一樣；sm 以上 -my-1 不把那一行撐高。
  * - variant="pick"（推薦卡頂帶上，LK-78）：64×64 方塊，白底白框壓在頂帶邊上；Logo 置中。
  * - variant="chip"（領域方塊上疊在一起的小頭像，LK-78）：32×32，白框。
+ * - variant="tile"（組織頁「同樣做…」的卡片，LK-279）：高 48（md 以上 56）；官網標誌多半是橫的，寬度隨圖、最寬 144（176），字母章是方塊。
  */
 export function OrgAvatar({
   name,
@@ -29,7 +30,7 @@ export function OrgAvatar({
   /** Logo 縮圖的原始寬高（後端給的），先佔好位置、不跳版 */
   logoWidth?: number;
   logoHeight?: number;
-  variant: "header" | "row" | "pick" | "chip";
+  variant: "header" | "row" | "pick" | "chip" | "tile";
 }) {
   const [broken, setBroken] = useState(false);
   const img = useRef<HTMLImageElement>(null);
@@ -41,6 +42,7 @@ export function OrgAvatar({
   const row = variant === "row";
   const pick = variant === "pick";
   const chip = variant === "chip";
+  const tile = variant === "tile";
 
   const body =
     logoUrl && !broken ? (
@@ -58,7 +60,9 @@ export function OrgAvatar({
         className={`shrink-0 border border-ink-200 bg-white object-contain ${
           pick
             ? "size-16 rounded-2xl p-1.5 shadow-sm ring-4 ring-white"
-            : chip
+            : tile
+              ? "h-12 w-auto max-w-[9rem] rounded-xl p-1 md:h-14 md:max-w-[11rem]"
+              : chip
               ? "size-8 rounded-lg p-0.5 ring-2 ring-white"
               : row
             ? "h-6 w-12 rounded-md p-0.5 object-left sm:h-8 sm:w-16"
@@ -72,7 +76,9 @@ export function OrgAvatar({
         className={`inline-flex shrink-0 items-center justify-center leading-none font-bold text-white select-none ${
           pick
             ? "size-16 rounded-2xl text-[30px] shadow-sm ring-4 ring-white"
-            : chip
+            : tile
+              ? "size-12 rounded-xl text-[22px] md:size-14 md:text-[26px]"
+              : chip
               ? "size-8 rounded-lg text-sm ring-2 ring-white"
               : row
             ? "size-6 rounded-md text-xs sm:size-8 sm:text-base"

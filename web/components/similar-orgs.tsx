@@ -1,11 +1,14 @@
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { getSimilarOrgs } from "@/lib/server-api";
+import type { OrgSummary } from "@/lib/types";
 
-import { LevelPenaltyNote } from "./disclaimer-note";
+import { CategoryChip } from "./categories";
 import { BackToListLink, ListOriginChain } from "./list-origin";
-import { OrgRows } from "./org-search";
-import { SectionHeading, Skeleton, TextLink } from "./ui";
+import { OrgAvatar } from "./org-avatar";
+import { revenueScale } from "./org-search";
+import { order, SectionHeading, Skeleton, TextLink } from "./ui";
 
 /** 查資料庫的領域篩選：小類代號是「大類.小類」 */
 function moreHref(code: string) {
@@ -19,12 +22,9 @@ async function SimilarOrgsBody({ ubn }: { ubn: string }) {
   if (!data || data.orgs.length === 0) return null;
   return (
     <section aria-labelledby="similar-title" className="space-y-3">
-      <div className="space-y-1">
-        <SectionHeading id="similar-title">同樣做「{data.label}」的組織</SectionHeading>
-        <LevelPenaltyNote />
-      </div>
+      <SectionHeading id="similar-title">同樣做「{data.label}」的組織</SectionHeading>
       <ListOriginChain ubn={ubn}>
-        <OrgRows orgs={data.orgs} />
+        <SimilarCards orgs={data.orgs} />
       </ListOriginChain>
       <p className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <TextLink href={moreHref(data.code)} className="inline-flex min-h-11 items-center md:min-h-0">
@@ -36,6 +36,43 @@ async function SimilarOrgsBody({ ubn }: { ubn: string }) {
   );
 }
 
+/** 三張組織卡（LK-279）：後端只挑金級以上、沒有重大裁罰的，所以卡上不放層級徽章與裁罰（那是查資料庫列表的事）；
+ * 放標誌、名稱、所在地、規模與分類。標誌在上（官網標誌多半是橫的）；手機一張一列、md 以上三欄。整張卡是連結。 */
+function SimilarCards({ orgs }: { orgs: OrgSummary[] }) {
+  return (
+    <ul className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
+      {orgs.map((org, i) => {
+        const scale = revenueScale(org.latest_revenue);
+        // 字母章底色看領域；服務對象（target.*）不是領域
+        const field = org.tags.find((t) => !t.code.startsWith("target"))?.code.split(".")[0] ?? null;
+        return (
+          <li key={org.ubn} style={order(i)} className="stagger animate-rise">
+            <Link
+              href={`/orgs/${org.ubn}`}
+              className="group surface flex h-full flex-col items-start gap-3 p-4 transition-colors hover:bg-brand-50/40 md:p-5"
+            >
+              <OrgAvatar name={org.name} field={field} logoUrl={org.logo_url} variant="tile" />
+              <div className="w-full min-w-0 space-y-1.5">
+                <p className="font-display text-base leading-snug font-bold text-brand-900 underline-offset-2 group-hover:underline md:text-lg">
+                  {org.name}
+                </p>
+                <p className="text-sm text-ink-700">{[org.city, scale].filter(Boolean).join("・")}</p>
+                {org.tags.length > 0 && (
+                  <p className="flex flex-wrap gap-1.5 pt-1">
+                    {org.tags.slice(0, 2).map((t) => (
+                      <CategoryChip key={t.code} tag={t} link={false} />
+                    ))}
+                  </p>
+                )}
+              </div>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** 組織頁「同樣做 XX 的組織」（LK-205）：看完一個組織不是死路。跟組織資料分開讀，不拖慢上面的內容 */
 export function SimilarOrgs({ ubn }: { ubn: string }) {
   return (
@@ -43,7 +80,11 @@ export function SimilarOrgs({ ubn }: { ubn: string }) {
       fallback={
         <div className="space-y-3" aria-busy="true">
           <Skeleton className="h-6 w-56" />
-          <Skeleton className="h-28 w-full rounded-2xl" />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-36 w-full rounded-2xl md:h-44" />
+            ))}
+          </div>
         </div>
       }
     >
