@@ -3,6 +3,7 @@
 - 企業、團體：未隱藏就公開，有跨組織頁面。
 - 個人：姓名任何地方都不對外輸出（LK-281）——組織頁只給「個人捐款 N 人次、合計 X 元」，明細不列那幾筆；
   資料庫照存、後台查得到。名稱裡夾著個人的企業或團體（「某公司+王某某先生」）也當個人，見 PERSON_IN_NAME。
+- 名稱裡帶銀行帳號的（「不具名捐贈(某某銀行000/帳號)」，LK-286）：不公開捐款人頁、不進排行，逐筆明細寫「匿名」。
 - 被隱藏的捐款人：哪裡都不出現，金額併入匿名摘要。
 - 收據編號：不出現在任何公開輸出。
 - 企業與基金會夥伴（LK-115）：只有企業、團體，沒下架、捐款人沒被隱藏、年度在近 5 年（年度不明的算在內）才公開；
@@ -43,9 +44,22 @@ def names_a_person(name: str) -> bool:
     return bool(_PERSON_IN_NAME_RE.search(name or ""))
 
 
+# 名稱裡帶銀行帳號（LK-286）：「銀行代碼 3 碼/帳號 10 碼以上」，或「帳號、帳戶」後面接 8 碼以上
+ACCOUNT_IN_NAME = r"[0-9]{3}/[0-9]{10,}|(帳號|帳戶)[^0-9]{0,4}[0-9]{8,}"
+_ACCOUNT_IN_NAME_RE = re.compile(ACCOUNT_IN_NAME)
+
+
+def has_account_number(name: str) -> bool:
+    return bool(_ACCOUNT_IN_NAME_RE.search(name or ""))
+
+
+# 名稱不能對外寫出來的：夾著個人，或帶銀行帳號
+HIDDEN_NAME = f"{PERSON_IN_NAME}|{ACCOUNT_IN_NAME}"
+
+
 def public_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
-    """可以寫出捐款人名稱的逐筆：企業與團體，且名稱裡沒有夾著個人（LK-281）。"""
-    return qs.filter(donor__kind__in=Donor.PUBLIC_KINDS).exclude(donor__name__regex=PERSON_IN_NAME)
+    """可以寫出捐款人名稱的逐筆：企業與團體，且名稱裡沒有夾著個人（LK-281）、沒有銀行帳號（LK-286）。"""
+    return qs.filter(donor__kind__in=Donor.PUBLIC_KINDS).exclude(donor__name__regex=HIDDEN_NAME)
 
 
 def _person_donation_q() -> Q:
@@ -193,7 +207,7 @@ def public_donors(include_policy: bool = False, with_pages: bool = False) -> Que
     policy = in_window & policy_funding.q("donations__")
     dated = counted & dated_q("donations__")
     yeared = counted & year_q("donations__")
-    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False).exclude(name__regex=PERSON_IN_NAME).annotate(
+    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False).exclude(name__regex=HIDDEN_NAME).annotate(
         total=Coalesce(Sum("donations__amount", filter=counted), 0),
         donation_count=Count("donations", filter=counted, distinct=True),
         org_count=Count("donations__organization", filter=counted, distinct=True),
@@ -321,8 +335,8 @@ PARTNER_LABEL = "AI 從組織公開資料整理"
 def visible_partners(qs: QuerySet[OrgPartner]) -> QuerySet[OrgPartner]:
     """企業與基金會夥伴前台看得到的（LK-115）：組織頁與捐款人頁都走這裡。"""
     return (qs.filter(hidden=False, kind__in=Donor.PUBLIC_KINDS).exclude(donor__hidden=True)
-            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(donor__name__regex=PERSON_IN_NAME)
-            .exclude(name__regex=PERSON_IN_NAME).exclude(display_name__regex=PERSON_IN_NAME)
+            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(donor__name__regex=HIDDEN_NAME)
+            .exclude(name__regex=HIDDEN_NAME).exclude(display_name__regex=HIDDEN_NAME)
             .filter(Q(year__isnull=True) | Q(year__gte=period.since_roc_year())))
 
 

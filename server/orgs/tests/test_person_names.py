@@ -38,6 +38,16 @@ class PersonNameRuleTests(TestCase):
             self.assertFalse(donor_rules.names_a_person(name), name)
 
 
+class AccountNumberRuleTests(TestCase):
+    def test_names_with_account_numbers(self):
+        for name in ("不具名捐贈(大明銀行000/0000000000000000)", "不具名捐贈(大明銀行000/000000000000)", "大明商行 帳號:00000000"):
+            self.assertTrue(donor_rules.has_account_number(name), name)
+
+    def test_tax_ids_and_dates_are_not_accounts(self):
+        for name in ("大明營造有限公司/24681765", "中國信託商業銀行股份有限公司111/10/02", "2023/12/3124305684大明工作室有限公司"):
+            self.assertFalse(donor_rules.has_account_number(name), name)
+
+
 class PersonNamesNeverPublicTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -94,6 +104,24 @@ class PersonNamesNeverPublicTests(TestCase):
             f"/api/v1/orgs/{ubn}", f"/api/v1/orgs/{ubn}/donors", "/api/v1/donors",
         ):
             self.assert_no_person(self.body(url), url)
+
+    def test_account_numbers_are_never_public(self):
+        number = "9876543210123456"
+        name = f"不具名捐贈(大明銀行000/{number})"
+        donor = Donor.objects.create(name=name, kind=Donor.Kind.COMPANY)
+        for org in (self.org, *self.peers):
+            Donation.objects.create(organization=org, donor=donor, donor_name=name, amount=2_000_000, donated_on=self.on)
+        ubn = self.org.ubn
+        for url in (
+            f"/api/orgs/{ubn}", f"/api/orgs/{ubn}/peer-funders", f"/api/orgs/{ubn}/share", "/api/donors",
+            "/api/donors?q=大明銀行", "/api/sitemap/donors", "/api/home/discover", "/api/categories/welfare",
+            f"/api/v1/orgs/{ubn}", f"/api/v1/orgs/{ubn}/donors", "/api/v1/donors",
+        ):
+            self.assertNotIn(number, self.body(url), url)
+        self.assertEqual(self.api.get(f"/api/donors/{donor.pk}").status_code, 404)
+        # 組織頁明細那一列照留：寫匿名、金額在、沒有連結
+        row = next(d for d in self.api.get(f"/api/orgs/{ubn}").json()["donations"] if d["amount"] == 2_000_000)
+        self.assertEqual((row["donor_name"], row["donor_id"], row["donor_kind"]), ("匿名", None, None))
 
     def test_organizations_still_listed(self):
         r = self.api.get(f"/api/orgs/{self.org.ubn}").json()
