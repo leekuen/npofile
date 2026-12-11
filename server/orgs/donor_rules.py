@@ -32,7 +32,9 @@ _PERSON_PART = f"[{COMMON_SURNAMES}][一-鿿]{{1,2}}"
 PERSON_IN_NAME = (
     r"(先生|小姐|女士|夫婦|伉儷)($|[ ()/+&、,])"
     f"|^{_PERSON_PART} ?[/+&]"
-    f"|[/+&] ?{_PERSON_PART}$"
+    f"|[/+&] ?{_PERSON_PART}($|[/+&(])"
+    # 三、人名後面直接括號寫銀行帳號：「王某某(某某銀行000/…)」
+    rf"|^{_PERSON_PART} ?\([^()]*銀行"
 )
 _PERSON_IN_NAME_RE = re.compile(PERSON_IN_NAME)
 

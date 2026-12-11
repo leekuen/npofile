@@ -25,6 +25,7 @@ class PersonNameRuleTests(TestCase):
         for name in (
             MIXED, SLASH, "亞聯扶輪社陳大政先生", "02月29日 亞聯扶輪社陳大政先生 漂白水2箱", "林小美小姐",
             "張大華夫婦", "大明股份有限公司/王小明", "王小明&大明企業社",
+            "大明企業社/王小明/王大華(24089)", "王小明(大明銀行000/0000)",
         ):
             self.assertTrue(donor_rules.names_a_person(name), name)
 
@@ -32,6 +33,7 @@ class PersonNameRuleTests(TestCase):
         for name in (
             FOUNDATION, COMPANY, "阿和師薑母鴨(南港店)、關聖商行", "旺矽科技股份有限公司-P/C營運中心",
             "鍾慶貿易股份有限公司 魔法小餅藍(莓餡餅/南瓜派)各包5", "台北元貞宮", "關埔國小201、204、208班",
+            "王道銀行(大明分行)", "台灣第一文創股份有限公司/鄭合興本舖",
         ):
             self.assertFalse(donor_rules.names_a_person(name), name)
 
