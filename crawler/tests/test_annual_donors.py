@@ -431,6 +431,45 @@ DISCLOSURE = """<html><body>
 </body></html>"""
 
 
+class LedgerFormatTests(unittest.TestCase):
+    """會計帳格式的清冊（惟生 114 年，LK-282）：傳票編號不能當金額、累計列不收、名稱去掉客戶編號、小數不算。"""
+    LINES = [
+        [(36, 114, "科目代號:4101001"), (126, 169, "科目名稱:"), (181, 223, "捐贈收入")],
+        [(41, 50, "月"), (64, 72, "日"), (93, 139, "傳票編號"), (219, 241, "摘要"), (310, 356, "借方金額"),
+         (395, 441, "貸方金額"), (496, 519, "餘額")],
+        [(42, 50, "01"), (63, 143, "02011401020000"), (153, 221, "A002801周進文"), (412, 460, "300,000.00"),
+         (504, 552, "300,000.00")],
+        [(154, 200, "1月份合計"), (412, 460, "300,000.00"), (504, 552, "300,000.00")],
+        [(154, 174, "累計"), (412, 460, "300,000.00"), (504, 552, "300,000.00")],
+        [(42, 51, "04"), (63, 143, "07011404070000"), (153, 253, "A002808傳飛投資股份"), (412, 460, "882,000.00"),
+         (497, 552, "1,182,000.00")],
+        # 沖銷列：借方有數字、貸方空的，不能當捐款
+        [(42, 51, "04"), (63, 143, "08011404080000"), (153, 253, "A002808傳飛投資股份"), (320, 356, "1,000.00"),
+         (497, 552, "1,181,000.00")],
+    ]
+
+    def test_ledger_rows(self):
+        rows = ad.rows_from_pdf_lines(self.LINES)
+        self.assertEqual([(ad.clean_name(r.name), r.amount) for r in rows], [("周進文", 300000), ("傳飛投資股份", 882000)])
+
+    def test_code_prefix(self):
+        self.assertEqual(ad.clean_name("A2723-傳飛投資股份有限公司"), "傳飛投資股份有限公司")
+        self.assertEqual(ad.clean_name("3M台灣分公司"), "3M台灣分公司")
+
+
+class SuspiciousTests(unittest.TestCase):
+    def test_huge_amount_blocks_whole_list(self):
+        rows = [ad.RawRow("傳飛投資股份有限公司", 7011404070000), ad.RawRow("華威聯合股份有限公司", 50000)]
+        out = ad.summarize(ad.RECEIVE, rows)
+        self.assertEqual(out["rows"], [])
+        self.assertEqual(out["summary"]["total_amount"], 0)
+        self.assertIn("人工檢查", out["review_note"])
+
+    def test_normal_list_has_no_note(self):
+        out = ad.summarize(ad.RECEIVE, [ad.RawRow("華威聯合股份有限公司", 50000)])
+        self.assertNotIn("review_note", out)
+
+
 class OrgSiteListTests(unittest.TestCase):
     def test_parse_links_finds_lists_without_touching_reports(self):
         docs, _ = orgsite.parse_links(DISCLOSURE, SITE + "disclosure")

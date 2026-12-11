@@ -9,6 +9,7 @@ LK-61 起，一個數字都沒讀到的財報整筆退回，連報告連結一�
 
 結果照原本的來源進資料流程（自動對帳、對不上的留審核佇列；可信度較低的不蓋過已有的數字），最後重算揭露層級。
 同一份報告只處理一次：之後已經有同一份的新紀錄（不是被略過的）就跳過。
+例外：讀規則改版（RULE）時，之前重讀卻只留了連結的再讀一次（第一版不認得「受贈收入」「收益合計」）。
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import logging
 from collections import defaultdict
 
 from django.conf import settings
+from django.db.models import Q
 from npofile_crawler import orgsite, twnpos
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -29,12 +31,18 @@ log = logging.getLogger(__name__)
 
 SKIPPED_NOTE = f"自動略過：{NOTHING_READ}"
 HOW_LABELS = {"ocr": "新規則讀到", "ai": "Claude 讀到", "link": "只留連結"}
+# 重讀用的讀規則版本：1＝單字接回科目；2＝加認「受贈收入」「捐贈」「收益合計／費損合計」（LK-280）
+RULE = 2
+NUMBER_KEYS = ("contributions", "total_revenue", "total_expenses")
 
 
 def targets(ubns: list[str] | None = None) -> list[CrawlRecord]:
     """被略過、有報告連結、之後沒有同一份新紀錄的財報；同一份只留最新的一筆。"""
-    qs = (CrawlRecord.objects.filter(kind=CrawlRecord.Kind.FINANCIAL, status=CrawlRecord.Status.REJECTED,
-                                     review_note=SKIPPED_NOTE)
+    skipped = Q(status=CrawlRecord.Status.REJECTED, review_note=SKIPPED_NOTE)
+    # 之前重讀只留了連結、用的是舊版讀規則：可以再讀一次
+    link_only = Q(payload__reread_skipped=True, **{f"payload__{k}": None for k in NUMBER_KEYS}) & (
+        Q(payload__reread_rule__isnull=True) | Q(payload__reread_rule__lt=RULE))
+    qs = (CrawlRecord.objects.filter(skipped | link_only, kind=CrawlRecord.Kind.FINANCIAL)
           .exclude(ubn="").select_related("source").order_by("-id"))
     if ubns:
         qs = qs.filter(ubn__in=ubns)
@@ -46,9 +54,10 @@ def targets(ubns: list[str] | None = None) -> list[CrawlRecord]:
         if not url or key in seen:
             continue
         seen.add(key)
+        # 同一份之後有更新的紀錄（讀到數字、或已用新版規則重讀過）：不用再讀
         newer = (CrawlRecord.objects.filter(source_id=r.source_id, kind=CrawlRecord.Kind.FINANCIAL, ubn=r.ubn,
                                             external_id=r.external_id, id__gt=r.id)
-                 .exclude(status=CrawlRecord.Status.REJECTED, review_note=SKIPPED_NOTE))
+                 .exclude(skipped))
         if not newer.exists():
             out.append(r)
     return out
@@ -80,7 +89,9 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
             if limit is not None and stats["done"] >= limit:
                 break
             stats["done"] += 1
-            payload = dict(r.payload)
+            payload = {k: v for k, v in r.payload.items() if k not in ("reread_rule",)}
+            for k in NUMBER_KEYS:  # 上一次重讀可能留了 Claude 以外的欄位：這次重來
+                payload[k] = None
             url, year = payload["document_url"], payload.get("year")
             label = f"{r.ubn} {year} {payload.get('document_title', '')}"
             # 不是自律聯盟、也沒有 Claude 可讀的，下載了也讀不出東西：直接只留連結
@@ -97,6 +108,7 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
             stats[how] += 1
             payload.update(data or {})
             payload["reread_skipped"] = True  # 內容跟被略過的那筆不同，入庫才不會當成收過的同一筆
+            payload["reread_rule"] = RULE
             items[r.source.key].append(Item("financial", r.ubn, payload, source_url=r.source_url,
                                             external_id=r.external_id))
             out(f"{HOW_LABELS[how]}：{label}")
