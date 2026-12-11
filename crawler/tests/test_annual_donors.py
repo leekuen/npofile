@@ -455,6 +455,9 @@ class LedgerFormatTests(unittest.TestCase):
     def test_code_prefix(self):
         self.assertEqual(ad.clean_name("A2723-傳飛投資股份有限公司"), "傳飛投資股份有限公司")
         self.assertEqual(ad.clean_name("3M台灣分公司"), "3M台灣分公司")
+        self.assertEqual(ad.kind_of(ad.clean_name("A2728-OOO")), ad.donors.ANONYMOUS)
+        self.assertEqual(ad.kind_of(ad.clean_name("NO112000211")), ad.donors.ANONYMOUS)
+        self.assertNotEqual(ad.kind_of("Google台灣"), ad.donors.ANONYMOUS)
 
 
 class SuspiciousTests(unittest.TestCase):

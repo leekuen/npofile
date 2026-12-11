@@ -630,11 +630,13 @@ GOV_RE = re.compile(
 # 民間的「…基金會」「…協會」「…醫院」「…公司」，和公司名裡的「…門市部」不是政府機關
 NOT_GOV_RE = re.compile(r"基金會|協會|學會|公會|教會|醫院|學院|書院|寺|宮|廟|股份|有限|公司|企業社|商行|門市部|營業部")
 # 名字被遮（「華○工業有限公司」「陳Ｏ朝」）：認不出是哪一家、哪一位，一律當匿名（LK-47 的發現）
-MASK_RE = re.compile(r"[○〇◯Ｏ＊*×✕●◎□]|(?<=[一-鿿])[Oo](?=[一-鿿]|$)")
+MASK_RE = re.compile(r"[○〇◯Ｏ＊*×✕●◎□]|(?<=[一-鿿])[Oo](?=[一-鿿]|$)|^[Oo]{2,}$")  # 「OOO」整個遮掉（惟生，LK-282）
 
 
 # 名稱前面黏著收據或客戶編號（「A002808傳飛投資股份」「A2723-傳飛投資股份有限公司」，惟生，LK-282）
-CODE_PREFIX_RE = re.compile(r"^[A-Za-z]{1,3}\d{3,}\s*[-－]?\s*(?=[一-鿿])")
+CODE_PREFIX_RE = re.compile(r"^[A-Za-z]{1,3}\d{3,}\s*[-－]?\s*(?=[一-鿿○〇◯ＯOo])")  # 後面接遮名（「A2728-OOO」）也拿掉
+# 整格只有編號、沒有名字（「NO112000211」，許願，LK-282）：認不出是誰，當匿名
+CODE_ONLY_RE = re.compile(r"^[A-Za-z]{1,3}\d{3,}$")
 
 
 def clean_name(name: str) -> str:
@@ -648,7 +650,7 @@ def is_government(name: str) -> bool:
 
 def kind_of(name: str) -> str:
     """企業／團體／個人／匿名，再加 GOVERNMENT（政府機關與政府基金）。"""
-    if MASK_RE.search(name):
+    if MASK_RE.search(name) or CODE_ONLY_RE.match(name):
         return donors.ANONYMOUS
     if is_government(name):
         return GOVERNMENT
