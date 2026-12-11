@@ -144,6 +144,30 @@ class ParseLinksTests(unittest.TestCase):
         self.assertEqual(drive.title, "111 年度財務報告")
         self.assertEqual(nav, [])
 
+    def test_column_heading_beats_upload_folder_name(self):
+        """LK-293：所有 PDF 都放在 /assets/upload/financial/ 的平台，連結只寫「111 年度」時，
+        種類看所在欄位的標題，不看網址資料夾（真實案例：天主教中華聖母基金會社會責信頁）"""
+        html = """<div class="row">
+        <div class="col"><h3>財務報告</h3><div class="reports_box"><ul>
+          <a href="/assets/upload/financial/54/1.pdf"><li><div>111</div><span>年度</span></li></a>
+          <a href="/assets/upload/financial/88/1.pdf"><li><div>112</div><span>年度</span></li></a>
+        </ul></div></div>
+        <div class="col"><h3>年度服務成果報告</h3><div class="reports_box"><ul>
+          <a href="/assets/upload/financial/64/1.pdf"><li><div>111</div><span>年度</span></li></a>
+          <a href="/assets/upload/financial/85/1.pdf"><li><div>112</div><span>年度</span></li></a>
+        </ul></div></div></div>"""
+        docs, _ = orgsite.parse_links(html, SITE + "contents/accountability")
+        got = {d.url.split("financial/")[1]: (d.year, d.doc_kind, d.title) for d in docs}
+        self.assertEqual(got["54/1.pdf"], (111, "financial", "111 年度財務報告"))
+        self.assertEqual(got["88/1.pdf"], (112, "financial", "112 年度財務報告"))
+        self.assertEqual(got["64/1.pdf"], (111, "work", "111 年度工作／成果報告"))
+        self.assertEqual(got["85/1.pdf"], (112, "work", "112 年度工作／成果報告"))
+
+    def test_folder_name_still_used_when_nothing_else_says(self):
+        """LK-293：連結字、檔名、外層都看不出種類時，照舊靠網址資料夾"""
+        docs, _ = orgsite.parse_links('<a href="/upload/financial/113/1.pdf">113 年度</a>', SITE)
+        self.assertEqual([(d.year, d.doc_kind) for d in docs], [(113, "financial")])
+
     def test_nav_same_site_only(self):
         _, nav = orgsite.parse_links(HOME, SITE)
         self.assertEqual(nav, [SITE + "disclosure", SITE + "about"])  # 資訊公開先讀（LK-206）
