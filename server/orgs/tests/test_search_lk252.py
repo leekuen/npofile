@@ -48,11 +48,12 @@ class ApproximateResultTests(TestCase):
         self.assertEqual(data["count"], 1)
 
     def test_fragment_only_not_rescued(self):
-        # 字的順序不同只靠片段對到：留在「你可能在找」，不當結果
-        data = self.get(q="中華文教開發")
+        # 只靠片段對到、字也沒齊：留在「你可能在找」，不當結果（字序不同但字都在的，LK-274 起會列，見 test_search_lk274）
+        make_org("11111118", "外籍漁工人權組織")
+        data = self.get(q="國際人權組織")
         self.assertEqual(data["count"], 0)
         self.assertNotIn("approximate", data)
-        self.assertEqual([o.ubn for o in search_suggest.suggest("中華文教開發")], ["19339621"])
+        self.assertEqual([o.ubn for o in search_suggest.suggest("國際人權組織")], ["11111118"])
 
     def test_filters_or_later_page_not_rescued(self):
         for extra in ({"city": "臺北市"}, {"field": "welfare"}, {"level_min": "1"}, {"penalty": "any"}, {"page": "2"}):
