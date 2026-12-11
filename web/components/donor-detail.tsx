@@ -9,6 +9,7 @@ import { absoluteUrl } from "@/lib/site";
 import { donorPageJsonLd } from "@/lib/structured-data";
 import type { CompanyEsg, DonorDetail, DonorDisasters } from "@/lib/types";
 
+import { DonationList } from "./donation-list";
 import { DonorTrendChart } from "./financial-chart";
 import { ShareButton } from "./share-button";
 import { Card, ErrorBox, PageHeader, SourceNote, TextLink, PageLoader } from "./ui";
@@ -153,7 +154,23 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
         <h2 className="mb-3 font-display text-xl font-bold text-ink-900">
           捐款明細{shown < allCount ? `（最近 ${formatNumber(shown)} 筆）` : ""}
         </h2>
-        <Card className="overflow-x-auto p-0 sm:p-0">
+        <DonationList
+          items={donor.donations.map((d) => ({
+            id: d.id,
+            when: formatDonationWhen(d),
+            amount: d.amount_note || formatMoney(d.amount),
+            name: (
+              <>
+                <TextLink href={`/orgs/${d.org_ubn}?tab=donations`}>{d.org_name}</TextLink>
+                {d.policy && <PolicyTag className="ml-2" />}
+              </>
+            ),
+            project: d.project_name,
+            purpose: d.purpose,
+            source: d.source_url ? <TextLink href={d.source_url}>{shortSourceName(d.source_name) || "原始資料"}</TextLink> : null,
+          }))}
+        />
+        <Card className="hidden overflow-x-auto p-0 sm:p-0 md:block">
           <table className="w-full text-sm">
             <thead className="bg-ink-50 text-ink-700">
               <tr>

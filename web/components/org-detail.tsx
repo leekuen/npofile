@@ -10,6 +10,7 @@ import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { LEVEL_DISCLAIMER } from "@/lib/disclaimers";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
 import { DisclosureChecklist } from "./disclosure-checklist";
+import { DonationList } from "./donation-list";
 import { GRANT_AGENCIES, noPenaltyText, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type {
   CareEvaluation,
@@ -945,7 +946,21 @@ function DonationsTab({ org }: { org: OrgDetail }) {
           <SectionTitle>
             捐款明細（最近 {org.donations.length} 筆）
           </SectionTitle>
-          <Card className="overflow-x-auto p-0 sm:p-0">
+          <DonationList
+            items={org.donations.map((d) => ({
+              id: d.id,
+              when: formatDonationWhen(d),
+              amount: d.amount_note || formatMoney(d.amount),
+              name: d.donor_id ? <TextLink href={`/donors/${d.donor_id}`}>{d.donor_name}</TextLink> : d.donor_name,
+              purpose: d.purpose,
+              source: d.source_url ? (
+                <TextLink href={d.source_url}>{shortSourceName(d.source_name) || "原始資料"}</TextLink>
+              ) : (
+                shortSourceName(d.source_name)
+              ),
+            }))}
+          />
+          <Card className="hidden overflow-x-auto p-0 sm:p-0 md:block">
             <table className="w-full text-sm">
               <thead className="bg-ink-50 text-ink-700">
                 <tr>
