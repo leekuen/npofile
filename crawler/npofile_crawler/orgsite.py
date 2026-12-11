@@ -68,10 +68,13 @@ EXCLUDE_RE = re.compile(
 KIND_PATTERNS = (
     ("financial", re.compile(r"財務|財報|查核|決算|收支|資產負債|audit|financ", re.I)),
     ("annual", re.compile(r"年報|年度報告|annual", re.I)),
-    ("work", re.compile(r"工作報告|成果報告|成果|服務報告|活動報告|影響力報告|impact", re.I)),
+    # 「業務執行報告書」（樂扶 40765190，LK-294）也是工作報告
+    ("work", re.compile(r"工作報告|成果報告|成果|服務報告|活動報告|業務(?:執行)?報告|影響力報告|impact", re.I)),
 )
 KIND_LABELS = {"financial": "財務報告", "annual": "年報", "work": "工作／成果報告"}
 ROC_YEAR_RE = re.compile(r"(?<!\d)(?:民國\s*)?(1[01]\d)\s*(?:年|學年)")
+# 兩年度比較式財報「114及113年度」「112、113年度」：歸較後的那一年（LK-294，同人工補資料的規則）
+ROC_PAIR_RE = re.compile(r"(?<!\d)(?:民國\s*)?(1[01]\d)\s*(?:年度?)?\s*(?:及|與|和|暨|、)\s*(1[01]\d)\s*(?:年|學年)")
 # 「113勸募收支彙總表」這種開頭就是民國年、後面直接接中文的標題
 LEADING_ROC_RE = re.compile(r"^(1[01]\d)(?=[\u4e00-\u9fff])")
 AD_YEAR_RE = re.compile(r"(?<!\d)(20[0-3]\d)(?!\d)")
@@ -141,7 +144,13 @@ SHORTENER_HOSTS = (
 MAX_RESOLVE = 10  # 每個網站最多追幾個轉址連結
 # 不是 .pdf 結尾的下載網址（LK-218）：downloadfile/23/1、UploadURL.aspx?uid=…、File/download?fileUUID=…。
 # 連過去看伺服器回的是不是 PDF 才當報告檔（可以讀數字），不是就照舊當網頁形式的報告或不收。
-DOWNLOAD_RE = re.compile(r"download|upload|attach|getfile|showfile|file[_/]?(?:id|uuid)?[=/]|\.ashx\b|/files?/\d", re.I)
+# E-SHOW 架站系統的 /cht/module/dfile-541637.html：副檔名是 .html，伺服器回 PDF 附件（樂扶 40765190，LK-294）。
+# 這種網址一律是檔案下載，同一站確認過一個是 PDF，其他的就不再逐一連過去（一頁常有十幾個，超過 MAX_PROBE）。
+# 一般的下載網址（downloadfile/9/1）同一種寫法也可能是網頁，照舊逐一確認。
+ESHOW_DFILE_RE = re.compile(r"/module/dfile-\d+\.html?$", re.I)
+DOWNLOAD_RE = re.compile(
+    r"download|upload|attach|getfile|showfile|file[_/]?(?:id|uuid)?[=/]|\.ashx\b|/files?/\d|/dfile-\d+\.html?\b", re.I
+)
 MAX_PROBE = 10  # 每個網站最多連幾個下載網址確認
 # 網頁形式的年報／財報往下跟一層（LK-218）：頁裡連到組織自己網域或雲端硬碟的 PDF，當那一年的報告檔讀數字
 FOLLOW_KINDS = ("financial", "annual")
@@ -234,6 +243,9 @@ def find_year(text: str) -> int | None:
 
     網址裡的日期資料夾（WordPress /uploads/2026/03/）是上傳日期、不是報告年度，先拿掉；
     標題的民國年沒寫「年」（「financial-report-114」「114基金會財務報表」）也認得，優先於西元年（LK-98）。"""
+    m = ROC_PAIR_RE.search(text)
+    if m:
+        return max(int(m.group(1)), int(m.group(2)))
     m = ROC_YEAR_RE.search(text)
     if m:
         return int(m.group(1))
@@ -735,19 +747,33 @@ def is_pdf_url(client: PoliteClient, url: str) -> bool | None:
     return _is_pdf_response(resp) or resp.content[:5] == b"%PDF-"
 
 
+def _url_shape(url: str) -> str | None:
+    """E-SHOW 的 dfile 網址樣式：數字換成 N（dfile-541637.html 與 dfile-12.html 同一種）；其他網址回 None（LK-294）。"""
+    parts = urlparse(url)
+    if parts.query or not ESHOW_DFILE_RE.search(parts.path):
+        return None
+    return re.sub(r"\d+", "N", f"{parts.netloc.lower()}{parts.path}")
+
+
 def probe_links(client: PoliteClient, docs: Iterable[DocLink]) -> list[DocLink]:
     """不是 .pdf 結尾的下載網址（LK-218）：是 PDF → 報告檔（file_url＝網址）；不是 PDF、但連結字明講是年報／工作報告
     → 照舊當網頁形式的報告（LK-89 的規則）；其他不收。每個網站最多連 MAX_PROBE 個，超過的照舊規則處理。"""
     out: list[DocLink] = []
     tried = 0
+    pdf_shapes: set[str] = set()
     for d in docs:
         if not d.probe:
             out.append(d)
             continue
         is_pdf = None
-        if tried < MAX_PROBE:
+        shape = _url_shape(d.url)
+        if shape is not None and shape in pdf_shapes:
+            is_pdf = True  # 同一種網址樣式已確認是 PDF，不再逐一連過去（樂扶一頁 18 個，LK-294）
+        elif tried < MAX_PROBE:
             tried += 1
             is_pdf = is_pdf_url(client, d.url)
+            if is_pdf and shape is not None:
+                pdf_shapes.add(shape)
         if is_pdf:
             out.append(replace(d, probe=False, probe_hint="", file_url=d.url))
         elif (d.doc_kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(hint := d.probe_hint or d.title)

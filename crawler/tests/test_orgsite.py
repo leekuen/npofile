@@ -943,7 +943,59 @@ class DownloadUrlTests(unittest.TestCase):
         self.assertEqual(sum(u.startswith("HEAD ") for u in client.requested), orgsite.MAX_PROBE)
 
 
-TPCF = "https://www.tpcf.example.org.tw/"
+# ---- LK-294：E-SHOW 架站系統的 dfile-<數字>.html 其實是 PDF 附件（樂扶 40765190 歷年報告頁的寫法） ----
+
+ESHOW = "https://www.ilove.example.org.tw/"
+ESHOW_PAGE = "".join(
+    [f'<li><a href="{ESHOW}cht/module/dfile-{900 + y}.html">{y}年度 樂扶業務執行報告書</a></li>' for y in range(106, 115)]
+    + [f'<li><a href="{ESHOW}cht/module/dfile-{800 + y}.html">{y}及{y - 1}年度樂扶基金會財務報表暨會計師查核報告</a></li>'
+       for y in range(106, 115)]
+    + ['<li><a href="/cht/module/pageinfo-8-i1.html">我們的故事</a></li>'])
+
+
+class EshowDfileTests(unittest.TestCase):
+    def test_parse_dfile_links_year_and_kind(self):
+        docs, _ = orgsite.parse_links(f"<html><ul>{ESHOW_PAGE}</ul></html>", ESHOW + "cht/document_/")
+        by_url = {d.url: d for d in docs}
+        self.assertEqual(len(by_url), 18)
+        self.assertTrue(all(d.probe for d in docs))
+        work = by_url[ESHOW + "cht/module/dfile-1014.html"]
+        self.assertEqual((work.year, work.doc_kind), (114, "work"))  # 「業務執行報告書」是工作報告
+        fin = by_url[ESHOW + "cht/module/dfile-914.html"]
+        self.assertEqual((fin.year, fin.doc_kind), (114, "financial"))  # 「114及113年度」比較式財報歸後一年
+
+    def test_same_url_shape_probed_once(self):
+        """同一種網址樣式確認過是 PDF，其他的不再逐一連過去，也不受 MAX_PROBE 限制（一頁 18 個）。"""
+        client = ProbeClient({ESHOW: f"<html><ul>{ESHOW_PAGE}</ul></html>"},
+                             heads={ESHOW + f"cht/module/dfile-{900 + 106}.html": "application/pdf"})  # 頁面第一個
+        docs = orgsite.discover(client, ESHOW)
+        self.assertEqual(len(docs), 18)
+        self.assertTrue(all(d.is_file and d.file_url == d.url for d in docs))
+        self.assertEqual(sum(u.startswith("HEAD ") for u in client.requested), 1)
+
+    def test_shape_not_trusted_when_first_is_not_pdf(self):
+        page = ('<a href="/cht/module/dfile-1.html">113年度財務報表</a>'
+                '<a href="/cht/module/dfile-2.html">112年度財務報表</a>')
+        client = ProbeClient({ESHOW: f"<html>{page}</html>"},
+                             heads={ESHOW + "cht/module/dfile-1.html": "text/html",
+                                    ESHOW + "cht/module/dfile-2.html": "text/html"})
+        self.assertEqual(orgsite.discover(client, ESHOW), [])
+
+    def test_generic_download_shape_still_probed_each(self):
+        """一般下載網址不套用「確認一個就算全部」：downloadfile/23/1 是 PDF，downloadfile/9/1 可能是網頁。"""
+        self.assertIsNone(orgsite._url_shape(DL_SITE + "download/downloadfile/23/1"))
+        self.assertIsNone(orgsite._url_shape(ESHOW + "cht/module/dfile-1.html?x=1"))
+        self.assertEqual(orgsite._url_shape(ESHOW + "cht/module/dfile-541637.html"),
+                         orgsite._url_shape(ESHOW + "cht/module/dfile-12.html"))
+
+    def test_year_pairs(self):
+        self.assertEqual(orgsite.find_year("114及113年度財務報表暨會計師查核報告"), 114)
+        self.assertEqual(orgsite.find_year("112、113年度財務報表"), 113)
+        self.assertEqual(orgsite.find_year("民國113年度及112年度財務報表"), 113)
+        self.assertEqual(orgsite.find_year("114年度工作報告"), 114)  # 單一年度照舊
+
+
+TPCF ="https://www.tpcf.example.org.tw/"
 TPCF_LIST = """<html><body>
 <a href="/tpcf/annual-reports/231">2025 年度報告</a>
 <a href="/tpcf/annual-reports/208">2024 年度報告</a>
