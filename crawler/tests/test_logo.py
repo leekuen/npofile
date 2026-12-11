@@ -439,7 +439,16 @@ class SvgTests(unittest.TestCase):
 
     def test_entities_rejected(self):
         bomb = '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
-        self.assertIn("實體", self.bad(svg(body='<rect width="100" height="100" fill="#333"/>', head=bomb)))
+        self.assertIn("DOCTYPE", self.bad(svg(body='<rect width="100" height="100" fill="#333"/>', head=bomb)))
+        rect = '<rect width="100" height="100" fill="#333"/>'
+        for head in ('<!DOCTYPE svg SYSTEM "file:///etc/passwd">',
+                     '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY x "y">]>',
+                     '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "https://evil.example/x.dtd">'):
+            with self.subTest(head=head):
+                self.assertIsNotNone(self.bad(svg(body=rect, head=head)))
+        # 對照組：Illustrator 匯出常見的標準宣告可以轉
+        self.ok(svg(body=rect, head='<?xml version="1.0" encoding="utf-8"?>\n<!-- Generator: Adobe Illustrator -->\n'
+                                    '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n'))
         self.ok(svg(body='<rect width="100" height="100" fill="#333"/>', head='<?xml version="1.0"?>'))  # 對照組
 
     def test_text_pattern_filter_foreign_object_rejected(self):
@@ -492,3 +501,25 @@ class SvgTests(unittest.TestCase):
         })
         got = logo.pick(client, SITE)
         self.assertEqual(got.method, "apple_touch_icon")
+
+    def test_reference_amplification_does_not_hang(self):
+        # 實測：十萬個頂點的路徑配 marker 會讓 resvg 跑很久 → 子程序逾時就當讀不到（測試把逾時縮成 2 秒）
+        import time
+        from unittest import mock
+
+        pts = " ".join(f"L{i % 100} {(i * 7) % 100}" for i in range(100000))
+        marker = '<marker id="m" markerWidth="10" markerHeight="10">' + '<path d="M0 0L5 5L0 10z" fill="#c00"/>' * 40 + '</marker>'
+        slow = svg(body=f'<defs>{marker}</defs><path d="M0 0 {pts}" stroke="#000" marker-mid="url(#m)"/>')
+        self.assertIsNone(logo.svg_problem(slow))  # 內容檢查擋不到，靠逾時
+        with mock.patch.object(logo, "SVG_TIMEOUT", 2.0):
+            t = time.monotonic()
+            self.assertIn("秒", self.bad(slow))
+            self.assertLess(time.monotonic() - t, 8)
+        # 一層層 <use> 展開（約 10^8 個節點）：resvg 自己就拒絕，很快回來
+        parts = ['<defs><rect id="a0" width="1" height="1" fill="#333"/>']
+        parts += [f'<g id="a{i}">' + f'<use href="#a{i - 1}"/>' * 10 + '</g>' for i in range(1, 9)]
+        t = time.monotonic()
+        self.bad(svg(body="".join(parts) + '</defs><use href="#a8"/>'))
+        self.assertLess(time.monotonic() - t, logo.SVG_TIMEOUT)
+        # 對照組：同樣的 marker 用在短路徑上轉得出來
+        self.ok(svg(body=f'<defs>{marker}</defs><path d="M0 0 L50 50 L100 0" stroke="#000" marker-mid="url(#m)"/>'))

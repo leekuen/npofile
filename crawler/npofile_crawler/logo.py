@@ -31,8 +31,10 @@ import hashlib
 import io
 import itertools
 import logging
+import importlib.util
 import re
-import tempfile
+import subprocess
+import sys
 import zlib
 from collections.abc import Iterable, Iterator
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
@@ -68,15 +70,18 @@ LIGHT_LUMA = 235
 
 # SVG（LK-291）：官網的 SVG 是不可信的 XML，轉檔前先擋危險或會很慢的寫法。
 # 實測 resvg 會照 <image href> 讀本機檔、會展開 <!ENTITY>，所以 href 只准同檔參照與內嵌點陣圖。
-# 轉檔在執行緒裡跑、卡住殺不掉，所以不做逾時，改用大小與結構上限擋會讓轉檔變很慢的圖。
+# 會讓轉檔變很慢的寫法先用大小與結構上限擋，漏網的由子程序逾時（SVG_TIMEOUT）兜底。
 MAX_SVG_BYTES = 1024 * 1024  # 原檔與 svgz 解壓後都算
 MAX_SVG_ELEMENTS = 5000
 SVG_HREF_RE = re.compile(r"""href\s*=\s*(["'])(.*?)\1""", re.I | re.S)
 SVG_SAFE_HREF_RE = re.compile(r"#|data:image/(png|jpe?g|gif|webp)[;,]", re.I)
+# 繪圖軟體（Illustrator 等）匯出常帶 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "…svg11.dtd">：
+# 只准這種標準宣告、而且沒有 [ … ] 內部宣告（實體只能寫在內部宣告裡）；其他 DOCTYPE（自訂外部 DTD 等）一律不用
+SVG_DOCTYPE_RE = re.compile(r"<!doctype([^>]*)>?", re.I)
+SVG_STANDARD_DOCTYPE_RE = re.compile(r"""\s+svg\s+public\s+["']-//w3c//dtd svg [\d.]+( (basic|tiny))?//en["']\s+["']http://www\.w3\.org/graphics/svg/[\w./-]+\.dtd["']\s*$""", re.I)
 SVG_URL_RE = re.compile(r"""url\(\s*["']?\s*([^)"'\s]*)""", re.I)
 SVG_BANNED = (
-    ("<!doctype", "有 DOCTYPE／實體宣告"),
-    ("<!entity", "有 DOCTYPE／實體宣告"),
+    ("<!entity", "有實體宣告"),
     ("@import", "引用外部樣式"),
     ("<text", "有文字（伺服器字型和官網不同，標誌會缺字）"),
     ("<pattern", "有重複圖樣（轉檔可能很慢）"),
@@ -371,6 +376,9 @@ def svg_text(data: bytes) -> str | None:
 def svg_problem(text: str) -> str | None:
     """SVG 不能轉的原因；可以轉回 None。官網的 SVG 不可信：擋讀本機檔／外部資源、實體展開，和會讓轉檔很慢的寫法。"""
     low = text.lower()
+    for decl in SVG_DOCTYPE_RE.findall(text):
+        if "[" in decl or not SVG_STANDARD_DOCTYPE_RE.match(decl):
+            return "DOCTYPE 不是標準宣告（可能定義實體或引用外部檔）"
     for needle, why in SVG_BANNED:
         if needle in low:
             return why
@@ -386,36 +394,60 @@ def svg_problem(text: str) -> str | None:
     return None
 
 
+# 轉檔在子程序跑（LK-291）：實測一條十萬個頂點的路徑配 marker 會讓 resvg 跑超過 25 秒、在執行緒裡殺不掉，
+# 所以每張 SVG 開一個子程序，逾時就砍掉；Linux 上再限記憶體。子程序只載 resvg，不載本專案的程式。
+SVG_TIMEOUT = 10.0  # 秒；正常的標誌 0.3 秒內轉完
+SVG_MEMORY = 1024 * 1024 * 1024  # 子程序可用的虛擬記憶體上限（只在有 resource 模組的系統生效）
+_SVG_CHILD = r"""
+import struct, sys, tempfile
+try:
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (int(sys.argv[2]), int(sys.argv[2])))
+except Exception:
+    pass
+import resvg_py
+text = sys.stdin.buffer.read().decode("utf-8")
+side = int(sys.argv[1])
+def render(**size):
+    with tempfile.TemporaryDirectory(prefix="npofile-svg-") as empty:
+        return bytes(resvg_py.svg_to_bytes(svg_string=text, resources_dir=empty, skip_system_fonts=True, **size))
+png = render(width=side)
+w, h = struct.unpack(">II", png[16:24])
+if h > w:
+    png = render(height=side)
+sys.stdout.buffer.write(png)
+"""
+
+
 def svg_image(data: bytes, url: str = ""):
     """把 SVG 轉成 PIL 圖（RGBA，最長邊 THUMB_MAX）；回傳（圖, 是否純向量, 不能用的原因）。不能用時圖是 None。
-    resvg 只在這裡載入，沒裝的環境 SVG 照以前跳過。"""
+    沒裝 resvg-py 的環境 SVG 照以前跳過。"""
     text = svg_text(data)
     if text is None:
         return None, False, "檔案太大、壓縮炸彈或不是 UTF-8"
     if (why := svg_problem(text)) is not None:
         return None, False, why
-    try:
-        import resvg_py
-    except ImportError:
+    if importlib.util.find_spec("resvg_py") is None:
         return None, False, "沒有安裝 resvg-py"
     from PIL import Image
 
-    def render(**size):
-        # resources_dir 指到空目錄、不載系統字型：就算有漏網的相對路徑也讀不到東西（svg_problem 已擋，這是第二層）
-        with tempfile.TemporaryDirectory(prefix="npofile-svg-") as empty:
-            png = resvg_py.svg_to_bytes(svg_string=text, resources_dir=empty, skip_system_fonts=True, **size)
-        img = Image.open(io.BytesIO(bytes(png)))
-        img.load()
-        return img.convert("RGBA")
-
     try:
-        img = render(width=THUMB_MAX)
-        if img.height > img.width:  # 直的：改以高為準，才不會轉成超高的圖
-            img = render(height=THUMB_MAX)
-    except Exception as exc:  # resvg 讀不懂（壞檔、不支援的寫法）就當讀不到
-        log.info("logo: svg %s failed: %s", url, exc)
+        done = subprocess.run(
+            [sys.executable, "-I", "-c", _SVG_CHILD, str(THUMB_MAX), str(SVG_MEMORY)],
+            input=text.encode("utf-8"), capture_output=True, timeout=SVG_TIMEOUT, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        log.info("logo: svg %s timed out", url)
+        return None, False, f"轉檔超過 {SVG_TIMEOUT:g} 秒"
+    if done.returncode != 0 or not done.stdout:
+        log.info("logo: svg %s failed: %s", url, done.stderr.decode("utf-8", "replace")[-300:])
         return None, False, "轉不出圖"
-    return img, "data:image/" not in text.lower(), None
+    try:
+        img = Image.open(io.BytesIO(done.stdout))
+        img.load()
+    except Exception:
+        return None, False, "轉不出圖"
+    return img.convert("RGBA"), "data:image/" not in text.lower(), None
 
 
 def pick(client: PoliteClient, website: str, org_name: str = "", robots: _Robots | None = None) -> Logo | None:
