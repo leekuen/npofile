@@ -70,7 +70,7 @@ updated: 2026-12-11
 
 ## 驗收標準
 
-- [ ] 慈濟 94800552 在正式站顯示蓮花標誌（從 `logo.svg` 轉來的縮圖，不是白色看不到、不是被裁掉）
+- [x] 慈濟 94800552 在正式站顯示蓮花標誌（從 `logo.svg` 轉來的縮圖，不是白色看不到、不是被裁掉）
 - [x] 測試：一般 SVG、只有 viewBox 沒寬高的 SVG、直的 SVG、透明底白色 SVG（照舊淘汰）、極扁的 SVG 橫幅（照舊淘汰）、顏色很多的純向量圖不當照片
 - [x] 測試（資安）：`<!ENTITY`、非標準 DOCTYPE（SYSTEM 本機檔、自訂 DTD、內部宣告）、十萬頂點路徑配 marker（逾時砍掉）、一層層 `<use>` 展開、本機檔路徑（含 file://、相對路徑、xlink:/自訂前綴）、外部網址、`data:image/svg+xml` 內嵌、`<feImage>`、`xml-stylesheet`、CSS 外部 url／@import、`<text>`／`<pattern>`／`<filter>`／`<foreignObject>`、元素過多、超過 1 MB、svgz 壓縮炸彈，都當讀不到；每條配對照組（拿掉惡意部分轉得出圖、內嵌 PNG 真的畫得出來）
 - [x] W1 爬蟲既有標誌測試全過
@@ -96,4 +96,5 @@ updated: 2026-12-11
 - 相依：`crawler/pyproject.toml` 加 resvg-py；`server/requirements.lock` 重產只多 resvg-py 一項（aarch64／x86_64 雜湊都在）。CI `docker.yml` 加一步在映像檔裡跑 `tests.test_logo.SvgTests`。
 - 走查（HTTP 腳本）W1 crawler `tests/test_logo.py` 53 個測試全過（舊的「SVG 跳過」測試改成「SVG 列進候選」）；crawler 全套 851 個通過。
 - 走查（HTTP 腳本）W3 匯入端 `server/crawling/ingest.py` 沒改；LK-177 的平台圖示規則在候選階段照舊（PLATFORM_ASSET_RE 測試全過）。
+- 正式站驗收（2026-12-11，claude）：prod 155696e2 已部署（backend 容器有 resvg-py 0.5.0）；使用者同意後在正式機跑 `crawl orgsite_logo --ubn 94800552` → 抓到 1、上架 1、失敗 0；`/api/orgs/94800552` 的 logo 為 `/api/orgs/94800552/logo?v=d098ab6816db`（256×72，method logo_img，來源 logo.svg），下載看過是蓮花＋「慈濟」。
 - 沒走的是：W2、W4——要上線後看正式站重找結果與執行時間。
