@@ -9,7 +9,8 @@ LK-61 起，一個數字都沒讀到的財報整筆退回，連報告連結一�
 
 結果照原本的來源進資料流程（自動對帳、對不上的留審核佇列；可信度較低的不蓋過已有的數字），最後重算揭露層級。
 同一份報告只處理一次：之後已經有同一份的新紀錄（不是被略過的）就跳過。
-例外：讀規則改版（RULE）時，之前重讀卻只留了連結的再讀一次（第一版不認得「受贈收入」「收益合計」）。
+例外：讀規則改版（RULE）時，之前重讀卻只留了連結的再讀一次（第一版不認得「受贈收入」「收益合計」）；
+加了 Claude（ai=True）時，只留連結、還沒給 Claude 讀過的也再讀一次（讀過的記 reread_ai，不重複花額度）。
 """
 
 from __future__ import annotations
@@ -36,12 +37,14 @@ RULE = 2
 NUMBER_KEYS = ("contributions", "total_revenue", "total_expenses")
 
 
-def targets(ubns: list[str] | None = None) -> list[CrawlRecord]:
+def targets(ubns: list[str] | None = None, ai: bool = False) -> list[CrawlRecord]:
     """被略過、有報告連結、之後沒有同一份新紀錄的財報；同一份只留最新的一筆。"""
     skipped = Q(status=CrawlRecord.Status.REJECTED, review_note=SKIPPED_NOTE)
     # 之前重讀只留了連結、用的是舊版讀規則：可以再讀一次
-    link_only = Q(payload__reread_skipped=True, **{f"payload__{k}": None for k in NUMBER_KEYS}) & (
-        Q(payload__reread_rule__isnull=True) | Q(payload__reread_rule__lt=RULE))
+    retry = Q(payload__reread_rule__isnull=True) | Q(payload__reread_rule__lt=RULE)
+    if ai:  # 這次有 Claude：還沒給 Claude 讀過的也算
+        retry |= Q(payload__reread_ai__isnull=True)
+    link_only = Q(payload__reread_skipped=True, **{f"payload__{k}": None for k in NUMBER_KEYS}) & retry
     qs = (CrawlRecord.objects.filter(skipped | link_only, kind=CrawlRecord.Kind.FINANCIAL)
           .exclude(ubn="").select_related("source").order_by("-id"))
     if ubns:
@@ -79,7 +82,7 @@ def _ocr_values(pdf: bytes) -> dict | None:
 def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=None, client=None,
            out=print) -> dict:
     """回傳 {"total": 對象份數, "done": 處理份數, "ocr": 新規則讀出, "ai": Claude 讀出, "link": 只留連結, "runs": [...]}。"""
-    todo = targets(ubns)
+    todo = targets(ubns, ai=extractor is not None)
     items: dict[str, list[Item]] = defaultdict(list)
     stats = {"total": len(todo), "done": 0, "ocr": 0, "ai": 0, "link": 0}
     own = client is None
@@ -89,7 +92,7 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
             if limit is not None and stats["done"] >= limit:
                 break
             stats["done"] += 1
-            payload = {k: v for k, v in r.payload.items() if k not in ("reread_rule",)}
+            payload = {k: v for k, v in r.payload.items() if k not in ("reread_rule", "reread_ai")}
             for k in NUMBER_KEYS:  # 上一次重讀可能留了 Claude 以外的欄位：這次重來
                 payload[k] = None
             url, year = payload["document_url"], payload.get("year")
@@ -102,6 +105,7 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
                 data = _ocr_values(pdf)
                 how = "ocr" if data else how
             if data is None and pdf and extractor is not None:
+                payload["reread_ai"] = True  # 給 Claude 讀過了：讀不到下次也不再花額度
                 got = extractor(pdf, year, payload.get("document_title", ""))
                 if got and got.get("year") == year:
                     data, how = got, "ai"
