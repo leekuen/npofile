@@ -3,10 +3,12 @@
 fixtures（2026-11-27 下載的真實資料）：
 - twnpos_report_A0364_114.pdf：台灣性別平等教育協會 114 年度財務報告（有文字的 PDF，捐款收入分三個子科目＋合計）
 - twnpos_folder.html：新希望基金會財務報告資料夾的嵌入頁（Google 雲端公開資料夾）
+- twnpos_ocr_makeawish_113_114.json：喜願協會 113、114 年度收支表（掃描檔）實際辨識出的詞與座標（2026-12-11 正式機辨識，LK-280）
 影像辨識的部分用台灣世界展望會 114 年度收支餘絀表實際辨識出的詞與座標測（不在測試裡跑 OCR，太慢）。
 """
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -126,6 +128,39 @@ class ExpenseTests(unittest.TestCase):
         page2 = rows(("其他費用", "248,143"), ("費用總計", "3,500,000"))
         self.assertEqual(twnpos._scan(iter([page1, page2]), row_tol=5),
                          {"donation": 3_000_000, "income_total": 4_000_000, "expense_total": 3_500_000})
+
+
+class MergeCharsTests(unittest.TestCase):
+    """LK-280：科目排成「捐　贈　收　入」，辨識一字一塊，接回一個詞才比對得到。"""
+
+    @classmethod
+    def setUpClass(cls):
+        data = json.loads((FX / "twnpos_ocr_makeawish_113_114.json").read_text(encoding="utf-8"))
+        cls.pages = {year: [tuple(t) for t in v["tokens"]] for year, v in data.items()}
+
+    def test_spaced_labels_were_unreadable_before(self):
+        self.assertIsNone(twnpos.pick_values(self.pages["114"], row_tol=18))
+
+    def test_makeawish_114_and_113(self):
+        got = {y: twnpos.pick_values(twnpos.merge_chars(p, row_tol=18), row_tol=18) for y, p in self.pages.items()}
+        self.assertEqual(got["114"], {"donation": 18_119_308, "income_total": 19_214_798, "expense_total": 17_076_568})
+        self.assertEqual(got["113"]["donation"], 18_632_832)
+        self.assertEqual(got["113"]["income_total"], 19_745_769)
+
+    def test_overlapping_boxes_still_join(self):
+        # 「支」的框右緣超過「出」的左緣
+        toks = [(10, 174, 227, "支"), (10, 218, 256, "出"), (10, 279, 310, "合"), (10, 333, 362, "計")]
+        self.assertEqual([t[3] for t in twnpos.merge_chars(toks, row_tol=5)], ["支出合計"])
+
+    def test_note_column_and_whole_words_stay_apart(self):
+        toks = [(10, 0, 120, "捐贈收入"), (10, 135, 160, "三"),       # 本來就一整塊的詞不再接字
+                (40, 0, 30, "收"), (40, 50, 80, "入"), (40, 250, 280, "三"),  # 遠處的附註欄不接
+                (70, 0, 30, "費"), (70, 40, 90, "十五")]                       # 兩個字以上的附註不接
+        self.assertEqual([t[3] for t in twnpos.merge_chars(toks, row_tol=5)], ["捐贈收入", "三", "收入", "三", "費", "十五"])
+
+    def test_amounts_are_untouched(self):
+        toks = [(10, 0, 30, "捐"), (10, 40, 70, "款"), (10, 200, 300, "1,000"), (10, 310, 330, "元")]
+        self.assertEqual([t[3] for t in twnpos.merge_chars(toks, row_tol=5)], ["捐款", "1,000", "元"])
 
 
 class ParseReportTests(unittest.TestCase):
