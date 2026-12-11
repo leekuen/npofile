@@ -100,3 +100,15 @@ class RereadSkippedTests(TestCase):
         skipped(self.src)
         self.run_it(parsed=EMPTY)
         self.assertEqual(reread_skipped.targets(), [])
+
+    def test_link_only_goes_to_claude_once(self):
+        """新規則讀不到、只留連結的：加了 Claude 再挑出來讀；Claude 讀過（不論讀到沒）就不再挑，不重複花額度。"""
+        skipped(self.src)
+        self.run_it(parsed=EMPTY)
+        self.assertEqual(reread_skipped.targets(), [])
+        self.assertEqual(len(reread_skipped.targets(ai=True)), 1)
+        nothing = mock.Mock(return_value=None)
+        result = self.run_it(parsed=EMPTY, extractor=nothing)
+        self.assertEqual((result["done"], result["link"]), (1, 1))
+        nothing.assert_called_once()
+        self.assertEqual(reread_skipped.targets(ai=True), [])
