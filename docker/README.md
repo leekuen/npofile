@@ -43,6 +43,9 @@ cp .env.example .env
 | `INTERNAL_API_TOKEN` | 建議填：前台伺服器端打 API 帶這串，不算進公開 API 限次。`python3 -c "import secrets;print(secrets.token_urlsafe(32))"`；留空時沒有 `CF-Connecting-IP` 的請求當站內（LK-151） |
 | `GOOGLE_CLIENT_ID` | 選填：捐款人用 Google 帳號登入留言（LK-163）的用戶端 ID（公開值）。後端驗證與前台按鈕共用；前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝登入按鈕不顯示、留言暫停 |
 | `GA_MEASUREMENT_ID` | 選填：Google Analytics 4 評估 ID（LK-208，公開值，例 `G-ABC123XYZ`）。前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝不載入 GA4。GA4 後台設定見下方〈Google Analytics 4〉 |
+| `ADSENSE_CLIENT` | 選填：Google AdSense 發布商 ID（LK-289，公開值，例 `ca-pub-1234567890123456`）。前台 build 時寫進去，改了要 `docker compose up -d --build web`。設了才會產生 `/ads.txt`、CSP 才放寬給廣告。不設＝不載入任何廣告程式 |
+| `ADSENSE_SLOT_SEARCH` | 選填：搜尋／組織列表結果最下方那一格的廣告單元 ID（純數字，AdSense 後台「廣告 → 依廣告單元」建一個「多媒體廣告」）。`ADSENSE_CLIENT` 也要有才會出現。**不要開自動廣告**。後台記得封鎖「公益與慈善募款」「政治」「賭博」「約會」類別 |
+| `SUPPORT_URL` | 選填：頁尾「支持 NPOFile」按鈕的連結（LK-289，只收 `https://`）。前台 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝不出現按鈕 |
 | `GOOGLE_LOGIN_REDIRECT` | 選填：設 `1`＝手機一般瀏覽器改用 Google 登入的 redirect 模式（LK-210；電腦版照樣是彈出視窗）。**設之前**要先在 Google Cloud Console 的 OAuth 用戶端「已授權的重新導向 URI」加 `https://<DOMAIN>/api/auth/google/redirect`，否則手機按了會被 Google 擋。前台 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝手機也用彈出視窗 |
 | `PG_DATA_DIR` | PostgreSQL 資料夾，例 `/Volumes/外接硬碟/npofile/postgres` |
 | `BACKUP_DIR_HOST` | 每天備份放哪，例 `/Volumes/外接硬碟/npofile/backups` |

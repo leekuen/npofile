@@ -19,6 +19,8 @@ import { ModeTabs } from "./home-guide";
 import { HeroSearch, heroBand, heroTitle } from "./page-hero";
 import { FieldPicksSection, HomeDiscover, HomeSectionSkeleton } from "./home-discover";
 import { Swap } from "./motion";
+import { AdSlot } from "./ad-slot";
+import { ADSENSE_SLOT_SEARCH } from "@/lib/ads";
 import { ErrorBox, LevelBadge, order, PenaltyBadge, Skeleton, StatusBadge, LoadingHint, TextLink } from "./ui";
 import { PartyTag } from "./party-tag";
 
@@ -364,6 +366,13 @@ export async function OrgSearch({ searchParams, stats }: { searchParams: Promise
             <span />
           )}
         </nav>
+      )}
+      {/* LK-289：唯一的廣告版位，只在有結果時出（零結果的救援區塊不放）；換條件、翻頁用 key 重新掛載一格新的 */}
+      {page.results.length > 0 && ADSENSE_SLOT_SEARCH && (
+        <AdSlot
+          key={`${query.q}|${query.city}|${query.status}|${query.level}|${query.penalty}|${query.ptype}|${query.ordering}|${query.field}|${query.sub}|${query.target}|${current}`}
+          slot={ADSENSE_SLOT_SEARCH}
+        />
       )}
       </section>
       {/* 零結果時救援區塊已有依領域瀏覽（連到領域頁、不帶關鍵字），這裡的會保留關鍵字、點了照樣零結果，不重複出（LK-204） */}

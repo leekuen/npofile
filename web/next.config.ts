@@ -31,14 +31,20 @@ const GOOGLE_GSI = "https://accounts.google.com/gsi/";
 const GA_SCRIPT = "https://www.googletagmanager.com";
 const GA_CONNECT = "https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com";
 const GA_IMG = "https://*.google-analytics.com https://*.googletagmanager.com";
+// LK-289：AdSense（有設發布商 ID 才加）。Google 只支援 nonce＋strict-dynamic 的嚴格 CSP、明說不支援自己列網域清單
+// （廣告的網域會變，見 support.google.com/adsense/answer/16283098）；本站開了 cacheComponents 不能換 nonce，
+// 而這份 CSP 仍是只回報不擋，所以開廣告時 script／img／frame／connect 放寬到 https:，免得後台違規回報被廣告灌滿。
+// 之後要把 CSP 改成正式擋（LK-153）時，開著廣告就得重新評估這一段。
+const ADS_ON = /^ca-pub-\d{16}$/i.test((process.env.NEXT_PUBLIC_ADSENSE_CLIENT ?? "").trim());
+const ADS = ADS_ON ? " https:" : "";
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE} ${GOOGLE_GSI} ${GA_SCRIPT}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE} ${GOOGLE_GSI} ${GA_SCRIPT}${ADS}`,
   `style-src 'self' 'unsafe-inline' ${GOOGLE_GSI}`,
-  `img-src 'self' data: blob: ${GA_IMG}`,
+  `img-src 'self' data: blob: ${GA_IMG}${ADS}`,
   "font-src 'self' data:",
-  `connect-src 'self' ${TURNSTILE} ${GOOGLE_GSI} ${GA_CONNECT}`,
-  `frame-src https://www.youtube-nocookie.com ${TURNSTILE} ${GOOGLE_GSI}`,
+  `connect-src 'self' ${TURNSTILE} ${GOOGLE_GSI} ${GA_CONNECT}${ADS}`,
+  `frame-src https://www.youtube-nocookie.com ${TURNSTILE} ${GOOGLE_GSI}${ADS}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
