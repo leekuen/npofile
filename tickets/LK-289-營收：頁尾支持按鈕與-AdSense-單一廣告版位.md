@@ -1,9 +1,9 @@
 ---
 id: LK-289
 title: 營收：頁尾支持按鈕與 AdSense 單一廣告版位
-status: 待開發        # 待開發 | 開發中 | 完成 | 作廢
+status: 開發中
 roles: [捐款人, 管理員]
-owner:
+owner: claude-cc-LK-289
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-11
