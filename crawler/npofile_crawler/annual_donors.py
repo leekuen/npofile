@@ -60,14 +60,18 @@ def not_annual(text: str) -> bool:
 NAME_HEADER_RE = re.compile(r"受[獎補捐]?助者|受贈|受捐|補助單位|補\(?捐\)?助單位|捐[贈助款]者|捐[贈款]人|捐助單位|捐[贈款]公司|(?:徵信)?抬頭|名稱|姓名|單位|對象")  # 台新「徵信抬頭」、富邦「抬頭」（LK-124）
 AMOUNT_HEADER_RE = re.compile(r"金額|金\s*額|補助額度|捐[贈助]額度|捐[贈款]收入|amount", re.I)  # 萬海「補助額度」、張榮發慈善「捐贈收入」（LK-124）
 # 表頭之外、看起來不像人名或單位名的字（說明列、合計列、計畫名稱）
-NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法|明細表|清冊|^\S{0,4}收入$")  # 「捐款收入」彙總列、表名（LK-133）
+NOT_A_NAME_RE = re.compile(r"合計|總計|小計|共計|累計|總額|以下空白|計畫|乙案|專案|活動|依據|財團法人法|明細表|清冊|^\S{0,4}收入$")  # 「捐款收入」彙總列、表名（LK-133）
 MAX_NAME = 60
-TOTAL_RE = re.compile(r"^(?:合\s*計|總\s*計|小\s*計|共\s*計|總\s*額)$")
+TOTAL_RE = re.compile(r"^(?:合\s*計|總\s*計|小\s*計|共\s*計|累\s*計|總\s*額)$")  # 「累計」：會計帳的逐月累計列（惟生 114 年，LK-282）
+# 會計帳格式的清冊（「月｜日｜傳票編號｜摘要｜借方金額｜貸方金額｜餘額」，惟生 114 年，LK-282）：
+# 摘要欄放捐款人；同一列沒有別的名稱欄表頭時才把「摘要」當名稱欄
+LEDGER_NAME_RE = re.compile(r"^摘\s*要$")
+DEBIT_RE, CREDIT_RE = re.compile(r"借\s*方"), re.compile(r"貸\s*方")
 # 切字的位置是照平均字寬估的；切完若在法人名稱結尾後只多出幾個字（「…基金會公務車」），切回名稱結尾
 ORG_END_RE = re.compile(r"(?:基金會|協會|學會|公會|公司|扶輪社|獅子會|同濟會|教會|醫院|學校|大學)")
 ITEM_HEADER_RE = re.compile(r"品名|品項|物品|物資|捐物|內容")
 # 這些欄的數字不是金額（衡山：金額格讀不到時，抓到「收據編號」111010102773 當金額，LK-133）
-NOT_AMOUNT_HEADER_RE = re.compile(r"編號|序號|項次|號碼|統編|電話|日期")
+NOT_AMOUNT_HEADER_RE = re.compile(r"編號|序號|項次|號碼|統編|電話|日期|餘\s*額")  # 餘額：會計帳的累計餘額（LK-282）
 MONEY_CELL_RE = re.compile(r"^(?:NT\$|\$)?\s*\d{1,3}(?:,\d{3})+(?:\.\d+)?\s*元?$|^(?:NT\$|\$)?\s*\d+\s*元?$")
 # 只有序號或日期的格（「12」「2024/01/31」「113.05.02」，LK-133 加中文寫法「01月02日」「111年3月4日」）
 NO_DATE_ONLY_RE = re.compile(r"^(?:[\d\s/.\-~～]+|(?:\d{2,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日)$")
@@ -213,7 +217,7 @@ def rows_from_table(table: Iterable[list[str]], headers: list[str] | None = None
             section = section_of(" ".join(c for c in cells if c)) or section
             continue
         name = cells[name_i] if name_i < len(cells) else ""
-        amount = money(cells[amount_i]) if amount_i < len(cells) else None
+        amount = _money(cells[amount_i]) if amount_i < len(cells) else None
         if amount and _name_ok(name):
             out.append(RawRow(name, amount, section))
         elif not amount:
@@ -404,6 +408,17 @@ def _split_amount_header(lines: list[list[tuple[float, float, str]]], k: int) ->
     return None
 
 
+def _money(text: str) -> int | None:
+    """「300,000.00」→ 300000：小數點後面不算進金額（原本整串數字接起來，變成 100 倍，LK-282）。"""
+    return money(re.sub(r"\.\d*(?=\s*元?\s*$)", "", text or ""))
+
+
+def _name_head(texts: list[str], amount_head: list[int]) -> list[int]:
+    """名稱欄表頭是第幾格；都沒有才看會計帳的「摘要」（LK-282）。"""
+    found = [i for i, t in enumerate(texts) if NAME_HEADER_RE.search(t) and len(t) <= 20 and i not in amount_head]
+    return found or [i for i, t in enumerate(texts) if LEDGER_NAME_RE.match(t) and i not in amount_head]
+
+
 def _column(x0: float, head_right: list[float]) -> int:
     """這一格屬於第幾欄：左邊界落在哪一個表頭格的右邊界之前（資料常靠左對齊、表頭置中，
     所以拿表頭的右邊界當這一欄的結尾；比用中心點近不近準，LK-133）。"""
@@ -439,20 +454,30 @@ def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list
     next_start: float | None = None  # 名稱欄右邊那一欄的資料從哪裡開始（太長的名稱黏到品名時從這裡切開）
     carry = ""  # 名稱太長折到上一行、這一列名稱格空著時接回去
     section: str | None = None  # 目前在接受還是支付那一段（RawRow.section）
+    ledger = False  # 會計帳格式：金額只看指定的借方或貸方那一欄（LK-282）
+    ledger_pay = False  # 會計帳表頭上面寫的是支出科目
     lines = [[(x0, x1, fold_compat(t)) for x0, x1, t in line] for line in lines]
     for k, line in enumerate(lines):
         line = _split_money_name(line)
         texts = [t for _, _, t in line]
         if not any(MONEY_CELL_RE.match(t) for t in texts):
             section = section_of(" ".join(texts)) or section
+            joined = " ".join(texts)
+            if "科目" in joined and ("支出" in joined or "收入" in joined):
+                ledger_pay = "支出" in joined
         amount_head = [i for i, t in enumerate(texts) if AMOUNT_HEADER_RE.search(t) and len(t) <= 20]
-        name_head = [i for i, t in enumerate(texts) if NAME_HEADER_RE.search(t) and len(t) <= 20 and i not in amount_head]
+        name_head = _name_head(texts, amount_head)
         if name_head and not amount_head and (split := _split_amount_header(lines, k)):
             line = sorted(line + [split])  # 金額欄表頭折成上下兩列：補進這一列當成表頭的一格
             texts = [t for _, _, t in line]
             amount_head = [texts.index(split[2])]
-            name_head = [i for i, t in enumerate(texts) if NAME_HEADER_RE.search(t) and len(t) <= 20 and i not in amount_head]
+            name_head = _name_head(texts, amount_head)
         if amount_head and name_head:
+            ledger = any(DEBIT_RE.search(texts[i]) for i in amount_head) and any(CREDIT_RE.search(texts[i]) for i in amount_head)
+            if ledger:
+                # 借方、貸方兩欄：收入科目（接受清冊）看貸方、支出科目看借方；另一欄是沖銷，不能當捐款（LK-282）
+                want = DEBIT_RE if section == PAY or (section is None and ledger_pay) else CREDIT_RE
+                amount_head = [i for i in amount_head if want.search(texts[i])] + [i for i in amount_head if not want.search(texts[i])]
             amount_x = (line[amount_head[0]][0] + line[amount_head[0]][1]) / 2
             new_right = [x1 for _, x1, _ in line]
             if [round(x) for x in new_right] != [round(x) for x in head_right]:
@@ -488,12 +513,12 @@ def rows_from_pdf_lines(lines: Iterable[list[tuple[float, float, str]]]) -> list
         if total_i is not None and all(MONEY_CELL_RE.match(t) or NO_DATE_ONLY_RE.match(t) for t in texts[:total_i]):
             carry = ""  # 合計列：不收，也不能拿上一行折下來的字（「(B06-Y01)」「執行」）當名稱（LK-133）
             continue
-        if not in_col and name_col is not None and amount_col is not None and name_col > amount_col:
+        if not in_col and (ledger or (name_col is not None and amount_col is not None and name_col > amount_col)):
             # 「序號｜日期｜金額｜名稱」：金額欄讀不到金額就整列不收，不拿左邊的序號當金額（惠光 112 年，LK-135）
             carry = ""
             continue
         amount_i = min(in_col or numbers)[1]
-        amount = money(line[amount_i][2])
+        amount = _money(line[amount_i][2])
         # 名稱：先照表頭位置只取名稱欄（金額在名稱左邊、名稱右邊還有品名或備註的表也對，LK-133）；
         # 名稱欄是空的、或表頭位置對不上，退回「金額左邊、去掉序號與日期後還有字的格」
         # （字擠在一起時依位置分欄會把貼著日期的名稱分錯欄）
@@ -608,7 +633,12 @@ NOT_GOV_RE = re.compile(r"基金會|協會|學會|公會|教會|醫院|學院|�
 MASK_RE = re.compile(r"[○〇◯Ｏ＊*×✕●◎□]|(?<=[一-鿿])[Oo](?=[一-鿿]|$)")
 
 
+# 名稱前面黏著收據或客戶編號（「A002808傳飛投資股份」「A2723-傳飛投資股份有限公司」，惟生，LK-282）
+CODE_PREFIX_RE = re.compile(r"^[A-Za-z]{1,3}\d{3,}\s*[-－]?\s*(?=[一-鿿])")
+
+
 def clean_name(name: str) -> str:
+    name = CODE_PREFIX_RE.sub("", name or "")
     return TRAILING_KIND_RE.sub("", donors.normalize(name)) or donors.normalize(name)
 
 
@@ -625,10 +655,30 @@ def kind_of(name: str) -> str:
     return donors.classify(name)
 
 
+# 單筆金額超過這個數字就當成讀錯（例：金額黏到收據編號 7,011,404,070,000）。
+# 2026-12-11 prod 合理的最大單筆是國科會補助國家同步輻射研究中心約 19.7 億（LK-282）
+MAX_ROW_AMOUNT = 5_000_000_000
+
+
+def suspicious(rows: list[RawRow]) -> str:
+    """這份清冊看起來讀錯了：回傳原因（給後台看）；正常回空字串。"""
+    big = [r for r in rows if r.amount > MAX_ROW_AMOUNT]
+    if big:
+        r = max(big, key=lambda x: x.amount)
+        return f"{len(big)} 筆單筆金額超過 {MAX_ROW_AMOUNT:,} 元（最大：{r.name} {r.amount:,}），整份先不入帳，請人工檢查"
+    return ""
+
+
 def summarize(direction_: str, rows: list[RawRow], threshold: int = donors.DEFAULT_INDIVIDUAL_THRESHOLD) -> dict:
     """一份清冊＝一個組織一個年度。政府機關不算捐款人、被遮名的當匿名，兩者都只記筆數與金額。
     接受清冊：企業、團體全留；個人同一份累計達門檻才留姓名，其餘只留人數與金額（同衛福部清冊的規則）。
     支付清冊：受捐者只留團體與企業（之後對組織用）；個人受助者（喪葬補助、獎學金）一律不留姓名。"""
+    if (bad := suspicious(rows)):
+        # 讀錯的清冊整份不入帳：只記筆數與原因，金額不加總（天價會上捐款人排行，LK-282）
+        return {"summary": {"total_rows": len(rows), "total_amount": 0, "small_individual_count": 0,
+                            "small_individual_amount": 0, "anonymous_rows": 0, "anonymous_amount": 0,
+                            "government_rows": 0, "government_amount": 0, "threshold": threshold},
+                "rows": [], "review_note": bad}
     kept: list[dict] = []
     individuals: dict[str, list[dict]] = defaultdict(list)
     summary = {"total_rows": 0, "total_amount": 0, "small_individual_count": 0, "small_individual_amount": 0,

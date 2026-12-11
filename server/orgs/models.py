@@ -390,6 +390,10 @@ class AnnualDonorList(models.Model):
     unmatched = models.JSONField(
         "對不上組織的受捐者", default=list, blank=True, help_text="支付清冊上名稱對不上站上組織的團體／企業（只在後台看）。"
     )
+    review_note = models.CharField(
+        "需要人工檢查", max_length=300, blank=True,
+        help_text="解析結果不合理（例：單筆金額超過上限）時整份不入帳，這裡寫原因（LK-282）。",
+    )
     source_name = models.CharField("來源名稱", max_length=100, blank=True)
     updated_at = models.DateTimeField("更新時間", auto_now=True)
 

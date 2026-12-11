@@ -564,14 +564,27 @@ class AnnualListDonationInline(admin.TabularInline):
         return False
 
 
+class ReviewNoteFilter(admin.SimpleListFilter):
+    """解析結果不合理、整份沒入帳的清冊（LK-282）。"""
+
+    title = "需要人工檢查"
+    parameter_name = "review"
+
+    def lookups(self, request, model_admin):
+        return [("yes", "是")]
+
+    def queryset(self, request, queryset):
+        return queryset.exclude(review_note="") if self.value() == "yes" else queryset
+
+
 @admin.register(AnnualDonorList)
 class AnnualDonorListAdmin(admin.ModelAdmin):
     """財團法人年度捐贈名單清冊（LK-48）：收到哪些檔、解析出幾筆。內容由爬蟲寫，這裡只看；
     要讓某位捐款人不出現，到「捐款人」勾隱藏。"""
 
     list_display = ("organization", "year", "direction", "title", "file_format", "scanned", "total_rows", "kept_rows",
-                    "unmatched_count", "updated_at")
-    list_filter = ("direction", "scanned", "file_format", "year")
+                    "unmatched_count", "review_note", "updated_at")
+    list_filter = ("direction", "scanned", "file_format", "year", ReviewNoteFilter)
     search_fields = ("organization__name", "organization__ubn", "title", "url")
     autocomplete_fields = ("organization",)
     readonly_fields = [f.name for f in AnnualDonorList._meta.fields if f.name != "id"]
