@@ -199,6 +199,37 @@ class DiscoverAndFetchTests(unittest.TestCase):
         self.assertEqual(fin[0].data["document_url"], SITE + "files/113fin.pdf")
         self.assertEqual(fin[0].external_id, "113")
 
+    def test_fetch_shared_site_judge(self):
+        """共用官網（LK-283）：兄弟組織的報告不收；看不出來的照收、帶 shared_site、不讀數字；自己的照舊讀。"""
+        calls = []
+
+        def extractor(pdf, year, title):
+            calls.append(year)
+            return {"year": year, "total_revenue": 1, "method": "ai"}
+
+        def judge(ubn, d):
+            if d.url.endswith("113fin.pdf"):
+                return orgsite.DOC_OTHER, ""
+            if d.url.endswith("112fin.pdf"):
+                return orgsite.DOC_UNCLEAR, "乙協會（22222222）"
+            return orgsite.DOC_OWN, ""
+
+        items = list(orgsite.fetch(self.client(), targets=[("12345678", SITE)], since_roc=111,
+                                   extractor=extractor, judge=judge))
+        urls = {i.data.get("url"): i for i in items if i.kind == "document"}
+        self.assertNotIn(SITE + "files/113fin.pdf", urls)
+        self.assertEqual(urls[SITE + "files/112fin.pdf"].data["shared_site"], "乙協會（22222222）")
+        self.assertTrue(all("shared_site" not in i.data for u, i in urls.items() if not u.endswith("112fin.pdf")))
+        self.assertNotIn(113, calls)
+        self.assertNotIn(112, calls)
+        self.assertFalse([i for i in items if i.kind == "financial" and i.data["year"] in (112, 113)])
+
+    def test_fetch_shared_site_skipped_count_excludes_others(self):
+        skipped = [0]
+        list(orgsite.fetch(self.client(), targets=[("12345678", SITE)], since_roc=111, skipped_docs=skipped,
+                           judge=lambda ubn, d: (orgsite.DOC_OTHER if d.year == 113 else orgsite.DOC_OWN, "")))
+        self.assertEqual(skipped, [2])  # 112、111（雲端檔）；113 年的都是兄弟組織的
+
     def test_limit_counts_organizations(self):
         items = list(orgsite.fetch(self.client(), limit=0, targets=[("12345678", SITE)]))
         self.assertEqual(items, [])
