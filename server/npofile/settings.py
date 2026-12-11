@@ -59,6 +59,12 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+# LK-292：換網域的過渡期，舊網域也收（Cloudflare 轉址生效前，舊網址的請求才不會被擋成 400）；
+# 站內來源判斷（analytics.tracking.own_hosts）讀 ALLOWED_HOSTS，從舊網域轉過來的也算站內。
+OLD_DOMAIN = os.environ.get("OLD_DOMAIN", "").strip().lower()
+if OLD_DOMAIN:
+    ALLOWED_HOSTS.append(OLD_DOMAIN)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{OLD_DOMAIN}")
 
 INSTALLED_APPS = [
     "django.contrib.admin",

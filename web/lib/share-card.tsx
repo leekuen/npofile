@@ -41,7 +41,7 @@ export interface ShareCard {
   name: string;
   /** 最多兩組；value 是 null 的整組不畫 */
   stats: { label: string; value: string | null }[];
-  /** 不含 https:// 的網址，例 npofile.leekuen.com/donors/12 */
+  /** 不含 https:// 的網址，例 npofile.com/donors/12 */
   url: string;
   footer: string;
 }

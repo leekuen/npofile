@@ -122,7 +122,7 @@ MOENV = OpenList("moenv", "環境部 核准成立之環境保護財團法人名�
 
 WIKIDATA_ENDPOINT = "https://query.wikidata.org/sparql"
 # Wikidata 規定自動程式的 User-Agent 要附聯絡方式，不然回 403：附本站網址
-WIKIDATA_UA = "NPOFile-crawler/0.1 (public-data transparency project; +https://npofile.leekuen.com)"
+WIKIDATA_UA = "NPOFile-crawler/0.1 (public-data transparency project; +https://npofile.com)"
 WIKIDATA_PAGE = "https://www.wikidata.org/"
 # 國家是臺灣（Q865）、有官方網站的項目；中文標籤（繁中優先）、統一編號（P7729，少數有填）
 WIKIDATA_QUERY = """

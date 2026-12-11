@@ -14,7 +14,7 @@ import {
   unlockEvent,
 } from "./action-tracking.ts";
 
-const site = (path: string) => new URL(path, "https://npofile.leekuen.com");
+const site = (path: string) => new URL(path, "https://npofile.com");
 
 test("組織統編與分頁", () => {
   assert.equal(orgUbn("/orgs/12345678"), "12345678");

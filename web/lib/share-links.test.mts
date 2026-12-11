@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { SHARE_CHANNELS, sharePageUrl, shareHref } from "./share-links.ts";
 
-const URL_ = "https://npofile.leekuen.com/orgs/72818419";
+const URL_ = "https://npofile.com/orgs/72818419";
 
 test("each channel carries the page url", () => {
   for (const c of SHARE_CHANNELS) {

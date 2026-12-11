@@ -63,7 +63,7 @@ def nullable_ref(name: str, desc: str) -> dict:
     return {"description": desc, "oneOf": [ref(name), {"type": "null"}]}
 
 
-URL = "https://npofile.leekuen.com"
+URL = "https://npofile.com"
 STATUS = ("active", "cancelled", "revoked", "closed")
 KINDS = ("company", "group")
 
