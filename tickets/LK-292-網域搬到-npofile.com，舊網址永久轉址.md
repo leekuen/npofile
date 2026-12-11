@@ -72,3 +72,10 @@ updated: 2026-12-11
 ## 開發備註（/dev 填寫）
 
 - 2026-12-11 計畫：先讓新網址能開（通道、Access、OAuth）→ 程式上線（DOMAIN 換新、OLD_DOMAIN 過渡）→ 最後才開舊網址轉址，全程不斷線。
+- 2026-12-11 f7e0df69：settings 的 OLD_DOMAIN 手動驗過（有設時新舊都收、舊網域來源算站內；沒設時與原本相同）；前台 174 測試、tsc、lint、build 通過。
+- 外部設定已驗：`npofile.leekuen.com/admin/login/` 與 `npofile.com/admin/` 都 302 到 `*.cloudflareaccess.com`；新網址首頁 200。
+
+⚠️ 走查未完成
+· 沒走的是：W1 W2 W3 W4 W5 W6（全部要在正式機換成新網域、轉址開好後才走得到）
+· 為什麼：本機沒有 npofile.com 的 Cloudflare 通道、Access 與 Google 登入來源，本機走不出這幾段路
+· 誰該補走：合流上 prod、`.env` 換網域、轉址開好後由 agent 在正式站走；W1 Google 登入留言由案主實機各試一次
