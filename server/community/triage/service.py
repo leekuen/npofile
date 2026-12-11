@@ -1,8 +1,11 @@
 """AI 初判的佇列與執行（LK-277）。
 
 什麼時候排：
-- 設了 ANTHROPIC_API_KEY：回報或提交「建立當下」自動排一筆（只收上線之後新進的，既有的不回頭跑，〈條件確認〉第 2 列）。
-- 只有 CLAUDE_CODE_OAUTH_TOKEN（訂閱權杖）：不自動排，管理員在單筆頁按「請 Claude 初判」才排（〈條件確認〉第 1 列）。
+- 回報或提交「建立當下」（backend 容器）建一筆排隊中的初判（requested=False）；只收上線之後新進的，既有的不會有這一筆，
+  排程也不回頭撈（〈條件確認〉第 2 列）。
+- 管理員按「請 Claude 初判」：同一筆改成 requested=True、排回佇列（也當重新初判）。
+- 跑不跑由排程容器決定（Claude 金鑰只在那裡，backend 看不到，見 compose.yaml 的 x-ai-env）：
+  設了 ANTHROPIC_API_KEY 就連自動建的一起跑；只有 CLAUDE_CODE_OAUTH_TOKEN（訂閱權杖）只跑管理員按過的（〈條件確認〉第 1 列）。
 - 「希望下架」「圖片有誤」、沒對到組織的回報不初判。組織提交要等每分鐘的讀取讀完才會被撈到。
 
 排程 triage_submissions 每 5 分鐘撈一筆：先標「初判中」再做（兩輪不會搶到同一筆），每天最多 TRIAGE_MAX_PER_DAY 筆
@@ -40,11 +43,12 @@ STUCK_GRACE = timedelta(minutes=5)
 # ── 排進佇列 ──────────────────────────────────────────────
 
 def auto_enabled() -> bool:
-    """送出後自動排：只有設了 API 金鑰時（訂閱權杖不自動跑）。"""
+    """送出後自動跑：只有設了 API 金鑰時（訂閱權杖不自動跑）。只在排程容器判斷才準。"""
     return bool(settings.ANTHROPIC_API_KEY)
 
 
 def can_run() -> bool:
+    """排程容器有沒有 Claude 金鑰。"""
     return ai.has_credentials()
 
 
@@ -57,31 +61,35 @@ def eligible(target) -> tuple[bool, str]:
     return True, ""
 
 
-def enqueue(target) -> tuple[SubmissionTriage | None, str]:
-    """排進佇列（也當「重新初判」）。回傳（初判, 不能排的原因）。"""
+def enqueue(target, requested: bool = True) -> tuple[SubmissionTriage | None, str]:
+    """排進佇列（也當「重新初判」）；requested＝管理員按的。回傳（初判, 不能排的原因）。"""
     ok, why = eligible(target)
     if not ok:
         return None, why
     key = {"report": target} if isinstance(target, DataReport) else {"submission": target}
     with transaction.atomic():
-        triage, _ = SubmissionTriage.objects.select_for_update().get_or_create(**key)
+        triage, created = SubmissionTriage.objects.select_for_update().get_or_create(
+            **key, defaults={"requested": requested})
+        if not created and not requested:
+            return triage, ""  # 自動建立只做第一次
         if triage.status == SubmissionTriage.Status.RUNNING:
             return triage, "正在初判中，等它跑完"
         if triage.status == SubmissionTriage.Status.APPLIED:
             return triage, "已經照建議套用過，不再初判"
         triage.status = SubmissionTriage.Status.QUEUED
+        triage.requested = triage.requested or requested
         triage.attempts = 0
         triage.error = ""
-        triage.save(update_fields=["status", "attempts", "error"])
+        triage.save(update_fields=["status", "requested", "attempts", "error"])
     return triage, ""
 
 
 def on_created(sender, instance, created, **kwargs):
-    """回報、提交建立當下：設了 API 金鑰才自動排。出錯不能讓前台送出失敗。"""
-    if not created or not auto_enabled():
+    """回報、提交建立當下建一筆排隊中的初判（跑不跑由排程容器看金鑰決定）。出錯不能讓前台送出失敗。"""
+    if not created:
         return
     try:
-        enqueue(instance)
+        enqueue(instance, requested=False)
     except Exception:  # pragma: no cover
         log.exception("triage: enqueue failed for %s #%s", sender.__name__, instance.pk)
 
@@ -123,7 +131,10 @@ def recover_stuck(now: datetime | None = None) -> int:
 
 
 def ready_q() -> Q:
-    return Q(report__isnull=False) | Q(submission__status__in=SUBMISSION_DONE)
+    q = Q(report__isnull=False) | Q(submission__status__in=SUBMISSION_DONE)
+    if not auto_enabled():  # 只有訂閱權杖：只跑管理員按過的
+        q &= Q(requested=True)
+    return q
 
 
 def claim(now: datetime | None = None) -> SubmissionTriage | None:

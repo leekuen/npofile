@@ -167,7 +167,8 @@ updated: 2026-12-11
   `service.py`（排隊、每天上限、卡住回收、執行）、`fetch.py`（伺服器讀檔＋身分檢查）、`claude.py`（固定 schema、提示詞、`claude -p` 參數）、
   `validate.py`（五種動作的伺服器驗證）、`apply.py`（照建議套用）、`admin_panel.py`（後台區塊）。排程 `triage_submissions` 每 5 分鐘（`docker/crontab`、`deploy/crontab`）。
   新設定 `TRIAGE_MODEL`、`TRIAGE_TIMEOUT`、`TRIAGE_MAX_PER_DAY`、`TRIAGE_MAX_FILES`（`.env.example` 有寫）。
-- 「只初判上線後新進的」：設了 `ANTHROPIC_API_KEY` 時，回報／提交「建立當下」由 post_save 排一筆；排程只撈「排隊中」的，所以既有 37 筆永遠不會被補跑。只有訂閱權杖時不自動排，管理員按「請 Claude 初判」才排。
+- 「只初判上線後新進的」：回報／提交「建立當下」由 post_save 建一筆排隊中的初判（`requested=False`）；排程只撈有這一筆的，所以上線前的 37 筆永遠不會被補跑。
+- **金鑰只在排程容器**（compose.yaml 的 x-ai-env，LK-155）：後台與前台 API 跑在 backend 容器、看不到金鑰，所以「要不要自動跑」改由排程容器判斷——設了 `ANTHROPIC_API_KEY` 就連送出時自動建的一起跑；只有訂閱權杖時只跑管理員按過「請 Claude 初判」的（`requested=True`）。後台按鈕不看金鑰，排程容器沒金鑰時就一直排隊。（第一版用後台的金鑰判斷，上線後會變成永遠不自動排、按鈕永遠不能按，advisor 複查時發現改掉。）
 - `--allowedTools` 不用萬用字元：每個檔各列一條 `Read(./files/NN.pdf)`（逗號串起來），本機實跑確認 Claude 讀得到清單裡的 PDF。
 - **身分檢查遇到掃描檔**（票上沒寫到的決定）：有文字層 → 伺服器找統編或完全相同的登記名稱（台／臺、空白不計）；沒有文字層 → 只有「從登記官網連出去」而且 Claude 讀到的統編或全名吻合時才給一鍵套用，其他只列建議。檔裡只寫了別的統編 → 不掛。
 - 回報貼的網頁不在登記官網時，伺服器也從那頁往下找報告給 Claude 判斷，但「掛報告文件」因來源鏈不是登記官網或送件網址，一律只列建議（〈條件確認〉第 8 列）。
@@ -193,5 +194,5 @@ updated: 2026-12-11
 · 為什麼：要看正式站隔天的夜間財報與週日 AI 排程紀錄；本機沒有排程容器。程式上 prod 只有訂閱權杖時不會自動跑，排程同時只跑一筆、每天最多 20 筆
 · 誰該補走：主 session 上線隔天看排程紀錄
 - 驗收標準「台權會 111 年只掛文件不填數字」這次**沒有重現**：111 年那份在 Google 雲端硬碟、超過 20 MB，伺服器照單檔上限沒下載（標「讀不到」退人工）。回測驗到的是 114 年財報同樣「只掛文件不填數字」（報表沒印收入合計，收支那條驗不了）。
-- 上線前的修正（advisor 複查）：①初判按鈕原本跟「儲存」在同一張表單、排在前面，處理備註按 Enter 會誤觸套用 → 改屬頁尾另一張表單（`templates/admin/community/triage_change_form.html`）；②排程每 5 分鐘起一次、單筆最久 15 分鐘，可能同時跑 3 個 Claude → 有一筆「初判中」就不再開新的。各補一個測試（共 28 項）。
+- 上線前的修正（advisor 複查）：①初判按鈕原本跟「儲存」在同一張表單、排在前面，處理備註按 Enter 會誤觸套用 → 改屬頁尾另一張表單（`templates/admin/community/triage_change_form.html`）；②排程每 5 分鐘起一次、單筆最久 15 分鐘，可能同時跑 3 個 Claude → 有一筆「初判中」就不再開新的。各補一個測試；加上金鑰判斷移到排程容器的 4 個測試，共 30 項。
 - 正式站的 Claude 指令裝在 backend 映像（`server/Dockerfile`），排程容器用同一個映像，`triage_submissions` 叫得到 `claude`。

@@ -196,16 +196,32 @@ class QueueTests(Base):
         return DataReport.objects.create(organization=self.org if org else None, kind=kind, message="少了 111 年財報")
 
     @override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="tok")
-    def test_token_only_does_not_auto_queue(self):
+    def test_token_only_runs_only_admin_requested(self):
         r = self.report()
-        self.assertFalse(SubmissionTriage.objects.filter(report=r).exists())
+        t = SubmissionTriage.objects.get(report=r)  # 送出當下建一筆排隊中的（backend 看不到金鑰）
+        self.assertFalse(t.requested)
+        self.assertIsNone(service.claim())  # 只有訂閱權杖：沒按過的不跑
+        service.enqueue(r)  # 管理員按「請 Claude 初判」
+        self.assertEqual(service.claim().pk, t.pk)
 
     @override_settings(ANTHROPIC_API_KEY="key")
-    def test_api_key_auto_queues_new_reports_except_remove_and_image(self):
+    def test_api_key_runs_auto_created(self):
+        r = self.report()
+        self.assertIsNotNone(service.claim())
+        self.assertEqual(SubmissionTriage.objects.get(report=r).status, SubmissionTriage.Status.RUNNING)
+
+    def test_auto_created_except_remove_image_and_orgless(self):
         self.assertTrue(SubmissionTriage.objects.filter(report=self.report()).exists())
         self.assertFalse(SubmissionTriage.objects.filter(report=self.report(DataReport.Kind.REMOVE)).exists())
         self.assertFalse(SubmissionTriage.objects.filter(report=self.report(DataReport.Kind.IMAGE)).exists())
         self.assertFalse(SubmissionTriage.objects.filter(report=self.report(org=False)).exists())
+
+    def test_existing_reports_never_queued(self):
+        """上線前就在的回報沒有初判那一筆，排程也不會去建（〈條件確認〉第 2 列）。"""
+        r = self.report()
+        SubmissionTriage.objects.filter(report=r).delete()
+        with override_settings(ANTHROPIC_API_KEY="key"):
+            self.assertIsNone(service.claim())
 
     @override_settings(TRIAGE_MAX_PER_DAY=2)
     def test_daily_cap(self):

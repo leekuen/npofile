@@ -203,9 +203,6 @@ class TriageAdminMixin:
         obj, bad = self._triage_target(request, pk)
         if bad:
             return bad
-        if not triage_service.can_run():
-            self.message_user(request, "這台主機沒有設 Claude 金鑰，不能初判", messages.ERROR)
-            return self._back(obj)
         _, why = triage_service.enqueue(obj)
         if why:
             self.message_user(request, why, messages.WARNING)

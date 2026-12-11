@@ -376,6 +376,9 @@ class SubmissionTriage(models.Model):
         verbose_name="組織提供的資料",
     )
     status = models.CharField("狀態", max_length=10, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    # 管理員按過「請 Claude 初判」（LK-277）：送出當下自動建的是 False。排程容器只有訂閱權杖時只跑 True 的，
+    # 設了 API 金鑰才連自動建的一起跑（金鑰只在排程容器，後台與前台 API 所在的 backend 看不到，見 compose.yaml）
+    requested = models.BooleanField("管理員按過初判", default=False)
     verdict = models.CharField("結論", max_length=10, choices=Verdict.choices, blank=True, default="", db_index=True)
     reason = models.TextField("理由", blank=True)
     files = models.JSONField("讀到的檔", default=list, blank=True)

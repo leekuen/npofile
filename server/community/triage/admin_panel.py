@@ -42,13 +42,13 @@ def _buttons(t: SubmissionTriage | None, run_url: str, apply_url: str) -> str:
         out.append(format_html(
             '<button type="submit" form="triage-form" class="default" formaction="{}" name="_triage_apply" value="1" '
             'style="margin-right:8px">照建議套用勾選的項目</button>', apply_url))
-    runnable = t is None or t.status in (SubmissionTriage.Status.DONE, SubmissionTriage.Status.FAILED)
+    # 送出時自動建、管理員還沒按過的排隊中也給按：只有訂閱權杖時，排程只跑按過的
+    runnable = t is None or t.status in (SubmissionTriage.Status.DONE, SubmissionTriage.Status.FAILED) or (
+        t.status == SubmissionTriage.Status.QUEUED and not t.requested)
     label = "請 Claude 初判" if t is None or not t.started_at else "重新初判"
-    if runnable and service.can_run():
-        out.append(format_html('<button type="submit" form="triage-form" class="button" formaction="{}" name="_triage_run" value="1">{}</button>',
-                               run_url, label))
-    elif runnable:
-        out.append(format_html('<span style="{}">這台主機沒有設 Claude 金鑰，不能初判</span>', MUTED))
+    if runnable:
+        out.append(format_html('<button type="submit" form="triage-form" class="button" formaction="{}" '
+                               'name="_triage_run" value="1">{}</button>', run_url, label))
     return mark_safe("".join(out))
 
 
@@ -64,6 +64,10 @@ def render(target, run_url: str, apply_url: str) -> str:
     if t.status == SubmissionTriage.Status.QUEUED:
         wait = ("（組織送的網址讀完後才會開始）" if t.submission_id
                 and t.submission.status not in service.SUBMISSION_DONE else "")
+        if not t.requested:  # 送出時自動建的：有 API 金鑰才會自動跑（後台看不到金鑰，照兩種情況講）
+            return format_html('<div style="{}"><p>還沒有初判{}。正式站設了 API 金鑰時會自動排程初判；'
+                               '只有訂閱權杖時要按下面的按鈕才會跑。</p>{}{}</div>',
+                               BOX, wait, _buttons(t, run_url, apply_url), count)
         return format_html('<div style="{}"><p>排隊中{}：排程每 5 分鐘處理一筆，今天額度用完會排到明天。</p>{}</div>',
                            BOX, wait, count)
     if t.status == SubmissionTriage.Status.RUNNING:
