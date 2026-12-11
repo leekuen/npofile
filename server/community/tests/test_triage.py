@@ -210,6 +210,23 @@ class QueueTests(Base):
         self.assertIsNotNone(service.claim())
         self.assertEqual(SubmissionTriage.objects.get(report=r).status, SubmissionTriage.Status.RUNNING)
 
+    def test_token_period_rows_not_backfilled_when_key_added(self):
+        """只有訂閱權杖時進來的回報，之後設了 API 金鑰也不會被補跑。"""
+        r = self.report()
+        with override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="tok"):
+            self.assertIsNone(service.run_next())  # 排程這輪把自動建的收掉
+        self.assertFalse(SubmissionTriage.objects.filter(report=r).exists())
+        with override_settings(ANTHROPIC_API_KEY="key"):
+            self.assertIsNone(service.claim())
+
+    @override_settings(ANTHROPIC_API_KEY="key")
+    def test_handled_report_not_auto_run(self):
+        r = self.report()
+        DataReport.objects.filter(pk=r.pk).update(handled=True)
+        self.assertIsNone(service.claim())
+        service.enqueue(r)  # 管理員按過就照跑
+        self.assertIsNotNone(service.claim())
+
     def test_auto_created_except_remove_image_and_orgless(self):
         self.assertTrue(SubmissionTriage.objects.filter(report=self.report()).exists())
         self.assertFalse(SubmissionTriage.objects.filter(report=self.report(DataReport.Kind.REMOVE)).exists())

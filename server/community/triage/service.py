@@ -131,7 +131,9 @@ def recover_stuck(now: datetime | None = None) -> int:
 
 
 def ready_q() -> Q:
-    q = Q(report__isnull=False) | Q(submission__status__in=SUBMISSION_DONE)
+    # 管理員已勾「處理完了」的回報不自動初判（按過按鈕的照跑）
+    report_q = Q(report__isnull=False) & (Q(report__handled=False) | Q(requested=True))
+    q = report_q | Q(submission__status__in=SUBMISSION_DONE)
     if not auto_enabled():  # 只有訂閱權杖：只跑管理員按過的
         q &= Q(requested=True)
     return q
@@ -166,6 +168,9 @@ def _fail(t: SubmissionTriage, message: str, retry: bool) -> None:
 def run_next(runner=None, client_factory=None) -> SubmissionTriage | None:
     """排程每輪呼叫一次：回收卡住的、撈一筆、跑完。"""
     recover_stuck()
+    if not auto_enabled():
+        # 只有訂閱權杖：自動建的初判當場收掉，之後設了 API 金鑰也不會回頭補跑（〈條件確認〉第 2 列）
+        SubmissionTriage.objects.filter(status=SubmissionTriage.Status.QUEUED, requested=False).delete()
     if not can_run():
         return None
     # 上一輪還在跑（單筆最久 TRIAGE_TIMEOUT 秒，排程每 5 分鐘起一次）：這輪不再開，同時只跑一個 Claude
