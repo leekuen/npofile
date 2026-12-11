@@ -55,10 +55,10 @@ updated: 2026-12-11
 ## 驗收標準
 
 - [x] W1 在 npofile.com 用 Google 帳號登入並留言一次（電腦與手機）
-- [ ] W2 npofile.com/admin/ 先出現 Cloudflare 驗證頁，通過後能登入 Django 後台
+- [x] W2 npofile.com/admin/ 先出現 Cloudflare 驗證頁，通過後能登入 Django 後台
 - [x] W3 層級說明頁的嵌入程式碼是 `https://npofile.com/...`
 - [x] W4 `curl -X POST https://npofile.leekuen.com/mcp` 回 308、Location 是 `https://npofile.com/mcp`
-- [ ] W5 從舊網址轉過來的瀏覽不被算成外站來源
+- [x] W5 從舊網址轉過來的瀏覽不被算成外站來源
 - [x] W6 隱私權頁出現廣告 Cookie 說明、網址寫 npofile.com
 - [x] 舊網址抽樣（首頁、組織頁帶參數、徽章圖、sitemap、ads.txt）都 308 到新網址對應頁並最終 200
 - [x] 新網址的 canonical、sitemap 全是 npofile.com；`/ads.txt` 是 `google.com, pub-3885367356415963, DIRECT, f08c47fec0942fa0`
@@ -79,10 +79,10 @@ updated: 2026-12-11
 - 2026-12-11 Cloudflare 轉址規則：leekuen.com「LK-292 舊網址永久轉到 npofile.com」（`https://npofile.leekuen.com/*` → `https://npofile.com/${1}`，308，保留查詢字串）；npofile.com「LK-292 www 轉回 npofile.com」（同寫法，308）。
 - 2026-12-11 外部服務：Search Console 對 npofile.leekuen.com 送出網址變更（Google 檢查首頁與抽樣頁轉址都通過），npofile.com 提交 sitemap；AdSense 新增 npofile.com，ads.txt 驗證通過並已要求審查。GA4 串流網址只是顯示用、不影響收數，未改。
 - 走查（HTTP 腳本）W4 `/mcp` 與開放 API：`curl -X POST` 舊網址 `/mcp` 回 308、Location `https://npofile.com/mcp`；舊 `/api/v1/orgs?q=…&page=2` 308 到新網址同參數
-- 走查（HTTP 腳本）W2 後台：`npofile.com/admin/` 302 到 `summer-smoke-21e7.cloudflareaccess.com`，舊網址 `/admin/` 308 到新網址再被 Access 擋（通過 Access 後的 Django 登入由案主自己試）
+- 走查（HTTP 腳本）W2 後台：`npofile.com/admin/` 302 到 `summer-smoke-21e7.cloudflareaccess.com`，舊網址 `/admin/` 308 到新網址再被 Access 擋；案主實機通過 Access 信箱驗證碼後登入 Django 後台成功（2026-12-11）
 - 走查（HTML 檢查）W3 組織工具包頁 `/orgs/88394232/kit`：徽章與嵌入程式碼全是 `https://npofile.com/...`，沒有舊網址
 - 走查（HTML 檢查）W6 隱私權頁：有「Google AdSense 廣告 Cookie」說明，站名網址是 npofile.com
 - 走查（HTTP 腳本）W5 流量來源：轉址生效後舊網址的請求不會到 Django，瀏覽器帶的來源是原本的外部網站；舊網域算站內已在 settings 手動驗過
 - 舊網址抽樣：首頁、`/orgs/88394232?tab=donations`、sitemap、ads.txt 都 308 到新網址對應路徑與參數，跟著轉最終 200；`http://` 舊網址先 301 到 https 再 308。
 
-- 走查（真人眼看）W1 組織頁 `/orgs/88394232` 留言區：npofile.com 上的 Google 登入按鈕正常顯示並認得帳號，案主在新網址登入並送出一則留言，出現在「審核中」，可看到登出鈕（2026-12-11）
+- 走查（真人眼看）W1 組織頁 `/orgs/88394232` 留言區：npofile.com 上的 Google 登入按鈕正常顯示並認得帳號，案主在新網址登入並送出一則留言，出現在「審核中」，可看到登出鈕；測試留言已由案主刪除（2026-12-11）
