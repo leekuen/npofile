@@ -1344,6 +1344,7 @@ def _apply_annual_donor_list(rec: CrawlRecord, org: Organization, source_name: s
             "year": d["year"], "direction": direction, "title": (d.get("title") or "")[:200],
             "found_on": (d.get("found_on") or "")[:1000], "file_format": (d.get("format") or "")[:10],
             "scanned": bool(d.get("scanned")), "source_name": source_name,
+            "review_note": (d.get("review_note") or "")[:300],
             **{k: summary.get(k, 0) for k in (
                 "total_rows", "total_amount", "small_individual_count", "small_individual_amount",
                 "anonymous_rows", "anonymous_amount", "government_rows", "government_amount", "threshold",

@@ -66,6 +66,20 @@ def rows(*lines, gap=40):
 class ExpenseTests(unittest.TestCase):
     """LK-74 支出合計：2026-11-30 抽樣 24 份自律聯盟財報實際辨識出的寫法。"""
 
+    def test_received_gifts_and_company_format_totals(self):
+        """LK-280：財團法人寫「受贈收入」、公司格式寫「收益合計／費損合計」（建弘、海棠等自律聯盟掃描財報）。"""
+        toks = rows(("業務收入", "9,000,000"), ("受赠收入", "6,000,000"), ("收益合計", "10,000,000"),
+                    ("费损合計", "8,000,000"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5),
+                         {"donation": 6_000_000, "income_total": 10_000_000, "expense_total": 8_000_000})
+
+    def test_bare_donation_word_under_income(self):
+        toks = rows(("捐贈", "3,000,000"), ("利息收入", "10,000"), ("收入合計", "3,010,000"))
+        self.assertEqual(twnpos.pick_values(toks, row_tol=5)["donation"], 3_000_000)
+        # 「捐贈支出」「捐贈收入以外」這種不算
+        self.assertIsNone(twnpos.pick_values(rows(("捐贈支出", "3,000,000"), ("收入合計", "9,000,000")), row_tol=5))
+
+
     def test_ocr_expense_with_spaced_digits(self):
         # 41230651 114 年度：辨識在千分位後面多空白
         toks = rows(("捐款收入", "24, 657, 671", "66. 01"), ("收入合计", "37, 353, 328", "100. 00"),
