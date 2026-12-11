@@ -1,9 +1,9 @@
 ---
 id: LK-277
 title: 資料回報與組織提交的 AI 初判
-status: 待開發        # 待開發 | 開發中 | 完成 | 作廢
+status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
 roles: [管理員]
-owner:
+owner: Claude
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-10

@@ -17,7 +17,11 @@ from .models import (
     OrgApplication,
     OrgClaim,
     OrgSubmission,
+    SubmissionTriage,
 )
+from .triage import admin_panel
+from .triage import apply as triage_apply
+from .triage import service as triage_service
 
 # 後台登入加失敗鎖定（LK-150）
 admin.site.login_form = LockingAdminAuthenticationForm
@@ -129,16 +133,144 @@ class DonorProfileAdmin(admin.ModelAdmin):
         self.message_user(request, f"已恢復 {n} 個帳號", messages.SUCCESS)
 
 
-@admin.register(DataReport)
-class DataReportAdmin(admin.ModelAdmin):
-    """前台的資料有誤回報（LK-61）：看完處理掉就勾「處理完了」。"""
+class TriageFilter(admin.SimpleListFilter):
+    """AI 初判（LK-277）：結論或狀態。"""
 
-    list_display = ("short_message", "kind", "organization", "contact", "created_at", "handled")
-    list_filter = ("handled", "kind")
+    title = "AI 初判"
+    parameter_name = "triage"
+
+    def lookups(self, request, model_admin):
+        return [("none", "沒有初判"), *[(f"s:{v}", l) for v, l in SubmissionTriage.Status.choices
+                                        if v != SubmissionTriage.Status.DONE],
+                *[(f"v:{v}", f"完成：{l}") for v, l in SubmissionTriage.Verdict.choices if v]]
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        if value == "none":
+            return queryset.filter(triage__isnull=True)
+        if value and value.startswith("s:"):
+            return queryset.filter(triage__status=value[2:])
+        if value and value.startswith("v:"):
+            return queryset.filter(triage__status=SubmissionTriage.Status.DONE, triage__verdict=value[2:])
+        return queryset
+
+
+class TriageAdminMixin:
+    """DataReport、OrgSubmission 後台共用的「AI 初判」（LK-277）：單筆頁的區塊、兩顆按鈕、列表欄與篩選、今天幾筆。
+
+    按鈕只給有這個 model 修改權限的管理員（admin_view 已擋非 staff）、只收 POST（後台修改表單帶的 CSRF）。
+    """
+
+    triage_url_name = ""
+
+    def get_urls(self):
+        from django.urls import path
+
+        opts = self.model._meta
+        name = f"{opts.app_label}_{opts.model_name}"
+        return [
+            path("<int:pk>/triage/run/", self.admin_site.admin_view(self.triage_run_view), name=f"{name}_triage_run"),
+            path("<int:pk>/triage/apply/", self.admin_site.admin_view(self.triage_apply_view),
+                 name=f"{name}_triage_apply"),
+            *super().get_urls(),
+        ]
+
+    def _triage_urls(self, obj):
+        opts = self.model._meta
+        name = f"admin:{opts.app_label}_{opts.model_name}"
+        return reverse(f"{name}_triage_run", args=[obj.pk]), reverse(f"{name}_triage_apply", args=[obj.pk])
+
+    def _back(self, obj):
+        from django.http import HttpResponseRedirect
+
+        opts = self.model._meta
+        return HttpResponseRedirect(reverse(f"admin:{opts.app_label}_{opts.model_name}_change", args=[obj.pk]))
+
+    def _triage_target(self, request, pk):
+        from django.core.exceptions import PermissionDenied
+        from django.http import Http404, HttpResponseNotAllowed
+
+        if request.method != "POST":
+            return None, HttpResponseNotAllowed(["POST"])
+        obj = self.get_object(request, str(pk))
+        if obj is None:
+            raise Http404
+        if not self.has_change_permission(request, obj):
+            raise PermissionDenied
+        return obj, None
+
+    def triage_run_view(self, request, pk):
+        obj, bad = self._triage_target(request, pk)
+        if bad:
+            return bad
+        if not triage_service.can_run():
+            self.message_user(request, "這台主機沒有設 Claude 金鑰，不能初判", messages.ERROR)
+            return self._back(obj)
+        _, why = triage_service.enqueue(obj)
+        if why:
+            self.message_user(request, why, messages.WARNING)
+        else:
+            self.message_user(request, "已排進 AI 初判，排程每 5 分鐘處理一筆", messages.SUCCESS)
+        return self._back(obj)
+
+    def triage_apply_view(self, request, pk):
+        obj, bad = self._triage_target(request, pk)
+        if bad:
+            return bad
+        t = getattr(obj, "triage", None)
+        if t is None:
+            self.message_user(request, "這筆還沒有初判", messages.ERROR)
+            return self._back(obj)
+        chosen = {int(x) for x in request.POST.getlist("triage_action") if x.isdigit()}
+        if not chosen:
+            self.message_user(request, "沒有勾任何項目，沒有套用", messages.WARNING)
+            return self._back(obj)
+        try:
+            done, skipped = triage_apply.apply(t.pk, chosen, request.user)
+        except triage_apply.NotApplicable as exc:
+            self.message_user(request, str(exc), messages.WARNING)
+            return self._back(obj)
+        text = f"已套用 {len(done)} 項" + (f"，跳過 {len(skipped)} 項（站上現況已變，見下方）" if skipped else "")
+        self.message_user(request, text, messages.WARNING if skipped else messages.SUCCESS)
+        return self._back(obj)
+
+    @admin.display(description="AI 初判")
+    def triage_panel(self, obj):
+        if obj is None or not obj.pk:
+            return "－"
+        run_url, apply_url = self._triage_urls(obj)
+        return admin_panel.render(obj, run_url, apply_url)
+
+    @admin.display(description="AI 初判", ordering="triage__verdict")
+    def triage_verdict(self, obj):
+        t = getattr(obj, "triage", None)
+        if t is None:
+            return "－"
+        if t.status == SubmissionTriage.Status.DONE:
+            return ("⚠ " if t.injection_suspected else "") + t.get_verdict_display()
+        return t.get_status_display()
+
+    def changelist_view(self, request, extra_context=None):
+        from django.conf import settings
+
+        extra_context = {**(extra_context or {}),
+                         "subtitle": f"AI 初判：今天已初判 {triage_service.today_count()}／{settings.TRIAGE_MAX_PER_DAY} 筆"}
+        return super().changelist_view(request, extra_context)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("triage")
+
+
+@admin.register(DataReport)
+class DataReportAdmin(TriageAdminMixin, admin.ModelAdmin):
+    """前台的資料有誤回報（LK-61）：看完處理掉就勾「處理完了」。LK-277 起單筆頁有「AI 初判」。"""
+
+    list_display = ("short_message", "kind", "organization", "contact", "created_at", "triage_verdict", "handled")
+    list_filter = ("handled", "kind", TriageFilter)
     list_editable = ("handled",)
     search_fields = ("message", "contact", "organization__name", "organization__ubn", "page_url")
-    readonly_fields = ("organization", "page_url", "kind", "message", "contact", "created_at")
-    fields = (*readonly_fields, "handled", "handled_note")
+    readonly_fields = ("organization", "page_url", "kind", "message", "contact", "created_at", "triage_panel")
+    fields = (*readonly_fields[:-1], "handled", "handled_note", "triage_panel")
 
     def has_add_permission(self, request):
         return False
@@ -149,14 +281,14 @@ class DataReportAdmin(admin.ModelAdmin):
 
 
 @admin.register(OrgSubmission)
-class OrgSubmissionAdmin(admin.ModelAdmin):
+class OrgSubmissionAdmin(TriageAdminMixin, admin.ModelAdmin):
     """組織在工具包貼的報告網址（LK-106）。讀到的報告在「爬蟲資料（審核佇列）」來源「組織提供」核准；這裡只看送件與讀取結果。"""
 
-    list_display = ("organization", "kind", "year", "short_url", "status", "found", "created_at")
-    list_filter = ("status", "kind")
+    list_display = ("organization", "kind", "year", "short_url", "status", "found", "created_at", "triage_verdict")
+    list_filter = ("status", "kind", TriageFilter)
     search_fields = ("url", "note", "contact", "organization__name", "organization__ubn")
     readonly_fields = ("organization", "url", "kind", "year", "note", "contact", "created_at", "status", "read_at",
-                       "result", "found", "review_link")
+                       "result", "found", "review_link", "triage_panel")
     actions = ["read_again"]
 
     def has_add_permission(self, request):
@@ -539,3 +671,43 @@ class OrgApplicationAdmin(admin.ModelAdmin):
             self.message_user(request, format_html(
                 '統編 {} 已經在站上（<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>），沒有另外新建，'
                 "只把申請連過去；{}。", org.ubn, f"/orgs/{org.ubn}", org.name, claim_text), messages.WARNING)
+
+
+@admin.register(SubmissionTriage)
+class SubmissionTriageAdmin(admin.ModelAdmin):
+    """AI 初判一覽（LK-277）：只能看；請初判與套用在各筆回報、組織提供的資料的單筆頁按。"""
+
+    list_display = ("__str__", "organization_name", "status", "verdict", "injection_suspected", "started_at",
+                    "applied_at", "target_link")
+    list_filter = ("status", "verdict", "injection_suspected")
+    search_fields = ("report__organization__name", "submission__organization__name", "report__organization__ubn",
+                     "submission__organization__ubn")
+    list_select_related = ("report__organization", "submission__organization")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="組織")
+    def organization_name(self, obj):
+        return obj.organization.name if obj.organization else "－"
+
+    @admin.display(description="去處理")
+    def target_link(self, obj):
+        if obj.report_id:
+            return format_html('<a href="{}">回報 #{}</a>',
+                               reverse("admin:community_datareport_change", args=[obj.report_id]), obj.report_id)
+        return format_html('<a href="{}">提交 #{}</a>',
+                           reverse("admin:community_orgsubmission_change", args=[obj.submission_id]), obj.submission_id)
+
+    def changelist_view(self, request, extra_context=None):
+        from django.conf import settings
+
+        extra_context = {**(extra_context or {}),
+                         "subtitle": f"今天已初判 {triage_service.today_count()}／{settings.TRIAGE_MAX_PER_DAY} 筆"}
+        return super().changelist_view(request, extra_context)

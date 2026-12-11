@@ -271,5 +271,11 @@ PARTNER_GCIS = os.environ.get("PARTNER_GCIS", "1") == "1"
 # 新聞提到的捐贈（LK-116）：用 `claude -p`（上面的 ANTHROPIC_API_KEY）讀新聞標題與前言；每次最多讀幾則（0＝不限）
 NEWS_GIFTS_MODEL = os.environ.get("NEWS_GIFTS_MODEL", "claude-haiku-5-5")
 NEWS_GIFTS_MAX_PER_RUN = int(os.environ.get("NEWS_GIFTS_MAX_PER_RUN", "200"))
+# 資料回報與組織提交的 AI 初判（LK-277）：走 `claude -p`。設了 ANTHROPIC_API_KEY 才在送出後自動排，
+# 只有 CLAUDE_CODE_OAUTH_TOKEN 時只在管理員按「請 Claude 初判」時跑。每天最多幾筆（台北時間 0 點歸零）、每筆最多讀幾份檔
+TRIAGE_MODEL = os.environ.get("TRIAGE_MODEL", "claude-opus-5-5")
+TRIAGE_TIMEOUT = int(os.environ.get("TRIAGE_TIMEOUT", "900"))
+TRIAGE_MAX_PER_DAY = int(os.environ.get("TRIAGE_MAX_PER_DAY", "20"))
+TRIAGE_MAX_FILES = int(os.environ.get("TRIAGE_MAX_FILES", "8"))
 # 政治人物名冊（LK-227）：現任立委的屆別；改選後改這個（地方選舉自動抓中選會最近一次）
 POLITICIANS_LEGISLATOR_TERM = int(os.environ.get("POLITICIANS_LEGISLATOR_TERM", "11"))
