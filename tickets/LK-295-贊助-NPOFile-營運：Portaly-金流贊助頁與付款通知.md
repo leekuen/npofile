@@ -89,4 +89,6 @@ NPOFile 的伺服器、網域、資料爬取與人工維運都要花錢，目前
 - 贊助頁：單次 100、每月 100、自訂 300 各按一次，都導到 Portaly 測試結帳頁，金額與方案圖正確；本機資料庫有對應紀錄（mode=test、status=created）。自訂 30 時範圍字變紅、按鈕不能按。
 - 管理表單：沒贊助的 Email 送出回「如果這個 Email 有每月贊助，管理連結已寄出…」，沒寄信。
 - 付款通知：沒標頭回 400、錯簽章回 401（經前台 `/api` 轉址實測）。
+- 付款完成通知（2026-12-12 本機）：用 .env 的真通知密鑰照 Portaly v1 格式簽一則每月方案的 checkout.completed，經前台 /api 轉址送進本機 → 回 200，紀錄變 completed／active、存到 Email 與付款時間；同一則重送只記 1 筆。下次扣款日要等第一次續扣通知才有（Portaly 的完成通知不帶這欄）。Claude 不能在 Portaly 結帳頁代填測試卡，本機的通知網址 Portaly 也連不到，所以真的從 Portaly 打進來要上 prod 後測。
+- 方案圖（2026-12-12）：Portaly 結帳頁圖框高 215px、寬 302～631px，改成 3:1 寬版重新上傳；素材與畫圖腳本在 donorhelps/brand/portaly-plans/（舊正方形在 square/）。
 - 還沒驗（要上 prod 後用測試卡付款）：完成通知把紀錄改成「完成」、管理連結實際寄到信箱。付款通知是 Portaly 伺服器直接打進來，若測試付款完成但紀錄沒變「完成」，先查 Cloudflare 安全事件裡 `/api/sponsor/portaly/callback` 有沒有被機器人防護擋下，需要時加略過規則。
