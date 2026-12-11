@@ -1,0 +1,107 @@
+"""重讀被「自動略過：報告裡沒有讀到任何數字」的財報（LK-280）。
+
+LK-61 起，一個數字都沒讀到的財報整筆退回，連報告連結一起丟掉；LK-280 改成有報告檔就照常上架（只有連結）。
+這裡把之前被略過的補回來，順便用新規則再讀一次：
+
+1. 自律聯盟（twnpos）的報告：重新下載，用影像辨識新規則（單字接回科目名稱）讀。
+2. 還是讀不到、而且給了 extractor（Claude）：交給 Claude 讀。
+3. 都讀不到：只留報告連結。
+
+結果照原本的來源進資料流程（自動對帳、對不上的留審核佇列；可信度較低的不蓋過已有的數字），最後重算揭露層級。
+同一份報告只處理一次：之後已經有同一份的新紀錄（不是被略過的）就跳過。
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import defaultdict
+
+from django.conf import settings
+from npofile_crawler import orgsite, twnpos
+from npofile_crawler.http import PoliteClient
+from npofile_crawler.items import Item
+
+from .checks import NOTHING_READ
+from .ingest import run_source
+from .models import CrawlerSource, CrawlRecord
+
+log = logging.getLogger(__name__)
+
+SKIPPED_NOTE = f"自動略過：{NOTHING_READ}"
+HOW_LABELS = {"ocr": "新規則讀到", "ai": "Claude 讀到", "link": "只留連結"}
+
+
+def targets(ubns: list[str] | None = None) -> list[CrawlRecord]:
+    """被略過、有報告連結、之後沒有同一份新紀錄的財報；同一份只留最新的一筆。"""
+    qs = (CrawlRecord.objects.filter(kind=CrawlRecord.Kind.FINANCIAL, status=CrawlRecord.Status.REJECTED,
+                                     review_note=SKIPPED_NOTE)
+          .exclude(ubn="").select_related("source").order_by("-id"))
+    if ubns:
+        qs = qs.filter(ubn__in=ubns)
+    seen: set[tuple] = set()
+    out = []
+    for r in qs:
+        url = (r.payload or {}).get("document_url") or ""
+        key = (r.source_id, r.ubn, r.external_id, url)
+        if not url or key in seen:
+            continue
+        seen.add(key)
+        newer = (CrawlRecord.objects.filter(source_id=r.source_id, kind=CrawlRecord.Kind.FINANCIAL, ubn=r.ubn,
+                                            external_id=r.external_id, id__gt=r.id)
+                 .exclude(status=CrawlRecord.Status.REJECTED, review_note=SKIPPED_NOTE))
+        if not newer.exists():
+            out.append(r)
+    return out
+
+
+def _ocr_values(pdf: bytes) -> dict | None:
+    """自律聯盟報告用新規則讀；讀不到捐款收入回 None。欄位與 twnpos.fetch 一致。"""
+    v = twnpos.parse_report(pdf)
+    if v["donation"] is None:
+        return None
+    return {
+        "contributions": v["donation"], "total_revenue": v["income_total"], "total_expenses": v["expense_total"],
+        "method": {"文字": "text", "影像辨識": "ocr"}.get(v["method"], "text"),
+        "notes": "掃描檔用影像辨識讀出，可能有誤" if v["method"] == "影像辨識" else "",
+        "parser": twnpos.PARSER_VERSION,
+    }
+
+
+def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=None, client=None,
+           out=print) -> dict:
+    """回傳 {"total": 對象份數, "done": 處理份數, "ocr": 新規則讀出, "ai": Claude 讀出, "link": 只留連結, "runs": [...]}。"""
+    todo = targets(ubns)
+    items: dict[str, list[Item]] = defaultdict(list)
+    stats = {"total": len(todo), "done": 0, "ocr": 0, "ai": 0, "link": 0}
+    own = client is None
+    client = client or PoliteClient(min_interval=settings.CRAWLER_MIN_INTERVAL)
+    try:
+        for r in todo:
+            if limit is not None and stats["done"] >= limit:
+                break
+            stats["done"] += 1
+            payload = dict(r.payload)
+            url, year = payload["document_url"], payload.get("year")
+            label = f"{r.ubn} {year} {payload.get('document_title', '')}"
+            # 不是自律聯盟、也沒有 Claude 可讀的，下載了也讀不出東西：直接只留連結
+            need = r.source.key == "twnpos" or extractor is not None
+            pdf = orgsite.download_pdf(client, url) if need else None
+            data, how = None, "link"
+            if pdf and r.source.key == "twnpos":
+                data = _ocr_values(pdf)
+                how = "ocr" if data else how
+            if data is None and pdf and extractor is not None:
+                got = extractor(pdf, year, payload.get("document_title", ""))
+                if got and got.get("year") == year:
+                    data, how = got, "ai"
+            stats[how] += 1
+            payload.update(data or {})
+            payload["reread_skipped"] = True  # 內容跟被略過的那筆不同，入庫才不會當成收過的同一筆
+            items[r.source.key].append(Item("financial", r.ubn, payload, source_url=r.source_url,
+                                            external_id=r.external_id))
+            out(f"{HOW_LABELS[how]}：{label}")
+    finally:
+        if own:
+            client.close()
+    stats["runs"] = [run_source(CrawlerSource.objects.get(key=key), items=rows) for key, rows in items.items()]
+    return stats

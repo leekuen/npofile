@@ -79,13 +79,30 @@ class DirectPublishTests(TestCase):
         self.assertFalse(FinancialYear.objects.exists())
 
 
-    def test_nothing_read_is_skipped_not_queued(self):
+    def test_nothing_read_keeps_the_report_link(self):
+        """LK-280：一個數字都沒讀到、但有報告檔：上架成只有連結的年度，算有公開財報（LK-71）。"""
         empty = fin(113)
         empty.data = {"year": 113, "document_url": "https://npo.example.org/r.pdf", "method": "ocr"}
+        run = run_source(self.source, items=[empty])
+        self.assertEqual(CrawlRecord.objects.get().status, CrawlRecord.Status.AUTO)
+        self.assertEqual(run.applied, 1)
+        fy = FinancialYear.objects.get(organization=self.org)
+        self.assertEqual((fy.year, fy.document_url, fy.total_revenue), (113, "https://npo.example.org/r.pdf", None))
+
+    def test_nothing_read_without_a_file_is_skipped(self):
+        empty = fin(113)
+        empty.data = {"year": 113, "method": "ocr"}
         run = run_source(self.source, items=[empty])
         rec = CrawlRecord.objects.get()
         self.assertEqual((rec.status, rec.review_note), (CrawlRecord.Status.REJECTED, "自動略過：報告裡沒有讀到任何數字"))
         self.assertEqual(run.applied, 0)
+
+    def test_link_only_year_does_not_replace_numbers(self):
+        run_source(self.source, items=[fin(113)])
+        empty = fin(113)
+        empty.data = {"year": 113, "document_url": "https://npo.example.org/other.pdf", "method": "ocr"}
+        run_source(self.source, items=[empty])
+        self.assertEqual(FinancialYear.objects.get(organization=self.org).total_revenue, 36914991)
 
     def test_review_list_defaults_to_records_with_an_org(self):
         CrawlRecord.objects.create(source=self.source, kind="penalty", ubn="", payload={"org_name": "某公司"},

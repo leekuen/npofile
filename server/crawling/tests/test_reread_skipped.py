@@ -1,0 +1,85 @@
+"""重讀被「讀不到任何數字」略過的財報（LK-280）。"""
+
+from io import StringIO
+from unittest import mock
+
+from django.core.management import call_command
+from django.test import TestCase
+
+from crawling import reread_skipped
+from crawling.models import CrawlerSource, CrawlRecord
+from orgs import period
+from orgs.models import FinancialYear, Organization
+
+UBN = "18486737"
+VIEW = "https://drive.google.com/file/d/1cYM7_1ejxft2obyaBbjE3FERw9m8nuTn/view"
+YEAR = period.since_roc_year() + 2
+OCR_OK = {"donation": 18_632_832, "income_total": 19_745_769, "expense_total": 16_849_371, "method": "影像辨識"}
+EMPTY = {"donation": None, "income_total": None, "expense_total": None, "method": ""}
+
+
+def skipped(src, ubn=UBN, ext=f"F0366-{YEAR}", url=VIEW, year=YEAR, hash_="h1"):
+    return CrawlRecord.objects.create(
+        source=src, kind="financial", ubn=ubn, external_id=ext, content_hash=hash_, status="rejected",
+        review_note=reread_skipped.SKIPPED_NOTE,
+        payload={"year": year, "document_url": url, "document_title": f"喜願 {year} 年度財務報告（自律聯盟）",
+                 "contributions": None, "total_revenue": None, "total_expenses": None, "method": "text", "parser": 3})
+
+
+class RereadSkippedTests(TestCase):
+    def setUp(self):
+        self.src = CrawlerSource.objects.get(key="twnpos")
+        self.org = Organization.objects.create(ubn=UBN, name="社團法人中華民國喜願協會")
+
+    def run_it(self, parsed=OCR_OK, extractor=None, **kw):
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=b"%PDF-1.4"), \
+                mock.patch("crawling.reread_skipped.twnpos.parse_report", return_value=parsed):
+            return reread_skipped.reread(extractor=extractor, client=mock.MagicMock(), out=lambda *_: None, **kw)
+
+    def test_new_rule_reads_the_numbers(self):
+        skipped(self.src)
+        result = self.run_it()
+        self.assertEqual((result["ocr"], result["link"]), (1, 0))
+        fy = FinancialYear.objects.get(organization=self.org, year=YEAR)
+        self.assertEqual((fy.contributions, fy.total_revenue, fy.method, fy.document_url),
+                         (18_632_832, 19_745_769, "ocr", VIEW))
+        rec = CrawlRecord.objects.exclude(status="rejected").get()
+        self.assertEqual(rec.external_id, f"F0366-{YEAR}")  # 沿用來源編號：每晚的自律聯盟抓取不會再下載
+        self.assertEqual(reread_skipped.targets(), [])  # 處理過就不再是對象
+
+    def test_still_unreadable_keeps_the_link(self):
+        skipped(self.src)
+        result = self.run_it(parsed=EMPTY)
+        self.assertEqual(result["link"], 1)
+        fy = FinancialYear.objects.get(organization=self.org, year=YEAR)
+        self.assertEqual((fy.document_url, fy.total_revenue), (VIEW, None))
+
+    def test_claude_reads_when_ocr_fails(self):
+        skipped(self.src)
+        ai = mock.Mock(return_value={"year": YEAR, "contributions": 18_632_832, "total_revenue": 19_745_769,
+                                     "total_expenses": 16_849_371, "method": "ai"})
+        result = self.run_it(parsed=EMPTY, extractor=ai)
+        self.assertEqual(result["ai"], 1)
+        self.assertEqual(FinancialYear.objects.get(organization=self.org).method, "ai")
+
+    def test_claude_answer_for_another_year_is_not_used(self):
+        skipped(self.src)
+        result = self.run_it(parsed=EMPTY, extractor=mock.Mock(return_value={"year": YEAR - 1, "total_revenue": 1}))
+        self.assertEqual((result["ai"], result["link"]), (0, 1))
+
+    def test_one_per_report_and_skip_handled_ones(self):
+        skipped(self.src, hash_="a")
+        skipped(self.src, hash_="b")  # 同一份被略過兩次（舊版規則每次改版都重抓）：只處理一次
+        other = skipped(self.src, ext=f"F0366-{YEAR - 1}", year=YEAR - 1, url=VIEW + "?2", hash_="c")
+        CrawlRecord.objects.create(source=self.src, kind="financial", ubn=UBN, external_id=other.external_id,
+                                   content_hash="d", status="auto", payload={"year": YEAR - 1})  # 之後已經有新的
+        skipped(self.src, ext="F0366-x", url="", hash_="e")  # 沒有報告連結：不處理
+        self.assertEqual([r.external_id for r in reread_skipped.targets()], [f"F0366-{YEAR}"])
+
+    def test_limit_and_dry_run(self):
+        skipped(self.src)
+        out = StringIO()
+        call_command("reread_skipped", "--dry-run", stdout=out)
+        self.assertIn("要重讀的財報：1 份", out.getvalue())
+        self.assertFalse(FinancialYear.objects.exists())
+        self.assertEqual(self.run_it(limit=0)["done"], 0)

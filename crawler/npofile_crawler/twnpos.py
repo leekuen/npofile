@@ -215,6 +215,37 @@ def _text_pages(pdf: bytes) -> Iterator[list]:
         yield _words(page)
 
 
+CJK_RE = re.compile(r"^[一-鿿]+$")
+
+
+def merge_chars(tokens: Iterable[tuple[float, float, float, str]], row_tol: float) -> list[tuple[float, float, float, str]]:
+    """把影像辨識拆開的單字接回一個詞（LK-280）。
+
+    會計師報告常把科目排成「捐　贈　收　入」，影像辨識一個字認成一塊，拿整個詞比對永遠對不上。
+    同一行、左右緊鄰（間距不超過字寬約 2 倍，框稍微重疊也算）的單一中文字接起來；
+    辨識本來就認成一整塊的詞不再往後接字，免得把右邊附註欄的「三」「十五」接進科目名稱。"""
+    rows: list[list] = []
+    for t in sorted(tokens, key=lambda t: t[0]):
+        if rows and abs(t[0] - rows[-1][0][0]) <= row_tol:
+            rows[-1].append(t)
+        else:
+            rows.append([t])
+    out = []
+    for row in rows:
+        merged: list[tuple[tuple, bool]] = []  # (詞, 是不是由單字接成的)
+        for t in sorted(row, key=lambda t: t[1]):
+            single = len(t[3]) == 1 and CJK_RE.match(t[3]) is not None
+            if merged and single:
+                (r, a, b, text), from_singles = merged[-1]
+                width = t[2] - t[1]  # 一個字的寬度（接成的詞越來越長，不能拿它當字寬）
+                if from_singles and -width / 2 <= t[1] - b <= width * 2:
+                    merged[-1] = ((r, a, t[2], text + t[3]), True)
+                    continue
+            merged.append((t, single))
+        out += [t for t, _ in merged]
+    return out
+
+
 def _ocr_pages(pdf: bytes) -> Iterator[list]:
     # 影像辨識的套件較大，只有遇到掃描檔才載入
     import pypdfium2 as pdfium
@@ -224,7 +255,7 @@ def _ocr_pages(pdf: bytes) -> Iterator[list]:
     doc = pdfium.PdfDocument(pdf)
     for i in range(min(len(doc), OCR_PAGES)):
         result, _ = engine(doc[i].render(scale=2).to_numpy())
-        yield [((b[0][1] + b[2][1]) / 2, b[0][0], b[1][0], t) for b, t, _conf in result or []]
+        yield merge_chars([((b[0][1] + b[2][1]) / 2, b[0][0], b[1][0], t) for b, t, _conf in result or []], row_tol=18)
 
 
 EMPTY = {"donation": None, "income_total": None, "expense_total": None, "method": ""}
@@ -263,6 +294,14 @@ def parse_report(pdf: bytes, ocr: bool = True) -> dict:
 # ── 抓取 ───────────────────────────────────────────────────────────────────
 
 
+def download(client: PoliteClient, file_id_or_url: str) -> bytes | None:
+    """下載雲端檔（給檔案編號或 /file/d/… 網址）；不是 PDF 或太大的回 None。"""
+    m = DRIVE_ID_RE.search(file_id_or_url)
+    file_id = m.group(1) if m else file_id_or_url
+    pdf = client.get("https://drive.google.com/uc", params={"export": "download", "id": file_id}).content
+    return pdf if len(pdf) <= MAX_PDF_BYTES and pdf[:4] == b"%PDF" else None
+
+
 def report_id(member: Member, year: int) -> str:
     return f"{member.no or member.id}-{year}"
 
@@ -295,10 +334,8 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             if limit is not None and count >= limit:
                 return
             count += 1
-            resp = client.get("https://drive.google.com/uc", params={"export": "download", "id": rf.file_id})
-            pdf = resp.content
-            values = parse_report(pdf) if len(pdf) <= MAX_PDF_BYTES and pdf[:4] == b"%PDF" else \
-                dict(EMPTY)
+            pdf = download(client, rf.file_id)
+            values = parse_report(pdf) if pdf else dict(EMPTY)
             yield Item(
                 kind="financial",
                 ubn=hit[0],
