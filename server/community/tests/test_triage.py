@@ -301,7 +301,9 @@ class RunAndApplyTests(Base):
         self.assertTrue(OrgDocument.objects.filter(organization=self.org, url=file_entry()["url"]).exists())
         self.report.refresh_from_db()
         self.assertTrue(self.report.handled)
-        self.assertEqual(self.report.handled_note, "補了 111 年財報")
+        # 有一項只列建議（填官網）：處理備註照實際做了什麼寫，不用 Claude 的草稿
+        self.assertTrue(self.report.handled_note.startswith("AI 初判套用："))
+        self.assertIn("沒套用（人工處理）：填官網", self.report.handled_note)
         with self.assertRaises(triage_apply.NotApplicable):  # 雙擊不會寫兩次
             triage_apply.apply(t.pk, {0, 1}, self.admin)
         self.assertEqual(FinancialYear.objects.filter(organization=self.org).count(), 1)

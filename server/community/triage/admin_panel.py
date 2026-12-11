@@ -7,6 +7,7 @@ Claude 的輸出、檔名、網址都是外部來的字：一律經 format_html 
 from __future__ import annotations
 
 from django.conf import settings
+from django.utils import timezone
 from django.utils.html import format_html, format_html_join, linebreaks
 from django.utils.safestring import mark_safe
 
@@ -66,7 +67,7 @@ def render(target, run_url: str, apply_url: str) -> str:
                            BOX, wait, count)
     if t.status == SubmissionTriage.Status.RUNNING:
         return format_html('<div style="{}"><p>初判中（{} 開始），通常要幾分鐘。重新整理頁面看結果。</p></div>',
-                           BOX, t.started_at.strftime("%H:%M") if t.started_at else "")
+                           BOX, timezone.localtime(t.started_at).strftime("%H:%M") if t.started_at else "")
     if t.status == SubmissionTriage.Status.FAILED:
         return format_html('<div style="{}"><p>{} 初判失敗：{}</p><p style="{}">這筆照舊人工處理。</p>{}{}</div>',
                            BOX, BAD, t.error, MUTED, _buttons(t, run_url, apply_url), count)
@@ -80,7 +81,7 @@ def _result(t: SubmissionTriage, run_url: str, apply_url: str, count) -> str:
                                  '初判沒有照做，但請逐項確認再套用。</div>', ALERT))
     parts.append(format_html('<p><strong>結論：{}</strong>　<span style="{}">{}・{}</span></p>',
                              t.get_verdict_display(), MUTED, t.model,
-                             t.finished_at.strftime("%Y-%m-%d %H:%M") if t.finished_at else ""))
+                             timezone.localtime(t.finished_at).strftime("%Y-%m-%d %H:%M") if t.finished_at else ""))
     parts.append(mark_safe(linebreaks(t.reason, autoescape=True)))  # 先跳脫再換行
 
     # 讀到的檔
@@ -136,7 +137,7 @@ def _result(t: SubmissionTriage, run_url: str, apply_url: str, count) -> str:
         skipped = t.before.get("skipped") or []
         parts.append(format_html(
             "<p><strong>{} 已照建議套用</strong>（{}・{}）</p><ul>{}{}</ul>", OK,
-            t.applied_by.get_username() if t.applied_by else "", t.applied_at.strftime("%Y-%m-%d %H:%M") if t.applied_at else "",
+            t.applied_by.get_username() if t.applied_by else "", timezone.localtime(t.applied_at).strftime("%Y-%m-%d %H:%M") if t.applied_at else "",
             format_html_join("", "<li>{}</li>", ((d,) for d in done)),
             format_html_join("", "<li style=\"" + MUTED + "\">跳過：{}</li>", ((s,) for s in skipped))))
     else:

@@ -208,8 +208,9 @@ def gather(folder: Path, org, client: PoliteClient, *, report_message: str | Non
         starts.append((url, "report"))
     for url, origin in starts:
         page = col.add_url(url, origin)
-        # 網頁：從那頁出發找報告。回報貼的網頁只在是組織自己網站時才往下找（別的網站的報告本來就不掛）
-        if page and (origin == "submission" or (org.website and orgsite._same_org_site(page, org.website))):
+        # 網頁：從那頁出發找報告（同站最多 5 頁）。回報貼的網頁不在登記官網時也找，讓 Claude 判斷、列成建議；
+        # 能不能一鍵套用由 validate 看來源鏈（chain_ok）決定
+        if page:
             try:
                 docs = orgsite.discover(client, page, since, max_pages=MAX_PAGES)
             except Exception as exc:

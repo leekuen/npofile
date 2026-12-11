@@ -73,11 +73,27 @@ def apply(triage_id: int, chosen: set[int], user) -> tuple[list[str], list[str]]
             r = t.report
             r.handled = True
             if not r.handled_note:
-                r.handled_note = t.note_draft[:300]
+                r.handled_note = handled_note(t, done, skipped, chosen)
             r.save(update_fields=["handled", "handled_note"])
     if done:
         recompute_ubns({org.ubn})
     return done, skipped
+
+
+def handled_note(t, done: list[str], skipped: list[str], chosen: set[int]) -> str:
+    """回報的處理備註：Claude 的建議全部照做了才用它的草稿；有沒套用的（伺服器擋下、沒勾、套用時跳過），
+    草稿會講到沒發生的事，改由伺服器照實際做了什麼來寫（管理員可以再改）。"""
+    untouched = [a["label"] for a in t.actions_ok if a.get("id") not in chosen]
+    held = [h["label"] for h in t.actions_held]
+    if t.note_draft and not (skipped or untouched or held):
+        return t.note_draft[:300]
+    parts = []
+    if done:
+        parts.append("AI 初判套用：" + "；".join(done))
+    rest = skipped + untouched + held
+    if rest:
+        parts.append("沒套用（人工處理）：" + "；".join(rest))
+    return "。".join(parts)[:300] or t.note_draft[:300]
 
 
 def _apply_one(a: dict, t, org, sub, pending, user, before, org_fields) -> str:
