@@ -45,7 +45,10 @@ export function AdSlot({ slot }: { slot: string }) {
   return (
     // Google 沒有廣告可播時會在 <ins> 標 data-ad-status="unfilled"：整格收起來，不留一塊空白
     <aside aria-label="廣告" className="border-t border-ink-200 pt-3 has-[ins[data-ad-status=unfilled]]:hidden">
-      <p className="mb-1 text-xs text-ink-500">廣告</p>
+      {/* 不封鎖公益募款類廣告（案主 2026-12-11 決定）：播到募款廣告時提醒先查；不寫「公益廣告」，因為播什麼由 Google 決定 */}
+      <p className="mb-1 text-xs text-ink-500">
+        廣告<span aria-hidden className="mx-1.5 text-ink-300">|</span>由 Google 播放，與本站資料無關；捐款前建議先在本站查詢該組織
+      </p>
       <div className="h-[100px] overflow-hidden md:h-[90px]">
         <ins
           className="adsbygoogle block h-full w-full"
