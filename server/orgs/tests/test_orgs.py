@@ -30,7 +30,7 @@ class OrganizationModelTests(TestCase):
         org = make_org()
         self.assertEqual(Donation(organization=org, donor_name="王小明", is_anonymous=True, amount=1).public_donor_name, "匿名")
         self.assertEqual(Donation(organization=org, donor_name="  ", amount=1).public_donor_name, "匿名")
-        self.assertEqual(Donation(organization=org, donor_name="王小明", amount=1).public_donor_name, "王小明")
+        self.assertEqual(Donation(organization=org, donor_name="王小明", amount=1).public_donor_name, "個人")  # LK-281
 
 
 def full_identity(ubn="12345678", **kw):
@@ -382,9 +382,10 @@ class ApiTests(TestCase):
         r = self.client.get("/api/orgs/11111111").json()
         self.assertEqual(r["penalty_count_5y"], 1)
         self.assertEqual(len(r["penalties"]), 2)
-        self.assertEqual(
-            [(d["name"], d["total"]) for d in r["individual_donors"]], [("王大明", 1200), ("陳小華", 1000)]
-        )
+        # 個人只給人次與金額（LK-281）；這幾筆沒有日期以外的清冊資訊，王大明兩筆算一人次
+        self.assertEqual(r["individual_donations"], {"count": 2, "amount": 2200})
+        self.assertNotIn("王大明", str(r))
+        self.assertNotIn("陳小華", str(r))
         self.assertEqual(r["corporate_donors"], [])
         self.assertIsNone(r["donor_summary"])
         names = {d["donor_name"] for d in r["donations"]}

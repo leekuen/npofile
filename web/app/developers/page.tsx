@@ -155,7 +155,7 @@ export default function DevelopersPage() {
           <li>
             引用時請寫「資料來源：非營利檔案 NPOFile」與資料日期，並連回回應裡的 <Code>source_url</Code>。
           </li>
-          <li>個人捐款人不在 API 裡，只有企業與團體；要看個人請到組織頁。</li>
+          <li>個人捐款人不在 API 裡，只有企業與團體；個人姓名本站任何地方都不公開。</li>
         </ul>
       </DocSection>
 

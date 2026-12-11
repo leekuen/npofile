@@ -449,7 +449,7 @@ class OrgGrants(V1View):
 
 
 class OrgDonors(DonorV1View):
-    """捐給這個組織的企業與團體（近 5 年、具名、依金額排序）；個人捐款人不回，要看請到組織頁。"""
+    """捐給這個組織的企業與團體（近 5 年、具名、依金額排序）；個人捐款人不回（姓名本站任何地方都不公開，LK-281）。"""
 
     def get(self, request, ubn):
         page = page_number(request)

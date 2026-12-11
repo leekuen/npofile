@@ -211,7 +211,7 @@ class ApiTest(TestCase):
         self.assertEqual(rows[1]["party"], self.wang.party)  # LK-230
         self.assertEqual(rows[0]["source"], pf.SOURCE_LABEL)
         # 捐款金額、趨勢圖、捐款人排行不含政治獻金捐贈：把紀錄刪掉前後一樣
-        keys = ("public_raised", "donation_trend", "donations", "corporate_donors", "individual_donors", "donor_summary")
+        keys = ("public_raised", "donation_trend", "donations", "corporate_donors", "individual_donations", "donor_summary")
         with_funds = {k: data[k] for k in keys}
         FundGift.objects.all().delete()
         without = self.client.get(f"/api/orgs/{self.relief.ubn}").json()

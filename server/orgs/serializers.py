@@ -271,7 +271,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     donation_codes = serializers.SerializerMethodField()
     donations = serializers.SerializerMethodField()
     corporate_donors = serializers.SerializerMethodField()
-    individual_donors = serializers.SerializerMethodField()
+    individual_donations = serializers.SerializerMethodField()
     donor_summary = serializers.SerializerMethodField()
     annual_donor_lists = serializers.SerializerMethodField()
     since_roc_year = serializers.SerializerMethodField()
@@ -304,7 +304,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "website", "donate_url", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
-            "corporate_donors", "individual_donors", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
+            "corporate_donors", "individual_donations", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
             "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "wikidata_qid", "updated_at", "has_data",
         )
 
@@ -329,14 +329,14 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         return scoring.public_raised(list(obj.annual_records.all()), list(obj.projects.all()))
 
     def get_donations(self, obj):
-        qs = donor_rules.recent_first(donor_rules.visible_donations(obj.donations.select_related("donor")))[:RECENT_DONATIONS]
+        qs = donor_rules.recent_first(donor_rules.listed_donations(obj.donations.select_related("donor")))[:RECENT_DONATIONS]
         return DonationSerializer(qs, many=True).data
 
     def get_corporate_donors(self, obj):
         return donor_rules.corporate_ranking(obj)
 
-    def get_individual_donors(self, obj):
-        return donor_rules.individual_ranking(obj)
+    def get_individual_donations(self, obj):
+        return donor_rules.individual_donations(obj, donor_rules.org_summary(obj))
 
     def get_donor_summary(self, obj):
         return donor_rules.org_summary(obj)

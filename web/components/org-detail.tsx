@@ -117,7 +117,7 @@ export async function OrgDetailView({
         fundedYears(org).length === 0 &&
         org.donations.length === 0 &&
         !org.corporate_donors.length &&
-        !org.individual_donors.length,
+        !org.individual_donations,
     },
     impact: { count: null, dim: !org.impact?.metrics.length && !org.impact?.programs.length },
     finance: {
@@ -1013,11 +1013,9 @@ function DonationsTab({ org }: { org: OrgDetail }) {
 
 function DonorRankings({ org }: { org: OrgDetail }) {
   const summary = org.donor_summary;
-  if (
-    !org.corporate_donors.length &&
-    !org.individual_donors.length &&
-    !summary
-  ) {
+  // 個人只給人次與金額，不列姓名（LK-281）
+  const individual = org.individual_donations;
+  if (!org.corporate_donors.length && !individual && !summary) {
     return (
       <section>
         <SectionTitle>捐款人</SectionTitle>
@@ -1066,39 +1064,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
         )}
       </section>
 
-      <section>
-        <SectionTitle>大額個人捐款人</SectionTitle>
-        {summary && (
-          <p className="-mt-2 mb-3 text-xs text-ink-600">
-            個人只列出在同一個勸募活動累計捐款 {formatMoney(summary.threshold)}
-            以上者。
-          </p>
-        )}
-        {org.individual_donors.length === 0 ? (
-          <EmptyState title="沒有達到門檻的個人捐款人" />
-        ) : (
-          <Card className="p-0 sm:p-0">
-            <ol className="divide-y divide-ink-100">
-              {org.individual_donors.map((d, i) => (
-                <li
-                  key={d.name}
-                  className="flex items-center gap-3 px-4 py-2.5 text-sm"
-                >
-                  <span className="w-6 text-right font-semibold tabular-nums text-ink-500">
-                    {i + 1}
-                  </span>
-                  <span className="flex-1 break-words">{d.name}</span>
-                  <span className="tabular-nums font-medium">
-                    {formatMoney(d.total)}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </Card>
-        )}
-      </section>
-
-      {summary && (
+      {summary ? (
         <section>
           <SectionTitle help="/guides/check-before-donating#donor-lists">捐贈人清冊摘要</SectionTitle>
           <Card>
@@ -1113,10 +1079,10 @@ function DonorRankings({ org }: { org: OrgDetail }) {
                 </dd>
               </div>
               <div>
-                <dt className="text-ink-600">其他個人捐款</dt>
+                <dt className="text-ink-600">個人捐款（不公開姓名）</dt>
                 <dd className="font-semibold tabular-nums">
-                  {formatNumber(summary.small_individual_count)} 人次，
-                  {formatMoney(summary.small_individual_amount)}
+                  {formatNumber(individual?.count ?? 0)} 人次，
+                  {formatMoney(individual?.amount ?? 0)}
                 </dd>
               </div>
               <div>
@@ -1129,6 +1095,18 @@ function DonorRankings({ org }: { org: OrgDetail }) {
             </dl>
           </Card>
         </section>
+      ) : (
+        individual && (
+          <section>
+            <SectionTitle>個人捐款</SectionTitle>
+            <Card>
+              <p className="text-sm font-semibold tabular-nums">
+                {formatNumber(individual.count)} 人次，合計 {formatMoney(individual.amount)}
+              </p>
+              <p className="mt-1 text-xs text-ink-600">個人捐款人的姓名不公開。</p>
+            </Card>
+          </section>
+        )
       )}
     </>
   );

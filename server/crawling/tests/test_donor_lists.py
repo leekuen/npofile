@@ -91,7 +91,9 @@ class DonorListImportTests(TestCase):
             corp,
             {("範例科技股份有限公司", "company", 2000000), ("財團法人範例文教基金會", "group", 1000000), ("台北範例扶輪社", "group", 800000)},
         )
-        self.assertEqual([(d["name"], d["total"]) for d in r["individual_donors"]], [("甲大明", 110000)])
+        # 個人只給人次與金額（LK-281）：小額 3 人次 3,600 元＋列名的甲大明 110,000 元
+        self.assertEqual(r["individual_donations"], {"count": 4, "amount": 113600})
+        self.assertNotIn("甲大明", str(r))
         summary = r["donor_summary"]
         self.assertEqual((summary["small_individual_count"], summary["small_individual_amount"]), (3, 3600))
         self.assertEqual((summary["anonymous_rows"], summary["anonymous_amount"]), (3, 60000))
@@ -134,7 +136,7 @@ class DonorListImportTests(TestCase):
         self.import_all()
         Donor.objects.filter(name="甲大明").update(hidden=True)
         r = self.api.get(f"/api/orgs/{UBN}").json()
-        self.assertEqual(r["individual_donors"], [])
+        self.assertEqual(r["individual_donations"], {"count": 3, "amount": 3600})  # 隱藏的併進匿名，不算個人
         self.assertNotIn("甲大明", str(r))
 
 

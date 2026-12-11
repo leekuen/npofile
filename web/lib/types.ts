@@ -88,7 +88,7 @@ export interface Stats {
   with_fundraising: number;
   penalized_5y: number;
   since_roc_year: number;
-  /** 個人捐款人在同一活動累計達這個金額才顯示姓名（元） */
+  /** 清冊上個人在同一活動累計達這個金額才逐筆存進資料庫（元）；姓名一律不對外顯示（LK-281） */
   donor_individual_threshold: number;
 }
 
@@ -590,7 +590,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   donation_codes: DonationCode[];
   donations: DonationRow[];
   corporate_donors: CorporateDonorRank[];
-  individual_donors: { name: string; total: number; count: number }[];
+  /** 個人捐款只給人次與金額，不給姓名（LK-281）；沒有是 null */
+  individual_donations: { count: number; amount: number } | null;
   donor_summary: DonorSummary | null;
   /** 官網公開的年度捐贈名單清冊（LK-48），近 5 年 */
   annual_donor_lists: AnnualDonorListLink[];
