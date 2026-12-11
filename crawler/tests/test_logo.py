@@ -129,10 +129,12 @@ class CandidateTests(unittest.TestCase):
         got = [c.url for c in logo.candidates(html, SITE) if c.method == "logo_img"]
         self.assertEqual(got, ["https://npo.example.org/h.png", "https://npo.example.org/f-logo.png"])
 
-    def test_svg_skipped_and_default_favicon_when_none_declared(self):
+    def test_svg_is_candidate_and_default_favicon_when_none_declared(self):
+        # LK-291：SVG 標誌也列進候選（以前整批跳過，慈濟因此沒有標誌）
         html = '<html><body><img class="logo" src="/logo.svg"></body></html>'
         got = [(c.method, c.url) for c in logo.candidates(html, SITE)]
-        self.assertEqual(got, [("favicon", "https://npo.example.org/favicon.ico")])
+        self.assertEqual(got, [("logo_img", "https://npo.example.org/logo.svg"),
+                               ("favicon", "https://npo.example.org/favicon.ico")])
 
     def test_lazy_loaded_src(self):
         html = '<html><body><img class="logo" src="data:image/gif;base64,R0lGOD" data-src="/real-logo.png"></body></html>'
@@ -343,3 +345,150 @@ class ParallelFetchTests(unittest.TestCase):
         with mock.patch.object(logo, "pick", return_value=None) as pick:
             list(logo.fetch(mock.Mock(), logo_targets=self.targets(3), workers=8))
         self.assertEqual(pick.call_count, 3)
+
+
+# ---- LK-291：SVG 標誌 ----
+
+def svg(body='<rect width="100" height="100" fill="#1a5fa0"/>', size='width="100" height="100"', head=""):
+    return f'{head}<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" {size}>{body}</svg>'
+
+
+def data_png(w=20, h=20, color=(200, 30, 30, 255)):
+    return "data:image/png;base64," + base64.b64encode(png(w, h, color)).decode("ascii")
+
+
+class SvgTests(unittest.TestCase):
+    def setUp(self):
+        import resvg_py  # noqa: F401 沒裝的話這裡就失敗——不讓下面「回 None」的測試因為沒裝而空過
+
+    def opaque(self, img):
+        return sum(img.getchannel("A").histogram()[1:])
+
+    def ok(self, text):
+        img, vector, why = logo.svg_image(text.encode("utf-8"))
+        self.assertIsNotNone(img, why)
+        return img, vector
+
+    def bad(self, text):
+        img, _, why = logo.svg_image(text.encode("utf-8") if isinstance(text, str) else text)
+        self.assertIsNone(img)
+        return why
+
+    def test_plain_svg_renders_at_thumb_width(self):
+        img, vector = self.ok(svg(size='width="191" height="53"', body='<rect width="191" height="53" fill="#1a5fa0"/>'))
+        self.assertEqual(img.size, (256, 72))
+        self.assertTrue(vector)
+        self.assertIsNone(logo.rejection(img, "logo_img", "https://npo.example.org/logo.svg", vector=vector))
+
+    def test_viewbox_only_is_not_too_small(self):
+        img, _ = self.ok(svg(size='viewBox="0 0 10 10"', body='<circle cx="5" cy="5" r="5" fill="#c33"/>'))
+        self.assertEqual(img.size, (256, 256))
+
+    def test_tall_svg_rendered_by_height(self):
+        img, _ = self.ok(svg(size='viewBox="0 0 50 100"', body='<rect width="50" height="100" fill="#333"/>'))
+        self.assertEqual(img.size, (128, 256))
+
+    def test_white_on_transparent_and_wide_banner_still_rejected(self):
+        white, v = self.ok(svg(body='<circle cx="50" cy="50" r="40" fill="#fff"/>'))
+        self.assertIn("白色", logo.rejection(white, "logo_img", vector=v))
+        wide, v = self.ok(svg(size='viewBox="0 0 800 50"', body='<rect width="800" height="50" fill="#333"/>'))
+        self.assertIn("太扁", logo.rejection(wide, "logo_img", vector=v))
+
+    def test_colorful_vector_not_treated_as_photo(self):
+        # 顏色很多的純向量圖（32×32 格、每格不同色）：一般圖會被當成照片，純向量 SVG 不會
+        cells = "".join(f'<rect x="{i % 32}" y="{i // 32}" width="1" height="1" fill="#{(i % 16) * 16:02x}{(i // 16 % 16) * 16:02x}{(i // 256) * 64:02x}"/>'
+                        for i in range(32 * 32))
+        img, vector = self.ok(svg(size='viewBox="0 0 32 32"', body=cells))
+        self.assertTrue(vector)
+        self.assertGreater(logo.color_count(img), logo.PHOTO_COLORS)
+        self.assertIn("照片", logo.rejection(img, "logo_alt"))
+        self.assertIsNone(logo.rejection(img, "logo_alt", vector=True))
+
+    def test_embedded_png_is_drawn_and_not_pure_vector(self):
+        # 對照組：內嵌點陣圖真的會被畫出來（證明下面「擋掉」的測試不是因為 <image> 本來就畫不出來）
+        img, vector = self.ok(svg(body=f'<image href="{data_png()}" width="100" height="100"/>'))
+        self.assertFalse(vector)
+        self.assertEqual(self.opaque(img), 256 * 256)
+
+    def test_local_file_href_rejected(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "secret.png")
+            with open(path, "wb") as f:
+                f.write(png(20, 20))
+            for href in (path, path.replace("\\", "/"), "secret.png", "file:///" + path.replace("\\", "/")):
+                for attr in ("href", "xlink:href", "foo:href"):
+                    with self.subTest(href=href, attr=attr):
+                        self.assertIn("外部資源", self.bad(svg(body=f'<image {attr}="{href}" width="100" height="100"/>')))
+
+    def test_remote_and_nested_svg_href_rejected(self):
+        nested = "data:image/svg+xml;base64," + base64.b64encode(svg().encode()).decode()
+        for href in ("https://evil.example/a.png", "//evil.example/a.png", nested, "DATA:image/svg+xml,<svg/>"):
+            with self.subTest(href=href):
+                self.assertIsNotNone(self.bad(svg(body=f'<image href="{href}" width="10" height="10"/>')))
+        self.assertIsNotNone(self.bad(svg(body='<filter id="f"><feImage href="https://evil.example/x.png"/></filter>')))
+        self.assertIsNotNone(self.bad('<?xml-stylesheet href="https://evil.example/s.css"?>' + svg()))
+
+    def test_css_external_url_rejected_but_fragment_ok(self):
+        self.assertIn("外部資源", self.bad(svg(body='<style>rect{fill:url(https://evil.example/x)}</style><rect width="100" height="100"/>')))
+        self.assertIsNotNone(self.bad(svg(body='<style>@import "x.css";</style><rect width="100" height="100"/>')))
+        self.ok(svg(body='<defs><linearGradient id="g"><stop offset="0" stop-color="#123"/></linearGradient></defs>'
+                         '<rect width="100" height="100" style="fill: url( \'#g\' )"/>'))
+
+    def test_entities_rejected(self):
+        bomb = '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
+        self.assertIn("實體", self.bad(svg(body='<rect width="100" height="100" fill="#333"/>', head=bomb)))
+        self.ok(svg(body='<rect width="100" height="100" fill="#333"/>', head='<?xml version="1.0"?>'))  # 對照組
+
+    def test_text_pattern_filter_foreign_object_rejected(self):
+        for body in ('<text x="0" y="50">慈濟</text>', '<pattern id="p" width="1" height="1"/>',
+                     '<filter id="f"><feGaussianBlur stdDeviation="9"/></filter>',
+                     '<foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>'):
+            with self.subTest(body=body):
+                self.assertIsNotNone(self.bad(svg(body=body + '<rect width="100" height="100" fill="#333"/>')))
+
+    def test_too_many_elements_rejected(self):
+        many = '<rect width="1" height="1"/>' * (logo.MAX_SVG_ELEMENTS + 1)
+        self.assertIn("元素太多", self.bad(svg(body=many)))
+        self.ok(svg(body='<rect width="1" height="1" fill="#333"/>' * 100 + '<rect width="100" height="100" fill="#333"/>'))
+
+    def test_size_limits_and_gzip_bomb(self):
+        import gzip
+
+        self.assertIsNotNone(self.bad(svg(body="<!--" + "x" * logo.MAX_SVG_BYTES + "-->")))
+        bomb = gzip.compress(svg(body="<!--" + " " * (logo.MAX_SVG_BYTES * 4) + "-->").encode())
+        self.assertLess(len(bomb), logo.MAX_SVG_BYTES)
+        self.assertIsNotNone(self.bad(bomb))
+        img, _, why = logo.svg_image(gzip.compress(svg().encode()))  # 對照組：正常的 svgz
+        self.assertIsNotNone(img, why)
+
+    def test_looks_like_svg(self):
+        self.assertTrue(logo.looks_like_svg("https://x/a.svg?v=2", "", b""))
+        self.assertTrue(logo.looks_like_svg("https://x/a", "image/svg+xml", b""))
+        self.assertTrue(logo.looks_like_svg("https://x/a", "text/plain", b'  <?xml version="1.0"?>\n<svg>'))
+        self.assertFalse(logo.looks_like_svg("https://x/a.png", "image/png", png(10, 10)))
+
+    def test_pick_uses_header_svg_logo(self):
+        home = ('<html><head><link rel="icon" href="/favicon.ico"></head><body>'
+                '<header><img src="/images/header/logo.svg" alt="慈濟logo"></header></body></html>')
+        client = FakeClient(pages={SITE: home}, files={
+            "https://npo.example.org/images/header/logo.svg": svg(size='width="191" height="53"',
+                                                                 body='<rect width="191" height="53" fill="#1a5fa0"/>').encode(),
+            "https://npo.example.org/favicon.ico": ico(16),
+        })
+        got = logo.pick(client, SITE, "財團法人中華民國佛教慈濟慈善事業基金會")
+        self.assertIsNotNone(got)
+        self.assertEqual((got.method, got.image_url), ("logo_img", "https://npo.example.org/images/header/logo.svg"))
+        self.assertEqual((got.width, got.height), (256, 72))
+
+    def test_pick_skips_unsafe_svg_and_falls_back(self):
+        home = ('<html><head><link rel="apple-touch-icon" href="/apple.png"></head><body>'
+                '<header><img class="logo" src="/logo.svg"></header></body></html>')
+        client = FakeClient(pages={SITE: home}, files={
+            "https://npo.example.org/logo.svg": svg(body='<image href="/etc/passwd"/>').encode(),
+            "https://npo.example.org/apple.png": png(180, 180),
+        })
+        got = logo.pick(client, SITE)
+        self.assertEqual(got.method, "apple_touch_icon")
