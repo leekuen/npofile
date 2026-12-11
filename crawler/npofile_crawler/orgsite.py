@@ -372,6 +372,21 @@ def _context(a, year: int | None, kind: str | None) -> tuple[int | None, str | N
     return year, kind, ctx
 
 
+def _year_kind(a, own: str, url_text: str, own_all: str) -> tuple[int | None, str | None]:
+    """報告檔連結的年度與種類。年度照舊看整串（連結字、檔名、路徑），看不出來才看外層。
+    種類先看連結字與檔名，再看外層的欄位標題，最後才看整段網址路徑（LK-293）：
+    有些架站平台把所有 PDF 都放在 /assets/upload/financial/，路徑的 financial 不代表是財報——
+    例：天主教中華聖母基金會「年度服務成果報告」欄的連結只寫「111 年度」，被路徑判成財務報告。
+    只有資料夾說得出種類的（/storage/annual-reports/…/annual.pdf）照舊靠路徑。"""
+    year = find_year(own_all)
+    kind = classify(f"{own} {url_text.rsplit('/', 1)[-1]}")
+    if year is None or kind is None:
+        year, kind, _ = _context(a, year, kind)
+    if kind is None:
+        kind = classify(own_all)
+    return year, kind
+
+
 def _title(own: str, url_text: str, year: int, label: str) -> str:
     """own 是連結字（parse_links 給的是 _link_title 挑過、清過的那一段）；不能用就退回檔名，再退回「YYYY 年度○○」。"""
     filename = url_text.rsplit("/", 1)[-1]
@@ -534,10 +549,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
                 continue
             if EXCLUDE_RE.search(own_all):
                 continue
-            year, kind = find_year(own_all), classify(own_all)
-            ctx = ""
-            if year is None or kind is None:
-                year, kind, ctx = _context(a, year, kind)
+            year, kind = _year_kind(a, own, url_text, own_all)
             if year is None or kind is None:
                 continue
             if kind == "financial" and campaign_post(page_url):
@@ -548,9 +560,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
             # 不是 .pdf 結尾的下載網址（LK-218）：年度與種類跟檔案一樣看（連結字、檔名、外層），之後連過去確認是不是 PDF
             if EXCLUDE_RE.search(own_all):
                 continue
-            year, kind = find_year(own_all), classify(own_all)
-            if year is None or kind is None:
-                year, kind, _ = _context(a, year, kind)
+            year, kind = _year_kind(a, own, url_text, own_all)
             if year is not None and kind is not None:
                 if kind == "financial" and campaign_post(page_url):
                     kind = "work"
