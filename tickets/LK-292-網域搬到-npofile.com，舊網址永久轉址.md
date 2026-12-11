@@ -54,7 +54,7 @@ updated: 2026-12-11
 
 ## 驗收標準
 
-- [ ] W1 在 npofile.com 用 Google 帳號登入並留言一次（電腦與手機）
+- [x] W1 在 npofile.com 用 Google 帳號登入並留言一次（電腦與手機）
 - [ ] W2 npofile.com/admin/ 先出現 Cloudflare 驗證頁，通過後能登入 Django 後台
 - [x] W3 層級說明頁的嵌入程式碼是 `https://npofile.com/...`
 - [x] W4 `curl -X POST https://npofile.leekuen.com/mcp` 回 308、Location 是 `https://npofile.com/mcp`
@@ -85,7 +85,4 @@ updated: 2026-12-11
 - 走查（HTTP 腳本）W5 流量來源：轉址生效後舊網址的請求不會到 Django，瀏覽器帶的來源是原本的外部網站；舊網域算站內已在 settings 手動驗過
 - 舊網址抽樣：首頁、`/orgs/88394232?tab=donations`、sitemap、ads.txt 都 308 到新網址對應路徑與參數，跟著轉最終 200；`http://` 舊網址先 301 到 https 再 308。
 
-⚠️ 走查未完成
-· 沒走的是：W1 Google 登入留言
-· 為什麼：要用真人 Google 帳號登入，agent 不能代登；OAuth 用戶端已加 `https://npofile.com` 來源與重新導向網址
-· 誰該補走：案主在電腦與手機各用 npofile.com 登入留言一次
+- 走查（真人眼看）W1 組織頁 `/orgs/88394232` 留言區：npofile.com 上的 Google 登入按鈕正常顯示並認得帳號，案主在新網址登入並送出一則留言，出現在「審核中」，可看到登出鈕（2026-12-11）
