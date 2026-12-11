@@ -61,6 +61,15 @@ class RuleTests(SimpleTestCase):
         self.assertNotIn("education", codes("台灣紫微斗數哲理研究學會"))
         self.assertNotIn("education.research", codes("社團法人國際咖啡研究學會"))
 
+    def test_bare_peili_is_not_employment(self):
+        """LK-285：「培力」單獨出現不算就業與培力；跟就業有關的寫法照算。"""
+        self.assertNotIn("welfare.employment", codes("財團法人環境權保障基金會", "教育事業、環境保護事業", ["113年度常年經費及環權培力"]))
+        self.assertNotIn("welfare", codes("財團法人環境權保障基金會", "教育事業、環境保護事業", ["113年度常年經費及環權培力"]))
+        for project in ("志工培力計畫", "115年度親愛音樂藝術培力計劃", "長期入校陪伴與教師專業培力計畫", "公民培力", "中華兩岸美學職能交流"):
+            self.assertNotIn("welfare.employment", codes("某某協會", projects=[project]), project)
+        for project in ("身障者就業培力計畫", "逆境青少年自立培力服務計畫", "庇護工場營運", "職業重建服務"):
+            self.assertIn("welfare.employment", codes("某某協會", projects=[project]), project)
+
     def test_project_names_are_used(self):
         self.assertIn("target.children", codes("某某協會", projects=["115年偏鄉兒童課輔計畫"]))
 
