@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { formatRocDate } from "@/lib/format";
 import type { ImpactMetric, OrgDetail, Project } from "@/lib/types";
 
+import { DocumentItems } from "./org-documents";
 import { OrgPhotos } from "./org-photos";
 import { OrgUpdatesSection } from "./org-updates";
 import { Card, EmptyState, TextLink } from "./ui";
@@ -101,14 +102,7 @@ export function ImpactTab({ org }: { org: OrgDetail }) {
                 <li key={y} className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:gap-4">
                   <span className="w-16 shrink-0 font-semibold tabular-nums text-ink-700">{y} 年</span>
                   <ul className="min-w-0 flex-1 space-y-1">
-                    {reports
-                      .filter((d) => d.year === y)
-                      .map((d) => (
-                        <li key={d.id} className="flex flex-wrap items-baseline gap-x-2 break-words">
-                          <span className="rounded bg-ink-100 px-1.5 text-xs text-ink-700">{d.kind_label}</span>
-                          <TextLink href={d.url}>{d.title}</TextLink>
-                        </li>
-                      ))}
+                    <DocumentItems docs={reports.filter((d) => d.year === y)} />
                   </ul>
                 </li>
               ))}

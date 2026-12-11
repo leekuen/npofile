@@ -275,6 +275,9 @@ export interface OrgDocument {
   title: string;
   url: string;
   found_on: string;
+  /** 每月報告的系列（LK-287）：同一年同一系列在組織頁收合成一行；一般報告是空字串 */
+  series: string;
+  month: number | null;
 }
 
 /** 近 5 年公開募款（LK-20）：勸募申報＋群眾集資；勸募已申報的年度不再加當年集資 */

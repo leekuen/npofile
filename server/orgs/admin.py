@@ -109,7 +109,7 @@ class FinancialYearInline(admin.StackedInline):
 class OrgDocumentInline(admin.TabularInline):
     model = OrgDocument
     extra = 0
-    fields = ("year", "kind", "title", "url", "found_on")
+    fields = ("year", "kind", "title", "url", "found_on", "series", "month")
     verbose_name_plural = "官網報告文件"
 
 
@@ -506,7 +506,7 @@ class FinancialYearAdmin(admin.ModelAdmin):
 
 @admin.register(OrgDocument)
 class OrgDocumentAdmin(admin.ModelAdmin):
-    list_display = ("organization", "year", "kind", "title")
+    list_display = ("organization", "year", "kind", "title", "series")
     list_filter = ("kind", "year")
     search_fields = ("organization__name", "organization__ubn", "title")
     autocomplete_fields = ("organization",)

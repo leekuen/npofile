@@ -233,8 +233,9 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
     run_year = runs[0] if runs else latest_fin
     # 不看會計師查核：衛福部決算不公布查核與否，「敢發出財報就算有提供」（使用者 2026-11-28，LK-45）
     # 財報與工作報告合訂本也算（LK-122）
-    report_docs = _newest((d for d in documents
-                           if d.kind in (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK) or d.also_report), "year")
+    # 同一年有每月報告（LK-287）時，出處取最新的那個月
+    report_docs = sorted((d for d in documents if d.kind in (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK) or d.also_report),
+                         key=lambda d: (d.year or 0, d.month or 0), reverse=True)
     reports = any(d.year >= recent_from for d in report_docs)
     report_src = next(((d.source_name, d.url or d.found_on or "") for d in report_docs if d.source_name), None)
     layer4 = [

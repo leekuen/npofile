@@ -26,6 +26,7 @@ import type {
 
 import { OrgCategoryTags } from "./categories";
 import { OrgAvatar } from "./org-avatar";
+import { DocumentItems } from "./org-documents";
 import { OrgGive, OrgGiveButton } from "./org-give";
 import { Comments } from "./comments";
 import { ReportForm } from "./report-form";
@@ -1266,14 +1267,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
                 <li key={y} className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:gap-4">
                   <span className="w-16 shrink-0 font-semibold tabular-nums text-ink-700">{y} 年</span>
                   <ul className="min-w-0 flex-1 space-y-1">
-                    {org.documents
-                      .filter((d) => d.year === y)
-                      .map((d) => (
-                        <li key={d.id} className="flex flex-wrap items-baseline gap-x-2 break-words">
-                          <span className="rounded bg-ink-100 px-1.5 text-xs text-ink-700">{d.kind_label}</span>
-                          <TextLink href={d.url}>{d.title}</TextLink>
-                        </li>
-                      ))}
+                    <DocumentItems docs={org.documents.filter((d) => d.year === y)} />
                     {lists
                       .filter((d) => d.year === y)
                       .map((d) => (
