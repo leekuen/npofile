@@ -1083,6 +1083,9 @@ def pick_for_extraction(docs: Iterable[DocLink]) -> list[DocLink]:
 
 Extractor = Callable[[bytes, int, str], "dict | None"]
 
+# 共用官網的報告是誰的（LK-283，fetch 的 judge 回傳）
+DOC_OWN, DOC_OTHER, DOC_UNCLEAR = "own", "other", "unclear"
+
 
 def new_read_stats() -> dict:
     """這次讀報告數字的統計（LK-218），寫進執行紀錄：讀了幾份、讀出數字、沒讀出數字、讀取失敗、下載失敗。"""
@@ -1130,7 +1133,8 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
           seen_docs: frozenset[str] | set[str] = frozenset(), skipped_docs: list[int] | None = None,
           site_status: Callable[[str, str], None] | None = None,
           backlog: Iterable[tuple[str, DocLink]] = (), on_read: Callable[[str, str, str], None] | None = None,
-          read_stats: dict | None = None, empty_docs: frozenset[str] | set[str] = frozenset()) -> Iterator[Item]:
+          read_stats: dict | None = None, empty_docs: frozenset[str] | set[str] = frozenset(),
+          judge: Callable[[str, DocLink], tuple[str, str]] | None = None) -> Iterator[Item]:
     """targets：（統編, 官網）依序爬；limit 算的是組織數。seen_docs：已經讀過數字（或讀過沒讀出數字）的檔案網址，不再讀。
 
     backlog：（統編, 報告）之前爬到、還沒讀過數字的報告，已排好先後（LK-218：沒有任何財務數字的組織先）；
@@ -1140,7 +1144,10 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     empty_docs：讀過卻沒讀出數字的檔案網址（也在 seen_docs 裡）：挑每年要讀哪一份時先拿掉，同一年有別份就讀別份。
     skipped_docs：沒有 extractor（沒設讀取報告的金鑰）時，把「本來要讀數字、這次跳過」的報告份數加在 [0]（LK-53），
     給執行紀錄寫「跳過 N 份」。
-    site_status：每家爬完呼叫一次 (統編, 讀不到的原因)，原因是 BLOCKED／UNREACHABLE，讀得到是空字串（LK-146）。"""
+    site_status：每家爬完呼叫一次 (統編, 讀不到的原因)，原因是 BLOCKED／UNREACHABLE，讀得到是空字串（LK-146）。
+    judge：官網和別的組織共用時（LK-283），(統編, 報告) → (DOC_OWN|DOC_OTHER|DOC_UNCLEAR, 說明)：
+    DOC_OWN 照舊；DOC_OTHER（兄弟組織的）不收；DOC_UNCLEAR（看不出是誰的）報告照收、資料帶 shared_site＝說明
+    （伺服器留給管理員審核；說明空白就不帶），不讀數字也不讀清冊。"""
     seen_docs = {canonical_url(u) for u in seen_docs}  # 舊紀錄的雲端網址寫法不同（LK-206）
     empty_docs = {canonical_url(u) for u in empty_docs}
     if extractor is not None:
@@ -1172,20 +1179,33 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             continue
         if site_status is not None and "unreadable" in status:
             site_status(ubn, status["unreadable"])
+        if judge is not None:  # 共用官網（LK-283）：兄弟組織的不收；看不出來的照收、留給管理員，不讀數字
+            verdicts = {id(d): judge(ubn, d) for d in docs}
+            unclear = {id(d): note for d in docs for v, note in [verdicts[id(d)]] if v == DOC_UNCLEAR}
+            docs = [d for d in docs if verdicts[id(d)][0] != DOC_OTHER]
+        else:
+            unclear = {}
         for d in docs:
+            if id(d) in unclear:
+                if not d.is_donor_list:
+                    item = d.item(ubn)
+                    if unclear[id(d)]:  # 說明留空＝這家身上已經有，不再送審
+                        item.data["shared_site"] = unclear[id(d)]
+                    yield item
+                continue
             if not d.is_donor_list:
                 yield d.item(ubn)
                 continue
             for item in download_list(client, d):
                 item.ubn = ubn
                 yield item
+        readable = [d for d in docs if d.read_url not in empty_docs and id(d) not in unclear]
         if extractor is None:
             if skipped_docs is not None:
-                skipped_docs[0] += sum(1 for d in pick_for_extraction(d for d in docs if d.read_url not in empty_docs)
-                                       if d.read_url not in seen_docs)
+                skipped_docs[0] += sum(1 for d in pick_for_extraction(readable) if d.read_url not in seen_docs)
             continue
         # 讀過沒讀出數字的檔先拿掉再挑，同一年還有別份就讀別份；挑到已經讀出數字的就跳過（同一年不重複花錢）
-        for d in pick_for_extraction(d for d in docs if d.read_url not in empty_docs):
+        for d in pick_for_extraction(readable):
             if d.read_url in seen_docs:
                 continue
             if financials.exhausted(extractor):

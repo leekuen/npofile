@@ -75,7 +75,14 @@ def mission_problems(p: dict) -> list[str]:
     return problems
 
 
-CHECKS = {"financial": financial_problems, "mission": mission_problems}
+def document_problems(p: dict) -> list[str]:
+    """官網和別的組織共用、看不出這份報告是哪一家的（LK-283）：留給管理員，核准就掛給這筆的組織、不是就退回。"""
+    if p.get("shared_site"):
+        return [f"官網和{p['shared_site']}共用，看不出這份報告是哪一家的"]
+    return []
+
+
+CHECKS = {"financial": financial_problems, "mission": mission_problems, "document": document_problems}
 
 
 def nothing_to_show(problems: list[str]) -> bool:
