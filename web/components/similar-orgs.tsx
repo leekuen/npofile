@@ -43,7 +43,8 @@ function SimilarCards({ orgs }: { orgs: OrgSummary[] }) {
     <ul className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
       {orgs.map((org, i) => {
         const scale = revenueScale(org.latest_revenue);
-        const field = org.tags[0]?.code.split(".")[0] ?? null;
+        // 字母章底色看領域；服務對象（target.*）不是領域
+        const field = org.tags.find((t) => !t.code.startsWith("target"))?.code.split(".")[0] ?? null;
         return (
           <li key={org.ubn} style={order(i)} className="stagger animate-rise">
             <Link

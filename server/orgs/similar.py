@@ -10,7 +10,7 @@
   不再照公開募款排大的在前：用「正在看的組織統編＋今天日期」當種子打亂，每個組織頁看到的不同、同一天重新整理不跳；
   同層級裡有標誌的排前面（畫面上放標誌）。小類要有 SUB_MIN 家合格的才用，不然退回大類。
 - 快取：以領域為單位放合格名單（只有統編、層級、有沒有標誌，金級以上全站約三百家）CACHE_SECONDS；
-  挑出來的三家序列化後以（領域, 組織, 日期）再放一份。層級每天重算一次，幾小時的落差可接受。
+  卡片以「被推薦的那家」為單位另放一份（誰來看都一樣，最多約三百筆；不照「正在看的組織」存，免得幾萬頁擠掉別的快取）。層級每天重算一次，幾小時的落差可接受。
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import random
 from datetime import date
 
 from django.core.cache import cache
+from django.utils import timezone
 from django.db.models import OuterRef, Subquery
 
 from . import category_api, period, scoring, taxonomy
@@ -81,24 +82,23 @@ def _pick(pool: list[tuple[str, int, bool]], org: Organization, today: date) -> 
     return [r[0] for r in picked[DIAMOND] + picked[GOLD]][:LIMIT]
 
 
-def _serialize(ubns: list[str]) -> list[dict]:
-    from .serializers import OrganizationListSerializer  # serializers import category_api；放這裡不綁載入順序
+def _cards(ubns: list[str]) -> list[dict]:
+    """列表卡（已序列化）；以被推薦的那家為單位快取。"""
+    keys = {u: f"similar:{CACHE_VERSION}:card:{u}" for u in ubns}
+    hit = cache.get_many(list(keys.values()))
+    missing = [u for u in ubns if keys[u] not in hit]
+    if missing:
+        from .serializers import OrganizationListSerializer  # serializers import category_api；放這裡不綁載入順序
 
-    orgs = {o.ubn: o for o in with_list_fields(Organization.objects.filter(ubn__in=ubns))}
-    return [dict(d) for d in OrganizationListSerializer([orgs[u] for u in ubns if u in orgs], many=True).data]
+        orgs = with_list_fields(Organization.objects.filter(ubn__in=missing))
+        fresh = {keys[o.ubn]: dict(OrganizationListSerializer(o).data) for o in orgs}
+        cache.set_many(fresh, CACHE_SECONDS)
+        hit.update(fresh)
+    return [hit[keys[u]] for u in ubns if keys[u] in hit]
 
 
 def _peers(code: str, org: Organization) -> list[dict]:
-    pool = _pool(code)
-    if not any(u != org.ubn for u, _, _ in pool):
-        return []
-    today = date.today()
-    key = f"similar:{CACHE_VERSION}:pick:{code}:{org.ubn}:{today.isoformat()}"
-    data = cache.get(key)
-    if data is None:
-        data = _serialize(_pick(pool, org, today))
-        cache.set(key, data, CACHE_SECONDS)
-    return data
+    return _cards(_pick(_pool(code), org, timezone.localdate()))
 
 
 def _count(code: str, org: Organization) -> int:
