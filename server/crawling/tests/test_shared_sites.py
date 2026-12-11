@@ -40,7 +40,7 @@ class SharedSitesTests(TestCase):
         self.assertEqual(site_key("https://www.facebook.com/x"), "")
 
     def test_name_marks(self):
-        self.assertIn("台灣", name_marks("社團法人台灣沐風關懷協會", ["社團法人台中市沐風關懷協會"]))
+        self.assertIn("台灣沐", name_marks("社團法人台灣沐風關懷協會", ["社團法人台中市沐風關懷協會"]))
         self.assertIn("台中", name_marks("社團法人台中市沐風關懷協會", ["社團法人台灣沐風關懷協會"]))
         self.assertIn("醫療", name_marks("天主教靈醫會醫療財團法人", ["財團法人天主教靈醫會"]))
         self.assertEqual(name_marks("財團法人天主教靈醫會", ["天主教靈醫會醫療財團法人"]), set())
@@ -60,6 +60,14 @@ class SharedSitesTests(TestCase):
         camillian = "https://www.camillians.org.tw/醫療法人111年度財務報告.pdf"
         self.assertEqual(j("66252879", "111年財務報告", camillian), OTHER)
         self.assertEqual(j("72880953", "111年財務報告", camillian), OWN)
+
+    def test_common_words_are_not_marks(self):
+        """「台灣」大家都有，標題只寫「台灣…」看不出是誰的，不能因此判給愛幫或丟掉。"""
+        s = SharedSites([("72884584", "財團法人夢想之家教育基金會", "https://dreams.org.tw/", A),
+                         ("25650156", "社團法人台灣愛幫慈善公益協會", "https://dreams.org.tw/news", A)])
+        self.assertNotIn("台灣", name_marks("社團法人台灣愛幫慈善公益協會", ["財團法人夢想之家教育基金會"]))
+        self.assertEqual(s.judge("25650156", "台灣青年培力年度報告", "https://dreams.org.tw/a.pdf"), UNCLEAR)
+        self.assertEqual(s.judge("72884584", "台灣青年培力年度報告", "https://dreams.org.tw/a.pdf"), UNCLEAR)
 
     def test_cancelled_sibling_gets_nothing(self):
         self.assertEqual(self.s.judge("10409786", "1-6月", "https://www.bookhouse.org.tw/files/a.pdf"), OTHER)
@@ -102,7 +110,7 @@ class SharedSiteIngestTests(TestCase):
         OrgDocument.objects.create(organization=org, year=114, kind="financial", title="114年財報", url=url)
         judge = make_judge(SharedSites.from_db())
         link = orgsite.DocLink(114, "financial", "114年財報", url, "https://510.org.tw/")
-        self.assertEqual(judge("91164678", link), (OWN, ""))
+        self.assertEqual(judge("91164678", link), (UNCLEAR, ""))  # 已經有的不再送審，但也不讀數字
         other = orgsite.DocLink(113, "financial", "113年財報", "https://drive.google.com/file/d/z/view", "")
         self.assertEqual(judge("91164678", other), (UNCLEAR, "社團法人台灣一起夢想公益協會（31894406）"))
 
@@ -117,4 +125,8 @@ class SharedSiteIngestTests(TestCase):
                                    title="台中沐風-113年度-財務報表", url=WBC + "tc113.pdf")
         got = orgsite_targets.backlog(set(), set(), shared=SharedSites.from_db())
         self.assertEqual([(u, d.url) for u, d in got], [("21841802", WBC + "tc113.pdf")])
-        self.assertEqual(len(orgsite_targets.backlog(set(), set())), 2)  # 不給對照表＝照舊
+        OrgDocument.objects.create(organization=taichung, year=112, kind="financial", title="112年度財務報表",
+                                   url=WBC + "112.pdf")
+        got = orgsite_targets.backlog(set(), set(), shared=SharedSites.from_db())
+        self.assertNotIn(WBC + "112.pdf", [d.url for _, d in got])  # 看不出是誰的也不讀
+        self.assertEqual(len(orgsite_targets.backlog(set(), set())), 3)  # 不給對照表＝照舊，三份都排

@@ -1147,7 +1147,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     site_status：每家爬完呼叫一次 (統編, 讀不到的原因)，原因是 BLOCKED／UNREACHABLE，讀得到是空字串（LK-146）。
     judge：官網和別的組織共用時（LK-283），(統編, 報告) → (DOC_OWN|DOC_OTHER|DOC_UNCLEAR, 說明)：
     DOC_OWN 照舊；DOC_OTHER（兄弟組織的）不收；DOC_UNCLEAR（看不出是誰的）報告照收、資料帶 shared_site＝說明
-    （伺服器留給管理員審核），不讀數字也不讀清冊。"""
+    （伺服器留給管理員審核；說明空白就不帶），不讀數字也不讀清冊。"""
     seen_docs = {canonical_url(u) for u in seen_docs}  # 舊紀錄的雲端網址寫法不同（LK-206）
     empty_docs = {canonical_url(u) for u in empty_docs}
     if extractor is not None:
@@ -1189,7 +1189,8 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             if id(d) in unclear:
                 if not d.is_donor_list:
                     item = d.item(ubn)
-                    item.data["shared_site"] = unclear[id(d)]
+                    if unclear[id(d)]:  # 說明留空＝這家身上已經有，不再送審
+                        item.data["shared_site"] = unclear[id(d)]
                     yield item
                 continue
             if not d.is_donor_list:

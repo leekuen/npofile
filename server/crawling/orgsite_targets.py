@@ -16,7 +16,7 @@ from orgs import period
 from orgs.models import FinancialYear, Organization, OrgDocument
 
 from .models import CrawlerSource, CrawlRecord, OrgSiteCheck, ReportReadAttempt
-from .shared_sites import OTHER, SharedSites, make_judge
+from .shared_sites import OWN, SharedSites, make_judge
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ def backlog(seen: set[str], empty: set[str], only: list[str] | None = None,
     """之前爬到、還沒讀過數字的報告（LK-218），一個組織一年挑一份（挑法同 orgsite.pick_for_extraction），排好先後：
     還沒有任何財務數字的組織先，同一家新年度先。讀過沒讀出數字的檔先拿掉再挑（同一年有別份就讀別份）；
     挑到已經讀出數字的那一年就跳過。只看近 5 年、組織官網與組織提供的報告。
-    shared：共用官網的對照（LK-283），看得出是兄弟組織的報告不讀（錯掛在這家身上的舊資料）。"""
+    shared：共用官網的對照（LK-283），只讀看得出是這家自己的報告（兄弟組織的、看不出是誰的都不讀）。"""
     docs = (OrgDocument.objects.filter(year__gte=period.since_roc_year(),
                                        kind__in=[OrgDocument.Kind.FINANCIAL, OrgDocument.Kind.ANNUAL])
             .select_related("organization").order_by("organization_id", "-year", "id"))
@@ -108,7 +108,7 @@ def backlog(seen: set[str], empty: set[str], only: list[str] | None = None,
         link = _doc_link(doc)
         if not link.is_file or orgsite.canonical_url(link.read_url) in empty:
             continue
-        if shared is not None and shared.judge_doc(doc.organization.ubn, link) == OTHER:
+        if shared is not None and shared.judge_doc(doc.organization.ubn, link) != OWN:
             continue
         by_org.setdefault(doc.organization_id, []).append(link)
         ubn_of[doc.organization_id] = doc.organization.ubn

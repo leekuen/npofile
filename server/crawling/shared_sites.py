@@ -24,6 +24,8 @@ OWN, OTHER, UNCLEAR = orgsite.DOC_OWN, orgsite.DOC_OTHER, orgsite.DOC_UNCLEAR
 LINK_HOSTS = (*orgsite.SHORTENER_HOSTS, "portaly.cc")
 MIN_COMMON = 2  # 兩家名稱共同的片段至少幾個字才拿掉（單一個字太常見，例：「會」）
 GRAM_SIZES = (2, 3, 4)
+# 太常見、單獨出現時不能代表哪一家的詞（例：愛幫、一起夢想、台灣沐風名稱都有「台灣」；沐風靠「台灣沐」一樣認得出）
+COMMON_WORDS = {"台灣", "中華", "全國", "國際"}
 
 
 def _norm(text: str) -> str:
@@ -63,7 +65,7 @@ def name_marks(name: str, siblings: Iterable[str]) -> set[str]:
     for size in GRAM_SIZES:
         for i in range(len(name) - size + 1):
             gram = name[i:i + size]
-            if all(covered[i:i + size]) or any(gram in o for o in others):
+            if all(covered[i:i + size]) or gram in COMMON_WORDS or any(gram in o for o in others):
                 continue
             marks.add(gram)
     return marks
@@ -139,8 +141,8 @@ class SharedSites:
 
 
 def make_judge(shared: SharedSites):
-    """orgsite.fetch 的 judge：看不出來、但這家身上已經有這份報告的（管理員核准過或之前收的）照舊當自己的，
-    不再每次丟進審核佇列（共用官網的錯掛已由 LK-283 一次性指令清過）。"""
+    """orgsite.fetch 的 judge：看不出來、但這家身上已經有這份報告的（管理員核准過或之前收的）不再丟進審核佇列
+    （說明留空），但一樣不讀數字——清理前的錯掛也是「已經有」，不能因此讀走兄弟組織的數字。"""
     attached: set[tuple[str, str]] = set()
     if shared.groups:
         from orgs.models import OrgDocument
@@ -150,8 +152,8 @@ def make_judge(shared: SharedSites):
 
     def judge(ubn: str, doc: orgsite.DocLink) -> tuple[str, str]:
         verdict = shared.judge_doc(ubn, doc)
-        if verdict == UNCLEAR and (ubn, doc.url[:1000]) in attached:
-            verdict = OWN
-        return verdict, (shared.describe(ubn) if verdict == UNCLEAR else "")
+        if verdict != UNCLEAR or (ubn, doc.url[:1000]) in attached:
+            return verdict, ""
+        return verdict, shared.describe(ubn)
 
     return judge
