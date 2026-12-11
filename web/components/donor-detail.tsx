@@ -136,12 +136,7 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
                       </span>
                     ))}
                     {o.penalty_count > 0 && (
-                      <Link
-                        href={`/orgs/${o.ubn}?tab=penalties`}
-                        className="rounded bg-red-100 px-1.5 text-red-800 underline underline-offset-2 hover:bg-red-200"
-                      >
-                        裁罰 {formatNumber(o.penalty_count)} 筆
-                      </Link>
+                      <PenaltyNote ubn={o.ubn} count={o.penalty_count} major={o.penalty_major_count ?? 0} />
                     )}
                   </span>
                 </span>
@@ -193,6 +188,37 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
         </Card>
       </section>
     </div>
+  );
+}
+
+/** 受贈組織的裁罰標示（LK-284，比照 LK-257）：只有一般裁罰用中性灰小字，有重大才紅字並寫出等級。
+ * 手機自己一行；電腦版照舊接在年度標籤後面 */
+function PenaltyNote({ ubn, count, major }: { ubn: string; count: number; major: number }) {
+  const general = Math.max(0, count - major);
+  return (
+    <span className="flex basis-full md:basis-auto">
+      <Link
+        href={`/orgs/${ubn}?tab=penalties`}
+        className={`group inline-flex items-center gap-1 ${major > 0 ? "text-red-800" : "text-ink-600"}`}
+      >
+        <span aria-hidden className="grid h-3.5 w-3.5 place-items-center rounded-full border border-current text-[10px] leading-none">
+          {major > 0 ? "!" : "i"}
+        </span>
+        <span className="-mb-px border-b border-dotted border-current group-hover:border-solid">
+          {major > 0 ? (
+            <>
+              {/* 窄螢幕放不下時只在「・」後面換行，不把「一般 1 筆」拆開 */}
+              <span className="inline-block">
+                重大裁罰 {formatNumber(major)} 筆{general > 0 && "・"}
+              </span>
+              {general > 0 && <span className="inline-block">一般 {formatNumber(general)} 筆</span>}
+            </>
+          ) : (
+            `一般裁罰 ${formatNumber(general)} 筆`
+          )}
+        </span>
+      </Link>
+    </span>
   );
 }
 

@@ -467,6 +467,7 @@
                 111
               ],
               "penalty_count": 3,
+              "penalty_major_count": 0,
               "policy": false,
               "url": "{SITE}/orgs/92393002",
               "api_url": "{SITE}/api/v1/orgs/92393002"

@@ -304,6 +304,7 @@ SCHEMAS: dict[str, dict] = {
             "count": integer("筆數", 3),
             "years": array(integer("民國年度"), "有捐款的年度"),
             "penalty_count": integer("受贈組織直接顯示的裁罰筆數（同組織頁）", 0),
+            "penalty_major_count": integer("其中重大的筆數", 0),
             "policy": boolean("是政策性捐助受贈單位（例：信用保證基金），不算進 total_5y"),
             "url": string("本站組織頁", f"{URL}/orgs/52628812", fmt="uri"),
             "api_url": string("受贈組織的 API 網址", f"{URL}/api/v1/orgs/52628812", fmt="uri"),

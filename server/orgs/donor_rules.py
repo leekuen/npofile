@@ -294,16 +294,20 @@ def donor_by_org(donor: Donor) -> list[dict]:
     for org_id, y in yeared.values_list("organization_id", "y"):
         years.setdefault(org_id, set()).add(y)
     # 跟組織頁頁首同口徑（LK-57）：近 5 年一般＋任何時期重大，輕微不算
-    penalties = dict(
-        Penalty.objects.filter(scoring.penalty_shown_q(), organization_id__in=org_ids)
+    # 重大的另外數（LK-284，同 scoring.with_penalty_count 的 penalty_major_count）：前台只有重大才用紅字
+    penalties = {
+        org_id: (n, major)
+        for org_id, n, major in Penalty.objects.filter(scoring.penalty_shown_q(), organization_id__in=org_ids)
         .values("organization_id")
-        .annotate(n=Count("id"))
-        .values_list("organization_id", "n")
-    )
+        .annotate(n=Count("id"), major=Count("id", filter=Q(level=Penalty.Level.MAJOR)))
+        .values_list("organization_id", "n", "major")
+    }
     return [
         {
             "ubn": r["organization__ubn"], "name": r["organization__name"], "total": r["total"], "count": r["count"],
-            "years": sorted(years.get(r["organization_id"], ())), "penalty_count": penalties.get(r["organization_id"], 0),
+            "years": sorted(years.get(r["organization_id"], ())),
+            "penalty_count": penalties.get(r["organization_id"], (0, 0))[0],
+            "penalty_major_count": penalties.get(r["organization_id"], (0, 0))[1],
             "policy": r["organization__policy_funding"],
         }
         for r in rows

@@ -91,6 +91,8 @@ class DonorOverviewTests(TestCase):
         self.assertEqual(orgs["11111111"]["years"], [y - 2])
         self.assertEqual(orgs["11111111"]["penalty_count"], 0)
         self.assertEqual(orgs["22222222"]["penalty_count"], 2)  # 很舊的重大＋近期的一般
+        self.assertEqual(orgs["11111111"]["penalty_major_count"], 0)
+        self.assertEqual(orgs["22222222"]["penalty_major_count"], 1)  # LK-284
 
     def test_list_has_year_count_and_last_date_without_n_plus_1(self):
         with CaptureQueriesContext(connection) as ctx:
