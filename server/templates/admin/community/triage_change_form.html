@@ -1,0 +1,8 @@
+{% extends "admin/change_form.html" %}
+{% comment %}
+LK-277：「AI 初判」的按鈕與勾選框掛在這張獨立的表單（form="triage-form"），不屬於後台原本的修改表單——
+在處理備註按 Enter 只會觸發原本的「儲存」，不會誤按到「照建議套用」。
+{% endcomment %}
+{% block content %}{{ block.super }}
+<form id="triage-form" method="post" action="">{% csrf_token %}</form>
+{% endblock %}

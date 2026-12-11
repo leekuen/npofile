@@ -346,3 +346,81 @@ class OrgApplication(models.Model):
 
     def __str__(self):
         return f"#{self.pk} {self.name}（{self.ubn}）"
+
+
+class SubmissionTriage(models.Model):
+    """資料回報與組織提交的 AI 初判（LK-277）：Claude 先讀過、伺服器驗過，管理員按「照建議套用」才寫入。
+
+    只有管理員在後台看得到；組織頁、公開 API、開放資料、通知信都沒有。不存回報人聯絡方式、不存個人姓名。
+    一筆對到一筆 DataReport 或一筆 OrgSubmission（剛好一個）；重新初判沿用同一筆、覆蓋結果。
+    """
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", "排隊中"
+        RUNNING = "running", "初判中"
+        DONE = "done", "完成"
+        FAILED = "failed", "失敗"
+        APPLIED = "applied", "已套用"
+
+    class Verdict(models.TextChoices):
+        NONE = "", "（還沒有）"
+        FILL = "fill", "建議補"
+        SKIP = "skip", "建議不補"
+        HUMAN = "human", "要人工看"
+
+    report = models.OneToOneField(
+        DataReport, on_delete=models.CASCADE, null=True, blank=True, related_name="triage", verbose_name="資料回報"
+    )
+    submission = models.OneToOneField(
+        OrgSubmission, on_delete=models.CASCADE, null=True, blank=True, related_name="triage",
+        verbose_name="組織提供的資料",
+    )
+    status = models.CharField("狀態", max_length=10, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    # 管理員按過「請 Claude 初判」（LK-277）：送出當下自動建的是 False。排程容器只有訂閱權杖時只跑 True 的，
+    # 設了 API 金鑰才連自動建的一起跑（金鑰只在排程容器，後台與前台 API 所在的 backend 看不到，見 compose.yaml）
+    requested = models.BooleanField("管理員按過初判", default=False)
+    verdict = models.CharField("結論", max_length=10, choices=Verdict.choices, blank=True, default="", db_index=True)
+    reason = models.TextField("理由", blank=True)
+    files = models.JSONField("讀到的檔", default=list, blank=True)
+    figures = models.JSONField("讀出的數字", default=list, blank=True)
+    actions_ok = models.JSONField("可套用的動作", default=list, blank=True)
+    actions_held = models.JSONField("只列建議的動作", default=list, blank=True)
+    note_draft = models.CharField("處理備註草稿", max_length=300, blank=True)
+    injection_suspected = models.BooleanField("檔案裡疑似藏指令", default=False)
+    model = models.CharField("模型", max_length=50, blank=True)
+    queued_at = models.DateTimeField("排入時間", auto_now_add=True)
+    started_at = models.DateTimeField("開始時間", null=True, blank=True, db_index=True)
+    finished_at = models.DateTimeField("結束時間", null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField("這輪試了幾次", default=0)
+    # 每次開始初判的時間（ISO 字串）：算「今天已初判 N 筆」用，重新初判也算一次（〈數字口徑〉）
+    run_starts = models.JSONField("每次開始時間", default=list, blank=True)
+    error = models.CharField("失敗原因", max_length=500, blank=True)
+    applied_at = models.DateTimeField("套用時間", null=True, blank=True)
+    applied_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="套用人"
+    )
+    before = models.JSONField("套用前的值", default=dict, blank=True)
+
+    class Meta:
+        verbose_name = "AI 初判"
+        verbose_name_plural = "AI 初判"
+        ordering = ["-queued_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(report__isnull=False, submission__isnull=True)
+                           | models.Q(report__isnull=True, submission__isnull=False)),
+                name="triage_one_target",
+            )
+        ]
+
+    def __str__(self):
+        target = f"回報 #{self.report_id}" if self.report_id else f"提交 #{self.submission_id}"
+        return f"{target} {self.get_status_display()}"
+
+    @property
+    def target(self):
+        return self.report or self.submission
+
+    @property
+    def organization(self):
+        return self.target.organization
