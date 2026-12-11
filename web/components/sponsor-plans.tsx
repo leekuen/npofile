@@ -6,7 +6,7 @@ import { api } from "@/lib/client-api";
 
 /** 贊助方案（LK-295）：按下去由後端向 Portaly 建結帳，再整頁導到 Portaly 結帳頁。
  * 代號與金額要跟 server/sponsor/plans.py 一致；順序是使用者定的「定錨」：單次 100 → 每月 100（推薦、放中間）→ 自訂金額。
- * 卡片上方的圖就是 Portaly 方案圖（brand/portaly-plans/），只裁插圖、不露圖上的字。 */
+ * 卡片上方的圖就是 Portaly 方案圖（brand/portaly-plans/，3:1、重點在正中間，裁兩側也不會切到）。 */
 const CUSTOM_MIN = 50;
 const CUSTOM_MAX = 100_000;
 const QUICK = [200, 500, 1000] as const;
@@ -44,7 +44,7 @@ function PlanCard({
         </span>
       )}
       <div className="relative aspect-[3/1] bg-brand-900 md:aspect-[2/1]">
-        <Image src={image} alt="" fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover object-[center_45%] md:object-[center_29%]" />
+        <Image src={image} alt="" fill sizes="(min-width: 768px) 33vw, 100vw" className="object-cover" />
       </div>
       <div className="flex flex-1 flex-col gap-3 p-5">
         <h2 id={id} className="font-display text-lg font-extrabold text-ink-900">
@@ -103,7 +103,7 @@ export function SponsorPlans() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-3 md:items-stretch">
-      <PlanCard id="plan-server" image="/support/plan-server-100.png" title="贊助伺服器營運">
+      <PlanCard id="plan-server" image="/support/plan-server-100-wide.png" title="贊助伺服器營運">
         <Price amount="100" cadence="單次" />
         <p className="text-sm leading-relaxed text-ink-700">伺服器、網域與資料爬取的費用。</p>
         <div className="mt-auto space-y-2 pt-2">
@@ -114,7 +114,7 @@ export function SponsorPlans() {
         </div>
       </PlanCard>
 
-      <PlanCard id="plan-monthly" image="/support/plan-monthly-100.png" title="贊助每月人工維運" featured>
+      <PlanCard id="plan-monthly" image="/support/plan-monthly-100-wide.png" title="贊助每月人工維運" featured>
         <Price amount="100" cadence="每月" />
         <p className="text-sm leading-relaxed text-ink-700">核對資料、處理錯誤回報、補齊組織的財報與年報。隨時可以取消。</p>
         <div className="mt-auto space-y-2 pt-2">
@@ -125,7 +125,7 @@ export function SponsorPlans() {
         </div>
       </PlanCard>
 
-      <PlanCard id="plan-custom" image="/support/plan-custom.png" title="自訂金額">
+      <PlanCard id="plan-custom" image="/support/plan-custom-wide.png" title="自訂金額">
         <form onSubmit={submitCustom} className="flex flex-1 flex-col gap-3">
           <div className="flex gap-2" role="group" aria-label="常用金額">
             {QUICK.map((q) => (
