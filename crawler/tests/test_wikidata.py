@@ -52,7 +52,7 @@ class FetchTests(unittest.TestCase):
         pairs = wikidata.fetch_gui_numbers(client)
         self.assertEqual(len(pairs), 14)
         # Wikimedia 機器人規則：User-Agent 要帶聯絡網址，否則 403
-        self.assertIn("https://npofile.leekuen.com/about", seen["ua"])
+        self.assertIn("https://npofile.com/about", seen["ua"])
         self.assertEqual(seen["query"], wikidata.GUI_QUERY)
 
     def test_http_error_raises(self):

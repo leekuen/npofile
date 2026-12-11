@@ -36,7 +36,8 @@ cp .env.example .env
 
 | 變數 | 說明 |
 |---|---|
-| `DOMAIN` | 對外網址，例 `npofile.leekuen.com` |
+| `DOMAIN` | 對外網址，例 `npofile.com` |
+| `OLD_DOMAIN` | 選填：換網域的過渡期，舊網域（不加 https://，例 `npofile.leekuen.com`）也讓後端收（LK-292）。Cloudflare 的舊網址轉址生效後可拿掉 |
 | `DJANGO_SECRET_KEY` | `python3 -c "import secrets;print(secrets.token_urlsafe(50))"` |
 | `POSTGRES_PASSWORD` | 只用英數與 `-` `_`（會放進連線網址）：`python3 -c "import secrets;print(secrets.token_urlsafe(24))"` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | 見下方〈Cloudflare Tunnel〉 |
@@ -66,11 +67,11 @@ docker compose exec -u app backend python manage.py createsuperuser   # 管理�
 
 ## Cloudflare Tunnel
 
-網域在 Cloudflare（`leekuen.com`）。
+網域在 Cloudflare（`npofile.com`；2026-12-11 以前是 `npofile.leekuen.com`，舊網址轉址見下方〈換網域〉）。
 
 1. Cloudflare 後台 → Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared，取名 `npofile`。
 2. 安裝步驟那頁會顯示一串 token（`eyJ…`），貼到 `.env` 的 `CLOUDFLARE_TUNNEL_TOKEN`。不用照它的指令裝 cloudflared，compose 裡已經有。
-3. Public Hostname：Subdomain `npofile`、Domain `leekuen.com`、Service **HTTP**、URL **`nginx:80`**。
+3. Public Hostname：Subdomain 留空、Domain `npofile.com`、Service **HTTP**、URL **`nginx:80`**；再加一筆 Subdomain `www`（由轉址規則轉回 `npofile.com`）。
 4. `.env` 保留 `COMPOSE_PROFILES=tunnel,autoupdate`，`docker compose up -d`。
 
 主機不用開任何 port。HTTPS 由 Cloudflare 處理；Django 的登入 cookie 只走 HTTPS（`DJANGO_SECURE_COOKIES=true`），
@@ -83,13 +84,24 @@ Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」�
 
 1. Cloudflare 後台左邊選 **Zero Trust**（第一次會請你取團隊名稱、選方案：選 Free）。
 2. **Access → Applications → Add an application → Self-hosted**。
-3. 名稱填「NPOFile 後台」；**Session Duration** 選 24 hours；**Public hostname**：subdomain `npofile`、domain `leekuen.com`、path `admin`。
+3. 名稱填「NPOFile 後台」；**Session Duration** 選 24 hours；**Public hostname**：domain `npofile.com`、path `admin`（換網域過渡期再加一筆 subdomain `npofile`、domain `leekuen.com`、path `admin`）。
 4. **Policy**：名稱「只有管理員」、Action **Allow**、Include 選 **Emails**，填管理員自己的信箱（可多個）。
 5. 登入方式用預設的 **One-time PIN**，存檔。
 6. 驗證：無痕視窗開 `https://<網域>/admin/`，應該先看到 Cloudflare 要你填信箱的頁面；
    `curl -sI https://<網域>/admin/login/` 應該轉到 `*.cloudflareaccess.com`，不是 Django 的登入頁。
 
 排程、爬蟲、前台都不經過 `/admin/`，不受影響。之後要加管理員，改第 4 步的信箱清單。
+
+## 換網域（LK-292）
+
+2026-12-11 從 `npofile.leekuen.com` 搬到 `npofile.com`。舊連結靠 Cloudflare 轉址保住：
+
+1. 先讓新網域能開：Tunnel 加 Public Hostname（見上）、Access 後台保護加新網域、Google OAuth 用戶端加新網域的 JavaScript 來源與重新導向 URI。
+2. `.env` 改 `DOMAIN=<新網域>`、`OLD_DOMAIN=<舊網域>`，`docker compose up -d --build`。
+3. 舊網域所在的 zone → Rules → Redirect Rules 建一條：主機名稱等於舊網域 → 動態 `concat("https://<新網域>", http.request.uri.path)`、**保留查詢字串**、狀態碼 **308**
+   （不用 301：`/mcp`、API 的 POST 轉址後要維持 POST）。新網域的 zone 另建一條把 `www.<新網域>` 轉到 `<新網域>`。
+4. 驗證：`curl -sI https://<舊網域>/orgs/12345678?tab=a` 應回 308、Location 是新網域同路徑同參數。
+5. Search Console 新增新網域資源，對舊網址資源用「網址變更」；GA4 串流網址改成新網域。
 
 ## Google Analytics 4（LK-208）
 
@@ -100,7 +112,7 @@ Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」�
    「站內搜尋」的查詢參數加上 `q`（預設已含）；外連點擊、檔案下載保持開啟。
 4. 管理 → 資料收集和修改 → 資料保留：改成 14 個月。
 5. 管理 → 事件：等 `donate_click` 出現後（有人按過「去官網捐款」，約一天內），把它標成「關鍵事件」。
-6. 管理 → 產品連結 → Search Console 連結：連到 `leekuen.com` 網域資源，就能在 GA4 看搜尋字詞與落地頁。
+6. 管理 → 產品連結 → Search Console 連結：連到 `npofile.com` 網域資源，就能在 GA4 看搜尋字詞與落地頁。
 
 前台送的自訂事件：`donate_click`（參數 `org_id` 統編、`location` = `hero` 首屏／`give` 頁面下方捐款區）、
 `share`（`method` = `native` 系統分享／`copy_link`／`copy_citation`／`copy_badge`／`copy_press`，`content_type`、`item_id`）。

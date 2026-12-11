@@ -56,16 +56,16 @@ test("手機一般瀏覽器走 redirect、電腦維持 popup", () => {
 
 test("LINE 用 openExternalBrowser=1 重開，原本的參數保留", () => {
   assert.equal(
-    lineExternalUrl("https://npofile.leekuen.com/login?next=%2Forgs%2F123"),
-    "https://npofile.leekuen.com/login?next=%2Forgs%2F123&openExternalBrowser=1",
+    lineExternalUrl("https://npofile.com/login?next=%2Forgs%2F123"),
+    "https://npofile.com/login?next=%2Forgs%2F123&openExternalBrowser=1",
   );
 });
 
 test("Android 用 intent 開 Chrome，附 fallback", () => {
-  const href = "https://npofile.leekuen.com/orgs/12345678?tab=a#comments";
+  const href = "https://npofile.com/orgs/12345678?tab=a#comments";
   assert.equal(
     androidChromeIntent(href),
-    "intent://npofile.leekuen.com/orgs/12345678?tab=a#Intent;scheme=https;package=com.android.chrome;" +
+    "intent://npofile.com/orgs/12345678?tab=a#Intent;scheme=https;package=com.android.chrome;" +
       `S.browser_fallback_url=${encodeURIComponent(href)};end`,
   );
 });

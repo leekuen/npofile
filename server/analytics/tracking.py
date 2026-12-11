@@ -99,7 +99,7 @@ def _bare(host: str) -> str:
 
 
 def own_hosts(request=None) -> set[str]:
-    """本站自己的網域：ALLOWED_HOSTS（正式機有 npofile.leekuen.com）＋這次請求的 Host／X-Forwarded-Host。
+    """本站自己的網域：ALLOWED_HOSTS（正式機有 npofile.com）＋這次請求的 Host／X-Forwarded-Host。
 
     只看 request.get_host() 不夠：正式機是 Cloudflare → nginx → Next → Django，Django 收到的 Host 是內部名稱，
     站內來源會被當成外站（LK-94 上線後實測）。

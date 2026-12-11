@@ -18,7 +18,7 @@ ENDPOINT = "https://query.wikidata.org/sparql"
 SOURCE_NAME = "Wikidata（P7729 台灣統一編號）"
 # Wikimedia 機器人規則（https://w.wiki/4wJS）要 User-Agent 帶聯絡方式，通用的爬蟲名稱會被 403。
 # 只放本站公開的「關於」頁網址，不放個人信箱。
-USER_AGENT = "NPOFile/1.0 (https://npofile.leekuen.com/about)"
+USER_AGENT = "NPOFile/1.0 (https://npofile.com/about)"
 
 QID_RE = re.compile(r"^Q[1-9]\d*$")
 UBN_RE = re.compile(r"^\d{8}$")

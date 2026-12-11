@@ -4,7 +4,7 @@ import test from "node:test";
 import { encodeQr, qrSvg } from "./qr.ts";
 
 test("encodeQr picks minimal version and draws valid finder & timing patterns", () => {
-  const qr = encodeQr("https://npofile.leekuen.com/orgs/00969129");
+  const qr = encodeQr("https://npofile.com/orgs/00969129");
   assert.equal(qr.version, 3);
   assert.equal(qr.size, 29);
 
@@ -34,12 +34,12 @@ test("encodeQr picks minimal version and draws valid finder & timing patterns", 
 
 test("encodeQr supports short URLs (v1) through long URLs (v6) and rejects >106 bytes", () => {
   assert.equal(encodeQr("https://a.tw").version, 1);
-  assert.equal(encodeQr("https://npofile.leekuen.com/orgs/12345678?utm_source=recommend_card_share_test").version, 5);
+  assert.equal(encodeQr("https://npofile.com/orgs/12345678?utm_source=recommend_card_share_test").version, 5);
   assert.throws(() => encodeQr("a".repeat(107)), RangeError);
 });
 
 test("qrSvg renders crisp single-path SVG with quiet zone and custom colors", () => {
-  const svg = qrSvg("https://npofile.leekuen.com/orgs/00969129", { fg: "#0F3A42", bg: "#FFFFFF", quiet: 2 });
+  const svg = qrSvg("https://npofile.com/orgs/00969129", { fg: "#0F3A42", bg: "#FFFFFF", quiet: 2 });
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 33 33"/);
   assert.ok(svg.includes('fill="#0F3A42"'));
   assert.ok(svg.includes('fill="#FFFFFF"'));
@@ -84,10 +84,10 @@ test("encodeQr round-trip: format BCH, unmasking, RS syndromes, and byte payload
   const samples = [
     "https://a.tw", // V1
     "https://npofile.tw/orgs/12", // V2
-    "https://npofile.leekuen.com/orgs/00969129", // V3 (標準正式站組織頁網址)
-    "https://npofile.leekuen.com/orgs/00969129?utm_source=card", // V4 (2 blocks)
-    "https://npofile.leekuen.com/orgs/00969129?utm_source=recommend_card_share_test", // V5 (2 blocks)
-    "https://npofile.leekuen.com/orgs/00969129?ref=donor_social_card_v6_four_blocks_check_01234567890", // V6 (4 blocks)
+    "https://npofile.com/orgs/00969129", // V3 (標準正式站組織頁網址)
+    "https://npofile.com/orgs/00969129?utm_source=card", // V4 (2 blocks)
+    "https://npofile.com/orgs/00969129?utm_source=recommend_card_share_test", // V5 (2 blocks)
+    "https://npofile.com/orgs/00969129?ref=donor_social_card_v6_four_blocks_check_01234567890", // V6 (4 blocks)
   ];
 
   for (const input of samples) {

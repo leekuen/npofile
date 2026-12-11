@@ -31,7 +31,7 @@ export interface McpDeps {
   v1(path: string): Promise<V1Response>;
   /** 組織頁 Markdown 版（LK-148 summary.md）同一份內容；查無回 null */
   orgMarkdown(ubn: string): Promise<string | null>;
-  /** 站上網址（https://npofile.leekuen.com/...） */
+  /** 站上網址（https://npofile.com/...） */
   siteUrl(path: string): string;
 }
 

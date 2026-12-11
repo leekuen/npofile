@@ -161,8 +161,8 @@ test("常見問答：有裁罰、沒募款、資料不足、已解散", () => {
 
 test("引用本頁（LK-164）：名稱、站名、民國日期、網址", () => {
   assert.equal(
-    orgCitation(base, "https://npofile.leekuen.com/orgs/00969129"),
-    "財團法人測試基金會，非營利檔案 NPOFile，資料截至民國 115/11/30，https://npofile.leekuen.com/orgs/00969129",
+    orgCitation(base, "https://npofile.com/orgs/00969129"),
+    "財團法人測試基金會，非營利檔案 NPOFile，資料截至民國 115/11/30，https://npofile.com/orgs/00969129",
   );
 });
 

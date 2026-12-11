@@ -123,7 +123,7 @@ export default function TermsPage() {
       <DocSection id="citing" title="引用方式">
         <p>歡迎引用本站整理的內容做報導、研究或分享，請註明出處與連結，例如：</p>
         <p className="surface px-4 py-3 text-sm text-ink-700 sm:px-5">
-          資料來源：非營利檔案 NPOFile（https://npofile.leekuen.com），整理自衛生福利部公益勸募管理系統。
+          資料來源：非營利檔案 NPOFile（https://npofile.com），整理自衛生福利部公益勸募管理系統。
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>

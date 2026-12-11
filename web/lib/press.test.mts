@@ -25,13 +25,13 @@ test("段落後面直接接條列也分得開", () => {
 });
 
 test("網址與信箱變連結，中文標點與句點不算進網址", () => {
-  const parts = inline("網站（https://npofile.leekuen.com/press）。聯絡 press@example.org。看 https://a.tw/x.");
+  const parts = inline("網站（https://npofile.com/press）。聯絡 press@example.org。看 https://a.tw/x.");
   const links = parts.filter((p) => p.kind === "link");
   assert.deepEqual(
     links.map((p) => p.kind === "link" && p.href),
-    ["https://npofile.leekuen.com/press", "mailto:press@example.org", "https://a.tw/x"],
+    ["https://npofile.com/press", "mailto:press@example.org", "https://a.tw/x"],
   );
-  assert.equal(parts.map((p) => p.text).join(""), "網站（https://npofile.leekuen.com/press）。聯絡 press@example.org。看 https://a.tw/x.");
+  assert.equal(parts.map((p) => p.text).join(""), "網站（https://npofile.com/press）。聯絡 press@example.org。看 https://a.tw/x.");
 });
 
 test("HTML 照字面，不會變成連結以外的東西", () => {

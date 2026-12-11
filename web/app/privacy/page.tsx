@@ -37,7 +37,7 @@ export default function PrivacyPage() {
     >
       <DocSection id="who" title="誰在收集">
         <p>
-          收集與使用這些資料的是「非營利檔案 NPOFile」（網址 npofile.leekuen.com，以下稱本站），一個個人經營、不以營利為目的的公開資料整理專案。
+          收集與使用這些資料的是「非營利檔案 NPOFile」（網址 npofile.com，以下稱本站），一個個人經營、不以營利為目的的公開資料整理專案。
           對這份政策有疑問，或要行使下面說的權利，請用本頁最下面的表單，或寫信到
           <TextLink href={`mailto:${SITE_EMAIL}`} className="mx-1">
             {SITE_EMAIL}
@@ -175,7 +175,7 @@ export default function PrivacyPage() {
         <p>
           {GA_MEASUREMENT_ID ? "本站自己的瀏覽統計不用 Cookie。" : "瀏覽統計不用 Cookie。"}不想被計入，在本站任一網址後面加上 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=1</code> 開一次（例：
           <TextLink href="/?notrack=1" className="mx-1">
-            npofile.leekuen.com/?notrack=1
+            npofile.com/?notrack=1
           </TextLink>
           ），這個瀏覽器之後就不再送出統計{GA_MEASUREMENT_ID ? "，也不再載入 Google Analytics" : ""}{ADSENSE_CLIENT ? "與廣告" : ""}；這個設定只存在你的瀏覽器裡。要恢復，改用 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=0</code>。
         </p>

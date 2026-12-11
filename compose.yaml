@@ -17,6 +17,8 @@ x-app-env: &app-env
   # backend：web container 用 http://backend:8000 呼叫 API 時的 Host
   DJANGO_ALLOWED_HOSTS: ${DOMAIN:?請在 .env 設 DOMAIN},backend,localhost,127.0.0.1
   DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+  # LK-292：換網域過渡期，舊網域（不加 https://）也收；Cloudflare 舊網址轉址生效後可拿掉
+  OLD_DOMAIN: ${OLD_DOMAIN:-}
   DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-true}
   DATABASE_URL: postgres://npofile:${POSTGRES_PASSWORD:?請在 .env 設 POSTGRES_PASSWORD}@db:5432/npofile
   CRAWLER_MIN_INTERVAL: ${CRAWLER_MIN_INTERVAL:-1.0}
@@ -128,6 +130,8 @@ services:
         API_BASE: http://backend:8000
         # LK-79：canonical、sitemap、robots 用的對外網址
         SITE_URL: https://${DOMAIN:?請在 .env 設 DOMAIN}
+        # LK-292：瀏覽器端也要知道正式網址（徽章嵌入程式碼用），不然會用訪客當下開的網址
+        NEXT_PUBLIC_SITE_URL: https://${DOMAIN}
         # LK-163：Google 登入按鈕的用戶端 ID，build 時寫進前台程式；改了要重新 build web
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
         # LK-210：手機改用 Google 登入的 redirect 模式（1＝開）。開之前要先在 Google Cloud Console 加重新導向 URI；改了要重新 build web
