@@ -61,7 +61,7 @@ LOCKED_FIELDS = {
         "id", "name", "kind", "kind_label", "ubn", "total_5y", "org_count", "donation_count", "active_year_count",
         "last_donated_on", "url", "api_url",
     },
-    "DonorOrg": {"ubn", "name", "total", "count", "years", "penalty_count", "policy", "url", "api_url"},
+    "DonorOrg": {"ubn", "name", "total", "count", "years", "penalty_count", "penalty_major_count", "policy", "url", "api_url"},
     "OrgListResponse": {"meta", "count", "page", "page_size", "total_pages", "next", "previous", "results"},
     "DonorListResponse": {"meta", "count", "page", "page_size", "total_pages", "next", "previous", "results"},
     "OrgDetailResponse": {"meta", "data"},
@@ -257,6 +257,7 @@ class NumbersTests(Fixture):
         self.assertEqual(v1["total_5y"], site["total"])
         self.assertEqual([o["ubn"] for o in v1["organizations"]], [o["ubn"] for o in site["organizations"]])
         self.assertEqual(v1["organizations"][0]["penalty_count"], 2)
+        self.assertEqual(v1["organizations"][0]["penalty_major_count"], site["organizations"][0]["penalty_major_count"])
 
     def test_donor_detail_only_top_10_orgs(self):
         """LK-256：/donors/<id> 受贈組織只回前 10（同 MCP get_donor），附總數與企業頁網址；前台企業頁照舊完整。"""

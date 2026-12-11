@@ -541,7 +541,8 @@ class DonorDetail(DonorV1View):
             "organizations": [
                 {
                     "ubn": o["ubn"], "name": o["name"], "total": o["total"], "count": o["count"], "years": o["years"],
-                    "penalty_count": o["penalty_count"], "policy": o["policy"],
+                    "penalty_count": o["penalty_count"], "penalty_major_count": o["penalty_major_count"],
+                    "policy": o["policy"],
                     "url": org_url(o["ubn"]), "api_url": api_url(request, f"/orgs/{o['ubn']}"),
                 }
                 for o in orgs[:DONOR_ORGS_LIMIT]

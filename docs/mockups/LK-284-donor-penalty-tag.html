@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>LK-284 捐款人頁裁罰標示：改前／改後</title>
+<style>
+  body{margin:0;background:#eef2f1;font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif;color:#1f2d2b}
+  .wrap{display:flex;gap:28px;padding:28px;align-items:flex-start}
+  .col{width:400px}
+  .label{font-size:20px;font-weight:700;margin:0 0 10px 4px}
+  .label small{display:block;font-size:13px;font-weight:400;color:#5b6b68;margin-top:4px}
+  h2{font-size:22px;margin:6px 4px 12px}
+  .card{background:#fff;border:1px solid #dde5e3;border-radius:18px;padding:4px 16px}
+  .row{display:flex;gap:10px;padding:14px 0;border-bottom:1px solid #e6ecea;font-size:15px}
+  .row:last-child{border-bottom:0}
+  .no{width:18px;text-align:right;font-weight:600;color:#6b7a77;padding-top:2px}
+  .main{flex:1;min-width:0}
+  .name{color:#1d5c54;text-decoration:underline;text-underline-offset:3px}
+  .cnt{font-size:12px;color:#6b7a77;margin-left:6px}
+  .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;font-size:12px;align-items:center}
+  .yr{background:#e8f4f1;color:#1d5c54;border-radius:4px;padding:1px 6px}
+  .amt{font-weight:600;white-space:nowrap;padding-top:2px}
+  /* 改前：不分輕重一律紅底 */
+  .old-pen{background:#fee2e2;color:#991b1b;border-radius:4px;padding:1px 6px;text-decoration:underline}
+  /* 改後：一般＝灰色小字，跟年度標籤分開；重大＝紅字寫出等級 */
+  .pen{display:block;width:100%;margin-top:4px;font-size:12px;color:#6b7a77}
+  .pen a{color:#6b7a77;text-decoration:none;border-bottom:1px dotted #9aa7a4}
+  .pen i{font-style:normal;display:inline-block;width:14px;height:14px;line-height:14px;text-align:center;border:1px solid #9aa7a4;border-radius:50%;font-size:10px;margin-right:4px}
+  .pen.major,.pen.major a{color:#991b1b;border-color:#e3a5a5}
+  .pen.major i{border-color:#c25b5b;color:#991b1b}
+  .note{font-size:12.5px;color:#5b6b68;margin:10px 4px 0;line-height:1.6}
+</style></head><body>
+<div class="wrap">
+  <div class="col">
+    <p class="label">改前（現在）<small>不管輕重都是紅底、底線，和年度標籤擠在一起</small></p>
+    <h2>捐給哪些組織</h2>
+    <div class="card">
+      <div class="row"><span class="no">1</span><div class="main"><span class="name">財團法人富邦人壽美術館基金會</span><span class="cnt">10 筆</span>
+        <div class="tags"><span class="yr">111 年</span><span class="yr">112 年</span><span class="yr">113 年</span><span class="yr">114 年</span><span class="yr">115 年</span><span class="old-pen">裁罰 1 筆</span></div></div><span class="amt">2,260,000,000 元</span></div>
+      <div class="row"><span class="no">2</span><div class="main"><span class="name">財團法人富邦慈善基金會</span><span class="cnt">61 筆</span>
+        <div class="tags"><span class="yr">111 年</span><span class="yr">112 年</span><span class="yr">113 年</span><span class="yr">114 年</span><span class="yr">115 年</span></div></div><span class="amt">282,345,600 元</span></div>
+      <div class="row"><span class="no">3</span><div class="main"><span class="name">財團法人範例基金會</span><span class="cnt">3 筆</span>
+        <div class="tags"><span class="yr">113 年</span><span class="yr">114 年</span><span class="old-pen">裁罰 2 筆</span></div></div><span class="amt">5,000,000 元</span></div>
+    </div>
+  </div>
+  <div class="col">
+    <p class="label">改後（LK-284）<small>一般裁罰：灰色小字另起一行；重大裁罰：紅字並寫出「重大」</small></p>
+    <h2>捐給哪些組織</h2>
+    <div class="card">
+      <div class="row"><span class="no">1</span><div class="main"><span class="name">財團法人富邦人壽美術館基金會</span><span class="cnt">10 筆</span>
+        <div class="tags"><span class="yr">111 年</span><span class="yr">112 年</span><span class="yr">113 年</span><span class="yr">114 年</span><span class="yr">115 年</span></div>
+        <span class="pen"><i>i</i><a>一般裁罰 1 筆</a></span></div><span class="amt">2,260,000,000 元</span></div>
+      <div class="row"><span class="no">2</span><div class="main"><span class="name">財團法人富邦慈善基金會</span><span class="cnt">61 筆</span>
+        <div class="tags"><span class="yr">111 年</span><span class="yr">112 年</span><span class="yr">113 年</span><span class="yr">114 年</span><span class="yr">115 年</span></div></div><span class="amt">282,345,600 元</span></div>
+      <div class="row"><span class="no">3</span><div class="main"><span class="name">財團法人範例基金會</span><span class="cnt">3 筆</span>
+        <div class="tags"><span class="yr">113 年</span><span class="yr">114 年</span></div>
+        <span class="pen major"><i>!</i><a>重大裁罰 1 筆・一般 1 筆</a></span></div><span class="amt">5,000,000 元</span></div>
+    </div>
+    <p class="note">第 3 列是示意用的假組織，用來說明有重大裁罰時的樣子。<br>點「一般裁罰 1 筆」一樣會到該組織的裁罰分頁。</p>
+  </div>
+</div>
+</body></html>

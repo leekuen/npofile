@@ -804,6 +804,8 @@ export interface DonorDetail extends DonorSummaryRow {
     years: number[];
     /** 這個組織直接顯示的裁罰筆數（LK-57：近 5 年一般＋任何時期重大，跟組織頁頁首同口徑） */
     penalty_count: number;
+    /** 其中重大的筆數（LK-284）：只有重大才用紅字 */
+    penalty_major_count: number;
     /** 政策性捐助的受贈單位（信用保證基金等，LK-144）：排在一般捐款後面 */
     policy: boolean;
   }[];
