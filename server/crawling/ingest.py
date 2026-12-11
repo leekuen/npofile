@@ -410,11 +410,15 @@ def _store_batch(source: CrawlerSource, run: CrawlRun, batch: list[Item], known:
 
 
 def hold_failed_checks(records: list[CrawlRecord]) -> list[CrawlRecord]:
-    """自動檢查沒過的留在待審核、把原因寫進審核備註；什麼都沒讀到的直接略過（退回）。回傳可以直接上架的。"""
+    """自動檢查沒過的留在待審核、把原因寫進審核備註；什麼都沒讀到的直接略過（退回）。回傳可以直接上架的。
+
+    財報一個數字都沒讀到、但有報告檔連結：照常上架成「只有報告連結」的年度（LK-280）。
+    LK-71 定了「有財報檔就算有公開」，讀不讀得出數字是本站的事，不能因此把組織公開的報告丟掉。"""
     ready, held = [], []
     for r in records:
         problems = record_problems(r.kind, r.payload)
-        if not problems:
+        if not problems or (nothing_to_show(problems) and r.kind == CrawlRecord.Kind.FINANCIAL
+                            and (r.payload or {}).get("document_url")):
             ready.append(r)
             continue
         if nothing_to_show(problems):

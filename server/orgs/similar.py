@@ -5,27 +5,35 @@
   主領域（`category_api.org_categories` 的第一個大類，就是頭像底色那個）底下有小類時先用它的第一個小類，
   同小類的其他組織不足 SUB_MIN 家就退回大類。
   「非公益類」（宗教、公會…）只用小類，沒有小類就不出——「同樣做非公益類」不是一句有意義的話。
-- 候選：營運中、不是自己。排序：有資料 → 揭露層級高 → 同縣市 → 近 5 年公開募款 → 名稱。取 LIMIT 家，一家都沒有回 None。
-  這是「同領域的其他組織」，不是推薦；畫面上沿用「層級不是評價」那一句。
-- 快取：以（領域, 縣市）為單位放共用快取 CACHE_SECONDS（約 50 個領域 × 22 縣市，不會擠掉別的快取）；
-  多取一家，排除自己後還有 LIMIT 家。層級與有沒有資料每天重算一次，幾小時的落差可接受。
+- 候選（LK-279）：營運中、不是自己、揭露層級金級以上、沒有重大裁罰（同 LK-84 推薦的口徑）。
+  挑兩家鑽石一家金級（不夠就互補，最多 LIMIT 家），一家都沒有回 None。
+  不再照公開募款排大的在前：用「正在看的組織統編＋今天日期」當種子打亂，每個組織頁看到的不同、同一天重新整理不跳；
+  同層級裡有標誌的排前面（畫面上放標誌）。小類要有 SUB_MIN 家合格的才用，不然退回大類。
+- 快取：以領域為單位放合格名單（只有統編、層級、有沒有標誌，金級以上全站約三百家）CACHE_SECONDS；
+  卡片以「被推薦的那家」為單位另放一份（誰來看都一樣，最多約三百筆；不照「正在看的組織」存，免得幾萬頁擠掉別的快取）。層級每天重算一次，幾小時的落差可接受。
 """
 
 from __future__ import annotations
 
+import random
+from datetime import date
+
 from django.core.cache import cache
-from django.db.models import Case, IntegerField, OuterRef, Subquery, Value, When
+from django.utils import timezone
+from django.db.models import OuterRef, Subquery
 
 from . import category_api, period, scoring, taxonomy
 from . import logo as org_logo
-from .models import FinancialYear, OrgCategory, Organization
+from .models import FinancialYear, OrgCategory, Organization, Penalty
 
-LIMIT = 4
-SUB_MIN = 4  # 小類裡（不含自己）至少這麼多家才用小類，不然退回大類
+LIMIT = 3
+DIAMOND, GOLD = 4, 3
+MIX = {DIAMOND: 2, GOLD: 1}  # 兩鑽一金（LK-279）
+SUB_MIN = 3  # 小類裡（不含自己）至少這麼多家合格的才用小類，不然退回大類
 NON_PUBLIC = "other"
 TRUSTED = {OrgCategory.Source.OFFICIAL, OrgCategory.Source.ADMIN}  # 「依名稱推測」以外的來源
 CACHE_SECONDS = 6 * 3600
-CACHE_VERSION = "v1"
+CACHE_VERSION = "v2"
 
 
 def with_list_fields(qs):
@@ -38,37 +46,69 @@ def with_list_fields(qs):
     return org_logo.with_logo(scoring.with_penalty_count(qs)).prefetch_related("categories")
 
 
-def _candidates(code: str, city: str) -> list[dict]:
-    """這個領域裡排最前面的 LIMIT+1 家（已序列化成列表卡）。"""
-    key = f"similar:{CACHE_VERSION}:{code}:{city}"
+def _pool(code: str) -> list[tuple[str, int, bool]]:
+    """這個領域合格的組織：[(統編, 層級, 有沒有標誌)]，照統編排（打亂前的順序要固定）。"""
+    key = f"similar:{CACHE_VERSION}:pool:{code}"
     data = cache.get(key)
     if data is not None:
         return data
-    from .serializers import OrganizationListSerializer  # serializers import category_api；放這裡不綁載入順序
-
     ids = OrgCategory.objects.filter(code=code, excluded=False).values("organization_id")
-    qs = Organization.objects.filter(pk__in=ids, status=Organization.Status.ACTIVE)
-    same_city = Case(When(city=city, then=1), default=0, output_field=IntegerField()) if city else Value(0)
-    pks = list(
-        qs.annotate(same_city=same_city)
-        .order_by("-has_data", "-disclosure_level", "-same_city", "-public_raised_5y", "name")
-        .values_list("pk", flat=True)[: LIMIT + 1]
+    qs = (
+        Organization.objects.filter(pk__in=ids, status=Organization.Status.ACTIVE, disclosure_level__gte=GOLD)
+        .exclude(penalties__level=Penalty.Level.MAJOR)
+        .order_by("ubn")
     )
-    orgs = {o.pk: o for o in with_list_fields(Organization.objects.filter(pk__in=pks))}
-    data = OrganizationListSerializer([orgs[pk] for pk in pks if pk in orgs], many=True).data
-    data = [dict(d) for d in data]
+    data = [(o.ubn, o.disclosure_level, o.logo_sha is not None) for o in org_logo.with_logo(qs).only("ubn", "disclosure_level")]
     cache.set(key, data, CACHE_SECONDS)
     return data
 
 
+def _pick(pool: list[tuple[str, int, bool]], org: Organization, today: date) -> list[str]:
+    """兩鑽一金：同一組織同一天固定；同層級有標誌的先挑。回統編，鑽石在前。"""
+    rng = random.Random(f"{org.ubn}:{today.isoformat()}")
+    by_level: dict[int, list[tuple[str, int, bool]]] = {DIAMOND: [], GOLD: []}
+    for row in pool:
+        if row[0] != org.ubn:
+            by_level[DIAMOND if row[1] >= DIAMOND else GOLD].append(row)
+    for rows in by_level.values():
+        rng.shuffle(rows)
+        rows.sort(key=lambda r: not r[2])  # sort 是穩定的：有標誌的在前，各自保持打亂後的順序
+    picked = {lv: rows[: MIX[lv]] for lv, rows in by_level.items()}
+    # 不夠就拿另一層級補（鑽石不夠多拿金級，沒有金級多拿鑽石）
+    for lv, other in ((DIAMOND, GOLD), (GOLD, DIAMOND)):
+        short = MIX[lv] - len(picked[lv])
+        if short > 0:
+            picked[other] = by_level[other][: len(picked[other]) + short]
+    return [r[0] for r in picked[DIAMOND] + picked[GOLD]][:LIMIT]
+
+
+def _cards(ubns: list[str]) -> list[dict]:
+    """列表卡（已序列化）；以被推薦的那家為單位快取。"""
+    keys = {u: f"similar:{CACHE_VERSION}:card:{u}" for u in ubns}
+    hit = cache.get_many(list(keys.values()))
+    missing = [u for u in ubns if keys[u] not in hit]
+    if missing:
+        from .serializers import OrganizationListSerializer  # serializers import category_api；放這裡不綁載入順序
+
+        orgs = with_list_fields(Organization.objects.filter(ubn__in=missing))
+        fresh = {keys[o.ubn]: dict(OrganizationListSerializer(o).data) for o in orgs}
+        cache.set_many(fresh, CACHE_SECONDS)
+        hit.update(fresh)
+    return [hit[keys[u]] for u in ubns if keys[u] in hit]
+
+
 def _peers(code: str, org: Organization) -> list[dict]:
-    return [d for d in _candidates(code, org.city) if d["ubn"] != org.ubn][:LIMIT]
+    return _cards(_pick(_pool(code), org, timezone.localdate()))
+
+
+def _count(code: str, org: Organization) -> int:
+    return sum(1 for u, _, _ in _pool(code) if u != org.ubn)
 
 
 def _sub_hit(field: dict, sub: dict, org: Organization) -> dict | None:
-    peers = _peers(sub["code"], org)
-    if len(peers) >= SUB_MIN or (field["code"] == NON_PUBLIC and peers):
-        return {"code": sub["code"], "label": sub["label"], "orgs": peers}
+    n = _count(sub["code"], org)
+    if n >= SUB_MIN or (field["code"] == NON_PUBLIC and n):
+        return {"code": sub["code"], "label": sub["label"], "orgs": _peers(sub["code"], org)}
     return None
 
 
