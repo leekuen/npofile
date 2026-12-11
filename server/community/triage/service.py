@@ -157,6 +157,9 @@ def run_next(runner=None, client_factory=None) -> SubmissionTriage | None:
     recover_stuck()
     if not can_run():
         return None
+    # 上一輪還在跑（單筆最久 TRIAGE_TIMEOUT 秒，排程每 5 分鐘起一次）：這輪不再開，同時只跑一個 Claude
+    if SubmissionTriage.objects.filter(status=SubmissionTriage.Status.RUNNING).exists():
+        return None
     t = claim()
     if t is None:
         return None

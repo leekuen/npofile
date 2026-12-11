@@ -1,7 +1,8 @@
 """後台單筆頁的「AI 初判」區塊（LK-277）。只有管理員看得到。
 
 Claude 的輸出、檔名、網址都是外部來的字：一律經 format_html 跳脫，連結只給 http(s)。
-按鈕放在後台原本的修改表單裡、用 formaction 送到自己的網址（同一張表單帶著 CSRF），不另做巢狀表單。
+按鈕與勾選框屬於頁尾另一張表單 triage-form（templates/admin/community/triage_change_form.html，帶 CSRF），
+不屬於後台原本的修改表單：在處理備註按 Enter 不會誤觸「照建議套用」。
 """
 
 from __future__ import annotations
@@ -39,12 +40,12 @@ def _buttons(t: SubmissionTriage | None, run_url: str, apply_url: str) -> str:
     out = []
     if t is not None and t.status == SubmissionTriage.Status.DONE and t.actions_ok:
         out.append(format_html(
-            '<button type="submit" class="default" formaction="{}" name="_triage_apply" value="1" '
+            '<button type="submit" form="triage-form" class="default" formaction="{}" name="_triage_apply" value="1" '
             'style="margin-right:8px">照建議套用勾選的項目</button>', apply_url))
     runnable = t is None or t.status in (SubmissionTriage.Status.DONE, SubmissionTriage.Status.FAILED)
     label = "請 Claude 初判" if t is None or not t.started_at else "重新初判"
     if runnable and service.can_run():
-        out.append(format_html('<button type="submit" class="button" formaction="{}" name="_triage_run" value="1">{}</button>',
+        out.append(format_html('<button type="submit" form="triage-form" class="button" formaction="{}" name="_triage_run" value="1">{}</button>',
                                run_url, label))
     elif runnable:
         out.append(format_html('<span style="{}">這台主機沒有設 Claude 金鑰，不能初判</span>', MUTED))
@@ -120,7 +121,7 @@ def _result(t: SubmissionTriage, run_url: str, apply_url: str, count) -> str:
     applied = t.status == SubmissionTriage.Status.APPLIED
     if t.actions_ok and not applied:
         boxes = format_html_join(
-            "", '<li><label><input type="checkbox" name="triage_action" value="{}" checked> {}</label></li>',
+            "", '<li><label><input type="checkbox" form="triage-form" name="triage_action" value="{}" checked> {}</label></li>',
             ((a["id"], a["label"]) for a in t.actions_ok))
         parts.append(format_html("<p><strong>可以套用（伺服器驗過）</strong></p><ul style=\"list-style:none;padding-left:0\">{}</ul>",
                                  boxes))

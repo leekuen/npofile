@@ -161,7 +161,7 @@ class TriageAdminMixin:
     按鈕只給有這個 model 修改權限的管理員（admin_view 已擋非 staff）、只收 POST（後台修改表單帶的 CSRF）。
     """
 
-    triage_url_name = ""
+    change_form_template = "admin/community/triage_change_form.html"
 
     def get_urls(self):
         from django.urls import path

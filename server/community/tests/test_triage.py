@@ -374,3 +374,32 @@ class RunAndApplyTests(Base):
         other.refresh_from_db()
         self.assertEqual((rec.status, other.status), ("approved", "rejected"))
         self.assertEqual(OrgDocument.objects.get(organization=self.org, url=url).source_name, "組織提供")
+
+
+class SafetyTests(Base):
+    def test_only_one_claude_at_a_time(self):
+        r1 = DataReport.objects.create(organization=self.org, kind=DataReport.Kind.MISSING, message="a")
+        r2 = DataReport.objects.create(organization=self.org, kind=DataReport.Kind.MISSING, message="b")
+        service.enqueue(r1)
+        service.enqueue(r2)
+        service.claim()  # 第一筆還在跑
+        with mock.patch.object(service, "can_run", return_value=True), \
+                mock.patch.object(service, "run_one") as run_one:
+            self.assertIsNone(service.run_next())
+        run_one.assert_not_called()
+
+    def test_triage_controls_outside_main_form(self):
+        """在處理備註按 Enter 不能誤觸「照建議套用」：初判的按鈕與勾選框屬於另一張表單。"""
+        from community.triage import admin_panel
+
+        t, _ = service.enqueue(DataReport.objects.create(organization=self.org, kind="missing", message="x"))
+        t.status, t.actions_ok = SubmissionTriage.Status.DONE, [{"id": 0, "type": "add_document", "label": "掛"}]
+        t.save()
+        with mock.patch.object(service, "can_run", return_value=True):
+            html = admin_panel.render(t.report, "/run/", "/apply/")
+        self.assertEqual(html.count('form="triage-form"'), 3)  # 套用鈕、重新初判鈕、勾選框
+        admin = get_user_model().objects.create_superuser("boss2", "b2@example.com", "pw-123456-x")
+        self.client.force_login(admin)
+        page = self.client.get(reverse("admin:community_datareport_change", args=[t.report.pk])).content.decode()
+        main_form_end = page.index("</form>", page.index('id="datareport_form"'))
+        self.assertIn('<form id="triage-form"', page[main_form_end:])
