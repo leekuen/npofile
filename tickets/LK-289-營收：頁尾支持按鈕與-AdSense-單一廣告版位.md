@@ -1,7 +1,7 @@
 ---
 id: LK-289
 title: 營收：頁尾支持按鈕與 AdSense 單一廣告版位
-status: 開發中
+status: 完成
 roles: [捐款人, 管理員]
 owner: claude-cc-LK-289
 depends: []
