@@ -159,7 +159,8 @@ class Donor(models.Model):
     def is_public(self) -> bool:
         from . import donor_rules  # donor_rules 會 import 這個模組，放這裡避免循環
 
-        return self.kind in self.PUBLIC_KINDS and not self.hidden and not donor_rules.names_a_person(self.name)
+        return (self.kind in self.PUBLIC_KINDS and not self.hidden and not donor_rules.names_a_person(self.name)
+                and not donor_rules.has_account_number(self.name))
 
 
 class DonorMergeCandidate(models.Model):
@@ -237,8 +238,10 @@ class Donation(SourceMixin):
         """前台與 API 一律走這裡：匿名、被隱藏、或沒填名字就是「匿名」；個人只寫「個人」，不寫姓名（LK-281）。"""
         if self.is_anonymous or (self.donor_id and self.donor.hidden):
             return "匿名"
+        from . import donor_rules
+
         name = (self.donor.name if self.donor_id else self.donor_name).strip()
-        if not name:
+        if not name or donor_rules.has_account_number(name):  # 帶銀行帳號的整個名稱不寫（LK-286）
             return "匿名"
         return name if self.donor_id and self.donor.is_public else "個人"
 

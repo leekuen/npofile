@@ -218,11 +218,11 @@ def process(reader: ng.Reader, limit: int | None = None, dry_run: bool = False, 
 def _visible():
     from orgs import donor_rules  # orgs.serializers 會 import 這個模組，放這裡避免循環
 
-    person = donor_rules.PERSON_IN_NAME
-    # 個人捐款人不寫出姓名（LK-281）；政治人物是公眾人物，照列（LK-227）
+    hidden_name = donor_rules.HIDDEN_NAME
+    # 個人捐款人不寫出姓名（LK-281）、帶銀行帳號的名稱不寫出（LK-286）；政治人物是公眾人物，照列（LK-227）
     return (NewsGift.objects.filter(hidden=False).exclude(donor__hidden=True).exclude(politician__hidden=True)
-            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(donor__name__regex=person)
-            .exclude(politician__isnull=True, donor_name__regex=person))
+            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(donor__name__regex=hidden_name)
+            .exclude(politician__isnull=True, donor_name__regex=hidden_name))
 
 
 def _common(g: NewsGift) -> dict:

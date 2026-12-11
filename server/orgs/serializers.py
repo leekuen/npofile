@@ -227,6 +227,8 @@ class DonationSerializer(serializers.ModelSerializer):
         return obj.donor_id if obj.donor_id and obj.donor.is_public else None
 
     def get_donor_kind(self, obj):
+        if donor_rules.has_account_number(obj.donor.name if obj.donor_id else obj.donor_name):
+            return None  # 顯示成「匿名」的列不掛類型（LK-286）
         return obj.donor.kind if obj.donor_id else ("individual" if obj.donor_name.strip() else None)
 
 
