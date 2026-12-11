@@ -46,7 +46,7 @@ cp .env.example .env
 | `GA_MEASUREMENT_ID` | 選填：Google Analytics 4 評估 ID（LK-208，公開值，例 `G-ABC123XYZ`）。前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝不載入 GA4。GA4 後台設定見下方〈Google Analytics 4〉 |
 | `ADSENSE_CLIENT` | 選填：Google AdSense 發布商 ID（LK-289，公開值，例 `ca-pub-1234567890123456`）。前台 build 時寫進去，改了要 `docker compose up -d --build web`。設了才會產生 `/ads.txt`、CSP 才放寬給廣告。不設＝不載入任何廣告程式 |
 | `ADSENSE_SLOT_SEARCH` | 選填：搜尋／組織列表結果最下方那一格的廣告單元 ID（純數字，AdSense 後台「廣告 → 依廣告單元」建一個「多媒體廣告」）。`ADSENSE_CLIENT` 也要有才會出現。**不要開自動廣告**。後台記得封鎖「政治」「賭博」「約會」類別；「公益與慈善募款」**不擋**（版位上已有「捐款前先查詢」提醒） |
-| `PORTALY_API_KEY`／`PORTALY_CALLBACK_SECRET` | 選填：贊助頁的 Portaly 金流（LK-295）。在 Portaly 後台 https://portaly.cc/admin/creator-subscription 建金鑰（測試金鑰開頭 `pcs_test_`、正式 `pcs_live_`），兩個都設才開放贊助，換成正式金鑰程式不用改。**秘密值**：只放在這台的 `.env`，不要貼進對話或 log。改了要 `docker compose up -d backend`。不設＝贊助頁顯示「贊助功能尚未開放」 |
+| `PORTALY_API_KEY`／`PORTALY_CALLBACK_SECRET` | 選填：贊助頁的 Portaly 金流（LK-295）。在 Portaly 後台 https://portaly.cc/admin/creator-subscription 建金鑰（測試金鑰開頭 `pcs_test_`、正式 `pcs_live_`），兩個都設才開放贊助，換成正式金鑰程式不用改。**秘密值**：只放在這台的 `.env`，不要貼進對話或 log。改了要 `docker compose up -d backend`。不設＝贊助頁照樣顯示方案，按下去回「贊助功能尚未開放」 |
 | `GOOGLE_LOGIN_REDIRECT` | 選填：設 `1`＝手機一般瀏覽器改用 Google 登入的 redirect 模式（LK-210；電腦版照樣是彈出視窗）。**設之前**要先在 Google Cloud Console 的 OAuth 用戶端「已授權的重新導向 URI」加 `https://<DOMAIN>/api/auth/google/redirect`，否則手機按了會被 Google 擋。前台 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝手機也用彈出視窗 |
 | `PG_DATA_DIR` | PostgreSQL 資料夾，例 `/Volumes/外接硬碟/npofile/postgres` |
 | `BACKUP_DIR_HOST` | 每天備份放哪，例 `/Volumes/外接硬碟/npofile/backups` |
