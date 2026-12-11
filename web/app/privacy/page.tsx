@@ -124,17 +124,19 @@ export default function PrivacyPage() {
       </DocSection>
 
       <DocSection id="public-names" title="公開資料裡的個人姓名">
-        <p>本站整理的政府公開資料裡，有兩種會出現個人姓名：</p>
+        <p>
+          <strong className="font-semibold">個人捐款人的姓名，本站一律不顯示</strong>，只列人次與合計金額（見
+          <TextLink href="/about#donors" className="mx-1">
+            資料說明
+          </TextLink>
+          ）。政府公開資料裡，本站會顯示的個人姓名是這些：
+        </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <strong className="font-semibold">個人捐款人</strong>：來自衛生福利部公益勸募管理系統公開的捐贈人清冊。只有在同一個勸募活動累計捐款達門檻金額才顯示姓名，而且只出現在受捐組織的頁面（門檻見
-            <TextLink href="/about#donors" className="mx-1">
-              資料說明
-            </TextLink>
-            ）；其餘只算人次與金額。
+            <strong className="font-semibold">組織負責人、企業代表人</strong>：來自主管機關的組織登記資料與經濟部商工登記公示資料。
           </li>
           <li>
-            <strong className="font-semibold">組織負責人、企業代表人</strong>：來自主管機關的組織登記資料與經濟部商工登記公示資料。
+            <strong className="font-semibold">政治人物</strong>：公職人員與參選人公開的捐款與相關紀錄。
           </li>
         </ul>
         <p>

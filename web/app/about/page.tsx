@@ -5,7 +5,6 @@ import { LevelLadder } from "@/components/home-landing";
 import { PageHero } from "@/components/page-hero";
 import { Skeleton, TextLink } from "@/components/ui";
 import { LEVEL_DISCLAIMER, PENALTY_DISCLAIMER } from "@/lib/disclaimers";
-import { formatMoney } from "@/lib/format";
 import { ApiUnavailableError, getOpenData, getStats } from "@/lib/server-api";
 import { ReportForm } from "@/components/report-form";
 import { jsonLdString } from "@/lib/org-seo";
@@ -118,14 +117,12 @@ async function DatasetJsonLd() {
   );
 }
 
-/** 期間的起始年度與個人捐款人門檻從後端讀（跟實際規則同一個來源）；讀不到就用不帶數字的寫法 */
+/** 期間的起始年度從後端讀（跟實際規則同一個來源）；讀不到就用不帶數字的寫法 */
 async function AboutBody() {
   let since: number | null = null;
-  let threshold: number | null = null;
   try {
     const stats = await getStats();
     since = stats.since_roc_year;
-    threshold = stats.donor_individual_threshold;
   } catch (e) {
     if (!(e instanceof ApiUnavailableError)) throw e;
   }
@@ -295,16 +292,12 @@ async function AboutBody() {
       <Section id="donors" title="捐款人與隱私">
         <ul className="list-disc space-y-2 pl-5">
           <li>企業與團體捐款人全部列出，可以看到捐給哪些組織、捐了多少。</li>
-          <li>
-            個人捐款人只在同一個勸募活動累計捐款達
-            {threshold ? ` ${formatMoney(threshold)} ` : "門檻金額"}
-            才顯示姓名，而且只出現在受捐組織的頁面；其餘只算人次與金額。
-          </li>
+          <li>個人捐款人的姓名一律不顯示，組織頁只列個人捐款的人次與合計金額。名稱裡夾著個人姓名的（例：公司名稱後面加某某先生）也一樣。</li>
           <li>匿名、「善心人士」，以及超商、電商、行動支付平台代收的小額捐款，不列名稱。</li>
           <li>收據編號不公開。</li>
         </ul>
         <p>
-          公開姓名的依據，以及本人怎麼申請不在本站顯示，見
+          本站哪些地方會出現個人姓名，以及本人怎麼申請不在本站顯示，見
           <TextLink href="/privacy#public-names" className="ml-1">
             隱私權政策
           </TextLink>

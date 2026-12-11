@@ -157,7 +157,9 @@ class Donor(models.Model):
 
     @property
     def is_public(self) -> bool:
-        return self.kind in self.PUBLIC_KINDS and not self.hidden
+        from . import donor_rules  # donor_rules 會 import 這個模組，放這裡避免循環
+
+        return self.kind in self.PUBLIC_KINDS and not self.hidden and not donor_rules.names_a_person(self.name)
 
 
 class DonorMergeCandidate(models.Model):
@@ -226,15 +228,19 @@ class Donation(SourceMixin):
         ordering = ["-donated_on", "-amount"]
 
     def __str__(self):
-        return f"{self.public_donor_name} {self.amount}"
+        # 後台用：照存的名字顯示（對外的名稱走 public_donor_name）
+        name = self.donor.name if self.donor_id else self.donor_name
+        return f"{'匿名' if self.is_anonymous else name.strip() or '匿名'} {self.amount}"
 
     @property
     def public_donor_name(self) -> str:
-        """前台與 API 一律走這裡：匿名、被隱藏、或沒填名字就是「匿名」。"""
+        """前台與 API 一律走這裡：匿名、被隱藏、或沒填名字就是「匿名」；個人只寫「個人」，不寫姓名（LK-281）。"""
         if self.is_anonymous or (self.donor_id and self.donor.hidden):
             return "匿名"
-        name = self.donor.name if self.donor_id else self.donor_name
-        return name.strip() or "匿名"
+        name = (self.donor.name if self.donor_id else self.donor_name).strip()
+        if not name:
+            return "匿名"
+        return name if self.donor_id and self.donor.is_public else "個人"
 
 
 class DisasterDonation(SourceMixin):

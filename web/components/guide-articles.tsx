@@ -112,7 +112,7 @@ function CheckBeforeDonating() {
           <Law law="foundations" n={25} />）。清冊可以看出捐款主要來自少數大戶還是很多小額捐款人，也能找到你自己的捐款有沒有入帳。
         </p>
         <OnSite>
-          組織頁「募款與捐款人」分頁列出企業與團體捐款人、捐贈人清冊摘要；個人姓名怎麼顯示見<TextLink href="/about#donors">資料說明</TextLink>。
+          組織頁「募款與捐款人」分頁列出企業與團體捐款人、捐贈人清冊摘要；個人捐款只列人次與金額，不列姓名（見<TextLink href="/about#donors">資料說明</TextLink>）。
         </OnSite>
       </DocSection>
     </>

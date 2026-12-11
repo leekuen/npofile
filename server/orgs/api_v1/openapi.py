@@ -436,7 +436,7 @@ PATHS = {
     ),
     "/api/v1/orgs/{ubn}/donors": _op(
         "getOrganizationDonors", "捐給組織的企業與團體",
-        "近 5 年具名捐款的企業與團體，依金額由多到少，每頁 20 筆。個人捐款人不在 API 裡，要看請到組織頁。",
+        "近 5 年具名捐款的企業與團體，依金額由多到少，每頁 20 筆。個人捐款人的姓名本站不公開，API 裡也沒有。",
         "OrgDonorsResponse", [UBN, PAGE], not_found=True, donor=True,
     ),
     "/api/v1/donors": _op(

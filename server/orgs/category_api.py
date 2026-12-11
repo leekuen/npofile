@@ -88,7 +88,7 @@ def category_overview(request, code):
     unique_orgs = Organization.objects.filter(pk__in=orgs.values("pk"))
     top_raised = unique_orgs.filter(public_raised_5y__gt=0).order_by("-public_raised_5y", "name")[:TOP]
     donations = donor_rules.ranked_donations(
-        Donation.objects.filter(organization__in=orgs, donor__kind__in=Donor.PUBLIC_KINDS)
+        donor_rules.public_donations(Donation.objects.filter(organization__in=orgs))
     )
     donors = (
         donations.values("donor_id", "donor__name", "donor__kind")

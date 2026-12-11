@@ -1,7 +1,8 @@
 """捐款人的可見規則只寫在這裡（口徑見 tickets/LK-06）：組織頁、捐款企業排行與內頁都讀這支。
 
 - 企業、團體：未隱藏就公開，有跨組織頁面。
-- 個人：清冊只存大額個人；只出現在捐給的那個組織頁，沒有跨組織頁面、不進搜尋。
+- 個人：姓名任何地方都不對外輸出（LK-281）——組織頁只給「個人捐款 N 人次、合計 X 元」，明細不列那幾筆；
+  資料庫照存、後台查得到。名稱裡夾著個人的企業或團體（「某公司+王某某先生」）也當個人，見 PERSON_IN_NAME。
 - 被隱藏的捐款人：哪裡都不出現，金額併入匿名摘要。
 - 收據編號：不出現在任何公開輸出。
 - 企業與基金會夥伴（LK-115）：只有企業、團體，沒下架、捐款人沒被隱藏、年度在近 5 年（年度不明的算在內）才公開；
@@ -17,11 +18,41 @@ import unicodedata
 from django.db.models import Count, F, IntegerField, Max, Min, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce, ExtractYear
 from npofile_crawler import relief
+from npofile_crawler.donors import COMMON_SURNAMES
 
 from . import period, policy_funding, scoring
 from .models import DisasterDonation, Donation, Donor, DonorListSummary, Organization, OrgPartner, Penalty
 
 RANKING_SIZE = 20
+
+# 名稱裡夾著個人（LK-281）。這條式子資料庫（PostgreSQL、SQLite）與 Python 共用，只用兩邊都認得的寫法。
+# 一、帶稱謂：稱謂在結尾，或後面接空白、括號、分隔符號（「蔡棋清先生教育基金會」是基金會名稱，不算）
+# 二、用 / + & 串著一段人名（常見姓氏開頭的 2～3 個中文字）：「王某某/大明股份有限公司」
+_PERSON_PART = f"[{COMMON_SURNAMES}][一-鿿]{{1,2}}"
+PERSON_IN_NAME = (
+    r"(先生|小姐|女士|夫婦|伉儷)($|[ ()/+&、,])"
+    f"|^{_PERSON_PART} ?[/+&]"
+    f"|[/+&] ?{_PERSON_PART}$"
+)
+_PERSON_IN_NAME_RE = re.compile(PERSON_IN_NAME)
+
+
+def names_a_person(name: str) -> bool:
+    return bool(_PERSON_IN_NAME_RE.search(name or ""))
+
+
+def public_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
+    """可以寫出捐款人名稱的逐筆：企業與團體，且名稱裡沒有夾著個人（LK-281）。"""
+    return qs.filter(donor__kind__in=Donor.PUBLIC_KINDS).exclude(donor__name__regex=PERSON_IN_NAME)
+
+
+def _person_donation_q() -> Q:
+    """個人的捐款：捐款人是個人、名稱夾著個人，或管理員手動輸入、沒連到捐款人但有填名字的。"""
+    return (
+        Q(donor__kind=Donor.Kind.INDIVIDUAL)
+        | Q(donor__name__regex=PERSON_IN_NAME)
+        | (Q(donor__isnull=True) & ~Q(donor_name=""))
+    )
 
 # 整格只有這些字（全形半形、大小寫不拘）才算沒填；「無指定用途」「無障礙設施」這種有內容的不動
 _BLANK_PURPOSE = re.compile(r"無|n/?a|n\.a\.?|none|null|[-－—–─/／.]*", re.IGNORECASE)
@@ -40,6 +71,12 @@ def visible_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
     return qs.filter(period.donation_q()).exclude(donor__hidden=True)
 
 
+def listed_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
+    """組織頁逐筆明細列得出來的：企業與團體、匿名。個人的整筆不列（LK-281），只算進 individual_donations。"""
+    visible = visible_donations(qs)
+    return visible.exclude(pk__in=visible.filter(_person_donation_q(), is_anonymous=False).values("pk"))
+
+
 def ranked_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
     """排行只算具名：匿名不進排行。"""
     return visible_donations(qs).filter(is_anonymous=False)
@@ -55,7 +92,7 @@ def recent_first(qs: QuerySet[Donation]) -> QuerySet[Donation]:
 
 def corporate_ranking(org: Organization, size: int = RANKING_SIZE) -> list[dict]:
     rows = (
-        ranked_donations(org.donations.filter(donor__kind__in=Donor.PUBLIC_KINDS))
+        ranked_donations(public_donations(org.donations.all()))
         .values("donor_id", "donor__name", "donor__kind", "donor__ubn")
         .annotate(total=Sum("amount"), count=Count("id"))
         .order_by("-total", "donor__name")[:size]
@@ -79,20 +116,6 @@ def corporate_ranking(org: Organization, size: int = RANKING_SIZE) -> list[dict]
         }
         for r in rows
     ]
-
-
-def individual_ranking(org: Organization, size: int = RANKING_SIZE) -> list[dict]:
-    """清冊上的大額個人，加上管理員手動輸入、沒連到捐款人的具名捐款。"""
-    qs = ranked_donations(org.donations.filter(Q(donor__kind=Donor.Kind.INDIVIDUAL) | Q(donor__isnull=True))).exclude(
-        donor__isnull=True, donor_name=""
-    )
-    totals: dict[str, dict] = {}
-    for r in qs.values("donor__name", "donor_name").annotate(total=Sum("amount"), count=Count("id")):
-        name = (r["donor__name"] or r["donor_name"]).strip()
-        t = totals.setdefault(name, {"name": name, "total": 0, "count": 0})
-        t["total"] += r["total"]
-        t["count"] += r["count"]
-    return sorted(totals.values(), key=lambda x: (-x["total"], x["name"]))[:size]
 
 
 def org_summary(org: Organization) -> dict | None:
@@ -120,6 +143,22 @@ def org_summary(org: Organization) -> dict | None:
         "anonymous_amount": (agg["anonymous_amount"] or 0) + (hidden["amount"] or 0),
         "threshold": threshold or 0,
     }
+
+
+def individual_donations(org: Organization, summary: dict | None) -> dict | None:
+    """「個人捐款 N 人次，合計 X 元」（LK-281）：清冊上的小額個人（summary 只有數字）加上資料庫裡逐筆存的個人。
+    人次跟小額個人同一個算法：同一位在同一份清冊（勸募活動或年度清冊）算一次。被隱藏的併在匿名那一格，不算這裡。"""
+    rows = visible_donations(org.donations.all()).filter(_person_donation_q(), is_anonymous=False)
+    people: set[tuple] = set()
+    amount = 0
+    for donor_id, name, project_id, list_id, year, value in rows.values_list(
+        "donor_id", "donor_name", "project_id", "annual_list_id", "year", "amount"
+    ):
+        people.add((donor_id or name.strip(), project_id, list_id, year))
+        amount += value
+    count = len(people) + (summary["small_individual_count"] if summary else 0)
+    amount += summary["small_individual_amount"] if summary else 0
+    return {"count": count, "amount": amount} if count else None
 
 
 def dated_q(prefix: str = "") -> Q:
@@ -152,7 +191,7 @@ def public_donors(include_policy: bool = False, with_pages: bool = False) -> Que
     policy = in_window & policy_funding.q("donations__")
     dated = counted & dated_q("donations__")
     yeared = counted & year_q("donations__")
-    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False).annotate(
+    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False).exclude(name__regex=PERSON_IN_NAME).annotate(
         total=Coalesce(Sum("donations__amount", filter=counted), 0),
         donation_count=Count("donations", filter=counted, distinct=True),
         org_count=Count("donations__organization", filter=counted, distinct=True),
@@ -280,6 +319,8 @@ PARTNER_LABEL = "AI 從組織公開資料整理"
 def visible_partners(qs: QuerySet[OrgPartner]) -> QuerySet[OrgPartner]:
     """企業與基金會夥伴前台看得到的（LK-115）：組織頁與捐款人頁都走這裡。"""
     return (qs.filter(hidden=False, kind__in=Donor.PUBLIC_KINDS).exclude(donor__hidden=True)
+            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(donor__name__regex=PERSON_IN_NAME)
+            .exclude(name__regex=PERSON_IN_NAME).exclude(display_name__regex=PERSON_IN_NAME)
             .filter(Q(year__isnull=True) | Q(year__gte=period.since_roc_year())))
 
 
