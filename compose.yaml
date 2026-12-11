@@ -106,6 +106,9 @@ services:
       # LK-152：免登入表單的真人驗證（Cloudflare Turnstile）；兩個都設才驗。secret 只給 backend
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      # LK-295：贊助頁的 Portaly 金流金鑰（秘密值）；兩個都設才開放贊助
+      PORTALY_API_KEY: ${PORTALY_API_KEY:-}
+      PORTALY_CALLBACK_SECRET: ${PORTALY_CALLBACK_SECRET:-}
     # 記憶體上限（LK-155）：主機只有約 4GB，一個容器失控不能拖垮整台。gunicorn 3 個 worker 平常各一兩百 MB，
     # 1g 留了兩倍以上餘裕；CI 在這個容器裡跑整套後端測試（含 OCR）也在這範圍內。超過會被系統砍掉重啟（restart: unless-stopped）
     mem_limit: 1g
@@ -140,10 +143,9 @@ services:
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
         # LK-208：Google Analytics 4 評估 ID（公開值），build 時寫進前台程式；改了要重新 build web。不設＝不載入 GA4
         NEXT_PUBLIC_GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
-        # LK-289：AdSense 發布商 ID（ca-pub-16 位數字）與搜尋結果下方版位 ID、頁尾支持連結（https），都是公開值；改了要重新 build web。不設＝不出廣告／不出按鈕
+        # LK-289：AdSense 發布商 ID（ca-pub-16 位數字）與搜尋結果下方版位 ID，都是公開值；改了要重新 build web。不設＝不出廣告
         NEXT_PUBLIC_ADSENSE_CLIENT: ${ADSENSE_CLIENT:-}
         NEXT_PUBLIC_ADSENSE_SLOT_SEARCH: ${ADSENSE_SLOT_SEARCH:-}
-        NEXT_PUBLIC_SUPPORT_URL: ${SUPPORT_URL:-}
     image: npofile-web
     restart: unless-stopped
     environment:

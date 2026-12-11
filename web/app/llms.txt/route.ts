@@ -82,6 +82,7 @@ export async function GET() {
 - [鑽石級組織](${absoluteUrl("/diamond")})：資訊公開最完整的組織
 - [捐款企業](${absoluteUrl("/donors")})：企業捐款人捐給了哪些組織
 - [給非營利組織](${absoluteUrl("/for-orgs")})：組織拿揭露徽章、回報更正資料
+- [贊助 NPOFile 營運](${absoluteUrl("/support")})：單次或每月贊助本站營運（不是捐款，不開收據）
 
 ## 捐款指南
 
