@@ -722,6 +722,8 @@ def _apply_document(d: dict, org: Organization, source_name: str) -> None:
             also = True  # 合過的不會因為下次爬到同一份財報又拆掉
     defaults = {"year": d["year"], "kind": kind, "title": title, "also_report": also,
                 "found_on": (d.get("found_on") or "")[:1000], "source_name": source_name}
+    if d.get("series"):  # 每月報告的系列與月份（LK-287）：一般報告不帶，不會清掉管理員設的
+        defaults["series"], defaults["month"] = d["series"][:100], d.get("month")
     if d.get("file_url"):  # 讀數字用的檔案網址（LK-218）：這次沒找到不清掉（可能只是那頁暫時連不上）
         defaults["file_url"] = d["file_url"][:1000]
     if existing is not None and existing.url != url:

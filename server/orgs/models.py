@@ -587,6 +587,10 @@ class OrgDocument(models.Model):
     # 讀數字用的檔案網址（LK-218）：網址不是 .pdf 結尾、但確認過是 PDF 的下載網址（＝檔案網址），
     # 或網頁形式的報告頁裡找到的 PDF。空白＝照檔案網址判斷（.pdf／雲端檔案才讀）
     file_url = HttpURLField("讀數字用的檔案網址", max_length=1000, blank=True)
+    # 每月報告的系列（LK-287）：同一年、同一系列的月報在組織頁收合成一行（例：一起夢想「支持一起夢想運作」）。
+    # 空白＝一般報告，照原樣一筆一行；月份給收合後由新到舊排（標題字串排會把 10 月排在 2 月前）
+    series = models.CharField("每月報告系列", max_length=100, blank=True)
+    month = models.PositiveSmallIntegerField("月份", null=True, blank=True)
     created_at = models.DateTimeField("收錄時間", auto_now_add=True)
 
     class Meta:

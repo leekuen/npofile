@@ -99,7 +99,7 @@ class OrgDocumentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrgDocument
-        fields = ("id", "year", "kind", "kind_label", "title", "url", "found_on")
+        fields = ("id", "year", "kind", "kind_label", "title", "url", "found_on", "series", "month")
 
 
 class ProjectSerializer(serializers.ModelSerializer):
