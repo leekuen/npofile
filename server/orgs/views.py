@@ -61,7 +61,7 @@ class OrganizationList(ListAPIView):
         if q:
             # 名稱或別名（家扶、世展、TFT；LK-142）含關鍵字，不分台臺（LK-136）、空白標點與全半形大小寫；
             # 統編 8 碼完全相同、4～7 碼也找（LK-204）
-            qs = name_search.search(qs, q)
+            qs = name_search.search(qs, q, synonyms=True)  # 通稱簡寫也找全稱（LK-274；公開 API v1 不展開）
         if city := params.get("city", "").strip():
             qs = qs.filter(city=city)
         if status := params.get("status", "").strip():
@@ -84,7 +84,7 @@ class OrganizationList(ListAPIView):
             # 預設排序再加一層符合程度：完全符合＞名稱開頭符合＞只是中間包含（LK-185）；
             # 使用者選了依名稱、依裁罰筆數等排序就照他選的，不套用
             if key not in ORDERINGS or key == DEFAULT_ORDERING:
-                qs = name_search.match_rank(qs, q)
+                qs = name_search.match_rank(qs, q, synonyms=True)
                 ordering = ("match_rank", *ordering)
             # 結果卡的「又稱」要用；沒搜尋就不必多查一次
             qs = qs.prefetch_related("aliases")

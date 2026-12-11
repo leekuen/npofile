@@ -8,13 +8,17 @@
   其餘看含幾個片段，至少要含六成（3 段以上至少 2 段）才列。
 排序：分數高的先，同分照查資料庫預設（有資料、揭露層級、近 5 年公開募款、名稱）。
 
+LK-274 另把「字序不同」「3 字錯中間一個同音字」也算明確（見 reordered、homophone_typo）。
+
 只在零結果時跑一次：片段最多 8 個，十萬筆整表掃描，量過見 tickets/LK-204〈開發備註〉。
 """
 
 import math
 import re
+from collections import Counter
 
 from django.db.models import Case, IntegerField, Q, Value, When
+from pypinyin import lazy_pinyin
 
 from .models import OrgAlias, Organization
 from .name_key import fold_width, name_key
@@ -174,7 +178,45 @@ def suggest(q: str) -> list[Organization]:
     # 錯一個字（第 1 層）要核心字至少 4 個字才算：3 個字錯一個太寬（「伴侶盟」→「伴.盟」對到「夥伴聯盟」）
     for o in rows:
         o.confident = o._tier == 0 or (o._tier == 1 and (len(core) >= 4 or not _CJK.search(core)))
+    # LK-274：另外兩種「夠像」也算明確——字序不同（防止動物虐待→防止虐待動物）、3 字錯中間一個同音字（報到者→報導者）。
+    # 查詢沒寫「家長會」就不升名稱以家長會結尾的（搜「精誠中學」不列學生家長會；使用者 2026-12-11 確認）
+    asked_parents = "家長會" in name_key(q)
+    for o in rows:
+        if o.confident or (o.name_key.endswith("家長會") and not asked_parents):
+            continue
+        o.confident = reordered(core, o.name_key) or homophone_typo(core, o.name)
     return rows
+
+
+def reordered(core: str, key: str) -> bool:
+    """字序不同（LK-274）：核心字至少 4 字、含中文，名稱（比對寫法）裡有一段不超過「核心字＋2」字長的連續字，
+    把核心字的每個字都包住（不管順序，重複的字要出現一樣多次）。
+    「防止動物虐待」→「防止虐待動物」、「社工實務發展」→「社會工作實務發展」算；
+    「國際人權組織」→「國際移民人權保護組織」（隔太遠）、「浪宿中途之家」→「福音中途之家」（少字）不算。"""
+    if len(core) < 4 or not _CJK.search(core):
+        return False
+    need = Counter(core)
+    span = len(core) + 2
+    return any(not need - Counter(key[i : i + span]) for i in range(max(1, len(key) - len(core) + 1)))
+
+
+def homophone_typo(core: str, name: str) -> bool:
+    """3 字核心字錯中間一個同音字（LK-274）：候選名稱的核心字（另去掉開頭「中華」）開頭就是「頭字＋同音字＋尾字」。
+    同音看主要讀音、不看聲調（注音輸入選錯字）：「報到者」→「報導者」、「羅惠夫」→「羅慧夫」算；
+    「五月天」→「五福天仙廟」、「菩薩心」→「菩提心」不同音不算。只認換字，不認多打或少打一個字。"""
+    if len(core) != 3 or not all(_CJK.match(c) for c in core):
+        return False
+    other = core_of(name)
+    if other.startswith("中華") and len(other) > 2 + 3:
+        other = other[2:]
+    if len(other) < 3 or other[0] != core[0] or other[2] != core[2] or other[1] == core[1]:
+        return False
+    return _reading(other[1]) == _reading(core[1])
+
+
+def _reading(char: str) -> str:
+    """一個字的主要讀音（拼音、不帶聲調）；查不到讀音的字回它自己。"""
+    return lazy_pinyin(char)[0]
 
 
 def confident_ids(q: str) -> list[int]:

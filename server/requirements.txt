@@ -6,3 +6,5 @@ psycopg[binary]>=3.2
 gunicorn>=23
 # LK-163：驗證 Google 登入的 ID token（requests 給它抓 Google 公鑰）
 google-auth[requests]>=2.40
+# LK-274：搜尋相近結果判斷「3 字錯中間一個同音字」（報到者→報導者）用的漢字拼音表，純 Python
+pypinyin>=0.53

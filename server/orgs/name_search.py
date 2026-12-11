@@ -117,6 +117,49 @@ def branch_of_alias(q: str) -> Q:
     return Q(pk__in=list(ids))
 
 
+# 通稱同義詞（LK-274）：查詢含左邊的簡寫時，名稱含右邊全稱的組織也算完全符合。只給查資料庫用，公開 API v1 不展開。
+# 2026-12-11 使用者逐組確認（家數是當時正式站複本「名稱含全稱、不含簡寫」多出的組織數）。
+# 不收：漸凍人→肌萎縮（漸凍人是 ALS，名稱裡的「肌萎縮症」是另一群病）、聾人→聽障（聾人社群自己區分這兩個詞）。
+SYNONYMS: dict[str, tuple[str, ...]] = {
+    "腦麻": ("腦性麻痺",),  # 14 家
+    "唐寶寶": ("唐氏症",),  # 25
+    "罕病": ("罕見疾病",),  # 5
+    "身障": ("身心障礙", "殘障"),  # 282＋45（殘障是舊稱，使用者確認也列）
+    "搜救犬": ("搜索犬",),  # 1：中華民國救難搜索犬協會
+    "視障": ("視覺障礙",),  # 4
+    "聽障": ("聽覺障礙",),  # 1
+    "智障": ("智能障礙",),  # 2
+    "精障": ("精神障礙",),  # 1
+    "早療": ("早期療育",),  # 5
+    "家暴": ("家庭暴力",),  # 2
+    "長照": ("長期照顧",),  # 137
+    "自閉兒": ("自閉症",),  # 31
+    "器捐": ("器官捐贈",),  # 3
+    "性平": ("性別平等",),  # 4
+    "脊損": ("脊髓損傷",),  # 30
+}
+MAX_VARIANTS = 8
+
+
+def synonym_keys(q: str) -> list[str]:
+    """查詢含同義詞表的簡寫時，把簡寫換成全稱的寫法（比對寫法、不含原查詢本身）；沒有簡寫回空清單（LK-274）。
+    一個查詢含好幾個簡寫時每種換法都列，最多 8 種。"""
+    key = name_key(q)
+    keys = [key]
+    for short, fulls in SYNONYMS.items():
+        if short in key:
+            keys += [k.replace(short, f) for k in keys if short in k for f in fulls]
+    return list(dict.fromkeys(keys[1 : MAX_VARIANTS + 1]))
+
+
+def _name_or_alias(text: str, synonyms: bool) -> Q:
+    """名稱或別名含 text（比對寫法）；synonyms=True 時簡寫換成全稱的寫法也算（LK-274）。"""
+    cond = Q(name_key__contains=name_key(text)) | alias_contains(text) | branch_of_alias(text)
+    for k in synonym_keys(text) if synonyms else ():
+        cond |= Q(name_key__contains=k) | alias_contains(k)
+    return cond
+
+
 MAX_WORDS = 5
 
 
@@ -126,7 +169,7 @@ def words_of(q: str) -> list[str]:
     return words[:MAX_WORDS] if len(words) >= 2 else []
 
 
-def search(qs: QuerySet, q: str) -> QuerySet:
+def search(qs: QuerySet, q: str, synonyms: bool = False) -> QuerySet:
     """組織搜尋（查資料庫與公開 API 共用）：名稱或別名含 q（比對寫法），或統編符合 ubn_q；加上 alias_exact 註記。
     q 拿掉標點後什麼都不剩（例：只打「-」）就不比名稱。
 
@@ -134,13 +177,15 @@ def search(qs: QuerySet, q: str) -> QuerySet:
     「家扶 臺中」找得到「臺中市…家扶…」。整串黏起來包含的（「世界 展望」→ 世界展望）照舊算。
 
     分支繼承總會的別名（LK-217，見 branch_of_alias）：「家扶 臺中」找得到「…家庭扶助基金會臺中市北區分事務所」。
-    靠繼承的別名對到的排在「其他包含」那層（match_rank 不認繼承的別名）。"""
+    靠繼承的別名對到的排在「其他包含」那層（match_rank 不認繼承的別名）。
+
+    synonyms=True（查資料庫才開，LK-274）：查詢或其中一個詞含同義詞表的簡寫時，換成全稱的寫法也算（見 SYNONYMS）。"""
     key = name_key(q)
-    cond = (Q(name_key__contains=key) | alias_contains(q) | branch_of_alias(q)) if key else Q(pk__in=[])
+    cond = _name_or_alias(q, synonyms) if key else Q(pk__in=[])
     if not digits_of(q) and (words := words_of(q)):  # 「9480 0552」是統編，不拆詞
         every = Q()
         for w in words:
-            every &= Q(name_key__contains=name_key(w)) | alias_contains(w) | branch_of_alias(w)
+            every &= _name_or_alias(w, synonyms)
         cond |= every
     if (by_ubn := ubn_q(q)) is not None:
         cond |= by_ubn
@@ -175,7 +220,7 @@ class _RankCase(Case):
         return []
 
 
-def match_rank(qs: QuerySet, q: str) -> QuerySet:
+def match_rank(qs: QuerySet, q: str, synonyms: bool = False) -> QuerySet:
     """幫搜尋結果加 match_rank（符合程度）：完全符合（全名、別名或 8 碼統編）＝0、
     名稱去掉前綴後開頭符合（或別名開頭符合、統編打了 4～7 碼對到）＝1、其他包含＝2。
 
@@ -183,19 +228,25 @@ def match_rank(qs: QuerySet, q: str) -> QuerySet:
     「開頭符合」的算法：名稱（比對寫法）裡第一次出現關鍵字之前的那一段，剛好是 PREFIXES 其中一個。
     不用正規表示式：搜「協會」這種五萬筆的結果，每筆跑一次 regex 要多幾百毫秒；找位置加 IN 清單快得多。
     比對寫法已經是大寫、去標點，不必每筆再轉大寫（LK-204）。qs 要先過 search()。
+    synonyms=True（LK-274）：簡寫換成全稱的寫法也照同樣規則算（搜「腦麻」：「財團法人腦性麻痺基金會」算開頭符合）。
     """
     from .models import OrgAlias
 
-    key = name_key(q)
-    qs = qs.alias(_hit_at=StrIndex("name_key", Value(key)))
-    exact = Q(name_key=key)
-    head = Q(_hit_at__gt=0, _before__in=PREFIXES) | Q(pk__in=OrgAlias.objects.filter(name_key__startswith=key).values("organization_id"))
+    keys = [name_key(q), *(synonym_keys(q) if synonyms else ())]
+    exact = Q(name_key__in=keys)
+    alias_head = Q()
+    head = Q()
+    for i, key in enumerate(keys):
+        qs = qs.alias(**{f"_hit_at{i}": StrIndex("name_key", Value(key))})
+        qs = qs.alias(**{f"_before{i}": Left("name_key", F(f"_hit_at{i}") - 1)})
+        head |= Q(**{f"_hit_at{i}__gt": 0, f"_before{i}__in": PREFIXES})
+        alias_head |= Q(name_key__startswith=key)
+    head |= Q(pk__in=OrgAlias.objects.filter(alias_head).values("organization_id"))
     d = digits_of(q)
     if len(d) == 8:
         exact |= Q(ubn=d)
     elif (by_ubn := ubn_q(q)) is not None:
         head |= by_ubn
-    qs = qs.alias(_before=Left("name_key", F("_hit_at") - 1))
     return qs.annotate(
         match_rank=_RankCase(
             When(Q(alias_exact=True) | exact, then=Value(EXACT)),
