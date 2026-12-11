@@ -1,13 +1,13 @@
 ---
 id: LK-276
 title: 全站-官方聯絡信箱-npofile-gmail
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成        # 待開發 | 開發中 | 完成 | 作廢
 roles: [公眾/捐款人, 組織承辦人, 媒體]
 owner: claude
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 ## 目的（要解決什麼問題）
@@ -64,3 +64,4 @@ updated: 2026-12-10
 - 全站 JSON-LD Organization 有 `"email":"npofile@gmail.com"`；/llms.txt 有「聯絡本站（資料更正、採訪、合作）：npofile@gmail.com」。
 - 檢查：前台 tsc、eslint 通過；前台純邏輯測試 168 項通過。沒動後端。
 
+- 上線：prod 7de5b808（正式機 2026-12-10 23:24 自動更新到 60b0ed2，已含本票）；正式站 /terms、/privacy、/cite 各有 `mailto:npofile@gmail.com`。
