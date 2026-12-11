@@ -83,3 +83,20 @@ class RereadSkippedTests(TestCase):
         self.assertIn("要重讀的財報：1 份", out.getvalue())
         self.assertFalse(FinancialYear.objects.exists())
         self.assertEqual(self.run_it(limit=0)["done"], 0)
+
+    def test_link_only_from_an_older_rule_is_read_again(self):
+        """第一版重讀不認得「受贈收入」只留了連結：讀規則改版後再讀一次，讀過新版的不再讀。"""
+        skipped(self.src)
+        self.run_it(parsed=EMPTY)
+        rec = CrawlRecord.objects.exclude(status="rejected").get()
+        payload = {k: v for k, v in rec.payload.items() if k != "reread_rule"}  # 模擬第一版留下的紀錄
+        CrawlRecord.objects.filter(pk=rec.pk).update(payload=payload)
+        self.assertEqual([r.pk for r in reread_skipped.targets()], [rec.pk])
+        self.run_it()
+        self.assertEqual(FinancialYear.objects.get(organization=self.org).contributions, 18_632_832)
+        self.assertEqual(reread_skipped.targets(), [])
+        # 新版規則也讀不到、只留連結的：不再重讀
+        CrawlRecord.objects.all().delete()
+        skipped(self.src)
+        self.run_it(parsed=EMPTY)
+        self.assertEqual(reread_skipped.targets(), [])
