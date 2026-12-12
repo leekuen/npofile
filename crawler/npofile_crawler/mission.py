@@ -28,7 +28,7 @@ from bs4 import BeautifulSoup
 
 from .http import PoliteClient
 from .items import Item
-from .orgsite import _clean, _host, _Robots, is_crawlable_site
+from .orgsite import _clean, _host, _Robots, is_crawlable_site, same_site
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ def about_links(html: str, page_url: str) -> list[str]:
         if href.startswith(("mailto:", "tel:", "javascript:", "#")):
             continue
         url = urljoin(page_url, href).split("#", 1)[0]
-        if _host(url) != _host(page_url) or url.rstrip("/") == page_url.rstrip("/"):
+        if not same_site(url, page_url) or url.rstrip("/") == page_url.rstrip("/"):
             continue
         if re.search(r"\.(?:pdf|docx?|xlsx?|jpe?g|png|zip)$", urlparse(url).path, re.I):
             continue
