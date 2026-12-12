@@ -6,6 +6,7 @@ from django.db.models import Avg, Count, Max, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
+from orgs import name_search, search_suggest
 from orgs.models import Organization
 
 from .models import ActionEvent, PageView, SearchQuery
@@ -121,6 +122,9 @@ def search_terms(start_day, limit: int = 30) -> dict:
     )
     for r in zero:
         r["rescued"] = rescued.get(r["query"], 0)
+        r["found"], r["similar"] = current_hits(r["query"])
+    # LK-298：現在搜得到的排後面（穩定排序，同一群裡維持次數順序）
+    zero.sort(key=lambda r: r["found"] > 0)
     # LK-252：完全符合 0 筆、改列相近結果的字（不算在搜不到裡）
     approx_qs = qs.filter(approximate=True)
     approx = list(
@@ -134,6 +138,15 @@ def search_terms(start_day, limit: int = 30) -> dict:
         "approx_total": approx_qs.count(),
         "approx": approx,
     }
+
+
+def current_hits(query: str) -> tuple[int, bool]:
+    """這個字現在用查資料庫（不帶篩選）完全符合幾個組織；0 個時另外回報是不是有相近結果（LK-252）可列（LK-298）。"""
+    q = name_search.query_of({"q": query})
+    if not q:
+        return 0, False
+    n = name_search.search(Organization.objects.all(), q, synonyms=True).count()
+    return n, not n and bool(search_suggest.confident_ids(q))
 
 
 def summary(days: int) -> dict:
