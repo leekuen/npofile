@@ -169,6 +169,57 @@ def words_of(q: str) -> list[str]:
     return words[:MAX_WORDS] if len(words) >= 2 else []
 
 
+# 英中黏字（LK-298）：英文字母（含全形）和中文字直接相連的交界。數字不切（「1919食物銀行」「3D列印」的 3D 不拆）。
+_LATIN = "A-Za-zＡ-Ｚａ-ｚ"
+_CJK = "\u3400-\u9fff\uf900-\ufaff"
+MIXED = re.compile(f"(?<=[{_LATIN}])(?=[{_CJK}])|(?<=[{_CJK}])(?=[{_LATIN}])")
+# 只剩這些泛稱時不退回「只用中文段」：「ABC基金會」找不到就是找不到，不能列出全部基金會。
+GENERIC = ("財團法人", "社團法人", "中華民國", "臺灣", "基金會", "協會", "學會", "協進會", "促進會")
+
+
+def split_mixed(q: str, synonyms: bool = False) -> tuple[Q, list[str]]:
+    """原查詢找不到任何組織、而且有英中黏字時（「Apa中華民國保護動物協會」），回（額外的比對條件, 排序用的中文段）；
+    其他情況回（空條件, []），原本找得到的查詢完全不受影響。
+
+    先試切開後的每一段都要出現（同 LK-212 多詞）；還是沒有就只用中文段（英文縮寫常常不在名稱裡、也還沒建別名），
+    中文段拿掉泛稱後不到 2 個字就不退回。"""
+    from .models import Organization
+
+    none = Q(pk__in=[]), []
+    if not MIXED.search(q) or Organization.objects.filter(_match(q, synonyms)).exists():
+        return none
+    words = [w for w in MIXED.sub(" ", q).split() if name_key(w)][:MAX_WORDS]
+    chinese = [w for w in words if re.search(f"[{_CJK}]", w) and not re.search(f"[{_LATIN}]", w)]
+    every = Q()
+    for w in words:
+        every &= _name_or_alias(w, synonyms)
+    if words and Organization.objects.filter(every).exists():
+        return every, chinese
+    rest = name_key("".join(chinese))
+    for g in GENERIC:
+        rest = rest.replace(g, "")
+    if len(rest) < 2:
+        return none
+    fallback = Q()
+    for w in chinese:
+        fallback &= _name_or_alias(w, synonyms)
+    return fallback, chinese
+
+
+def _match(q: str, synonyms: bool) -> Q:
+    """整串、多詞（LK-212）、統編三種比對。"""
+    key = name_key(q)
+    cond = _name_or_alias(q, synonyms) if key else Q(pk__in=[])
+    if not digits_of(q) and (words := words_of(q)):  # 「9480 0552」是統編，不拆詞
+        every = Q()
+        for w in words:
+            every &= _name_or_alias(w, synonyms)
+        cond |= every
+    if (by_ubn := ubn_q(q)) is not None:
+        cond |= by_ubn
+    return cond
+
+
 def search(qs: QuerySet, q: str, synonyms: bool = False) -> QuerySet:
     """組織搜尋（查資料庫與公開 API 共用）：名稱或別名含 q（比對寫法），或統編符合 ubn_q；加上 alias_exact 註記。
     q 拿掉標點後什麼都不剩（例：只打「-」）就不比名稱。
@@ -179,16 +230,10 @@ def search(qs: QuerySet, q: str, synonyms: bool = False) -> QuerySet:
     分支繼承總會的別名（LK-217，見 branch_of_alias）：「家扶 臺中」找得到「…家庭扶助基金會臺中市北區分事務所」。
     靠繼承的別名對到的排在「其他包含」那層（match_rank 不認繼承的別名）。
 
-    synonyms=True（查資料庫才開，LK-274）：查詢或其中一個詞含同義詞表的簡寫時，換成全稱的寫法也算（見 SYNONYMS）。"""
-    key = name_key(q)
-    cond = _name_or_alias(q, synonyms) if key else Q(pk__in=[])
-    if not digits_of(q) and (words := words_of(q)):  # 「9480 0552」是統編，不拆詞
-        every = Q()
-        for w in words:
-            every &= _name_or_alias(w, synonyms)
-        cond |= every
-    if (by_ubn := ubn_q(q)) is not None:
-        cond |= by_ubn
+    synonyms=True（查資料庫才開，LK-274）：查詢或其中一個詞含同義詞表的簡寫時，換成全稱的寫法也算（見 SYNONYMS）。
+
+    英中黏字（LK-298，見 split_mixed）：整串找不到任何組織時才切開比對。"""
+    cond = _match(q, synonyms) | split_mixed(q, synonyms)[0]
     return qs.filter(cond).annotate(alias_exact=alias_exact(q))
 
 
@@ -233,7 +278,12 @@ def match_rank(qs: QuerySet, q: str, synonyms: bool = False) -> QuerySet:
     from .models import OrgAlias
 
     keys = [name_key(q), *(synonym_keys(q) if synonyms else ())]
+    # 靠切開英中黏字才找到的（LK-298）：中文段也拿來算符合程度
+    chinese = split_mixed(q, synonyms)[1]
+    keys += [name_key(w) for w in chinese]
     exact = Q(name_key__in=keys)
+    for w in chinese:
+        exact |= Q(alias_exact(w))
     alias_head = Q()
     head = Q()
     for i, key in enumerate(keys):
