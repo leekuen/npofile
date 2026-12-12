@@ -29,12 +29,23 @@
   .pv-meter span { display: block; height: 100%; background: var(--primary); border-radius: 3px; }
   .pv-empty { color: var(--body-quiet-color); padding: 8px 0 12px; }
   .pv-note { color: var(--body-quiet-color); font-size: 13px; margin-top: 8px; line-height: 1.6; }
+  .pv-wide { grid-column: 1 / -1; overflow-x: auto; }
+  .pv-table tr.found td { color: var(--body-quiet-color); }
+  .pv-table tr.found td a { color: var(--body-quiet-color); }
+  .pv-table td.alias { width: 1%; white-space: nowrap; padding-left: 16px; }
+  .pv-alias { display: flex; gap: 6px; align-items: center; margin: 0; }
+  .pv-alias input[name="ubn"] { width: 7em; }
+  .pv-alias input[name="source_url"] { width: 14em; }
+  .pv-alias button { padding: 5px 12px; cursor: pointer; }
 </style>
 {% endblock %}
 
 {% block breadcrumbs %}
 <div class="breadcrumbs"><a href="{% url 'admin:index' %}">首頁</a> › <a href="{% url 'admin:app_list' app_label='analytics' %}">網站流量</a> › 流量統計</div>
 {% endblock %}
+
+{% comment %}這頁唯一的訊息是「設為別名」的結果，顯示在榜單區（送出後會捲到那裡），頁首不重複放（LK-298）。{% endcomment %}
+{% block messages %}{% endblock %}
 
 {% block content %}
 <div id="content-main">
@@ -210,17 +221,18 @@
       <div class="pv-note">首頁與查資料庫的組織搜尋，共 {{ s.search.total|intcomma }} 次。同一位訪客同一天搜同一個字只算一次（翻頁、換篩選不重複算）；平均結果數是每次搜尋找到幾個組織。</div>
     </div>
 
-    <div class="pv-box">
+    <div class="pv-box pv-wide" id="zero-searches">
       <h2>搜不到的字（前 30）</h2>
+      {% for m in messages %}<ul class="messagelist"><li class="{{ m.tags }}">{{ m }}</li></ul>{% endfor %}
       {% if s.search.zero %}
       <table class="pv-table">
-        <tr><td class="pv-note">關鍵字</td><td class="num pv-note">次數</td><td class="num pv-note">有篩選</td><td class="num pv-note">點了建議</td><td class="num pv-note">最後一次</td></tr>
+        <tr><td class="pv-note">關鍵字</td><td class="num pv-note">次數</td><td class="num pv-note">有篩選</td><td class="num pv-note">點了建議</td><td class="num pv-note">最後一次</td><td class="num pv-note">現在搜得到幾筆</td>{% if can_add_alias %}<td class="alias pv-note">設為別名</td>{% endif %}</tr>
         {% for r in s.search.zero %}
-        <tr><td class="path"><a href="/?q={{ r.query|urlencode }}" target="_blank" rel="noopener">{{ r.query }}</a></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.filtered|intcomma }}</td><td class="num">{{ r.rescued|intcomma }}</td><td class="num">{{ r.last|date:"m/d H:i" }}</td></tr>
+        <tr{% if r.found %} class="found"{% endif %}><td class="path"><a href="/?q={{ r.query|urlencode }}" target="_blank" rel="noopener">{{ r.query }}</a></td><td class="num">{{ r.n|intcomma }}</td><td class="num">{{ r.filtered|intcomma }}</td><td class="num">{{ r.rescued|intcomma }}</td><td class="num">{{ r.last|date:"m/d H:i" }}</td><td class="num">{{ r.found|intcomma }}{% if r.similar %}（相近）{% endif %}</td>{% if can_add_alias %}<td class="alias"><form class="pv-alias" method="post" action="{% url 'admin:analytics_pageview_add_alias' %}">{% csrf_token %}<input type="hidden" name="query" value="{{ r.query }}"><input type="hidden" name="days" value="{{ s.days }}"><input type="text" name="ubn" placeholder="統編" aria-label="「{{ r.query }}」要設給哪個統編" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required><input type="url" name="source_url" placeholder="出處網址（選填）" aria-label="出處網址（選填）" maxlength="500"><button type="submit">設為別名</button></form></td>{% endif %}</tr>
         {% endfor %}
       </table>
       {% else %}<div class="pv-empty">這段期間沒有找不到結果的搜尋。</div>{% endif %}
-      <div class="pv-note">共 {{ s.search.zero_total|intcomma }} 次搜尋找不到任何組織：可能是缺資料、名稱的別名沒收，或打錯字。「有篩選」是搜的當下開著縣市、領域、層級這類條件的次數（可能是被條件濾掉）；「點了建議」是在「你可能在找」點進組織的次數。這兩欄從這個功能上線後才有紀錄。</div>
+      <div class="pv-note">共 {{ s.search.zero_total|intcomma }} 次搜尋找不到任何組織：可能是缺資料、名稱的別名沒收，或打錯字。「有篩選」是搜的當下開著縣市、領域、層級這類條件的次數（可能是被條件濾掉）；「點了建議」是在「你可能在找」點進組織的次數。這兩欄從這個功能上線後才有紀錄。「現在搜得到幾筆」是用現在的查資料庫（不帶篩選）重算的完全符合筆數；搜得到的字用淡色排在後面，「（相近）」是只有相近結果可列。</div>
     </div>
 
     <div class="pv-box">
