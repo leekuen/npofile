@@ -1276,3 +1276,40 @@ class ReportTitleTests(unittest.TestCase):
         for t in (stored, "2023年度財務報告", "PDF 版年報"):
             once = orgsite.clean_stored_title(t)
             self.assertEqual(orgsite.clean_stored_title(once), once, t)
+
+
+class GoogleSitesTest(unittest.TestCase):
+    """LK-297：組織自己架的 Google Sites 可以爬，但大家共用 sites.google.com，只認同一個網站路徑。"""
+
+    HCAT = "https://sites.google.com/view/hcatnr/%E6%8D%90%E6%AC%BE"
+
+    def test_org_google_site_is_crawlable(self):
+        for url in (self.HCAT, "http://sites.google.com/site/tnspeas/",
+                    "https://sites.google.com/twpa.org.tw/home1/",
+                    "https://sites.google.com/mail.pcsh.ntpc.edu.tw/c-e-foundation/首頁"):
+            self.assertTrue(orgsite.is_crawlable_site(url), url)
+
+    def test_google_sites_home_and_other_google_still_skipped(self):
+        for url in ("https://sites.google.com/", "https://sites.google.com/view/",
+                    "https://docs.google.com/forms/d/x", "https://www.google.com/maps"):
+            self.assertFalse(orgsite.is_crawlable_site(url), url)
+
+    def test_same_site_by_path(self):
+        self.assertTrue(orgsite.same_site("https://sites.google.com/view/hcatnr/財務公開", self.HCAT))
+        self.assertTrue(orgsite.same_site("https://sites.google.com/view/HCATNR/x", self.HCAT))
+        self.assertFalse(orgsite.same_site("https://sites.google.com/view/other/財務公開", self.HCAT))
+        self.assertFalse(orgsite.same_site("https://sites.google.com/", self.HCAT))
+        self.assertTrue(orgsite.same_site("https://abc.org.tw/a", "https://www.abc.org.tw/b"))
+        self.assertFalse(orgsite.same_site("https://abc.org.tw/a", "https://xyz.org.tw/b"))
+
+    def test_other_google_site_links_not_followed(self):
+        html = ('<a href="/view/hcatnr/財務公開">財務公開</a>'
+                '<a href="https://sites.google.com/view/other/財務公開">財務公開</a>')
+        _, nav = orgsite.parse_links(html, self.HCAT)
+        self.assertEqual(nav, ["https://sites.google.com/view/hcatnr/財務公開"])
+
+    def test_home_page_is_site_root_not_google(self):
+        self.assertEqual(orgsite.home_page(self.HCAT), "https://sites.google.com/view/hcatnr/")
+        self.assertIsNone(orgsite.home_page("https://sites.google.com/view/hcatnr/"))
+        self.assertEqual(orgsite.home_page("https://sites.google.com/twpa.org.tw/home1/關於"),
+                         "https://sites.google.com/twpa.org.tw/home1/")
