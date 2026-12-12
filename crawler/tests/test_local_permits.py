@@ -33,6 +33,22 @@ class ParseHelperTests(unittest.TestCase):
         self.assertEqual(lp.filing("無"), (None, None))
         self.assertEqual(lp.filing("000年00月00日北市社團字第000號"), (None, None))
 
+    def test_filing_marked_unfiled_by_bureau(self):
+        # LK-296：社會局表列沒報送
+        for text in ("未報", "未報送", "期限屆滿未報送", "未備查"):
+            self.assertEqual(lp.filing(text), (False, None), text)
+
+    def test_zero_amount_counts_only_when_result_filed(self):
+        # LK-296：成果已備查、實籌款明寫 0 ＝募到 0 元；沒備查或 #### 仍是未提供
+        base = {"org": "丁協會", "permit": "北市社團字第1143002745號", "name": "x", "period": ""}
+        filed = "114年12月2日北市社團字第\n1143182016號"
+        self.assertEqual(lp.record_data({**base, "raised": "NT$0", "result": filed}, 114)["raised"], 0)
+        self.assertIsNone(lp.record_data({**base, "raised": "NT$0", "result": ""}, 114)["raised"])
+        self.assertIsNone(lp.record_data({**base, "raised": "#########", "result": filed}, 114)["raised"])
+        unfiled = lp.record_data({**base, "raised": "", "result": "未報送"}, 114)
+        self.assertIs(unfiled["result_done"], False)
+        self.assertNotIn("result_done", lp.record_data({**base, "raised": "", "result": ""}, 114))
+
     def test_org_name_cleanup(self):
         self.assertEqual(lp.clean_org("公益性社團法人中華\n救助總會"), "社團法人中華救助總會")
         self.assertEqual(lp.clean_org("財團法人財團法人臺北市林黃月英醫療基金會"), "財團法人臺北市林黃月英醫療基金會")
@@ -75,6 +91,12 @@ class YearTableTests(unittest.TestCase):
         self.assertEqual(r["org_name"], "國際人道建築與教育協會")
         self.assertEqual(r["name"], "愛無國界：土耳其台灣中心勸募計畫")
         self.assertIsNone(r["raised"])
+
+    def test_case_marked_unfiled(self):
+        # LK-296：111 年度表中華人權協會成果欄寫「未報送」
+        r = next(r for r in self.records if r["permit_no"] == "北市社團字第1113055482號")
+        self.assertIs(r["result_done"], False)
+        self.assertNotIn("result_filed_on", r)
 
 
 class PagesTests(unittest.TestCase):

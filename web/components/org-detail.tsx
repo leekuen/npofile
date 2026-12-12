@@ -1719,6 +1719,10 @@ function FilingStatus({ filedOn, done, late, dueOn, local = false }: { filedOn: 
       </dd>
     );
   }
+  if (local && done === false) {
+    // LK-296：地方社會局的年度表明寫「未報送」
+    return <dd className="font-medium text-red-700">未報送（社會局表列）</dd>;
+  }
   return <dd className="tabular-nums">{local ? "未提供" : "尚未備查"}</dd>;
 }
 
