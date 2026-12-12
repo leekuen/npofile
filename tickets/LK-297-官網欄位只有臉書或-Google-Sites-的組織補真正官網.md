@@ -57,9 +57,9 @@ updated: 2026-12-12
 
 ## 驗收標準
 
-- [ ] W1 orgsite 既有測試全過
-- [ ] W2 LK-121 相關測試全過
-- [ ] W3 Google Sites 只認同一個網站路徑底下的頁面（測試＋prod 試爬一家看爬到的頁面）
+- [x] W1 orgsite 既有測試全過
+- [x] W2 LK-121 相關測試全過
+- [x] W3 Google Sites 只認同一個網站路徑底下的頁面（測試＋prod 試爬一家看爬到的頁面）
 - [ ] 補完一批後，抽 5 家看夜間爬蟲有抓到報告
 
 ## 邊界（明確不做什麼）
@@ -68,4 +68,16 @@ updated: 2026-12-12
 
 ## 開發備註（/dev 填寫）
 
--
+- 程式：`orgsite.is_crawlable_site()` 對 sites.google.com 有網站路徑的放行（`_gsites_root`：/view/x、/site/x、/<網域>/x、/a/<網域>/x）；新增 `same_site()`，orgsite、mission、impact、orgposts 的站內判斷改用它；`home_page()` 對 Google Sites 深層頁回網站路徑（原本回 sites.google.com/，會被當成轉到別處、整站不抓）。
+- 測試：crawler 全部 846 過（17 個失敗都是本機沒裝 resvg_py 的 test_logo，與本票無關）；server `crawling.tests.test_websites`（LK-121 名冊補官網）3 則過。
+- 臉書 50 家：子代理逐家搜尋＋開網站比對，只找到 1 家 high（73719850 國際技能發展協會 → https://www.skillsforu.org/，頁尾電話 02-2253-0196 與登記相同）；我抽查淨心基金會、台灣護家協會、高雄市青少年服務協會也都搜不到自己的網站。這批多是只經營臉書的小型協會，找到比例 1/50，建議其餘 189 家不再人工找。結果檔 data-fixes/2026-12-12-lk297-fb-top50-found.json。
+- prod 寫入：data-fixes/2026-12-12-lk297-fb-website-fill.py，DRY=1 試跑後正式寫入，國際技能發展協會 website 換成 https://www.skillsforu.org/ 並加進 locked_fields。
+
+走查（HTML 檢查）W1：is_crawlable_site 對 facebook、名錄頁、docs.google.com、google.com/maps、sites.google.com/ 首頁仍回 False（GoogleSitesTest）。
+走查（HTML 檢查）W2：LK-121 名冊補官網測試 3 則過，`ingest` 用的同一個 is_crawlable_site，Google Sites 那 12 家之後算「已有能爬的官網」、名冊不會蓋掉。
+走查（HTTP 腳本）W3：prod backend 用新版 orgsite 唯讀試爬新竹浪浪絕育、選擇成長會、大漢江翠足球、台南身障學生教育協會 4 家，走過的頁面全在各自網站路徑底下（view/hcatnr、view/2019cac-donation、wglaw.com.tw/dahan-sports-for-life、site/tnspeas），只多讀了 sites.google.com/robots.txt；找到浪浪絕育 113 勸募成果報告、台南身障 110、111 圓夢計畫成果。
+
+⚠️ 走查未完成
+· 沒走的是：驗收第 3 條「補完一批後，抽 5 家看夜間爬蟲有抓到報告」
+· 為什麼：要等上線後的夜間官網爬蟲（02:30 crawl all）實際跑過才看得到
+· 誰該補走：下一個 session 隔天看 Google Sites 那 12 家與國際技能發展協會 73719850 的財務與年報分頁，抽 5 家確認有新報告或審核佇列有新項目
