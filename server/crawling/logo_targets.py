@@ -50,5 +50,22 @@ def targets(only: list[str] | None = None) -> Iterator[tuple[str, str, str]]:
         yield ubn, name, website
 
 
+def _counted(it: Iterator[tuple[str, str, str]], count: list[int]) -> Iterator[tuple[str, str, str]]:
+    for row in it:
+        count[0] += 1
+        yield row
+
+
 def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
-    return {"logo_targets": targets(only), "workers": settings.LOGO_WORKERS}
+    """logo_count：爬蟲實際拿走幾家候選（跑完才準）。0 家＝今天沒有到期該找的組織，不算來源改版（LK-300）。"""
+    count = [0]
+    return {"logo_targets": _counted(targets(only), count), "workers": settings.LOGO_WORKERS, "logo_count": count}
+
+
+NOTHING_DUE_NOTE = "今天沒有到期該找的組織"
+
+
+def nothing_due(values: dict) -> bool:
+    """這次一家候選都沒有（一週內都找過了）：抓到 0 筆是正常的（LK-300）。"""
+    count = values.get("logo_count")
+    return count is not None and count[0] == 0

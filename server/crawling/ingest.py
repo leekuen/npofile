@@ -263,6 +263,10 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "orgsite_partners" and (note := partner_targets.run_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if source.key == "orgsite_logo" and run.status == CrawlRun.Status.SUCCESS and logo_targets.nothing_due(values):
+                # 不存資料庫：給 crawl 指令判斷「抓到 0 筆是因為今天沒有該找的組織」，不發 0 筆警告（LK-300）
+                run.nothing_due = True
+                run.note = "；".join(x for x in (run.note, logo_targets.NOTHING_DUE_NOTE) if x)[:300]
             if plan is not None:
                 run.note = "；".join(x for x in (run.note, progress.summary_text()) if x)[:300]
                 run.listed_cards = plan.listed_count  # 不存資料庫：給 crawl 指令判斷「來源網站是不是改版了」
