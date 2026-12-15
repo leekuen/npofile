@@ -16,7 +16,7 @@ import { SITE_DESCRIPTION, SITE_EMAIL, SITE_INSTAGRAM_URL, SITE_NAME, SITE_OG_IM
 import { InstagramIcon } from "@/components/instagram-icon";
 import { MailIcon } from "@/components/mail-icon";
 import { HeartIcon } from "@/components/heart-icon";
-import { SUPPORT_URL } from "@/lib/ads";
+import { ADSENSE_CLIENT, SUPPORT_URL } from "@/lib/ads";
 import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
@@ -73,6 +73,8 @@ export const metadata: Metadata = {
     images: [SITE_OG_IMAGE],
   },
   twitter: { card: "summary_large_image", title: SITE_NAME, description: SITE_DESCRIPTION, images: [SITE_OG_IMAGE] },
+  // LK-301：AdSense 網站審核用的帳號標記（Google 接受 meta 標記驗證）；沒設發布商 ID 就不輸出
+  ...(ADSENSE_CLIENT ? { other: { "google-adsense-account": ADSENSE_CLIENT } } : {}),
 };
 
 /** 品牌字標（LK-85）：NPOFile 是轉外框的 SVG，不靠字體載入；寬高比 3174:813 */
@@ -119,6 +121,18 @@ const SITE_JSON_LD = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="zh-Hant-TW" className={`h-full antialiased ${notoSansTC.variable} ${goRound.variable} ${inter.variable}`}>
+      {ADSENSE_CLIENT && (
+        <head>
+          {/* LK-301：AdSense 審核要求全站 <head> 放這段程式碼。只載入 Google 的程式，不會自己出廣告（後台沒開自動廣告）；
+              id 跟 components/ad-slot.tsx 一樣，版位元件看到已載入就不重複插入 */}
+          <script
+            id="adsbygoogle-js"
+            async
+            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
+            crossOrigin="anonymous"
+          />
+        </head>
+      )}
       <body className="flex min-h-full flex-col font-sans">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(SITE_JSON_LD) }} />
         <AuthProvider>
