@@ -116,7 +116,7 @@ export function reportRows(r: YearReport): ReportRow[] {
     key: "projects",
     label: "公益勸募活動",
     value: `${formatNumber(r.project_count)} 案`,
-    how: "活動開始於當年、經衛福部核准的案件；不含地方政府核准與群眾集資",
+    how: "活動開始於當年、經衛福部核准的案件（少數沒有開始日期的，依活動名稱的年度）；不含地方政府核准與群眾集資",
   });
   if (r.top_total !== null && r.total > 0) {
     rows.push({
