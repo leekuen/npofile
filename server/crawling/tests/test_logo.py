@@ -7,7 +7,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 from npofile_crawler import logo as crawler_logo
 from npofile_crawler.items import Item
@@ -197,6 +197,32 @@ class LogoScheduleTests(TestCase):
             run = run_source(CrawlerSource.objects.get(key="orgsite_logo"), client=mock.Mock())
         self.assertEqual(run.status, "success")
         self.assertEqual(pick.call_args.args[1:], ("https://npo.example.org/", "甲"))
+
+    def test_no_due_targets_is_success(self):
+        """LK-300：一週內都找過了（候選 0 家），抓到 0 筆是正常的：不算失敗、執行紀錄寫原因。"""
+        Organization.objects.create(ubn=UBN, name="甲", website="https://npo.example.org/")
+        list(logo_targets.targets())  # 剛找過，今天沒有到期的
+        out, err = StringIO(), StringIO()
+        with mock.patch("npofile_crawler.logo.pick") as pick:
+            call_command("crawl", "orgsite_logo", stdout=out, stderr=err)
+        pick.assert_not_called()
+        self.assertNotIn("一筆都沒抓到", err.getvalue())
+        self.assertIn(logo_targets.NOTHING_DUE_NOTE, out.getvalue())
+        run = CrawlerSource.objects.get(key="orgsite_logo").runs.latest("started_at")
+        self.assertEqual(run.status, "success")
+        self.assertIn(logo_targets.NOTHING_DUE_NOTE, run.note)
+
+    def test_due_targets_but_nothing_found_still_fails(self):
+        """LK-300：有候選、卻一張標誌都沒找到，照舊當成來源可能改版（LK-12）。"""
+        Organization.objects.create(ubn=UBN, name="甲", website="https://npo.example.org/")
+        err = StringIO()
+        with mock.patch("npofile_crawler.logo.pick", return_value=None) as pick:
+            with self.assertRaises(CommandError):
+                call_command("crawl", "orgsite_logo", stdout=StringIO(), stderr=err)
+        pick.assert_called_once()
+        self.assertIn("一筆都沒抓到", err.getvalue())
+        run = CrawlerSource.objects.get(key="orgsite_logo").runs.latest("started_at")
+        self.assertNotIn(logo_targets.NOTHING_DUE_NOTE, run.note)
 
     def test_default_minutes(self):
         self.assertEqual(CrawlerSource.objects.get(key="orgsite_logo").max_minutes, 180)

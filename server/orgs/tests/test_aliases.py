@@ -103,6 +103,23 @@ class AliasSearchTests(TestCase):
         self.assertEqual([r["ubn"] for r in self.search("測試別名")], ["72700376"])
 
 
+class DetailAliasesTests(TestCase):
+    """LK-302：組織詳情回傳簡稱給組織頁標題、摘要、問答與 JSON-LD 用；舊名稱與跟全名相同的不列。"""
+
+    def test_detail_lists_aliases_in_order_without_former_name(self):
+        org = make_org("52628812", "財團法人台灣兒童暨家庭扶助基金會", has_data=True)
+        OrgAlias.objects.create(organization=org, name="家扶", source=OrgAlias.Source.CURATED)
+        OrgAlias.objects.create(organization=org, name="家扶基金會", source=OrgAlias.Source.MISSION)
+        OrgAlias.objects.create(organization=org, name="台灣家扶舊名", source=OrgAlias.Source.FORMER_NAME)
+        OrgAlias.objects.create(organization=org, name=org.name, source=OrgAlias.Source.ADMIN)
+        data = APIClient().get(f"/api/orgs/{org.ubn}").json()
+        self.assertEqual(data["aliases"], ["家扶", "家扶基金會"])
+
+    def test_detail_without_aliases_is_empty_list(self):
+        org = make_org("72700376", "財團法人為台灣而教教育基金會", has_data=True)
+        self.assertEqual(APIClient().get(f"/api/orgs/{org.ubn}").json()["aliases"], [])
+
+
 class FromMissionTests(SimpleTestCase):
     def test_extracts_self_abbreviation(self):
         text = "財團法人台東縣私立牧心智能發展中心(以下簡稱牧心)，解決了台東縣身心障礙者的照顧問題"

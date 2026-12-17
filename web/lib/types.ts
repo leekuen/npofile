@@ -567,6 +567,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   /** LK-268：捐款頁，後台填；有填時「去官網捐款」連這裡，沒填是空字串（退回官網） */
   donate_url?: string;
   /** LK-238：Wikidata 項目編號（例 Q717899），沒有對照是空字串；只給 JSON-LD sameAs 用，畫面不顯示 */
+  /** 常用簡稱（LK-302）：組織頁標題、問答、JSON-LD alternateName 用；舊名稱不列 */
+  aliases: string[];
   wikidata_qid: string;
   purposes: string;
   source_links: SourceLink[];

@@ -18,6 +18,7 @@ from .models import (
     Donor,
     FinancialYear,
     Grant,
+    OrgAlias,
     OrgDocument,
     Organization,
     Penalty,
@@ -298,6 +299,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     # 官網無法自動讀取（LK-146）："blocked"（擋自動讀取）、"unreachable"（連不上）、讀得到或沒爬過是空字串。
     # 只給檢核表多一行提示句；日期與技術細節只在後台。不影響層級。
     site_unreadable = serializers.SerializerMethodField()
+    # 常用簡稱（LK-302）：組織頁標題、摘要、問答與 JSON-LD 用，讓用簡稱問 AI 的人對得到這頁。
+    # 跟搜尋結果卡的「又稱」同一份資料（原本就公開）；申請時的舊名稱不算簡稱、不列。
+    aliases = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
@@ -307,7 +311,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donations", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "wikidata_qid", "updated_at", "has_data",
+            "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "aliases", "wikidata_qid", "updated_at", "has_data",
         )
 
     def get_grants(self, obj):
@@ -368,6 +372,14 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         from .media import photos_for
 
         return photos_for(obj)
+
+    def get_aliases(self, obj):
+        names = []
+        for a in obj.aliases.all():  # 已預先載入；排序同 OrgAlias.Meta（建立順序）
+            if a.source == OrgAlias.Source.FORMER_NAME or a.name == obj.name or a.name in names:
+                continue
+            names.append(a.name)
+        return names
 
     def get_site_unreadable(self, obj):
         if not obj.website:

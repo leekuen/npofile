@@ -146,6 +146,7 @@ def organization_detail(request, ubn):
             Prefetch("care_evaluations", queryset=CareEvaluation.objects.order_by("-year", "seq")),
             "categories",
             "registry_entries",
+            "aliases",  # LK-302
         ).select_related("mission")
     )
     org = get_object_or_404(qs, ubn=ubn)

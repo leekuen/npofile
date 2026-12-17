@@ -45,6 +45,8 @@ PERMIT_RE = re.compile(r"(北市社團)字?第?(\d{9,12})號?")
 SAME_YEAR_END_RE = re.compile(r"(\d{2,3})年\d{1,2}月\d{1,2}日起?至(\d{1,2})月(\d{1,2})日")
 MONEY_RE = re.compile(r"NT\$\s*([\d,]+)|新臺幣\s*([\d,]+)\s*元")
 YEAR_TITLE_RE = re.compile(r"(\d{2,3})\s*年度勸募許可案件")
+# 成果備查欄寫「未報」「未報送」「期限屆滿未報送」「未備查」：社會局表列組織沒報（LK-296）
+UNFILED_RE = re.compile(r"未報|未備查")
 
 # 表頭關鍵字 → 欄位（各年度表頭寫法略有不同：辦理單位／申請單位、實籌款）
 HEADER_KEYS = (
@@ -93,11 +95,18 @@ def amount(text: str) -> int | None:
     return value or None
 
 
+def is_zero_amount(text: str) -> bool:
+    """實籌款格明寫 0（「NT$0」「新臺幣 0 元」）；空白、####（欄寬不夠沒印出數字）都不算。"""
+    m = MONEY_RE.search(re.sub(r"\s+", "", text or ""))
+    return bool(m) and int((m.group(1) or m.group(2)).replace(",", "") or "1") == 0
+
+
 def filing(text: str) -> tuple[bool | None, date | None]:
-    """成果／結案備查欄：有函文字號＝已備查（日期有寫就一起回）；空白或「無」＝不知道（None）。"""
+    """成果／結案備查欄：有函文字號＝已備查（日期有寫就一起回）；寫「未報送」這類字＝社會局表列沒報（False，
+    LK-296）；空白或「無」＝不知道（None）。"""
     flat = re.sub(r"\s+", "", text or "")
     if not PERMIT_RE.search(flat):
-        return None, None
+        return (False, None) if UNFILED_RE.search(flat) else (None, None)
     found = dates_in(flat)
     return True, found[0] if found else None
 
@@ -292,6 +301,11 @@ def record_data(rec: dict, year: int | None = None) -> dict | None:
         data["result_done"] = True
         if result_on:
             data["result_filed_on"] = result_on
+        if data["raised"] is None and is_zero_amount(rec.get("raised", "")):
+            # LK-296：成果已備查、實籌款明寫 0 ＝真的募到 0 元；沒備查的 0 仍當未提供
+            data["raised"] = 0
+    elif result_done is False:
+        data["result_done"] = False  # LK-296：社會局表列「未報送」
     if closed_done:
         data["closed_done"] = True
         if closed_on:

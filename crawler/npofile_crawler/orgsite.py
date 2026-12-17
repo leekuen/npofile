@@ -214,6 +214,34 @@ def _host(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+# Google Sites：很多組織共用 sites.google.com 這個網域，一個網站是網址路徑的前兩段（LK-297）
+GOOGLE_SITES_HOST = "sites.google.com"
+
+
+def _gsites_root(url: str) -> str | None:
+    """Google Sites 網址屬於哪一個網站：/view/<名稱>、/site/<名稱>、/<自訂網域>/<名稱>、/a/<網域>/<名稱>。
+    只有 https://sites.google.com/ 首頁或認不出來的回 None（不是哪個組織的網站）。"""
+    segs = [s for s in unquote(urlparse(url).path).lower().split("/") if s]
+    if len(segs) >= 2 and segs[0] in ("view", "site"):
+        return "/".join(segs[:2])
+    if len(segs) >= 3 and segs[0] == "a" and "." in segs[1]:
+        return "/".join(segs[:3])
+    if len(segs) >= 2 and "." in segs[0]:
+        return "/".join(segs[:2])
+    return None
+
+
+def same_site(url: str, page_url: str) -> bool:
+    """兩個網址是不是同一個網站：網域相同；Google Sites 還要是同一個網站路徑（LK-297）。"""
+    host = _host(url)
+    if host != _host(page_url):
+        return False
+    if host == GOOGLE_SITES_HOST:
+        root = _gsites_root(url)
+        return root is not None and root == _gsites_root(page_url)
+    return True
+
+
 def _site_key(host: str) -> str:
     """同一個組織的網域：official.junyiacademy.org、link.junyiacademy.org → junyiacademy.org；xx.org.tw 留三段。"""
     labels = host.split(".")
@@ -233,6 +261,8 @@ def is_crawlable_site(url: str) -> bool:
     host = _host(url)
     if not host or "@" in url.split("//", 1)[1].split("/", 1)[0]:
         return False
+    if host == GOOGLE_SITES_HOST:
+        return _gsites_root(url) is not None  # 組織自己架的 Google Sites 可以爬，只認它自己那段路徑（LK-297）
     if host == "docs.google.com" or host.endswith("google.com"):
         return False
     return not any(host == h or host.endswith("." + h) for h in SKIP_HOSTS)
@@ -528,7 +558,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
         # 常是上架那年、不是報告年度（LK-107：「聖道兒童之家2024服務成果報告」放在 /report/2025/）
         own_all = f"{own} {url_text.rsplit('/', 1)[-1]} {url_text}"
         list_dir = annual_donors.direction(own_all)
-        same_host = _host(url) == _host(page_url)
+        same_host = same_site(url, page_url)
         if list_dir and url not in docs and (is_list_file(url) or same_host):
             # 年度捐贈名單清冊（LK-48）：檔案或同站的網頁表格；標題要看得出年度，看不出來的不收
             year = find_year(own_all)
@@ -584,7 +614,7 @@ def parse_links(html: str, page_url: str, list_nav: list[str] | None = None) -> 
             if web is not None:
                 docs[url] = web
         parts = urlparse(url)
-        if _host(url) == _host(page_url):
+        if same_site(url, page_url):
             # 網址只看路徑與查詢字串，不看網域：twreporter.org 含「report」，不能讓整站每個連結都算導覽頁（LK-206）
             if STRONG_NAV_RE.search(own):
                 strong.append(url)  # 明講是報告／財務的先讀
@@ -705,7 +735,7 @@ def _web_report(own: str, url_text: str, url: str, page_url: str, name: str | No
         return None
     # own 拿來判斷年度、種類；標題用 name（_link_title 挑過的連結字，LK-273），沒給就清 own
     title = _title(clean_title(own) if name is None else name, url_text, year, KIND_LABELS[kind])
-    if _host(url) == _host(page_url):
+    if same_site(url, page_url):
         # 年度寫在連結字上：導覽列「年度報告」連到最新一期、網址帶西元的，標題不清楚；WordPress 文章網址的日期也不算
         # 「報告」也要寫在連結字上：網址分類叫 annual-report 的雙月大事紀不算（向陽協會 /news/annual-report/）
         if kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(own) and find_year(own) is not None:
@@ -923,6 +953,11 @@ def failure_reason(exc: Exception) -> str | None:
 def home_page(website: str) -> str | None:
     """存的官網是深層頁（/about/accountability/…）時，同網域的首頁；本來就是首頁回 None（LK-146）。"""
     u = urlparse(website)
+    if _host(website) == GOOGLE_SITES_HOST:
+        # Google Sites 的首頁是該網站路徑，不是 sites.google.com/（那是 Google 自己的頁，LK-297）
+        root = _gsites_root(website)
+        home = f"{u.scheme}://{u.netloc}/{root}/" if root else None
+        return None if home is None or website.rstrip("/").lower() == home.rstrip("/").lower() else home
     if u.path.strip("/") == "" and not u.query:
         return None
     return f"{u.scheme}://{u.netloc}/"
@@ -974,7 +1009,7 @@ def _walk(client: PoliteClient, robots: _RobotsByHost, start: str, since_roc: in
         if "html" not in resp.headers.get("content-type", "html"):
             continue
         page_url = str(resp.url)
-        if depth == 0 and _host(page_url) != _host(start) and not is_crawlable_site(page_url):
+        if depth == 0 and not same_site(page_url, start) and not is_crawlable_site(page_url):
             raise _OffSite
         list_nav: list[str] = []
         docs, nav = parse_links(resp.text, page_url, list_nav)

@@ -108,8 +108,10 @@ class Command(BaseCommand):
             # 每次都是整批重抓、比對後才決定哪些是新的，所以「成功卻一筆都沒抓到」幾乎都是來源網站改版、
             # 解析不到東西。不當成成功，排程才會發通知（LK-12）。
             # 例外：勸募活動只抓新的與有變的（LK-13），補齊後某晚一筆都不用抓是正常的，改看活動列表有沒有讀到卡片。
+            # 例外二：標誌（LK-300）同一家一週只找一次，今天候選 0 家（nothing_due）就是沒事做，抓到 0 筆不算改版。
             listed = getattr(run, "listed_cards", None)
             nothing = listed == 0 if listed is not None else run.fetched == 0
+            nothing = nothing and not getattr(run, "nothing_due", False)
             if run.status == run.Status.SUCCESS and nothing and limit != 0:
                 self.stderr.write(f"警告：{source.name} 一筆都沒抓到，來源網站可能改版或暫時沒有回應")
                 failed = True
