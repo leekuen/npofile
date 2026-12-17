@@ -4,7 +4,10 @@ import { formatNumber } from "./format.ts";
 export interface YearReport {
   year: number;
   years: number[];
+  /** 今年：還在申報中 */
   ongoing: boolean;
+  /** 年度結束滿一年：才有增減、占比、逾期比率（使用者 2026-12-17 決定） */
+  settled: boolean;
   /** 資料截至日期（ISO），最後一次勸募活動爬蟲成功的那天 */
   data_date: string;
   source: string;
@@ -12,7 +15,7 @@ export interface YearReport {
   org_count: number;
   prev: { year: number; total: number } | null;
   project_count: number;
-  /** 申報中的年度不給（null） */
+  /** 未滿一年的年度不給（null） */
   top_total: number | null;
   result_due: number | null;
   result_late: number | null;
@@ -70,6 +73,10 @@ export function reportFindings(r: YearReport): string[] {
   if (r.ongoing) {
     out.push(
       `${asOf}，${yd}向衛福部公益勸募管理系統申報實募的團體目前共 ${formatNumber(r.org_count)} 個，實募金額合計新台幣 ${formatYi(r.total)}（${scope}）；這一年還在申報中，數字會再增加。`,
+    );
+  } else if (!r.settled) {
+    out.push(
+      `${asOf}，${yd}向衛福部公益勸募管理系統申報實募的團體目前共 ${formatNumber(r.org_count)} 個，實募金額合計新台幣 ${formatYi(r.total)}（${scope}）；這一年結束還不滿一年，可能還有補申報，數字可能再變。`,
     );
   } else {
     out.push(

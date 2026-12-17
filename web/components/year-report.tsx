@@ -75,7 +75,11 @@ export async function YearReportView({ params }: { params: Promise<{ year: strin
         </nav>
         <p className="text-sm text-ink-600">
           資料截至 <time dateTime={r.data_date}>{r.data_date}</time>
-          {r.ongoing ? "・這一年還在申報中，數字會再增加" : ""}
+          {r.ongoing
+            ? "・這一年還在申報中，數字會再增加"
+            : r.settled
+              ? ""
+              : "・這一年結束還不滿一年，可能還有補申報；滿一年後才列出增減、前 10 大占比與逾期比率"}
         </p>
       </PageHeader>
 

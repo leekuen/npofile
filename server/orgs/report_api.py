@@ -1,6 +1,8 @@
 """年度公益勸募數據報告（LK-303）：每年一頁可單獨引用的統計，口徑見 tickets/LK-303〈數字口徑〉。
 
-年度範圍與排行頁相同（topics_api.ranking_years）；近 5 年的最後一年還在申報，不出比率與增減。
+年度範圍與排行頁相同（topics_api.ranking_years）。
+比率與增減（較前一年增減、前 10 大占比、成果備查逾期比率）只給「年度結束滿一年」的年度（使用者 2026-12-17 決定）：
+今年（申報中）與去年（剛結束、可能還有補申報）都不給，免得用不完整的資料算出誤導的比率。
 """
 
 from __future__ import annotations
@@ -44,7 +46,9 @@ def year_report_data(year: int) -> dict:
     if year not in years:
         raise Http404
     today = period.today()
-    ongoing = year >= period.since_roc_year() + period.YEARS - 1
+    current = today.year - 1911
+    ongoing = year >= current  # 今年：還在申報中
+    settled = year <= current - 2  # 年度結束滿一年：才出比率與增減
     total, org_count = _raised(year)
 
     rows = list(
@@ -66,7 +70,7 @@ def year_report_data(year: int) -> dict:
     penalties = Penalty.objects.filter(category=Penalty.Category.FUNDRAISING, decided_on__year=year + 1911)
 
     prev = None
-    if not ongoing and year - 1 in years:
+    if settled and year - 1 in years:
         prev_total, _ = _raised(year - 1)
         prev = {"year": year - 1, "total": prev_total}
 
@@ -74,16 +78,17 @@ def year_report_data(year: int) -> dict:
         "year": year,
         "years": years,
         "ongoing": ongoing,
+        "settled": settled,
         "data_date": data_date().isoformat(),
         "source": MOHW_SOURCE,
         "total": total,
         "org_count": org_count,
         "prev": prev,
         "project_count": projects.count(),
-        # 申報中不出比率：前 10 大占比、逾期比率
-        "top_total": None if ongoing else top_total,
-        "result_due": None if ongoing else due.count(),
-        "result_late": None if ongoing else due.filter(result_late=True).count(),
+        # 未滿一年不出比率：前 10 大占比、逾期比率
+        "top_total": None if not settled else top_total,
+        "result_due": None if not settled else due.count(),
+        "result_late": None if not settled else due.filter(result_late=True).count(),
         "penalty_count": penalties.count(),
         "penalty_orgs": penalties.values("organization").distinct().count(),
         "top": top,

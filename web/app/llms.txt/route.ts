@@ -28,9 +28,9 @@ function guideLines(): string {
   return GUIDES.map((g) => `- [${g.title}](${absoluteUrl(guidePath(g.slug))})：${g.description}`).join("\n");
 }
 
-// LK-303：最近一個已結束年度的數據報告（申報中的今年不推）；讀不到就不列
+// LK-303：最近一個「年度結束滿一年」的數據報告（今年與去年資料還不完整，不推）；讀不到就不列
 function reportLine(t: { ranking_years: { year: number }[]; since_roc_year: number } | null): string {
-  const done = (t?.ranking_years ?? []).map((y) => y.year).filter((y) => t && y < t.since_roc_year + 4);
+  const done = (t?.ranking_years ?? []).map((y) => y.year).filter((y) => t && y <= t.since_roc_year + 2);
   if (!done.length) return "";
   const y = Math.max(...done);
   return `- [${reportTitle(y)}](${absoluteUrl(reportPath(y))})：向衛福部申報的實募總額、團體數、勸募活動案數、前 10 大占比、成果備查逾期比率、公益勸募類裁罰，每句都附資料日期；其他年度把網址最後的民國年換掉\n`;

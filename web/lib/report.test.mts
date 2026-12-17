@@ -8,6 +8,7 @@ const closed: YearReport = {
   year: 114,
   years: [115, 114, 113],
   ongoing: false,
+  settled: true,
   data_date: "2026-12-17",
   source: "衛生福利部公益勸募管理系統",
   total: 10044358072,
@@ -36,7 +37,7 @@ test("已結束的年度：五句，含增減、占比、逾期", () => {
 });
 
 test("申報中的年度：不出增減、占比、逾期", () => {
-  const r = { ...closed, year: 115, ongoing: true, prev: null, top_total: null, result_due: null, result_late: null };
+  const r = { ...closed, year: 115, ongoing: true, settled: false, prev: null, top_total: null, result_due: null, result_late: null };
   const f = reportFindings(r);
   assert.equal(f.length, 3);
   assert.match(f[0], /還在申報中/);
@@ -46,6 +47,14 @@ test("申報中的年度：不出增減、占比、逾期", () => {
     reportRows(r).map((x) => x.key),
     ["total", "orgs", "projects", "penalties"],
   );
+});
+
+test("剛結束未滿一年：不出比率，註明可能還有補申報", () => {
+  const r = { ...closed, settled: false, prev: null, top_total: null, result_due: null, result_late: null };
+  const f = reportFindings(r);
+  assert.equal(f.length, 3);
+  assert.match(f[0], /結束還不滿一年，可能還有補申報/);
+  assert.ok(!f.join("").includes("%"));
 });
 
 test("減少時寫減少", () => {
