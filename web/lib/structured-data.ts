@@ -328,3 +328,67 @@ export function guideArticleJsonLd(
     ],
   };
 }
+
+/** 年度公益勸募數據報告（LK-303）：Article（結論句）＋Dataset（同一份數字）＋麵包屑；文字都是頁面上看得到的那些 */
+export function yearReportJsonLd(
+  pageUrl: string,
+  r: {
+    title: string;
+    description: string;
+    path: string;
+    year: number;
+    dataDate: string;
+    findings: string[];
+    variables: { name: string; value: string; description: string }[];
+    sourceName: string;
+    sourceUrl: string;
+    licenseUrl: string;
+  },
+): Record<string, unknown> {
+  const western = r.year + 1911;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "@id": `${pageUrl}#article`,
+        url: pageUrl,
+        mainEntityOfPage: pageUrl,
+        headline: r.title,
+        description: r.description,
+        articleBody: r.findings.join("\n"),
+        dateModified: r.dataDate,
+        inLanguage: "zh-Hant-TW",
+        image: [abs("/brand/og-default.png")],
+        author: { "@id": PUBLISHER_ID },
+        publisher: { "@id": PUBLISHER_ID },
+        isPartOf: { "@id": WEBSITE_ID },
+        about: { "@id": `${pageUrl}#dataset` },
+      },
+      {
+        "@type": "Dataset",
+        "@id": `${pageUrl}#dataset`,
+        name: `${r.title}（統計表）`,
+        description: r.description,
+        url: pageUrl,
+        inLanguage: "zh-Hant-TW",
+        keywords: ["公益勸募", "實募金額", "成果備查", "裁罰", "非營利組織", "台灣", `民國 ${r.year} 年`, `${western}`],
+        temporalCoverage: `${western}`,
+        dateModified: r.dataDate,
+        creator: { "@id": PUBLISHER_ID },
+        publisher: { "@id": PUBLISHER_ID },
+        license: r.licenseUrl,
+        isAccessibleForFree: true,
+        spatialCoverage: { "@type": "Place", name: "臺灣", address: { "@type": "PostalAddress", addressCountry: "TW" } },
+        isBasedOn: { "@type": "CreativeWork", name: r.sourceName, url: r.sourceUrl },
+        variableMeasured: r.variables.map((v) => ({
+          "@type": "PropertyValue",
+          name: v.name,
+          value: v.value,
+          description: v.description,
+        })),
+      },
+      breadcrumbLd(pageUrl, [{ name: r.title, path: r.path }]),
+    ],
+  };
+}

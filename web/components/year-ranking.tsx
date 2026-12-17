@@ -77,6 +77,9 @@ export async function YearRankingView({ params }: { params: Promise<{ year: stri
             說明
           </TextLink>
         </p>
+        <p className="text-sm">
+          <TextLink href={`/reports/${r.year}`}>民國 {r.year} 年公益勸募數據報告：總額、案數、逾期備查與裁罰</TextLink>
+        </p>
       </PageHeader>
 
       <section>

@@ -29,6 +29,7 @@ import type {
   Topics,
   YearRanking,
 } from "./types";
+import type { YearReport } from "./report";
 import type { PressDetail, PressIndex } from "./press";
 
 const API_BASE = process.env.API_BASE ?? "http://127.0.0.1:8000";
@@ -214,6 +215,12 @@ export const getTopics = cache(async () => (await get<Topics>("/api/topics"))!);
 export const getYearRanking = cache(async (year: string) => {
   if (!/^\d{3}$/.test(year)) return null;
   return get<YearRanking>(`/api/rankings/${year}`);
+});
+
+/** 年度公益勸募數據報告（LK-303）：年度範圍同排行頁，不在範圍回 null（404） */
+export const getYearReport = cache(async (year: string) => {
+  if (!/^\d{3}$/.test(year)) return null;
+  return get<YearReport>(`/api/reports/${year}`);
 });
 
 export async function getDiscover() {
