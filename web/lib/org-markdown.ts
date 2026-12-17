@@ -6,7 +6,7 @@ import { PENALTY_CATEGORIES, PENALTY_LEVELS } from "./penalty-levels.ts";
 import { noPenaltyText, PENALTY_SOURCES_HREF } from "./sources.ts";
 import type { OrgDetail } from "./types.ts";
 
-type MdOrg = Pick<
+type MdOrg = { aliases?: string[] } & Pick<
   OrgDetail,
   | "ubn"
   | "name"
@@ -58,6 +58,8 @@ export function orgMarkdown(org: MdOrg, pageUrl: string): string {
 
   const facts = [
     `- 統一編號：${org.ubn}`,
+    // LK-302：常用簡稱，用簡稱問的 AI 助理對得上
+    org.aliases?.length ? `- 又稱：${org.aliases.join("、")}` : null,
     org.org_type ? `- 組織類型：${org.org_type}` : null,
     org.city ? `- 縣市：${org.city}` : null,
     org.status_label ? `- 狀態：${org.status_label}` : null,

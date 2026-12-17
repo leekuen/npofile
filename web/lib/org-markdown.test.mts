@@ -51,3 +51,9 @@ test("沒有裁罰時寫一句話", () => {
   const empty = orgMarkdown({ ...org, has_data: false, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
   assert.match(empty, /## 裁罰紀錄\n\n本站查的 7 個裁罰來源都沒有找到紀錄/);
 });
+
+test("有簡稱時基本資料多一行「又稱」（LK-302），沒有就不出現", () => {
+  const url = "https://npofile.example/orgs/00969129";
+  assert.match(orgMarkdown({ ...org, aliases: ["測試", "測試基金會"] }, url), /\n- 又稱：測試、測試基金會\n/);
+  assert.doesNotMatch(orgMarkdown(org, url), /又稱/);
+});
