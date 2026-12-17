@@ -19,7 +19,7 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('ref', models.CharField(default=sponsor.models.new_ref, max_length=32, unique=True, verbose_name='本站編號')),
                 ('session_id', models.CharField(max_length=100, unique=True, verbose_name='Portaly 結帳編號')),
-                ('plan', models.CharField(choices=[('server', '贊助 NPOFile 伺服器營運'), ('monthly', '贊助每月人工維運 NPOFile'), ('custom', '單次贊助 NPOFile')], max_length=20, verbose_name='方案')),
+                ('plan', models.CharField(choices=[('coffee', '一杯咖啡'), ('guardian', '資料守護者'), ('annual', '年度夥伴'), ('monthly', '每月守護')], max_length=20, verbose_name='方案')),
                 ('amount', models.PositiveIntegerField(verbose_name='金額（元）')),
                 ('mode', models.CharField(choices=[('live', '正式'), ('test', '測試')], max_length=10, verbose_name='模式')),
                 ('status', models.CharField(choices=[('created', '已建立（還沒付款）'), ('completed', '付款完成'), ('failed', '付款失敗')], default='created', max_length=20, verbose_name='狀態')),

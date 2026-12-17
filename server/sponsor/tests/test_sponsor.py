@@ -41,7 +41,7 @@ class CheckoutTests(TestCase):
         return resp, create
 
     def test_fixed_plan(self):
-        resp, create = self._post({"plan": "server"})
+        resp, create = self._post({"plan": "coffee"})
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(resp.json()["checkoutUrl"], "https://portaly.ai/c/sess_1")
         payload = create.call_args.args[0]
@@ -49,7 +49,7 @@ class CheckoutTests(TestCase):
         self.assertNotIn("amount", payload)
         self.assertEqual(payload["callbackUrl"], "https://npofile.com/api/sponsor/portaly/callback")
         rec = SponsorCheckout.objects.get()
-        self.assertEqual((rec.session_id, rec.plan, rec.amount, rec.mode, rec.status), ("sess_1", "server", 100, "test", "created"))
+        self.assertEqual((rec.session_id, rec.plan, rec.amount, rec.mode, rec.status), ("sess_1", "coffee", 100, "test", "created"))
         self.assertIn(rec.ref, payload["successRedirectUrl"])
 
     def test_monthly_plan(self):
@@ -57,40 +57,64 @@ class CheckoutTests(TestCase):
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(create.call_args.args[0]["planId"], "LgSJ07iQ5fg6Y7dGyvGO")
 
-    def test_custom_amount_bounds(self):
-        for amount, ok in ((49, False), (50, True), (100_000, True), (100_001, False)):
-            with self.subTest(amount=amount):
-                resp, create = self._post({"plan": "custom", "amount": amount}, {"sessionId": f"s{amount}", "checkoutUrl": "https://x/y", "amount": amount})
-                self.assertEqual(resp.status_code, 201 if ok else 400)
-                if ok:
-                    self.assertEqual(create.call_args.args[0]["amount"], amount)
+    def test_all_plans_map_to_portaly(self):
+        """四個方案（2026-12-17 跟傳送門一致）各自對到 Portaly 方案編號，金額由本站決定、不讀前台送來的 amount。"""
+        expect = {"coffee": ("X5040bvCdQl2KKUB8wKg", 100), "guardian": ("P56d0O8kYMzpkSMAZ4lS", 200), "annual": ("d7sWF5IOvalzdqfsPaEv", 1200), "monthly": ("LgSJ07iQ5fg6Y7dGyvGO", 100)}
+        for key, (pid, amount) in expect.items():
+            with self.subTest(plan=key):
+                resp, create = self._post({"plan": key, "amount": 1}, {"sessionId": f"s_{key}", "checkoutUrl": "https://x/y"})
+                self.assertEqual(resp.status_code, 201)
+                self.assertEqual(create.call_args.args[0]["planId"], pid)
+                self.assertNotIn("amount", create.call_args.args[0])
+                self.assertEqual(SponsorCheckout.objects.get(session_id=f"s_{key}").amount, amount)
 
-    def test_custom_requires_amount(self):
-        resp, _ = self._post({"plan": "custom"})
-        self.assertEqual(resp.status_code, 400)
+    def test_old_plan_keys_rejected(self):
+        for key in ("server", "custom"):
+            with self.subTest(plan=key):
+                resp, create = self._post({"plan": key})
+                self.assertEqual(resp.status_code, 400)
+                create.assert_not_called()
 
     def test_unknown_plan(self):
         resp, _ = self._post({"plan": "yearly"})
         self.assertEqual(resp.status_code, 400)
 
     def test_plan_inactive(self):
-        resp, _ = self._post({"plan": "server"}, exc=portaly.PortalyError(422, "PLAN_INACTIVE"))
+        resp, _ = self._post({"plan": "coffee"}, exc=portaly.PortalyError(422, "PLAN_INACTIVE"))
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(SponsorCheckout.objects.count(), 0)
 
     def test_portaly_down(self):
-        resp, _ = self._post({"plan": "server"}, exc=portaly.Unavailable())
+        resp, _ = self._post({"plan": "coffee"}, exc=portaly.Unavailable())
         self.assertEqual(resp.status_code, 502)
 
     def test_csrf_required(self):
-        resp = APIClient(enforce_csrf_checks=True).post("/api/sponsor/checkout", {"plan": "server"}, format="json")
+        resp = APIClient(enforce_csrf_checks=True).post("/api/sponsor/checkout", {"plan": "coffee"}, format="json")
         self.assertEqual(resp.status_code, 403)
 
     @override_settings(PORTALY_API_KEY="")
     def test_closed_without_key(self):
-        resp, create = self._post({"plan": "server"})
+        resp, create = self._post({"plan": "coffee"})
         self.assertEqual(resp.status_code, 503)
         create.assert_not_called()
+
+
+class StatusTests(TestCase):
+    """贊助頁開場查詢：有沒有開、測試還是正式；回應不含金鑰。"""
+
+    @override_settings(**ON)
+    def test_test_mode(self):
+        resp = APIClient().get("/api/sponsor/status")
+        self.assertEqual(resp.json(), {"enabled": True, "mode": "test"})
+        self.assertNotIn("pcs_", resp.content.decode())
+
+    @override_settings(PORTALY_API_KEY="pcs_live_fake", PORTALY_CALLBACK_SECRET=SECRET)
+    def test_live_mode(self):
+        self.assertEqual(APIClient().get("/api/sponsor/status").json(), {"enabled": True, "mode": "live"})
+
+    @override_settings(PORTALY_API_KEY="")
+    def test_closed(self):
+        self.assertEqual(APIClient().get("/api/sponsor/status").json(), {"enabled": False, "mode": None})
 
 
 @override_settings(**ON)
@@ -267,8 +291,8 @@ class ManageTests(TestCase):
 
 class PruneTests(TestCase):
     def test_clears_old_emails_only(self):
-        old = SponsorCheckout.objects.create(session_id="a", plan="server", amount=100, mode="live", email="old@example.com", last_paid_at=timezone.now() - timedelta(days=731))
-        new = SponsorCheckout.objects.create(session_id="b", plan="server", amount=100, mode="live", email="new@example.com", last_paid_at=timezone.now() - timedelta(days=10))
+        old = SponsorCheckout.objects.create(session_id="a", plan="coffee", amount=100, mode="live", email="old@example.com", last_paid_at=timezone.now() - timedelta(days=731))
+        new = SponsorCheckout.objects.create(session_id="b", plan="coffee", amount=100, mode="live", email="new@example.com", last_paid_at=timezone.now() - timedelta(days=10))
         call_command("prune_sponsors", stdout=io.StringIO())
         old.refresh_from_db()
         new.refresh_from_db()

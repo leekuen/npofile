@@ -24,7 +24,7 @@ from npofile.ratelimit import PublicApiThrottle, SponsorCheckoutThrottle, Sponso
 
 from . import callbacks, portaly, signature
 from .models import SponsorCheckout
-from .plans import CUSTOM_MAX, CUSTOM_MIN, PLANS
+from .plans import PLANS
 
 log = logging.getLogger(__name__)
 
@@ -42,12 +42,6 @@ def _site() -> str:
 
 class CheckoutSerializer(serializers.Serializer):
     plan = serializers.ChoiceField(choices=list(PLANS))
-    amount = serializers.IntegerField(required=False, min_value=CUSTOM_MIN, max_value=CUSTOM_MAX)
-
-    def validate(self, attrs):
-        if PLANS[attrs["plan"]].amount is None and "amount" not in attrs:
-            raise serializers.ValidationError({"amount": f"請填 {CUSTOM_MIN}～{CUSTOM_MAX:,} 元的金額"})
-        return attrs
 
 
 @api_view(["POST"])
@@ -61,8 +55,7 @@ def checkout(request):
     ser = CheckoutSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
     plan = PLANS[ser.validated_data["plan"]]
-    amount = plan.amount or ser.validated_data["amount"]
-    record = SponsorCheckout(plan=plan.key, amount=amount, mode=portaly.key_mode())
+    record = SponsorCheckout(plan=plan.key, amount=plan.amount, mode=portaly.key_mode())
     payload = {
         "planId": plan.portaly_id,
         "successRedirectUrl": f"{_site()}/support/thanks?ref={record.ref}",
@@ -70,8 +63,6 @@ def checkout(request):
         "callbackUrl": f"{_site()}{CALLBACK_PATH}",
         "merchantOrderNumber": f"npf-{record.ref}",
     }
-    if plan.amount is None:
-        payload["amount"] = amount
     try:
         data = portaly.create_checkout(payload)
     except portaly.PortalyError as exc:
@@ -85,6 +76,15 @@ def checkout(request):
         record.amount = data["amount"]
     record.save()
     return Response({"checkoutUrl": data["checkoutUrl"]}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+@throttle_classes([PublicApiThrottle])
+def sponsor_status(request):
+    """贊助頁開場用：金流有沒有設定、目前是測試還是正式模式（測試模式時頁面要提醒不會真的扣款）。不含任何金鑰內容。"""
+    if not portaly.configured():
+        return Response({"enabled": False, "mode": None})
+    return Response({"enabled": True, "mode": portaly.key_mode()})
 
 
 def _reject(code: int, reason: str) -> JsonResponse:

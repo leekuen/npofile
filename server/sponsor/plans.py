@@ -1,13 +1,12 @@
 """贊助方案（LK-295）：前台送方案代號，這裡對到 Portaly 的方案編號。
 
 方案編號不是秘密；Portaly 的方案屬於商家，測試金鑰與正式金鑰共用同一組，換正式金鑰不用改這裡。
-順序就是贊助頁的排列（使用者 2026-12-12 定的「定錨」：單次 100 → 每月 100 → 自訂金額）。
+順序就是贊助頁的排列。2026-12-17 使用者決定改成跟 Portaly 傳送門贊助頁（portaly.cc/npofile/support）一致：
+一杯咖啡 100 → 資料守護者 200 → 年度夥伴 1,200（都是單次），再加每月 100（Portaly Payment 審核要至少一個訂閱方案）。
+自訂金額方案已在 Portaly 封存，不再提供。
 """
 
 from dataclasses import dataclass
-
-CUSTOM_MIN = 50  # 自訂金額下限（元，整數）
-CUSTOM_MAX = 100_000  # 自訂金額上限
 
 
 @dataclass(frozen=True)
@@ -15,16 +14,17 @@ class Plan:
     key: str
     portaly_id: str
     name: str
-    amount: int | None  # None＝金額由贊助者自訂
+    amount: int
     monthly: bool
 
 
 PLANS = {
     p.key: p
     for p in (
-        Plan("server", "X5040bvCdQl2KKUB8wKg", "贊助 NPOFile 伺服器營運", 100, False),
-        Plan("monthly", "LgSJ07iQ5fg6Y7dGyvGO", "贊助每月人工維運 NPOFile", 100, True),
-        Plan("custom", "DviHt5L9RuDfpAmct0cn", "單次贊助 NPOFile", None, False),
+        Plan("coffee", "X5040bvCdQl2KKUB8wKg", "一杯咖啡", 100, False),
+        Plan("guardian", "P56d0O8kYMzpkSMAZ4lS", "資料守護者", 200, False),
+        Plan("annual", "d7sWF5IOvalzdqfsPaEv", "年度夥伴", 1200, False),
+        Plan("monthly", "LgSJ07iQ5fg6Y7dGyvGO", "每月守護", 100, True),
     )
 }
 
