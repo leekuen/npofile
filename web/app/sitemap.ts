@@ -51,6 +51,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...categoryCodes.map((code) => ({ url: absoluteUrl(`/categories/${code}`) })),
     ...topicPaths.map((path) => ({ url: absoluteUrl(path) })),
     ...(topics?.ranking_years ?? []).map((y) => ({ url: absoluteUrl(`/rankings/${y.year}`) })),
+    ...(topics?.ranking_years ?? []).map((y) => ({ url: absoluteUrl(`/reports/${y.year}`) })), // LK-303
     ...orgs.map((o) => ({ url: absoluteUrl(`/orgs/${o.ubn}`), lastModified: o.updated_at })),
     ...donors.map((d) => ({
       url: absoluteUrl(`/donors/${d.id}`),
