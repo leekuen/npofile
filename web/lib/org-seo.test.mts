@@ -185,7 +185,7 @@ test("有簡稱：標題、問句、統編答案、description、JSON-LD alterna
   assert.equal(faq[1].q, "財團法人測試基金會（測試）近 5 年募了多少錢？");
   assert.equal(faq[2].q, "財團法人測試基金會的揭露層級是幾級？");
   assert.equal(faq[3].a, "財團法人測試基金會（又稱測試、測試基金會、測基）的統一編號是 00969129，屬於財團法人、位在臺北市。");
-  assert.match(orgMetaDescription(withAlias), /^財團法人測試基金會（又稱測試、測試基金會、測基）。財團法人測試基金會（統一編號/);
+  assert.match(orgMetaDescription(withAlias), /^測試、測試基金會：財團法人測試基金會（統一編號/);
   assert.deepEqual(orgJsonLd(withAlias, "https://npofile.com/orgs/00969129").alternateName, ["測試", "測試基金會", "測基", "第四個"]);
   // 空陣列＝沒有簡稱
   assert.deepEqual(orgFaq({ ...faqBase, aliases: [] }), orgFaq(faqBase));

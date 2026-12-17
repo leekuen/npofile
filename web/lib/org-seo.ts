@@ -138,9 +138,9 @@ export function orgMetaDescription(org: SeoOrg): string {
   // 理念句本身常以句號結尾，不要再補一個變成「。。」（LK-148）
   const summary = org.mission?.summary?.trim().replace(/[。．.！!？?；;，,\s]+$/u, "") ?? "";
   const mission = summary ? `${summary}。` : "";
-  // 有簡稱時放最前面（LK-302）：搜尋結果與 AI 摘要第一眼就看得到「又稱家扶」
-  const aka = akaText(org);
-  const text = `${aka ? `${org.name}${aka}。` : ""}${mission}${orgSummarySentence(org)}`;
+  // 有簡稱時放最前面（LK-302）：「家扶、家扶基金會：」，最多 2 個、不重複全名（摘要句裡已有），省字數給後面的數字
+  const aliases = (org.aliases ?? []).slice(0, 2);
+  const text = `${aliases.length ? `${aliases.join("、")}：` : ""}${mission}${orgSummarySentence(org)}`;
   return text.length > 160 ? `${text.slice(0, 159)}…` : text;
 }
 
