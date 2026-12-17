@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import category_api, media_views, topics_api, views
+from . import category_api, media_views, report_api, topics_api, views
 
 urlpatterns = [
     path("stats", views.stats, name="stats"),
@@ -30,6 +30,7 @@ urlpatterns = [
     path("taxonomy", category_api.taxonomy_tree, name="taxonomy"),
     path("topics", topics_api.topics, name="topics"),
     path("rankings/<int:year>", topics_api.year_ranking, name="year-ranking"),
+    path("reports/<int:year>", report_api.year_report, name="year-report"),
     path("categories/<str:code>", category_api.category_overview, name="category-overview"),
     path("donors/<int:pk>/exists", views.donor_exists, name="donor-exists"),
     path("donors/<int:pk>", views.donor_detail, name="donor-detail"),
