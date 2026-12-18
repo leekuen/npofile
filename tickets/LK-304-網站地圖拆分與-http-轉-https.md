@@ -81,4 +81,5 @@ http 版網址又沒轉 https，讓 Google 收了一堆重複頁、浪費檢索�
 - 走查（HTTP 腳本）W1 本機 /robots.txt 仍是 `Sitemap: https://npofile.com/sitemap.xml`。
 - 走查（HTTP 腳本）W2 本機 /llms.txt 回 200，其中 Sitemap 連結仍是 /sitemap.xml（網址沒變）。
 - 走查（HTML 檢查）W3 `indexnow_ping.collect_paths` 自己從資料庫取路徑，不讀前台網站地圖，不受影響。
-- W4 要等 Cloudflare 開關打開後在正式站驗（Cloudflare 後台需使用者登入）。
+- 走查（HTTP 腳本）W4 使用者 12/19 說已開 Always Use HTTPS 後，正式站 https 首頁、/orgs/20009253、/api/orgs、/support 都回 200。
+  但 `http://npofile.com/...` 當下仍回 200、沒轉址（Server: cloudflare）→ 開關可能還沒生效或開在別處，待上線後再驗（驗收標準第 4 條未勾）。
