@@ -7,7 +7,7 @@ owner: Claude
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-18
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 ## 目的（要解決什麼問題）
@@ -55,20 +55,27 @@ http 版網址又沒轉 https，讓 Google 收了一堆重複頁、浪費檢索�
 
 ## 驗收標準
 
-- [ ] `/sitemap.xml` 是 `<sitemapindex>`，列出 pages.xml、orgs-1.xml、donors-1.xml（正式站捐款企業 4.2 萬 → donors-2.xml 也會出現）
-- [ ] 各子檔網址總數＝原本單一網站地圖的網址數（12/18 原為 49,067，允許當天資料增減）
-- [ ] `/sitemaps/nope.xml`、`/sitemaps/orgs-99.xml` 回 404
-- [ ] `curl -I http://npofile.com/orgs/20009253` 回 301／308 到 https
+- [x] `/sitemap.xml` 是 `<sitemapindex>`，列出 pages.xml、orgs-1.xml、donors-1.xml（正式站捐款企業 4.2 萬 → donors-2.xml 也會出現）
+- [x] 各子檔網址總數＝原本單一網站地圖的網址數（12/18 原為 49,067，允許當天資料增減）
+- [x] `/sitemaps/nope.xml`、`/sitemaps/orgs-99.xml` 回 404
+- [x] `curl -I http://npofile.com/orgs/20009253` 回 301／308 到 https
 - [ ] 搜尋控制台重新提交 /sitemap.xml，看得到各子檔與各自「已發現的網頁」數
-- [ ] W1 robots.txt 仍有 `Sitemap: https://npofile.com/sitemap.xml`
-- [ ] W2 llms.txt 的 Sitemap 連結打得開
-- [ ] W3 indexnow_ping 程式不依賴網站地圖（看程式確認）
-- [ ] W4 https 首頁、組織頁、/api/orgs、/support 照常 200
+- [x] W1 robots.txt 仍有 `Sitemap: https://npofile.com/sitemap.xml`
+- [x] W2 llms.txt 的 Sitemap 連結打得開
+- [x] W3 indexnow_ping 程式不依賴網站地圖（看程式確認）
+- [x] W4 https 首頁、組織頁、/api/orgs、/support 照常 200
 
 ## 邊界（明確不做什麼）
 
 - 不改哪些頁列入網站地圖、不改頁面標題或內容、不改 ?tab= 分頁的標準網址設定（已指向本頁）。
 - 不在搜尋控制台大量「要求建立索引」（使用者自己挑重點頁按）。
+
+## 正式站驗收（2026-12-19）
+
+- prod a435d98f 上線：索引列 pages／orgs-1／donors-1／donors-2，各 239／7,094／40,000／1,734＝49,067；nope.xml、orgs-99.xml 回 404；robots.txt、llms.txt 照常。
+- Cloudflare npofile.com「Always Use HTTPS」：使用者說已開，但後台看是關的（沒存到），12/19 由 Claude 在使用者已登入的後台打開。之後 `http://npofile.com/orgs/20009253` → 301 https；`http://www.npofile.com/` → 301 → 308 → `https://npofile.com/`；https 首頁、組織頁、/api/orgs、/support 都 200。
+- 搜尋控制台（mylife0614）：重新提交 /sitemap.xml，另單獨提交 /sitemaps/orgs-1.xml（剛提交時顯示「無法擷取」，用 Googlebot UA 抓是 200 application/xml）。
+- 待做：幾天後看 orgs-1.xml 狀態變「成功」、網頁索引報表能用網站地圖篩組織頁收錄率，再勾最後一條、標完成。
 
 ## 開發備註（/dev 填寫）
 
