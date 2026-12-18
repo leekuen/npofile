@@ -13,7 +13,8 @@ from django.conf import settings
 
 log = logging.getLogger(__name__)
 
-TIMEOUT = 8
+# 2026-12-17 上線第一次建結帳超過 8 秒（之後約 1.3 秒），使用者決定放寬到 20 秒；gunicorn 與 nginx 都是 60 秒，不會先被切斷
+TIMEOUT = 20
 
 
 class Unavailable(Exception):
