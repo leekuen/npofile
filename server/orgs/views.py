@@ -281,8 +281,9 @@ def organization_logo(request, ubn):
     return resp
 
 
-# 一個 sitemap 檔最多 5 萬個網址（sitemaps.org 規範）
-SITEMAP_MAX_ORGS = 50_000
+# LK-304：前台把清單切成每檔 4 萬個的子檔（單檔上限 5 萬是 sitemaps.org 規範），這裡只是防呆上限，
+# 不再等於單檔上限——原本的 5 萬會讓捐款企業頁超過時被默默截掉。
+SITEMAP_MAX_ORGS = 200_000
 
 
 @api_view(["GET"])
