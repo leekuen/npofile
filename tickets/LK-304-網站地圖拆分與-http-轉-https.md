@@ -35,11 +35,16 @@ http 版網址又沒轉 https，讓 Google 收了一堆重複頁、浪費檢索�
 - 收錄範圍不變（哪些網址列進網站地圖跟原本一樣），只是分檔。
 - 後端 `/api/sitemap/orgs|donors` 的防呆上限從 5 萬放寬到 20 萬（原本會讓捐款企業頁超過 5 萬時被默默截掉）。
 - http 轉 https：在 Cloudflare 的 npofile.com 網域開「Always Use HTTPS」（12/18 實測 `http://npofile.com/`、`http://www.npofile.com/` 都回 200 不轉址；https 的 www 已有 308）。不改程式。
+  LK-153 寫的「http→https 轉址 Cloudflare 已做」是舊網域 leekuen.com 的設定，12/11 搬到 npofile.com（LK-292）時沒跟過來。
 - 欄位權限：不涉及（網站地圖只列本來就公開的頁）。
 
 ## 條件確認
 
 不適用：收錄範圍與原本相同，沒有新增會讓資料出現或消失的條件；只是把同一批網址分成幾個檔。
+
+## 數字口徑
+
+不適用：不新增任何對外顯示的數字；票裡的網址數、收錄數只是開票時的盤點與驗收用。
 
 ## 這次可能會弄壞什麼
 
