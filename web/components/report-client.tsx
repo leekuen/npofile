@@ -35,6 +35,7 @@ async function copyText(s: string): Promise<boolean> {
 const SECTIONS = [
   { id: "numbers", label: "數字" },
   { id: "top", label: "前 10 名" },
+  { id: "purposes", label: "用途" },
   { id: "findings", label: "重點" },
   { id: "table", label: "數據表" },
 ] as const;

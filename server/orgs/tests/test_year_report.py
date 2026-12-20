@@ -110,3 +110,48 @@ class YearReportTests(TestCase):
         CrawlRun.objects.create(source=src, status=CrawlRun.Status.FAILED, finished_at=when + timedelta(days=5))
         # UTC 3/4 20:00 ＝ 台灣 3/5
         self.assertEqual(self.get(self.year).json()["data_date"], "2026-03-05")
+
+
+class YearReportPurposeTests(TestCase):
+    """各勸募用途占比與推回規則（LK-308〈數字口徑〉N8、N9）。"""
+
+    def setUp(self):
+        self.year = period.since_roc_year() + 2
+        for i in range(RANKING_MIN_ORGS):
+            o = Organization.objects.create(ubn=f"31{i:06d}", name=f"用途測試{i}協會")
+            AnnualFundraising.objects.create(organization=o, year=self.year, raised=100, source_name=MOHW_SOURCE)
+        d = date(self.year + 1911, 3, 1)
+        old = date(self.year + 1910, 3, 1)  # 前一年：只拿來推回
+
+        def org(ubn, purposes=""):
+            return Organization.objects.create(ubn=ubn, name=f"用途{ubn}", purposes=purposes)
+
+        def proj(o, category, raised, start=d, source=MOHW_SOURCE):
+            return Project.objects.create(organization=o, name=f"p{category}{raised}", category=category,
+                                          raised=raised, start_date=start, source_name=source)
+
+        a = org("32000001")
+        proj(a, "社會福利事業/社會慈善事業", 600)
+        proj(a, "教育事業", 100)
+        b = org("32000002", "動物保護事業")  # 登記用途只有一種 → 推回動保
+        proj(b, "公益勸募活動", 100)
+        c = org("32000003", "教育事業、文化事業")  # 登記多種 → 看自己其他活動（前一年全是文化）
+        proj(c, "", 100)
+        proj(c, "文化事業", 50, start=old)
+        e = org("32000004", "教育事業、文化事業")  # 其他活動有兩類 → 未標明
+        proj(e, "公益勸募活動", 40)
+        proj(e, "教育事業", 1, start=old)
+        proj(e, "文化事業", 1, start=old)
+        proj(org("32000005"), "教育事業", None)  # 實募空 → 當 0，案數照算
+        proj(a, "教育事業", 999, source="臺北市政府社會局公益勸募許可案件")  # 不是衛福部 → 不算
+
+    def test_purpose_breakdown(self):
+        r = APIClient().get(f"/api/reports/{self.year}").json()
+        p = r["purposes"]
+        got = {i["label"]: (i["raised"], i["count"]) for i in p["items"]}
+        self.assertEqual(got, {"社會福利": (600, 1), "教育": (100, 2), "動物保護": (100, 1), "文化": (100, 1),
+                               "未標明": (40, 1)})
+        self.assertEqual(p["total"], 940)
+        self.assertEqual(p["inferred"], 200)
+        self.assertEqual(p["items"][-1]["label"], "未標明")
+        self.assertEqual(sum(i["count"] for i in p["items"]), r["project_count"])
