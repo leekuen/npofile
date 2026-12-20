@@ -149,3 +149,25 @@ export function reportRows(r: YearReport): ReportRow[] {
   });
   return rows;
 }
+
+// ── LK-306 視覺版用的小工具：大數字、年度狀態標籤、和前一年比 ──
+
+/** 主視覺大數字：拆成數字與單位（一億以上寫億元、兩位小數；未滿一億寫萬元） */
+export function reportAmount(v: number): { num: string; unit: string } {
+  if (Math.abs(v) >= 1e8) return { num: (v / 1e8).toFixed(2), unit: "億元" };
+  return { num: formatNumber(Math.round(v / 1e4)), unit: "萬元" };
+}
+
+/** 年度狀態標籤：今年申報中、去年未滿一年、滿一年定案（門檻同 LK-303） */
+export function reportStatus(r: Pick<YearReport, "ongoing" | "settled">): { kind: "ongoing" | "recent" | "settled"; label: string } {
+  if (r.ongoing) return { kind: "ongoing", label: "還在申報中・數字會再增加" };
+  if (!r.settled) return { kind: "recent", label: "未滿一年・數字可能再變" };
+  return { kind: "settled", label: "已滿一年・數字定案" };
+}
+
+/** 和前一年比：只有滿一年、有前一年才給（後端未滿一年不給 prev，這裡再擋一次） */
+export function reportChange(r: YearReport): { up: boolean; pct: string; prevYear: number; prevTotal: number } | null {
+  if (!r.settled || !r.prev || r.prev.total <= 0) return null;
+  const diff = r.total - r.prev.total;
+  return { up: diff >= 0, pct: formatPct(Math.abs(diff), r.prev.total), prevYear: r.prev.year, prevTotal: r.prev.total };
+}

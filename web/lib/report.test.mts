@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatYi, reportFindings, reportRows, type YearReport } from "./report.ts";
+import { formatYi, reportAmount, reportChange, reportFindings, reportRows, reportStatus, type YearReport } from "./report.ts";
 
 const closed: YearReport = {
   year: 114,
@@ -73,4 +73,22 @@ test("表格與結論句同一份數字", () => {
 test("金額短寫", () => {
   assert.equal(formatYi(10044358072), "100.44 億元");
   assert.equal(formatYi(36910000), "3,691 萬元");
+});
+
+test("LK-306 大數字：億元兩位小數、未滿一億寫萬元", () => {
+  assert.deepEqual(reportAmount(8895311562), { num: "88.95", unit: "億元" });
+  assert.deepEqual(reportAmount(10045574411), { num: "100.46", unit: "億元" });
+  assert.deepEqual(reportAmount(56_780_000), { num: "5,678", unit: "萬元" });
+});
+
+test("LK-306 年度狀態與增減：未滿一年不給增減", () => {
+  assert.equal(reportStatus({ ongoing: true, settled: false }).kind, "ongoing");
+  assert.equal(reportStatus({ ongoing: false, settled: false }).kind, "recent");
+  assert.equal(reportStatus({ ongoing: false, settled: true }).label, "已滿一年・數字定案");
+  assert.deepEqual(reportChange(closed), { up: true, pct: "13.0%", prevYear: 113, prevTotal: 8886790794 });
+  assert.equal(reportChange({ ...closed, settled: false }), null);
+  assert.equal(reportChange({ ...closed, prev: null }), null);
+  const down = reportChange({ ...closed, total: 8895311562, prev: { year: 112, total: 9128743767 } });
+  assert.equal(down?.up, false);
+  assert.equal(down?.pct, "2.6%");
 });
