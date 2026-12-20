@@ -20,7 +20,7 @@ export const SHARE_CACHE_HEADERS = { "Cache-Control": "public, max-age=3600, s-m
 const FALLBACK_CACHE_HEADERS = { "Cache-Control": "public, max-age=300" };
 
 /** 中文字型：向 Google Fonts 只要這張圖用到的字（text= 子集） */
-async function loadFont(text: string, weight: number): Promise<ArrayBuffer> {
+export async function loadFont(text: string, weight: number): Promise<ArrayBuffer> {
   const css = await fetch(
     `https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@${weight}&text=${encodeURIComponent(text)}`,
   ).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`字型 CSS ${r.status}`))));
@@ -31,7 +31,7 @@ async function loadFont(text: string, weight: number): Promise<ArrayBuffer> {
   return res.arrayBuffer();
 }
 
-function readPublic(path: string) {
+export function readPublic(path: string) {
   return readFile(join(process.cwd(), "public", path));
 }
 

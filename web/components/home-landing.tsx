@@ -2,13 +2,16 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { getGuide, guidePath, GUIDES_TITLE } from "@/lib/guides";
-import { reportTitle } from "@/lib/report";
-import { ApiUnavailableError, getStats, getTopics } from "@/lib/server-api";
+import { formatNumber } from "@/lib/format";
+import { formatPct, formatYi, reportAmount, reportPath, reportTitle, type YearReport } from "@/lib/report";
+import { REPORT_PHOTOS } from "@/lib/report-photos";
+import { ApiUnavailableError, getStats, getTopics, getYearReport } from "@/lib/server-api";
 import { SITE_INSTAGRAM_URL } from "@/lib/site";
 
 import { CountUp } from "./count-up";
 import { InstagramIcon } from "./instagram-icon";
 import { order, Skeleton } from "./ui";
+import { ReportChips, shortOrgName } from "./year-report";
 
 /**
  * 首頁登陸頁（LK-123）：第一次進站的人先看到「這個站在做什麼」，再分流。
@@ -347,10 +350,90 @@ async function latestReportYear(): Promise<number | null> {
   }
 }
 
+/** 讀報告資料；讀不到（後端沒回應、這年沒有）回 null，首頁改回只放一行連結 */
+async function latestReport(year: number | null): Promise<YearReport | null> {
+  if (!year) return null;
+  try {
+    return await getYearReport(String(year));
+  } catch (e) {
+    if (e instanceof ApiUnavailableError) return null;
+    throw e;
+  }
+}
+
+/** 首頁的年度報告預覽卡（LK-306）：照片色帶＋實募大數字＋團體數、案數＋狀態標籤＋前 3 名小橫條，整張可點。
+ *  比率（前 10 大占比、逾期）只有滿一年才出，規則同報告頁（LK-303） */
+function ReportPreviewCard({ r }: { r: YearReport }) {
+  const amount = reportAmount(r.total);
+  const top = r.top.slice(0, 3);
+  const max = top[0]?.raised || 1;
+  const stats: { v: string; k: string }[] = [
+    { v: formatNumber(r.org_count), k: "個團體" },
+    { v: formatNumber(r.project_count), k: "案活動" },
+  ];
+  if (r.top_total !== null && r.total > 0) stats.push({ v: formatPct(r.top_total, r.total), k: "集中在前 10 名" });
+  return (
+    <Link
+      href={reportPath(r.year)}
+      className="group relative isolate block overflow-hidden rounded-3xl bg-brand-950 text-white shadow-[0_10px_30px_rgb(15_35_40/0.18)] focus-visible:outline-offset-4"
+    >
+      <div aria-hidden className="relative grid h-28 grid-cols-3 gap-0.5 md:h-32 md:grid-cols-4">
+        {REPORT_PHOTOS.slice(3, 6).concat(REPORT_PHOTOS.slice(0, 1)).map((p, i) => (
+          <div key={p.code} className={`bg-cover bg-center opacity-80 ${i === 3 ? "hidden md:block" : ""}`} style={{ backgroundImage: `url(${p.src})` }} />
+        ))}
+        <div className="absolute inset-0 bg-gradient-to-b from-brand-900/20 via-brand-900/45 to-brand-950" />
+      </div>
+      <div className="relative px-4 pt-1 pb-5 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:items-end md:gap-8 md:px-7 md:pt-1 md:pb-7">
+        <div>
+          <p className="text-xs font-bold tracking-[0.12em] text-brand-300">年度數據報告・民國 {r.year} 年</p>
+          <p className="mt-2 text-sm text-brand-100">這一年向衛福部申報的公益勸募</p>
+          <p className="mt-1 font-num leading-none font-extrabold tracking-tight whitespace-nowrap">
+            <span className="bg-gradient-to-r from-white to-brand-200 bg-clip-text text-[3.25rem] text-transparent md:text-6xl">{amount.num}</span>
+            <span className="ml-1 text-xl text-brand-200 md:text-3xl">{amount.unit}</span>
+          </p>
+          <dl className="mt-4 flex gap-4">
+            {stats.map((s, i) => (
+              <div key={s.k} className={`flex flex-col-reverse ${i > 0 ? "border-l border-white/20 pl-4" : ""}`}>
+                <dt className="text-xs text-brand-200">{s.k}</dt>
+                <dd className="font-num text-xl font-extrabold tabular-nums">{s.v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-4">
+            <ReportChips r={r} />
+          </div>
+        </div>
+        {top.length > 0 && (
+          <div className="mt-5 md:mt-0">
+            <p className="text-xs font-bold text-brand-300">實募前 {top.length} 名</p>
+            <ol className="mt-2 space-y-2.5">
+              {top.map((o) => (
+                <li key={o.ubn} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 text-[0.8125rem] text-brand-100">
+                  <span className="truncate">{shortOrgName(o.name)}</span>
+                  <span className="font-num font-bold text-white tabular-nums">{formatYi(o.raised)}</span>
+                  <span aria-hidden className="col-span-2 block h-1.5 rounded-full bg-gradient-to-r from-brand-400 to-brand-200" style={{ width: `${((o.raised / max) * 100).toFixed(0)}%` }} />
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 md:col-span-2 md:mt-6">
+          <span className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-white px-5 font-extrabold text-brand-900 group-hover:bg-brand-50 md:w-auto md:rounded-full">
+            看完整報告 →
+          </span>
+          <span className="text-xs text-brand-200/80">資料截至 {r.data_date}・照片 CC0</span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 export async function LandingReads() {
   const year = await latestReportYear();
+  const report = await latestReport(year);
   const items: { href: string; kind: string; title: string }[] = [
-    ...(year ? [{ href: `/reports/${year}`, kind: "年度報告", title: reportTitle(year) }] : []),
+    // 預覽卡出得來就不再重複列一行；讀不到報告資料才退回一行連結
+    ...(year && !report ? [{ href: `/reports/${year}`, kind: "年度報告", title: reportTitle(year) }] : []),
     ...READ_GUIDES.map((slug) => getGuide(slug))
       .filter((g) => g !== undefined)
       .map((g) => ({ href: guidePath(g.slug), kind: GUIDES_TITLE, title: g.title })),
@@ -367,16 +450,19 @@ export async function LandingReads() {
           看全部捐款指南 →
         </Link>
       </div>
-      <ul className="border-t border-ink-200">
-        {items.map((item) => (
-          <li key={item.href} className="reveal-row border-b border-ink-200">
-            <Link href={item.href} className="group block py-3 text-[0.9375rem] text-ink-900">
-              <span className="block text-xs text-ink-500">{item.kind}</span>
-              <span className="font-medium group-hover:text-brand-800 group-hover:underline">{item.title}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <div className="space-y-4">
+        {report && <ReportPreviewCard r={report} />}
+        <ul className="border-t border-ink-200">
+          {items.map((item) => (
+            <li key={item.href} className="reveal-row border-b border-ink-200">
+              <Link href={item.href} className="group block py-3 text-[0.9375rem] text-ink-900">
+                <span className="block text-xs text-ink-500">{item.kind}</span>
+                <span className="font-medium group-hover:text-brand-800 group-hover:underline">{item.title}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
