@@ -1,14 +1,17 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 
+import { FIELD_PHOTOS } from "@/lib/field-about";
 import { getGuide, guidePath, GUIDES_TITLE } from "@/lib/guides";
 import { formatNumber } from "@/lib/format";
+import { pressDate } from "@/lib/press";
 import { formatPct, formatYi, reportAmount, reportPath, reportTitle, type YearReport } from "@/lib/report";
 import { REPORT_PHOTOS } from "@/lib/report-photos";
-import { ApiUnavailableError, getStats, getTopics, getYearReport } from "@/lib/server-api";
+import { ApiUnavailableError, getPressIndex, getStats, getTopics, getYearReport, listPoliticians } from "@/lib/server-api";
 import { SITE_INSTAGRAM_URL } from "@/lib/site";
 
 import { CountUp } from "./count-up";
+import { HeroCarousel, type HeroSlide } from "./hero-carousel";
 import { InstagramIcon } from "./instagram-icon";
 import { order, Skeleton } from "./ui";
 import { ReportChips, shortOrgName } from "./year-report";
@@ -19,7 +22,7 @@ import { ReportChips, shortOrgName } from "./year-report";
  * 整條色帶用 globals.css 的 `bleed`（往左右鋪滿視窗、不改版面寬度）。
  */
 
-/** 主視覺：一句話講這站在做什麼＋主要動作「幫我挑」＋搜尋；右邊是一份範例檔案（只在 md 以上出現） */
+/** 主視覺：一句話講這站在做什麼＋主要動作「幫我挑」＋搜尋；右邊是功能輪播（LK-307：電腦版在右欄、手機版在搜尋框下面） */
 export function LandingHero() {
   return (
     <section
@@ -79,65 +82,190 @@ export function LandingHero() {
             </div>
           </form>
         </div>
-        <SampleFile />
+        <Suspense fallback={<HeroFeaturesSkeleton />}>
+          <HeroFeatures />
+        </Suspense>
       </div>
     </section>
   );
 }
 
-/** 範例檔案：品牌的半透明資料夾。組織是虛構的（寫「範例」），不放真實組織，免得首頁像在替某一家背書 */
-function SampleFile() {
+/**
+ * 主視覺右邊的功能輪播（LK-307）：取代原本的範例檔案卡——第一次來的人多半不看範例，改成站上其他可以看的東西，自己選了跳過去。
+ * 每張要讀的資料各自接住錯誤：讀不到就少那一張（或改放不帶數字的版本），主視覺不會因為後端沒回應而壞掉。
+ * 這裡也會在 HomeGuide 的「資料服務沒回應」畫面出現，所以一定要能在全部讀不到時照樣畫出來（領域、指南兩張不讀資料）。
+ */
+async function HeroFeatures() {
+  const [report, politicians, press] = await Promise.all([
+    latestReportYear()
+      .then(latestReport)
+      .catch(() => null),
+    listPoliticians().catch(() => null),
+    getPressIndex()
+      .then((p) => p.releases[0] ?? null)
+      .catch(() => null),
+  ]);
+  const slides: HeroSlide[] = [];
+  if (report) slides.push({ key: "report", label: "年度數據報告", node: <ReportSlide r={report} /> });
+  const giving = (politicians ?? []).filter((p) => p.fund_total > 0);
+  if (giving.length) {
+    const total = giving.reduce((sum, p) => sum + p.fund_total, 0);
+    slides.push({ key: "politicians", label: "政治人物捐款", node: <PoliticianSlide count={giving.length} total={total} /> });
+  }
+  slides.push({ key: "fields", label: "依領域挑", node: <FieldSlide /> });
+  slides.push({ key: "guides", label: GUIDES_TITLE, node: <GuideSlide /> });
+  slides.push({ key: "press", label: "新聞室", node: <PressSlide release={press} /> });
+  return <HeroCarousel slides={slides} />;
+}
+
+/** 載入中：同樣大小的資料夾，避免換成輪播時主視覺跳動 */
+function HeroFeaturesSkeleton() {
   return (
-    <div aria-hidden className="stagger animate-rise relative mx-auto hidden w-full max-w-[26rem] md:block" style={order(2)}>
-      <div className="folder file-sway absolute -top-5 -right-4 -bottom-4 left-6 rotate-[4deg] bg-brand-400/70" />
-      <div className="folder file-float relative bg-white px-5 pt-5 pb-6 text-ink-900 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.6)]">
-        <span className="absolute bottom-[calc(100%+0.25rem)] left-4 text-xs font-bold tracking-[0.12em] text-ink-600">FILE</span>
-        <span className="absolute top-3.5 right-3.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-ink-600">範例</span>
-        <div className="flex items-center gap-3 border-b border-ink-200 pb-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-[0.85rem] bg-[#be123c] font-bold text-white">○</span>
-          <div>
-            <div className="leading-snug font-bold">財團法人○○社會福利基金會</div>
-            <div className="text-xs text-ink-600">臺北市・營運中</div>
-          </div>
-        </div>
-        <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-50 py-1 pr-3 pl-1 text-xs font-bold text-brand-900">
-          <span className="rounded-full bg-brand-900 px-2.5 py-0.5 text-white">鑽石</span>
-          長期可查
-        </p>
-        <dl className="mt-1">
-          <SampleRow label="近 5 年公開募款" value="3.2" unit="億元">
-            <svg viewBox="0 0 88 32" fill="none" className="h-8 w-[5.5rem]">
-              <path pathLength={1} className="draw-line" d="M2 26 L23 20 L44 22 L65 10 L86 6" stroke="var(--color-brand-500)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              <circle className="animate-pop [animation-delay:1.7s]" cx="86" cy="6" r="3" fill="var(--color-brand-500)" style={{ transformBox: "fill-box", transformOrigin: "center" }} />
-            </svg>
-          </SampleRow>
-          <SampleRow label="每 100 元用在服務" value="71" unit="元">
-            <span className="animate-grow-x flex h-2.5 w-[5.5rem] origin-left overflow-hidden rounded-full [animation-delay:0.9s]">
-              <span className="w-[71%] bg-brand-500" />
-              <span className="w-[12%] bg-brand-200" />
-              <span className="w-[17%] bg-ink-200" />
-            </span>
-          </SampleRow>
-          <SampleRow label="近 5 年裁罰" value="0" unit="件" last>
-            <span className="animate-pop grid size-7 place-items-center rounded-full bg-emerald-100 font-extrabold text-emerald-700 [animation-delay:1.3s]">✓</span>
-          </SampleRow>
-        </dl>
+    <div aria-hidden className="relative mx-auto w-full max-w-[26rem]">
+      <div className="folder relative h-[22rem] bg-white px-5 pt-6">
+        <Skeleton className="h-5 w-3/4" />
+        <Skeleton className="mt-4 h-12 w-1/2" />
+        <Skeleton className="mt-4 h-4 w-2/3" />
       </div>
+      <div className="mt-3 h-9" />
     </div>
   );
 }
 
-function SampleRow({ label, value, unit, last, children }: { label: string; value: string; unit: string; last?: boolean; children: ReactNode }) {
+const slideTitle = "font-display text-xl leading-snug font-extrabold text-ink-900";
+const slideCta = "mt-auto pt-4 text-[0.9375rem] font-bold text-brand-700";
+const slideBody = "flex h-full min-h-[22rem] flex-col px-5 pt-5 pb-5";
+
+function Cta({ children }: { children: ReactNode }) {
   return (
-    <div className={`flex items-center justify-between gap-4 pt-3 ${last ? "" : "border-b border-dashed border-ink-200 pb-3"}`}>
-      <div>
-        <dt className="text-xs text-ink-600">{label}</dt>
-        <dd className="font-num text-xl leading-tight font-extrabold tabular-nums">
-          {value} <span className="font-sans text-xs font-medium text-ink-600">{unit}</span>
-        </dd>
+    <span className={slideCta}>
+      {children}{" "}
+      <span aria-hidden className="inline-block transition-transform group-hover:translate-x-1">
+        →
+      </span>
+    </span>
+  );
+}
+
+function ReportSlide({ r }: { r: YearReport }) {
+  const amount = reportAmount(r.total);
+  return (
+    <Link href={reportPath(r.year)} className="group flex h-full min-h-[22rem] flex-col">
+      <div aria-hidden className="grid h-24 shrink-0 grid-cols-3 gap-0.5 overflow-hidden rounded-tr-[1.5rem]">
+        {REPORT_PHOTOS.slice(0, 3).map((p) => (
+          <div key={p.code} className="bg-cover bg-center" style={{ backgroundImage: `url(${p.src})` }} />
+        ))}
       </div>
-      {children}
+      <div className="flex flex-1 flex-col px-5 pt-4 pb-5">
+        <p className={slideTitle}>民國 {r.year} 年，大家透過公益勸募捐了多少？</p>
+        <p className="mt-3 font-num leading-none font-extrabold tracking-tight text-brand-800">
+          <span className="text-5xl">{amount.num}</span>
+          <span className="ml-1 text-xl">{amount.unit}</span>
+        </p>
+        <p className="mt-2 text-sm text-ink-600">
+          {formatNumber(r.org_count)} 個團體・{formatNumber(r.project_count)} 案活動
+        </p>
+        <Cta>看年度報告</Cta>
+      </div>
+    </Link>
+  );
+}
+
+function PoliticianSlide({ count, total }: { count: number; total: number }) {
+  return (
+    <Link href="/politicians" className={`group ${slideBody}`}>
+      <p className={slideTitle}>政治獻金用不完，捐給了哪些公益團體？</p>
+      <p className="mt-5 font-num leading-none font-extrabold tracking-tight text-brand-800">
+        <span className="text-5xl">{formatNumber(count)}</span>
+        <span className="ml-1 font-sans text-xl">位政治人物</span>
+      </p>
+      <p className="mt-3 text-sm leading-relaxed text-ink-600">把政治獻金賸餘捐出，合計 {formatYi(total)}；每筆附監察院申報出處。</p>
+      <Cta>查政治人物</Cta>
+    </Link>
+  );
+}
+
+const FIELD_CHIPS = [
+  ["welfare", "社會福利"],
+  ["education", "教育"],
+  ["culture", "文化藝術"],
+  ["health", "醫療健康"],
+  ["environment", "環境保護"],
+  ["animal", "動物保護"],
+  ["international", "國際援助"],
+  ["rights", "人權與公民"],
+] as const;
+
+function FieldSlide() {
+  return (
+    <div className={slideBody}>
+      <p className={slideTitle}>不知道捐給誰？從關心的領域挑</p>
+      <ul className="mt-4 grid grid-cols-2 gap-2">
+        {FIELD_CHIPS.map(([code, label]) => (
+          <li key={code}>
+            <Link
+              href={`/?pick=${code}`}
+              className="flex min-h-11 items-center gap-2 rounded-xl border border-ink-200 py-1.5 pr-2 pl-1.5 text-sm font-bold text-ink-900 transition-colors hover:border-brand-300 hover:bg-brand-50"
+            >
+              <span
+                aria-hidden
+                className="size-8 shrink-0 rounded-lg bg-cover bg-center"
+                style={FIELD_PHOTOS[code] ? { backgroundImage: `url(/fields/${code}.jpg)` } : undefined}
+              />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
+  );
+}
+
+const HERO_GUIDES = ["check-before-donating", "fundraising-permit", "donation-tax-deduction"] as const;
+
+function GuideSlide() {
+  const guides = HERO_GUIDES.map((slug) => getGuide(slug)).filter((g) => g !== undefined);
+  return (
+    <div className={slideBody}>
+      <p className={slideTitle}>捐款前，先學會自己查</p>
+      <ol className="mt-3">
+        {guides.map((g, i) => (
+          <li key={g.slug} className="border-b border-dashed border-ink-200 last:border-0">
+            <Link href={guidePath(g.slug)} className="group flex gap-3 py-3 text-[0.9375rem] leading-snug text-ink-900">
+              <span aria-hidden className="font-num font-extrabold text-brand-600">
+                {i + 1}
+              </span>
+              <span className="font-medium group-hover:text-brand-800 group-hover:underline">{g.title}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      <Link href="/guides" className={`group ${slideCta}`}>
+        看全部捐款指南{" "}
+        <span aria-hidden className="inline-block transition-transform group-hover:translate-x-1">
+          →
+        </span>
+      </Link>
+    </div>
+  );
+}
+
+function PressSlide({ release }: { release: { slug: string; title: string; summary: string; published_at: string } | null }) {
+  if (!release) {
+    return (
+      <Link href="/press" className={`group ${slideBody}`}>
+        <p className={slideTitle}>本站發布的資料分析與新聞稿</p>
+        <Cta>到新聞室</Cta>
+      </Link>
+    );
+  }
+  return (
+    <Link href={`/press/${release.slug}`} className={`group ${slideBody}`}>
+      <p className="text-sm font-bold text-brand-700">{pressDate(release.published_at)}</p>
+      <p className={`mt-1 line-clamp-4 ${slideTitle}`}>{release.title}</p>
+      <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-ink-600">{release.summary}</p>
+      <Cta>讀新聞稿</Cta>
+    </Link>
   );
 }
 
