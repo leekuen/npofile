@@ -219,13 +219,20 @@ function NumberTiles({ r }: { r: YearReport }) {
     const last = small[small.length - 1];
     small[small.length - 1] = cloneElement(last, { className: `${last.props.className ?? ""} col-span-2 md:col-span-1` });
   }
+  // 電腦：沒有大卡又剛好 5 張（滿一年但前一年不在範圍內，例如最早那一年）→ 六欄，上排兩張各佔三欄、下排三張各佔兩欄，不留空格
+  const six = !change && small.length === 5;
+  if (six) {
+    small.forEach((el, i) => {
+      small[i] = cloneElement(el, { className: `${el.props.className ?? ""} ${i < 2 ? "md:col-span-3" : "md:col-span-2"}` });
+    });
+  }
 
   return (
     <section id="numbers" aria-labelledby="numbers-title" className="scroll-mt-28">
       <h2 id="numbers-title" className="sr-only">
         重點數字
       </h2>
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-4">
+      <div className={`grid grid-cols-2 gap-2.5 md:gap-4 ${six ? "md:grid-cols-6" : "md:grid-cols-3"}`}>
         {change && (
           <div className="col-span-2 rounded-2xl bg-brand-900 p-4 text-white md:col-span-1 md:row-span-2 md:p-6">
             <div className="text-[0.8125rem] font-semibold text-brand-200">和前一年比</div>
