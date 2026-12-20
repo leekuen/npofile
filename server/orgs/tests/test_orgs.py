@@ -722,10 +722,11 @@ class HasDataOrderingTests(TestCase):
         self.assertTrue(all(r["updated_at"] for r in rows))
 
     def test_indexable_matches_sitemap(self):
-        """LK-305：組織頁的 indexable 跟網站地圖同一套口徑。"""
+        """LK-305：組織頁的 indexable 跟網站地圖同一套口徑；只有基本資料的甲協會不是薄頁，維持收錄。"""
+        self.grant.refresh_from_db()
         self.assertEqual(self.grant.disclosure_level, 0)
-        got = {ubn: self.client.get(f"/api/orgs/{ubn}").json()["indexable"] for ubn in ("20000001", "20000002", "20000003")}
-        self.assertEqual(got, {"20000001": False, "20000002": True, "20000003": False})
+        got = {ubn: self.client.get(f"/api/orgs/{ubn}").json()["indexable"] for ubn in ("20000001", "20000002", "20000003", "20000004")}
+        self.assertEqual(got, {"20000001": True, "20000002": True, "20000003": False, "20000004": True})
 
     def test_level_above_zero_is_indexable(self):
         """LK-305：只有補助、但揭露層級到銅級以上的照樣收錄。"""

@@ -38,7 +38,7 @@ updated: 2026-12-15
 
 ## 走查
 
-走查（HTML 檢查）W1（2026-12-20，LK-305 本機建置）：首頁伺服器輸出的 `<head>` 有 adsbygoogle.js；搜尋版位元件未改動，`?notrack=1` 照舊不畫 `<ins>`。
+走查（HTML 檢查）W1（2026-12-20，LK-305 本機建置）：首頁伺服器輸出的 `<head>` 有 adsbygoogle.js；版位元件 web/components/ad-slot.tsx 在這條分支沒有改動（對 origin/prod 的 diff 為空），`?notrack=1` 的處理沿用 LK-289，沒有另外實測。
 
 ⚠️ 走查未完成
 · 沒走的是：W2 正式站主控台 CSP 回報

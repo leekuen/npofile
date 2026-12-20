@@ -70,12 +70,13 @@ AdSense 2026-12-20 退回 npofile.com，原因「缺乏價值的內容」。網�
 ## 開發備註（/dev 填寫）
 
 - 同一條線：LK-301 已合入本分支（b17524b5）；衝突只在 layout.tsx 的 import（prod 已拿掉 SUPPORT_URL），留 ADSENSE_CLIENT。
-- 規則單一來源：donor_rules.indexable_q／is_indexable、scoring.indexable_org_q；網站地圖與 detail API 的 indexable 共用。
-走查（HTTP 腳本）W1 W2 W3（2026-12-20，本機 npofile_lk_305＝12/1 正式站複本，next start＋帶發布商 ID 建置）：W1 /donors/68（總額 20 億）沒有 robots、有 canonical；/donors/36（小額）`noindex, follow`、沒有 canonical。W2 /orgs/92108149（層級 0、有裁罰）沒有 robots、有 canonical；/orgs/04125381（層級 0、只有補助）`noindex, follow`。W3 /sitemap.xml 200；donors-1 剩 479 筆（本機 1,457）、orgs-1 剩 4,180 筆（本機有資料 5,942）；首頁 `<head>` 有 ca-pub-3885367356415963。
+- 規則單一來源：donor_rules.indexable_q／is_indexable、scoring.thin_org_q；網站地圖與 detail API 的 indexable 共用。
+- 自查修正：第一版把 has_data=False（只有名冊一行字，本機約 9.6 萬頁）的組織頁也標成 noindex，超出使用者同意的範圍；改成只有 thin_org_q 的薄頁 noindex，沒資料的頁維持收錄（測試 20000001、20000004 為 True）。
+走查（HTTP 腳本）W1 W2 W3（2026-12-20，本機 npofile_lk_305＝12/1 正式站複本，next start＋帶發布商 ID 建置）：W1 /donors/68（總額 20 億）沒有 robots、有 canonical；/donors/36（小額）`noindex, follow`、沒有 canonical。W2 /orgs/92108149（層級 0、有裁罰）沒有 robots、有 canonical；/orgs/04125381（層級 0、只有補助）`noindex, follow`；/orgs/00921815（沒有任何資料）沒有 robots、有 canonical。W3 /sitemap.xml 200；donors-1 剩 479 筆（本機 1,457）、orgs-1 剩 4,180 筆（本機有資料 5,942）；首頁 `<head>` 有 ca-pub-3885367356415963。
 
 ⚠️ 走查未完成
 · 沒走的是：W4 首頁「讀懂捐款」區塊、W5 全站版尾（版面類，要真人眼看）
 · 為什麼：agent 只用瀏覽器截圖看過（桌機兩欄、375px 單欄、沒撐寬 375／375；版尾一段、連 /data），不算真人眼看
 · 誰該補走：使用者上線後在正式站首頁看一眼
 
-- 測試：後端相關 82 個通過、全套見提交前紀錄；前台 tsc＋eslint、test-web 182 個、next build 都通過。
+- 測試：後端全套 1,430 個通過（修正前那版）；修正後相關 82 個通過；前台 tsc＋eslint、test-web 182 個、next build 都通過。

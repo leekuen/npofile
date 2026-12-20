@@ -277,7 +277,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     individual_donations = serializers.SerializerMethodField()
     donor_summary = serializers.SerializerMethodField()
     annual_donor_lists = serializers.SerializerMethodField()
-    # 給搜尋引擎收錄嗎（LK-305）：False 時前台組織頁加 noindex；口徑同網站地圖（scoring.indexable_org_q）
+    # 給搜尋引擎收錄嗎（LK-305）：False 時前台組織頁加 noindex；只有薄頁是 False（scoring.thin_org_q，同網站地圖）
     indexable = serializers.SerializerMethodField()
     since_roc_year = serializers.SerializerMethodField()
     categories = serializers.SerializerMethodField()
@@ -410,7 +410,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         return updates_services.for_org(obj)
 
     def get_indexable(self, obj):
-        return Organization.objects.filter(pk=obj.pk).filter(scoring.indexable_org_q()).exists()
+        return not Organization.objects.filter(pk=obj.pk).filter(scoring.thin_org_q()).exists()
 
     def get_since_roc_year(self, obj):
         return period.since_roc_year()

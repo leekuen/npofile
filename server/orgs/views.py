@@ -290,9 +290,9 @@ SITEMAP_MAX_ORGS = 200_000
 def sitemap_orgs(request):
     """前台 sitemap.xml 用（LK-79）：組織頁上有任一種紀錄的組織，統編＋最後更新時間。
     只有名冊一行字的組織不列，免得搜尋引擎把整站當成大量空頁；這些頁面照樣開放爬取。
-    LK-305：再排除不收錄的薄頁（口徑見 scoring.indexable_org_q，組織頁的 noindex 同一套）。"""
+    LK-305：再排除不收錄的薄頁（口徑見 scoring.thin_org_q，組織頁的 noindex 同一套）。"""
     rows = (
-        Organization.objects.filter(scoring.indexable_org_q())
+        Organization.objects.filter(has_data=True).exclude(scoring.thin_org_q())
         .order_by("ubn")
         .values_list("ubn", "updated_at")[:SITEMAP_MAX_ORGS]
     )
