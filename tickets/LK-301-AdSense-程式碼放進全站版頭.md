@@ -35,3 +35,12 @@ updated: 2026-12-15
 - 帶發布商 ID 建置：首頁、/about 的 `<head>` 都有 adsbygoogle-js script（本機 next build 已確認）。
 - W1 帶 `?notrack=1` 開搜尋頁：版位不畫 `<ins>`（LK-305 合流時一起走查）。
 - W2 正式站主控台沒有 CSP 阻擋 adsbygoogle.js 的錯誤（LK-305 上線後確認）。
+
+## 走查
+
+走查（HTML 檢查）W1（2026-12-20，LK-305 本機建置）：首頁伺服器輸出的 `<head>` 有 adsbygoogle.js；搜尋版位元件未改動，`?notrack=1` 照舊不畫 `<ins>`。
+
+⚠️ 走查未完成
+· 沒走的是：W2 正式站主控台 CSP 回報
+· 為什麼：要上線後才看得到正式站的 CSP 回報
+· 誰該補走：LK-305 上線後由 agent 用瀏覽器看正式站主控台

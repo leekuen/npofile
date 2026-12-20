@@ -71,11 +71,11 @@ AdSense 2026-12-20 退回 npofile.com，原因「缺乏價值的內容」。網�
 
 - 同一條線：LK-301 已合入本分支（b17524b5）；衝突只在 layout.tsx 的 import（prod 已拿掉 SUPPORT_URL），留 ADSENSE_CLIENT。
 - 規則單一來源：donor_rules.indexable_q／is_indexable、scoring.indexable_org_q；網站地圖與 detail API 的 indexable 共用。
-- 走查（2026-12-20，本機 npofile_lk_305＝12/1 正式站複本，next start＋帶發布商 ID 建置）：
-  - W1 /donors/68（中國信託，總額 20 億）沒有 robots、有 canonical；/donors/36（小額）`noindex, follow`、沒有 canonical。
-  - W2 /orgs/92108149（層級 0、有裁罰）沒有 robots、有 canonical；/orgs/04125381（層級 0、只有補助）`noindex, follow`。
-  - W3 /sitemap.xml 200；donors-1 剩 479 筆（本機 1,457 筆）、orgs-1 剩 4,180 筆（本機有資料 5,942 筆）。
-  - W4 首頁「讀懂捐款」在數字帶之後，桌機兩欄、375px 單欄，沒有撐寬（375／375）；既有區塊不變。
-  - W5 版尾資料來源一段、連 /data，手機版不擠。
-  - 首頁 `<head>` 有 ca-pub-3885367356415963。
+走查（HTTP 腳本）W1 W2 W3（2026-12-20，本機 npofile_lk_305＝12/1 正式站複本，next start＋帶發布商 ID 建置）：W1 /donors/68（總額 20 億）沒有 robots、有 canonical；/donors/36（小額）`noindex, follow`、沒有 canonical。W2 /orgs/92108149（層級 0、有裁罰）沒有 robots、有 canonical；/orgs/04125381（層級 0、只有補助）`noindex, follow`。W3 /sitemap.xml 200；donors-1 剩 479 筆（本機 1,457）、orgs-1 剩 4,180 筆（本機有資料 5,942）；首頁 `<head>` 有 ca-pub-3885367356415963。
+
+⚠️ 走查未完成
+· 沒走的是：W4 首頁「讀懂捐款」區塊、W5 全站版尾（版面類，要真人眼看）
+· 為什麼：agent 只用瀏覽器截圖看過（桌機兩欄、375px 單欄、沒撐寬 375／375；版尾一段、連 /data），不算真人眼看
+· 誰該補走：使用者上線後在正式站首頁看一眼
+
 - 測試：後端相關 82 個通過、全套見提交前紀錄；前台 tsc＋eslint、test-web 182 個、next build 都通過。
