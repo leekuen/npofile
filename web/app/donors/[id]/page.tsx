@@ -26,10 +26,12 @@ export async function generateMetadata({ params }: PageProps<"/donors/[id]">): P
     "donation_count" in donor && donor.donation_count > 0
       ? { url: `/donors/${donor.id}/share.png`, width: 1200, height: 630, alt: `${donor.name}的公開捐款紀錄` }
       : SITE_OG_IMAGE;
+  // LK-305：近 5 年總額未滿門檻的薄頁不給搜尋引擎收錄（照樣能開、站內照樣連得到）；noindex 的頁不放 canonical（同 LK-209）
+  const noindex = "indexable" in donor && donor.indexable === false;
   return {
     title,
     description,
-    alternates: { canonical },
+    ...(noindex ? { robots: { index: false, follow: true } } : { alternates: { canonical } }),
     openGraph: { type: "website", title, description, url: canonical, locale: "zh_TW", images: [image] },
     twitter: { card: "summary_large_image", title, description, images: [image] },
   };

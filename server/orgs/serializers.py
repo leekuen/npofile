@@ -277,6 +277,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     individual_donations = serializers.SerializerMethodField()
     donor_summary = serializers.SerializerMethodField()
     annual_donor_lists = serializers.SerializerMethodField()
+    # 給搜尋引擎收錄嗎（LK-305）：False 時前台組織頁加 noindex；口徑同網站地圖（scoring.indexable_org_q）
+    indexable = serializers.SerializerMethodField()
     since_roc_year = serializers.SerializerMethodField()
     categories = serializers.SerializerMethodField()
     spending = serializers.SerializerMethodField()
@@ -312,6 +314,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donations", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
             "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "aliases", "wikidata_qid", "updated_at", "has_data",
+            "indexable",
         )
 
     def get_grants(self, obj):
@@ -406,6 +409,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     def get_updates(self, obj):
         return updates_services.for_org(obj)
 
+    def get_indexable(self, obj):
+        return Organization.objects.filter(pk=obj.pk).filter(scoring.indexable_org_q()).exists()
+
     def get_since_roc_year(self, obj):
         return period.since_roc_year()
 
@@ -458,12 +464,17 @@ class DonorDetailSerializer(DonorListSerializer):
     news_gifts = serializers.SerializerMethodField()
     # 政策性捐助（LK-144）：不算在 total、overview、fields_breakdown 裡，另外寫出金額；沒有是 null
     policy = serializers.SerializerMethodField()
+    # 給搜尋引擎收錄嗎（LK-305）：False 時前台捐款企業頁加 noindex；口徑同網站地圖（donor_rules.indexable_q）
+    indexable = serializers.SerializerMethodField()
 
     class Meta(DonorListSerializer.Meta):
         fields = DonorListSerializer.Meta.fields + (
             "registered_name", "representative", "capital", "address", "organizations", "donations", "fields_breakdown",
-            "overview", "esg", "disasters", "partner_orgs", "news_gifts", "policy",
+            "overview", "esg", "disasters", "partner_orgs", "news_gifts", "policy", "indexable",
         )
+
+    def get_indexable(self, obj):
+        return donor_rules.is_indexable(obj)
 
     def get_policy(self, obj):
         count = getattr(obj, "policy_count", 0)

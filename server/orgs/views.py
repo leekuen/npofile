@@ -289,9 +289,10 @@ SITEMAP_MAX_ORGS = 200_000
 @api_view(["GET"])
 def sitemap_orgs(request):
     """前台 sitemap.xml 用（LK-79）：組織頁上有任一種紀錄的組織，統編＋最後更新時間。
-    只有名冊一行字的組織不列，免得搜尋引擎把整站當成大量空頁；這些頁面照樣開放爬取。"""
+    只有名冊一行字的組織不列，免得搜尋引擎把整站當成大量空頁；這些頁面照樣開放爬取。
+    LK-305：再排除不收錄的薄頁（口徑見 scoring.indexable_org_q，組織頁的 noindex 同一套）。"""
     rows = (
-        Organization.objects.filter(has_data=True)
+        Organization.objects.filter(scoring.indexable_org_q())
         .order_by("ubn")
         .values_list("ubn", "updated_at")[:SITEMAP_MAX_ORGS]
     )
@@ -301,8 +302,9 @@ def sitemap_orgs(request):
 @api_view(["GET"])
 def sitemap_donors(request):
     """前台 sitemap.xml 用（LK-148）：公開的捐款企業與團體頁（同 /donors 排行的範圍：近 5 年有捐款、沒隱藏），
-    編號＋最近一筆有日期的捐款日（當作頁面最後變動）。"""
-    rows = donor_rules.public_donors().order_by("pk").values_list("pk", "last_donated_on")[:SITEMAP_MAX_ORGS]
+    編號＋最近一筆有日期的捐款日（當作頁面最後變動）。
+    LK-305：只列近 5 年總額滿門檻的（donor_rules.indexable_q，捐款企業頁的 noindex 同一套）。"""
+    rows = donor_rules.public_donors().filter(donor_rules.indexable_q()).order_by("pk").values_list("pk", "last_donated_on")[:SITEMAP_MAX_ORGS]
     return Response({"results": [{"id": pk, "last_donated_on": last.isoformat() if last else None} for pk, last in rows]})
 
 

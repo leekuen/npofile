@@ -194,6 +194,21 @@ def roc_year(prefix: str = ""):
     return Coalesce(F(f"{prefix}year"), ExtractYear(f"{prefix}donated_on") - 1911, output_field=IntegerField())
 
 
+# 捐款企業頁給搜尋引擎收錄、列進網站地圖的門檻（LK-305）：近 5 年總額（public_donors 的 total，不含政策性捐助）
+# 滿 5 萬元。未滿的頁照樣開放瀏覽與站內連結，只是 noindex 而且不進網站地圖。使用者 2026-12-20 決定。
+INDEX_MIN_TOTAL = 50_000
+
+
+def indexable_q() -> Q:
+    """搭配 public_donors() 的 annotate（total）使用。"""
+    return Q(total__gte=INDEX_MIN_TOTAL)
+
+
+def is_indexable(donor: Donor) -> bool:
+    """public_donors() 取出的一筆是否收錄；同 indexable_q。"""
+    return (getattr(donor, "total", 0) or 0) >= INDEX_MIN_TOTAL
+
+
 def public_donors(include_policy: bool = False, with_pages: bool = False) -> QuerySet[Donor]:
     """公開的企業與團體，標上近 5 年的總額、筆數、組織數、支持年數、最近一次。
 

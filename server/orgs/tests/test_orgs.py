@@ -715,10 +715,29 @@ class HasDataOrderingTests(TestCase):
         self.assertEqual(self.client.get("/api/stats").json()["diamond"], 1)
 
     def test_sitemap_lists_only_orgs_with_data(self):
-        """LK-79：sitemap 只列有資料的組織，統編排序、附更新時間。"""
+        """LK-79：sitemap 只列有資料的組織，統編排序、附更新時間。
+        LK-305：揭露層級 0、只有補助的丙協會是薄頁，不列；只有裁罰的乙協會照列。"""
+        rows = self.client.get("/api/sitemap/orgs").json()["results"]
+        self.assertEqual([r["ubn"] for r in rows], ["20000002"])
+        self.assertTrue(all(r["updated_at"] for r in rows))
+
+    def test_indexable_matches_sitemap(self):
+        """LK-305：組織頁的 indexable 跟網站地圖同一套口徑。"""
+        self.assertEqual(self.grant.disclosure_level, 0)
+        got = {ubn: self.client.get(f"/api/orgs/{ubn}").json()["indexable"] for ubn in ("20000001", "20000002", "20000003")}
+        self.assertEqual(got, {"20000001": False, "20000002": True, "20000003": False})
+
+    def test_level_above_zero_is_indexable(self):
+        """LK-305：只有補助、但揭露層級到銅級以上的照樣收錄。"""
+        Organization.objects.filter(pk=self.grant.pk).update(disclosure_level=1)
         rows = self.client.get("/api/sitemap/orgs").json()["results"]
         self.assertEqual([r["ubn"] for r in rows], ["20000002", "20000003"])
-        self.assertTrue(all(r["updated_at"] for r in rows))
+        self.assertTrue(self.client.get("/api/orgs/20000003").json()["indexable"])
+
+    def test_recent_fundraising_is_indexable(self):
+        """LK-305：層級 0 但有近 5 年年度勸募的照樣收錄。"""
+        AnnualFundraising.objects.create(organization=self.grant, year=period.since_roc_year(), raised=800)
+        self.assertTrue(self.client.get("/api/orgs/20000003").json()["indexable"])
 
 
 class TaiVariantSearchTests(TestCase):

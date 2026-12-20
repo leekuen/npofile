@@ -17,7 +17,6 @@ import { InstagramIcon } from "@/components/instagram-icon";
 import { MailIcon } from "@/components/mail-icon";
 import { HeartIcon } from "@/components/heart-icon";
 import { ADSENSE_CLIENT } from "@/lib/ads";
-import { GRANT_AGENCIES } from "@/lib/sources";
 
 import "./globals.css";
 
@@ -243,7 +242,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <span aria-hidden className="mx-1.5 text-ink-300">
                     |
                   </span>
-                  衛生福利部公益勸募管理系統（含捐贈人清冊）、{GRANT_AGENCIES}的補(捐)助季報、臺北市政府勞動局違反勞動基準法事業單位公布總表、勞動部違反勞動法令事業單位查詢系統、環境部列管事業污染源裁處資料、行政院公共工程委員會拒絕往來廠商公告、衛生福利部社福人員勞動申訴及溝通平臺違規停止補助名單、財政部非營利事業機關團體資料集與全國營業(稅籍)登記資料集、經濟部商工登記公示資料、證交所與櫃買中心企業 ESG 資訊揭露彙總資料（依政府資料開放授權條款－第 1 版利用）；公開資訊觀測站重大訊息、保險業公開資訊觀測站捐贈情形表、衛生福利部社會及家庭署兒少法裁罰專區；挖貝 WaBay 群眾集資專案頁。資料以各來源公告為準。
+                  {/* LK-305：原本二十多個來源整段列在每頁版尾，全站重複的長段落會被當成空洞內容（AdSense 退件）；
+                      改成一行，授權條款標示照留，完整清單在 /data。 */}
+                  衛福部、勞動部、教育部、環境部、財政部、經濟部等政府公開資料（依政府資料開放授權條款－第 1 版利用），以及公開資訊觀測站等公開資訊；完整清單見
+                  <Link href="/data" className="mx-0.5 text-ink-700 underline underline-offset-2 hover:text-brand-800">
+                    資料說明
+                  </Link>
+                  。資料以各來源公告為準。
                 </p>
               </div>
             </div>

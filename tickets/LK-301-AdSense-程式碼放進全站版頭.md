@@ -27,9 +27,11 @@ updated: 2026-12-15
 
 ## 這次可能會弄壞什麼
 
-- `?notrack=1` 的瀏覽器現在也會載入 adsbygoogle.js（版頭是伺服器輸出，讀不到這個瀏覽器設定）；但版位元件仍不畫 `<ins>`、不 push，所以不會算曝光。
-- CSP 目前是只回報不擋，且開廣告時已放寬 https:，不影響。
+- W1 `?notrack=1` 的瀏覽器現在也會載入 adsbygoogle.js（版頭是伺服器輸出，讀不到這個瀏覽器設定）；但版位元件仍不畫 `<ins>`、不 push，所以不會算曝光。
+- W2 CSP 目前是只回報不擋，且開廣告時已放寬 https:，不影響。
 
-## 驗收
+## 驗收標準
 
 - 帶發布商 ID 建置：首頁、/about 的 `<head>` 都有 adsbygoogle-js script（本機 next build 已確認）。
+- W1 帶 `?notrack=1` 開搜尋頁：版位不畫 `<ins>`（LK-305 合流時一起走查）。
+- W2 正式站主控台沒有 CSP 阻擋 adsbygoogle.js 的錯誤（LK-305 上線後確認）。

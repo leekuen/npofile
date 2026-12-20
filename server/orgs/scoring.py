@@ -61,6 +61,21 @@ def has_data_q() -> Q:
     )
 
 
+def indexable_org_q() -> Q:
+    """組織頁給搜尋引擎收錄、列進網站地圖（LK-305，AdSense「缺乏價值的內容」退件後）：有資料（has_data），
+    而且不是「揭露層級 0、沒有任何裁罰、沒有近 5 年捐款、勸募活動、年度勸募」的組織——這種頁面多半只有一筆補助或文件。
+    不收錄的頁照樣開放瀏覽與站內連結，只是 noindex 而且不進網站地圖。年度範圍與 has_data_q 同一套。"""
+    pk = OuterRef("pk")
+    substantive = (
+        Q(disclosure_level__gt=0)
+        | Exists(Penalty.objects.filter(organization=pk))
+        | Exists(Donation.objects.filter(period.donation_q(), organization=pk))
+        | Exists(Project.objects.filter(period.project_q(), organization=pk))
+        | Exists(AnnualFundraising.objects.filter(period.annual_q(), organization=pk))
+    )
+    return Q(has_data=True) & substantive
+
+
 def with_penalty_count(qs: QuerySet[Organization]) -> QuerySet[Organization]:
     """penalty_count_5y：直接顯示的裁罰筆數（近 5 年一般＋任何時期重大，LK-57）；penalty_major_count：其中重大的。"""
     return qs.annotate(

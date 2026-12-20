@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { ApiUnavailableError, getStats } from "@/lib/server-api";
+import { getGuide, guidePath, GUIDES_TITLE } from "@/lib/guides";
+import { reportTitle } from "@/lib/report";
+import { ApiUnavailableError, getStats, getTopics } from "@/lib/server-api";
 import { SITE_INSTAGRAM_URL } from "@/lib/site";
 
 import { CountUp } from "./count-up";
@@ -325,6 +327,57 @@ export function LandingStatsSkeleton() {
     <div aria-hidden className={statsBand}>
       <Skeleton className="h-20 w-full bg-brand-300" />
     </div>
+  );
+}
+
+// LK-305：首頁導向本站自己整理的內容（年度報告、捐款指南、新聞室），不只是資料庫入口
+const READ_GUIDES = ["check-before-donating", "read-financial-reports", "donation-tax-deduction"] as const;
+
+/** 最近一個已經過完的年度（今年的報告數字還在變）；沒有就用最新一年；讀不到年份回 null，報告那一格不出現 */
+async function latestReportYear(): Promise<number | null> {
+  try {
+    const years = (await getTopics()).ranking_years.map((y) => y.year);
+    if (!years.length) return null;
+    const thisRocYear = new Date().getFullYear() - 1911;
+    const done = years.filter((y) => y < thisRocYear);
+    return Math.max(...(done.length ? done : years));
+  } catch (e) {
+    if (e instanceof ApiUnavailableError) return null;
+    throw e;
+  }
+}
+
+export async function LandingReads() {
+  const year = await latestReportYear();
+  const items: { href: string; kind: string; title: string }[] = [
+    ...(year ? [{ href: `/reports/${year}`, kind: "年度報告", title: reportTitle(year) }] : []),
+    ...READ_GUIDES.map((slug) => getGuide(slug))
+      .filter((g) => g !== undefined)
+      .map((g) => ({ href: guidePath(g.slug), kind: GUIDES_TITLE, title: g.title })),
+    { href: "/press", kind: "新聞室", title: "本站發布的資料分析與新聞稿" },
+  ];
+  return (
+    <section aria-labelledby="landing-reads" className="grid items-start gap-6 pt-14 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-12 md:pt-20">
+      <div>
+        <h2 id="landing-reads" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
+          讀懂捐款
+        </h2>
+        <p className="mt-2.5 text-base leading-relaxed text-ink-600">我們把公開資料整理成年度報告與指南：錢流向哪些領域、捐款前查什麼、收據怎麼報稅。</p>
+        <Link href="/guides" className="mt-2 inline-flex min-h-11 items-center font-bold text-brand-800 underline underline-offset-4 hover:text-brand-950">
+          看全部捐款指南 →
+        </Link>
+      </div>
+      <ul className="border-t border-ink-200">
+        {items.map((item) => (
+          <li key={item.href} className="reveal-row border-b border-ink-200">
+            <Link href={item.href} className="group block py-3 text-[0.9375rem] text-ink-900">
+              <span className="block text-xs text-ink-500">{item.kind}</span>
+              <span className="font-medium group-hover:text-brand-800 group-hover:underline">{item.title}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

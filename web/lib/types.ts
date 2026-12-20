@@ -621,6 +621,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   updated_at: string;
   /** 組織頁上有任一種紀錄（LK-46 口徑）；有的才產生專屬分享預覽圖（LK-95） */
   has_data: boolean;
+  /** 給搜尋引擎收錄嗎（LK-305）：false 時組織頁 noindex、不放 canonical；舊後端沒有這欄當作收錄 */
+  indexable?: boolean;
 }
 
 /** 成果數字（LK-59）：value_text 照官網原寫法；as_of 是西元 YYYY 或 YYYY-MM（空字串＝看不出來）；
@@ -817,6 +819,8 @@ export interface DonorDetail extends DonorSummaryRow {
   overview: DonorOverview;
   /** 政策性捐助（LK-144）：不算在 total、org_count、donation_count、overview、fields_breakdown 裡；沒有是 null */
   policy: { total: number; count: number; label: string } | null;
+  /** 給搜尋引擎收錄嗎（LK-305）：近 5 年總額滿 5 萬才收錄；false 時捐款企業頁 noindex、不放 canonical */
+  indexable?: boolean;
   /** 上市櫃公司自己申報的 ESG（LK-39）；非上市櫃或對不到是 null */
   esg: CompanyEsg | null;
   /** 災害捐款（LK-113）：捐進政府賑災專戶的錢，不算在 total、overview 裡；沒有是 null */

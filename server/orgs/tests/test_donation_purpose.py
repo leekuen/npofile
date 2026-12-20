@@ -53,6 +53,20 @@ class SitemapDonorsTests(TestCase):
         Donor.objects.create(name="乙公司", kind=Donor.Kind.COMPANY)  # 沒有捐款
         hidden = Donor.objects.create(name="丙公司", kind=Donor.Kind.COMPANY, hidden=True)
         for d in (shown, hidden):
-            Donation.objects.create(organization=org, donor=d, donor_name=d.name, amount=100, donated_on=date(2025, 3, 1))
+            Donation.objects.create(organization=org, donor=d, donor_name=d.name, amount=50_000, donated_on=date(2025, 3, 1))
         rows = APIClient().get("/api/sitemap/donors").json()["results"]
         self.assertEqual(rows, [{"id": shown.pk, "last_donated_on": "2025-03-01"}])
+
+    def test_small_total_not_indexed(self):
+        """LK-305：近 5 年總額未滿 5 萬的捐款企業頁不進網站地圖、indexable 是 False；滿 5 萬（兩筆加總）的照列。"""
+        org = Organization.objects.create(ubn="14545567", name="某協會")
+        small = Donor.objects.create(name="丁公司", kind=Donor.Kind.COMPANY)
+        enough = Donor.objects.create(name="戊公司", kind=Donor.Kind.COMPANY)
+        Donation.objects.create(organization=org, donor=small, donor_name=small.name, amount=49_999, donated_on=date(2025, 3, 1))
+        Donation.objects.create(organization=org, donor=enough, donor_name=enough.name, amount=30_000, donated_on=date(2025, 3, 1))
+        Donation.objects.create(organization=org, donor=enough, donor_name=enough.name, amount=20_000, donated_on=date(2025, 4, 1))
+        api = APIClient()
+        ids = [r["id"] for r in api.get("/api/sitemap/donors").json()["results"]]
+        self.assertEqual(ids, [enough.pk])
+        self.assertFalse(api.get(f"/api/donors/{small.pk}").json()["indexable"])
+        self.assertTrue(api.get(f"/api/donors/{enough.pk}").json()["indexable"])

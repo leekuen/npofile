@@ -11,7 +11,7 @@ import { Suspense } from "react";
 import { LevelPenaltyNote } from "./disclaimer-note";
 import { FieldIcon } from "./field-icon";
 import { FieldPhoto } from "./field-photo";
-import { LandingEntries, LandingForOrgs, LandingHero, LandingInstagram, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
+import { LandingEntries, LandingForOrgs, LandingHero, LandingInstagram, LandingReads, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
 import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
 import { heroBand } from "./page-hero";
@@ -346,6 +346,10 @@ export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: st
       </div>
       <Suspense fallback={<LandingStatsSkeleton />}>
         <LandingStats />
+      </Suspense>
+      {/* LK-305：本站整理的原創內容；讀不到年份時只少報告那一格，不用骨架 */}
+      <Suspense fallback={null}>
+        <LandingReads />
       </Suspense>
       <LandingSources />
       <LandingInstagram />
