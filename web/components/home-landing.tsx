@@ -5,7 +5,8 @@ import { FIELD_PHOTOS } from "@/lib/field-about";
 import { getGuide, guidePath, GUIDES_TITLE } from "@/lib/guides";
 import { formatNumber } from "@/lib/format";
 import { pressDate } from "@/lib/press";
-import { formatPct, formatYi, reportAmount, reportPath, reportTitle, type YearReport } from "@/lib/report";
+import { formatPct, formatYi, reportAmount, purposeShare,
+  reportPath, reportTitle, type YearReport } from "@/lib/report";
 import { REPORT_PHOTOS } from "@/lib/report-photos";
 import { ApiUnavailableError, getPressIndex, getStats, getTopics, getYearReport, listPoliticians } from "@/lib/server-api";
 import { SITE_INSTAGRAM_URL } from "@/lib/site";
@@ -500,6 +501,11 @@ function ReportPreviewCard({ r }: { r: YearReport }) {
     { v: formatNumber(r.project_count), k: "案活動" },
   ];
   if (r.top_total !== null && r.total > 0) stats.push({ v: formatPct(r.top_total, r.total), k: "集中在前 10 名" });
+  // 善款用途（LK-309，口徑同 LK-308）：占比前 3 類各一段，其餘（含未標明）併一段
+  const pu = r.purposes;
+  const known = pu && pu.total > 0 ? pu.items.filter((i) => i.key !== "未標明").slice(0, 3) : [];
+  const rest = pu && known.length ? pu.total - known.reduce((n, i) => n + i.raised, 0) : 0;
+  const tones = ["bg-brand-200", "bg-brand-400", "bg-brand-600"];
   return (
     <Link
       href={reportPath(r.year)}
@@ -516,8 +522,8 @@ function ReportPreviewCard({ r }: { r: YearReport }) {
           <p className="text-xs font-bold tracking-[0.12em] text-brand-300">年度數據報告・民國 {r.year} 年</p>
           <p className="mt-2 text-sm text-brand-100">這一年向衛福部申報的公益勸募</p>
           <p className="mt-1 font-num leading-none font-extrabold tracking-tight whitespace-nowrap">
-            <span className="bg-gradient-to-r from-white to-brand-200 bg-clip-text text-[3.25rem] text-transparent md:text-6xl">{amount.num}</span>
-            <span className="ml-1 text-xl text-brand-200 md:text-3xl">{amount.unit}</span>
+            <span className="bg-gradient-to-r from-white to-brand-200 bg-clip-text text-[3.25rem] text-transparent md:text-5xl xl:text-6xl">{amount.num}</span>
+            <span className="ml-1 text-xl text-brand-200 md:text-2xl xl:text-3xl">{amount.unit}</span>
           </p>
           <dl className="mt-4 flex gap-4">
             {stats.map((s, i) => (
@@ -543,6 +549,26 @@ function ReportPreviewCard({ r }: { r: YearReport }) {
                 </li>
               ))}
             </ol>
+            {pu && known.length > 0 && (
+              <div className="mt-5 md:mt-4">
+                <p className="text-xs font-bold text-brand-300">善款用途</p>
+                <div aria-hidden className="mt-2 flex h-2 gap-0.5 overflow-clip rounded-full">
+                  {known.map((i, n) => (
+                    <span key={i.key} className={`block ${tones[n]}`} style={{ width: `${((i.raised / pu.total) * 100).toFixed(1)}%` }} />
+                  ))}
+                  {rest > 0 && <span className="block flex-1 bg-white/20" />}
+                </div>
+                <ul className="mt-2 flex flex-wrap gap-x-3.5 gap-y-1 text-[0.8125rem] text-brand-100">
+                  {known.map((i, n) => (
+                    <li key={i.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <span aria-hidden className={`size-2 rounded-full ${tones[n]}`} />
+                      {i.label}
+                      <span className="font-num font-bold text-white tabular-nums">{purposeShare(i.raised, pu.total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 md:col-span-2 md:mt-6">
