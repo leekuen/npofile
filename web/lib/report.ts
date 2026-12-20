@@ -22,6 +22,12 @@ export interface YearReport {
   penalty_count: number;
   penalty_orgs: number;
   top: { ubn: string; name: string; city: string; raised: number }[];
+  /** 各勸募用途（LK-308）：每個年度都有；inferred＝活動沒寫用途、依同一團體推回的金額 */
+  purposes?: {
+    total: number;
+    inferred: number;
+    items: { key: string; label: string; raised: number; count: number }[];
+  };
 }
 
 export interface ReportRow {
@@ -47,6 +53,13 @@ export function formatYi(v: number): string {
 
 export function formatPct(num: number, den: number): string {
   return `${((num / den) * 100).toFixed(1)}%`;
+}
+
+/** 用途占比：不到 0.1% 寫「<0.1%」，免得出現 0.0% 卻有案數（LK-308） */
+export function purposeShare(num: number, den: number): string {
+  if (den <= 0) return "—";
+  if (num > 0 && num / den < 0.001) return "<0.1%";
+  return formatPct(num, den);
 }
 
 /** 2026-12-17 → 2026 年 12 月 17 日 */

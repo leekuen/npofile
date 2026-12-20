@@ -8,6 +8,7 @@ import { jsonLdString } from "@/lib/org-seo";
 import {
   formatPct,
   formatYi,
+  purposeShare,
   reportAmount,
   reportChange,
   reportFindings,
@@ -317,13 +318,64 @@ function TopRanking({ r }: { r: YearReport }) {
   );
 }
 
+/** 善款用在哪些事業（LK-308）：衛福部勸募用途占活動實募合計的比例。橫條長度＝占比本身（滿格是 100%），不是跟第一名比 */
+function PurposeBreakdown({ r }: { r: YearReport }) {
+  const p = r.purposes;
+  if (!p || !p.items.length || p.total <= 0) return null;
+  const status = reportStatus(r);
+  return (
+    <section id="purposes" aria-labelledby="purposes-title" className="scroll-mt-28 space-y-3">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <h2 id="purposes-title" className="flex items-baseline gap-2.5 font-display text-xl font-extrabold text-ink-900 md:text-2xl">
+          <span className="font-num text-xs font-extrabold tracking-widest text-brand-600">02</span>
+          善款用在哪些事業
+        </h2>
+        {!r.settled && (
+          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">{status.label}</span>
+        )}
+      </div>
+      <div className="surface px-4 md:px-6">
+        <ul className="divide-y divide-ink-100">
+          {p.items.map((i) => {
+            const unknown = i.key === "未標明";
+            return (
+              <li
+                key={i.key}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-3 md:grid-cols-[7rem_minmax(0,1fr)_4.5rem_5rem] md:py-2.5"
+              >
+                <span className={`text-[0.9375rem] font-semibold md:text-sm ${unknown ? "text-ink-500" : "text-ink-900"}`}>{i.label}</span>
+                <span className="text-right font-num text-[0.9375rem] font-extrabold tabular-nums text-ink-900 md:order-3 md:text-sm">
+                  {purposeShare(i.raised, p.total)}
+                </span>
+                <span aria-hidden className="block h-2.5 overflow-clip rounded-full bg-ink-100 md:order-2">
+                  <span
+                    className={`reveal-grow block h-full min-w-1 rounded-full ${unknown ? "bg-ink-300" : "bg-gradient-to-r from-brand-700 to-brand-400"}`}
+                    style={{ width: `${((i.raised / p.total) * 100).toFixed(1)}%` }}
+                  />
+                </span>
+                <span className="text-right text-xs whitespace-nowrap text-ink-500 tabular-nums md:order-4 md:text-sm">{formatNumber(i.count)} 案</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <p className="text-xs leading-relaxed text-ink-600 md:text-sm">
+        用途是團體向衛福部申請勸募活動時填的；比例以各活動申報的實募金額計算，跟上方年度申報總額的算法略有不同。
+        {p.inferred > 0 && (
+          <>其中 {purposeShare(p.inferred, p.total)} 的金額是活動沒寫用途，依同一團體登記的用途或它其他活動的用途推回。</>
+        )}
+      </p>
+    </section>
+  );
+}
+
 /** 可直接引用的重點：手機左右滑的卡片（露出下一張的邊）、電腦兩到三欄 */
 function Findings({ findings, cite, url }: { findings: string[]; cite: string; url: string }) {
   return (
     <section id="findings" aria-labelledby="findings-title" className="scroll-mt-28 space-y-3">
       <div className="flex items-baseline gap-2.5">
         <h2 id="findings-title" className="flex items-baseline gap-2.5 font-display text-xl font-extrabold text-ink-900 md:text-2xl">
-          <span className="font-num text-xs font-extrabold tracking-widest text-brand-600">02</span>
+          <span className="font-num text-xs font-extrabold tracking-widest text-brand-600">03</span>
           可直接引用的重點
         </h2>
         <span aria-hidden className="ml-auto text-xs text-ink-500 md:hidden">
@@ -445,6 +497,7 @@ export async function YearReportView({ params }: { params: Promise<{ year: strin
 
       <NumberTiles r={r} />
       <TopRanking r={r} />
+      <PurposeBreakdown r={r} />
       <Findings findings={findings} cite={cite} url={url} />
 
       <section id="table" aria-labelledby="table-title" className="scroll-mt-28">

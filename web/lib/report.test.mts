@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatYi, reportAmount, reportChange, reportFindings, reportRows, reportStatus, type YearReport } from "./report.ts";
+import { formatYi, reportAmount, reportChange, reportFindings, reportRows, reportStatus,
+  purposeShare, type YearReport } from "./report.ts";
 
 const closed: YearReport = {
   year: 114,
@@ -91,4 +92,11 @@ test("LK-306 年度狀態與增減：未滿一年不給增減", () => {
   const down = reportChange({ ...closed, total: 8895311562, prev: { year: 112, total: 9128743767 } });
   assert.equal(down?.up, false);
   assert.equal(down?.pct, "2.6%");
+});
+
+test("LK-308：用途占比不到 0.1% 寫 <0.1%、0 寫 0.0%、分母 0 寫 —", () => {
+  assert.equal(purposeShare(513, 1000), "51.3%");
+  assert.equal(purposeShare(5, 10000), "<0.1%");
+  assert.equal(purposeShare(0, 1000), "0.0%");
+  assert.equal(purposeShare(1, 0), "—");
 });
