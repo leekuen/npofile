@@ -12,6 +12,7 @@ import { ApiUnavailableError, getPressIndex, getStats, getTopics, getYearReport,
 import { SITE_INSTAGRAM_URL } from "@/lib/site";
 
 import { CountUp } from "./count-up";
+import { FieldIcon } from "./field-icon";
 import { HeroCarousel, type HeroSlide } from "./hero-carousel";
 import { InstagramIcon } from "./instagram-icon";
 import { order, Skeleton } from "./ui";
@@ -28,7 +29,7 @@ export function LandingHero() {
   return (
     <section
       aria-labelledby="landing-title"
-      className="bleed landing-hero -mt-8 pt-10 pb-24 text-white [--bleed:var(--color-brand-900)] sm:-mt-10 md:pt-16 md:pb-28"
+      className="bleed landing-hero -mt-8 pt-10 pb-24 text-white [--bleed:var(--color-brand-900)] max-md:pb-10 sm:-mt-10 md:pt-16 md:pb-28"
     >
       <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-12">
         <div className="animate-rise">
@@ -52,7 +53,8 @@ export function LandingHero() {
           <p className="mt-4 max-w-[33rem] text-[1.0625rem] leading-[1.8] text-white/85 md:text-lg md:leading-[1.8]">
             NPOFile 把政府公開的資料，整理成每個公益組織的一份檔案：收到多少捐款、錢花到哪裡、有沒有被裁罰。
           </p>
-          <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
+          {/* LK-310：手機不放「幫我挑 ↓」，領域直接列在搜尋框下面（MobileFieldPicker） */}
+          <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 max-md:hidden">
             <a
               href="#fields"
               className="inline-flex min-h-12 items-center gap-2 rounded-full bg-brand-400 px-7 text-base font-bold text-brand-900 shadow-[0_14px_30px_-14px_rgb(86_194_176/0.9)] transition-colors hover:bg-brand-300"
@@ -82,7 +84,9 @@ export function LandingHero() {
               </button>
             </div>
           </form>
+          <MobileFieldPicker />
         </div>
+        {/* LK-310：手機不出功能輪播，同樣的內容改到下面的「最新整理」「更多查法」 */}
         <Suspense fallback={<HeroFeaturesSkeleton />}>
           <HeroFeatures />
         </Suspense>
@@ -116,13 +120,13 @@ async function HeroFeatures() {
   slides.push({ key: "fields", label: "依領域挑", node: <FieldSlide /> });
   slides.push({ key: "guides", label: GUIDES_TITLE, node: <GuideSlide /> });
   slides.push({ key: "press", label: "新聞室", node: <PressSlide release={press} /> });
-  return <HeroCarousel slides={slides} />;
+  return <HeroCarousel slides={slides} className="max-md:hidden" />;
 }
 
 /** 載入中：同樣大小的資料夾，避免換成輪播時主視覺跳動 */
 function HeroFeaturesSkeleton() {
   return (
-    <div aria-hidden className="relative mx-auto w-full max-w-[26rem]">
+    <div aria-hidden className="relative mx-auto w-full max-w-[26rem] max-md:hidden">
       <div className="folder relative h-[22rem] bg-white px-5 pt-6">
         <Skeleton className="h-5 w-3/4" />
         <Skeleton className="mt-4 h-12 w-1/2" />
@@ -222,6 +226,33 @@ function FieldSlide() {
   );
 }
 
+/** 手機主視覺的領域入口（LK-310）：搜尋框下面一排 8 格，點了直接看那個領域的推薦；電腦版沒有這塊 */
+function MobileFieldPicker() {
+  return (
+    <nav aria-labelledby="landing-fields-m" className="mt-7 max-w-[33rem] md:hidden">
+      <p id="landing-fields-m" className="text-sm font-medium text-white/85">
+        不知道捐給誰？從領域挑
+      </p>
+      <ul className="mt-2 grid grid-cols-4 gap-2">
+        {FIELD_CHIPS.map(([code, label]) => (
+          <li key={code}>
+            <Link
+              href={`/?pick=${code}`}
+              className="flex h-full min-h-11 flex-col items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-1 pt-2 pb-1.5 text-center text-xs font-bold text-white transition-colors hover:border-brand-400 hover:bg-white/15"
+            >
+              {/* 用領域圖示（同電腦版領域方塊）：照片縮到這麼小認不出拍什麼；白底墊著，深色主視覺上才看得清 */}
+              <span className="rounded-xl bg-white">
+                <FieldIcon code={code} size="sm" />
+              </span>
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 const HERO_GUIDES = ["check-before-donating", "fundraising-permit", "donation-tax-deduction"] as const;
 
 function GuideSlide() {
@@ -279,7 +310,8 @@ const ENTRIES = [
 /** 三張入口卡：壓在主視覺色帶的下緣，通往站上既有的三個地方 */
 export function LandingEntries() {
   return (
-    <nav aria-label="其他入口" className="relative z-10 -mt-16 md:-mt-[4.5rem]">
+    // LK-310：手機不出這三張卡，改列在「更多查法」（LandingMoreMobile）
+    <nav aria-label="其他入口" className="relative z-10 -mt-16 max-md:hidden md:-mt-[4.5rem]">
       <ul className="grid gap-3 md:grid-cols-3 md:gap-4">
         {ENTRIES.map((e, i) => (
           <li key={e.href} style={order(i + 1)} className="stagger animate-rise">
@@ -346,7 +378,9 @@ function Legend({ items }: { items: readonly (readonly [string, string])[] }) {
   );
 }
 
-const cell = "reveal rounded-[1.25rem] border border-ink-200 bg-white p-5 md:p-7";
+// 手機左右滑那一列的每一格：露出下一格的一角，讓人看得出可以滑
+const swipeItem = "max-md:w-[88%] max-md:shrink-0 max-md:snap-start sm:max-md:w-[60%]";
+const cell = `reveal rounded-[1.25rem] border border-ink-200 bg-white p-5 md:p-7 ${swipeItem}`;
 const cellTitle = "font-display text-xl font-extrabold text-ink-900";
 const cellText = "mt-1.5 text-[0.9375rem] leading-relaxed text-ink-600";
 
@@ -357,8 +391,9 @@ export function LandingWhat() {
       <h2 id="landing-what" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
         一份檔案，看得到這些
       </h2>
-      <div className="mt-7 grid gap-3.5 md:grid-cols-3 md:gap-4">
-        <div className="reveal grid items-center gap-5 rounded-[1.25rem] bg-brand-900 p-5 md:col-span-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-10 md:p-7">
+      {/* LK-310：手機四格改成左右滑一列（貼齊螢幕兩側），不再直直疊四張 */}
+      <div className="mt-7 grid gap-3.5 max-md:-mx-4 max-md:flex max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:px-4 max-md:pb-1 max-md:[scrollbar-width:none] sm:max-md:-mx-6 sm:max-md:px-6 md:grid-cols-3 md:gap-4">
+        <div className={`reveal grid items-center gap-5 rounded-[1.25rem] bg-brand-900 p-5 md:col-span-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-10 md:p-7 ${swipeItem}`}>
           <div>
             <h3 className="font-display text-2xl font-extrabold text-white">揭露層級</h3>
             <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-white/80">
@@ -432,19 +467,20 @@ export async function LandingStats() {
   }
   return (
     <section aria-label="收錄規模" className={statsBand}>
-      <dl className="grid gap-7 sm:grid-cols-3 sm:gap-0">
+      {/* LK-310：手機三個數字並排一列，不再直直疊三行大字 */}
+      <dl className="grid gap-7 max-sm:grid-cols-3 max-sm:gap-4 sm:grid-cols-3 sm:gap-0">
         {STATS.map(({ key, label, href }) => (
           <div key={key} className="flex flex-col-reverse justify-end sm:border-l sm:border-brand-900/25 sm:pl-7 sm:first:border-l-0 sm:first:pl-0">
-            <dt className="mt-1.5 text-[0.9375rem] font-medium">
+            <dt className="mt-1.5 text-[0.9375rem] font-medium max-sm:text-[0.8125rem] max-sm:leading-snug">
               {href ? (
-                <Link href={href} className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-brand-950 sm:min-h-0">
+                <Link href={href} className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-brand-950 max-sm:items-start sm:min-h-0">
                   {label} ›
                 </Link>
               ) : (
                 label
               )}
             </dt>
-            <dd className="font-num text-[2.6rem] leading-none font-extrabold tracking-tight tabular-nums md:text-[3.5rem]">
+            <dd className="font-num text-[2.6rem] leading-none font-extrabold tracking-tight tabular-nums max-sm:text-[1.5rem] md:text-[3.5rem]">
               <CountUp value={stats[key]} />
             </dd>
           </div>
@@ -594,7 +630,8 @@ export async function LandingReads() {
     { href: "/press", kind: "新聞室", title: "本站發布的資料分析與新聞稿" },
   ];
   return (
-    <section aria-labelledby="landing-reads" className="grid items-start gap-6 pt-14 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-12 md:pt-20">
+    // LK-310：手機不出這一段，報告、指南、新聞室改列在「最新整理」「更多查法」
+    <section aria-labelledby="landing-reads" className="grid items-start gap-6 pt-14 max-md:hidden md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-12 md:pt-20">
       <div>
         <h2 id="landing-reads" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
           讀懂捐款
@@ -617,6 +654,91 @@ export async function LandingReads() {
           ))}
         </ul>
       </div>
+    </section>
+  );
+}
+
+/** 手機首頁的一列連結（LK-310）：上面一行小字標類別、下面一行主文，右邊箭頭；整列可點 */
+function MobileRow({ href, eyebrow, title, sub }: { href: string; eyebrow?: string; title: string; sub?: string }) {
+  return (
+    <li className="border-b border-ink-200">
+      <Link href={href} className="group flex min-h-11 items-center gap-3 py-3 text-ink-900">
+        <span className="min-w-0 flex-1">
+          {eyebrow && <span className="block text-xs text-ink-500">{eyebrow}</span>}
+          <span className="line-clamp-2 font-medium group-hover:text-brand-800 group-hover:underline">{title}</span>
+          {sub && <span className="mt-0.5 block text-sm leading-relaxed text-ink-600">{sub}</span>}
+        </span>
+        <span aria-hidden className="shrink-0 font-bold text-brand-700">
+          →
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+const mobileH2 = "font-display text-[1.6rem] leading-tight font-extrabold text-ink-900";
+
+/**
+ * 手機首頁「最新整理」（LK-310）：電腦版主視覺輪播與「讀懂捐款」裡的年度報告、政治人物捐款、新聞稿，手機收成三列連結。
+ * 每一項各自接住錯誤：讀不到就少那一列，三列都讀不到整段不出現。
+ */
+export async function LandingLatestMobile() {
+  const [year, politicians, press] = await Promise.all([
+    latestReportYear(),
+    listPoliticians().catch(() => null),
+    getPressIndex()
+      .then((p) => p.releases[0] ?? null)
+      .catch(() => null),
+  ]);
+  const report = await latestReport(year);
+  const rows: { href: string; eyebrow: string; title: string }[] = [];
+  if (report) {
+    const amount = reportAmount(report.total);
+    rows.push({ href: reportPath(report.year), eyebrow: "年度數據報告", title: `民國 ${report.year} 年公益勸募共 ${amount.num} ${amount.unit}` });
+  } else if (year) {
+    rows.push({ href: reportPath(year), eyebrow: "年度數據報告", title: reportTitle(year) });
+  }
+  const giving = (politicians ?? []).filter((p) => p.fund_total > 0);
+  if (giving.length) {
+    const total = giving.reduce((sum, p) => sum + p.fund_total, 0);
+    rows.push({
+      href: "/politicians",
+      eyebrow: "政治人物捐款",
+      title: `${formatNumber(giving.length)} 位政治人物捐出政治獻金賸餘，合計 ${formatYi(total)}`,
+    });
+  }
+  rows.push(
+    press
+      ? { href: `/press/${press.slug}`, eyebrow: `新聞室・${pressDate(press.published_at)}`, title: press.title }
+      : { href: "/press", eyebrow: "新聞室", title: "本站發布的資料分析與新聞稿" },
+  );
+  return (
+    <section aria-labelledby="landing-latest-m" className="pt-12 md:hidden">
+      <h2 id="landing-latest-m" className={mobileH2}>
+        最新整理
+      </h2>
+      <ul className="mt-4 border-t border-ink-200">
+        {rows.map((r) => (
+          <MobileRow key={r.href} {...r} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** 手機首頁「更多查法」（LK-310）：電腦版的三張入口卡＋捐款指南，手機收成清單 */
+export function LandingMoreMobile() {
+  return (
+    <section aria-labelledby="landing-more-m" className="pt-12 pb-12 md:hidden">
+      <h2 id="landing-more-m" className={mobileH2}>
+        更多查法
+      </h2>
+      <ul className="mt-4 border-t border-ink-200">
+        {ENTRIES.map((e) => (
+          <MobileRow key={e.href} href={e.href} title={e.title} sub={e.text} />
+        ))}
+        <MobileRow href="/guides" title={GUIDES_TITLE} sub="捐款前查什麼、收據怎麼報稅。" />
+      </ul>
     </section>
   );
 }
@@ -645,7 +767,8 @@ export function LandingSources() {
           資料怎麼來、怎麼算 →
         </Link>
       </div>
-      <ul className="grid gap-x-8 border-t border-ink-200 sm:grid-cols-2">
+      {/* LK-310：手機只留標題、一句話和「資料怎麼來」，八個來源收起來 */}
+      <ul className="grid gap-x-8 border-t border-ink-200 max-md:hidden sm:grid-cols-2">
         {SOURCES.map(([agency, name]) => (
           <li key={name} className="reveal-row border-b border-ink-200 py-3 text-[0.9375rem] text-ink-900">
             <span className="block text-xs text-ink-500">{agency}</span>
@@ -671,7 +794,7 @@ export function LandingInstagram() {
         <h2 id="landing-ig" className="font-display text-xl font-bold text-ink-900">
           在 Instagram 追蹤我們
         </h2>
-        <p className="mt-1 max-w-xl leading-relaxed text-ink-600">用短影片帶你看懂組織的公開資料，新功能也會先在這裡說。</p>
+        <p className="mt-1 max-w-xl leading-relaxed text-ink-600 max-md:hidden">用短影片帶你看懂組織的公開資料，新功能也會先在這裡說。</p>
       </div>
       <a
         href={SITE_INSTAGRAM_URL}
@@ -697,7 +820,7 @@ export function LandingForOrgs() {
         <h2 id="landing-orgs" className="font-display text-xl font-bold text-ink-900">
           你是公益組織？
         </h2>
-        <p className="mt-1 max-w-xl leading-relaxed text-ink-600">看看自己的資料公開到哪一級、還差哪幾項，並把層級徽章放上官網。</p>
+        <p className="mt-1 max-w-xl leading-relaxed text-ink-600 max-md:hidden">看看自己的資料公開到哪一級、還差哪幾項，並把層級徽章放上官網。</p>
       </div>
       <Link
         href="/for-orgs"

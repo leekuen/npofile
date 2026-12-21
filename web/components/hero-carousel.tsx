@@ -19,7 +19,7 @@ export interface HeroSlide {
 
 const INTERVAL = 6500;
 
-export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
+export function HeroCarousel({ slides, className = "" }: { slides: HeroSlide[]; className?: string }) {
   const n = slides.length;
   const track = useRef<HTMLDivElement>(null);
   /** 程式捲動的目的地：捲到之前不拿途中經過的位置改 index（從最後一張繞回第一張會經過中間每一張） */
@@ -81,7 +81,8 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   useEffect(() => {
     if (!auto) return;
     const id = window.setInterval(() => {
-      if (!document.hidden) goTo(index + 1);
+      // 被 CSS 藏起來（LK-310：手機版不出輪播）時不換張，免得每隔幾秒白白重畫
+      if (!document.hidden && track.current?.offsetParent) goTo(index + 1);
     }, INTERVAL);
     return () => window.clearInterval(id);
   }, [auto, index, goTo]);
@@ -98,7 +99,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     <section
       aria-roledescription="carousel"
       aria-label="本站還可以看什麼"
-      className="relative mx-auto w-full max-w-[26rem]"
+      className={`relative mx-auto w-full max-w-[26rem] ${className}`}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onFocus={() => setFocused(true)}

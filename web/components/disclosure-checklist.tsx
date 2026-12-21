@@ -150,6 +150,14 @@ export function DisclosureChecklist({ org }: { org: OrgDetail }) {
   const lv = org.levels;
   const firstGap = lv.layers.find((l) => !l.met) ?? lv.layers[lv.layers.length - 1];
   const [selected, setSelected] = useState<number | "penalty">(firstGap?.level ?? 1);
+  // 手機（LK-310）：說明面板先收起，點了某一層（或「看逐項說明與來源」）才打開；電腦版一進來就打開，照舊
+  const [touched, setTouched] = useState(false);
+  const pick = (v: number | "penalty") => {
+    setSelected(v);
+    setTouched(true);
+  };
+  // 手機還沒點之前，預選的那一層不畫選取框（面板沒打開，框起來會讓人以為下面該有東西）
+  const pickedCls = `bg-brand-50 ring-2 ring-brand-600${touched ? "" : " max-md:bg-white max-md:ring-1 max-md:ring-ink-200"}`;
   const panelId = useId();
   const major = org.penalty_major_count;
   const general = Math.max(0, org.penalty_count_5y - major);
@@ -160,7 +168,8 @@ export function DisclosureChecklist({ org }: { org: OrgDetail }) {
       <h2 id={`${CHECKLIST_ID}-title`} className="font-display text-lg font-bold text-ink-900">
         揭露檢核表
       </h2>
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-600">
+      {/* 手機不出圖例：每張卡上已經寫了「全公開 6／6」這類字 */}
+      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-600 max-md:hidden">
         <span>四點表示這一層的項目公開了多少：</span>
         {[4, 3, 2, 1, 0].map((n) => (
           <span key={n} className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -182,8 +191,8 @@ export function DisclosureChecklist({ org }: { org: OrgDetail }) {
                 type="button"
                 aria-pressed={on}
                 aria-controls={panelId}
-                onClick={() => setSelected(l.level)}
-                className={`${CARD} ${on ? "bg-brand-50 ring-2 ring-brand-600" : "bg-white ring-ink-200 hover:ring-brand-400"}`}
+                onClick={() => pick(l.level)}
+                className={`${CARD} ${on ? pickedCls : "bg-white ring-ink-200 hover:ring-brand-400"}`}
               >
                 <span className="font-semibold text-ink-900">
                   {l.medal}　<span className="font-medium">{l.name}</span>
@@ -211,8 +220,8 @@ export function DisclosureChecklist({ org }: { org: OrgDetail }) {
             type="button"
             aria-pressed={selected === "penalty"}
             aria-controls={panelId}
-            onClick={() => setSelected("penalty")}
-            className={`${CARD} ${selected === "penalty" ? "bg-brand-50 ring-2 ring-brand-600" : "bg-white ring-ink-200 hover:ring-brand-400"}`}
+            onClick={() => pick("penalty")}
+            className={`${CARD} ${selected === "penalty" ? pickedCls : "bg-white ring-ink-200 hover:ring-brand-400"}`}
           >
             <span className="font-semibold text-ink-900">合規紀錄</span>
             <span className="mt-1 text-xs text-ink-600">不影響層級</span>
@@ -230,7 +239,18 @@ export function DisclosureChecklist({ org }: { org: OrgDetail }) {
         </li>
       </ul>
 
-      <div id={panelId} className="mt-4 rounded-xl bg-ink-50/60 px-3 py-2 sm:px-4">
+      {!touched && (
+        <button
+          type="button"
+          aria-controls={panelId}
+          aria-expanded={false}
+          onClick={() => setTouched(true)}
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-brand-800 hover:text-brand-950 md:hidden"
+        >
+          看逐項說明與來源 ›
+        </button>
+      )}
+      <div id={panelId} className={`mt-4 rounded-xl bg-ink-50/60 px-3 py-2 sm:px-4 ${touched ? "" : "max-md:hidden"}`}>
         {layer ? (
           <>
             <p className="pt-1 text-sm font-semibold text-ink-900">
