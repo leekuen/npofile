@@ -1,7 +1,7 @@
 ---
 id: LK-313
 title: 預設分享圖改印新網址-npofile.com
-status: 開發中
+status: 完成
 roles: [捐款人]
 owner: claude-cc-LK-313
 depends: [LK-292]
@@ -59,3 +59,4 @@ updated: 2026-12-22
 - 走查（HTTP 腳本）W1 首頁：本機前台首頁 200，og:image 與 twitter:image 都指到 `/brand/og-default.png`；本機送出的圖與新檔雜湊值相同，打開看是 npofile.com。
 - 走查（HTTP 腳本）W2 新聞室：正式站 `/press` 的「下載分享圖」連結就是 `/brand/og-default.png`，這次沒改到連結；本機沒開後端，素材區塊沒顯示，所以沒在本機按過這個連結，只驗了同一路徑送出的是新圖。
 - 像素比對：新舊圖只有 x 168～328、y 533～552（舊網址後半段）有變動，其他完全相同。
+- 上線：2026-12-22 使用者同意後推 prod（33a251e2）。正式站驗收：`https://npofile.com/brand/og-default.png` 與新檔雜湊值相同；首頁 og:image 指到這張；新聞室「下載分享圖」連結指到同一張；首頁與新聞室都是 200。
