@@ -60,4 +60,5 @@ LK-295 的贊助頁用 Portaly Payment（網站串接）在本站建結帳，但
 - 規格：`docs/SPEC.md` 補〈贊助 NPOFile 營運頁〉一條；LK-295 票開發備註補一行。
 - 檢查：`npm run lint`、`npm run build` 通過（`/support` 為靜態頁）。後端沒改。
 - 走查（本機 `npm run start`，Claude 用內建瀏覽器看，不是真人；縮小走查）：W1 首頁頁尾「支持 NPOFile」href 為 `/support`。`/support` 電腦版三欄、三顆按鈕 href 都是 `https://portaly.cc/npofile/support`、`target=_blank`，沒有黃框與管理區塊；手機 375px 單欄、`scrollWidth`＝375、按鈕高 44px；方案圖都有載入。W2 隱私權頁沒有〈贊助〉資料列，Portaly 那行是新文字、沒有「每月贊助」字樣。
+- 走查（HTML 檢查）W1 首頁頁尾「支持 NPOFile」連到 `/support`、W2 隱私權頁沒有〈贊助〉資料列且 Portaly 為新說明（本機前台，Claude 讀頁面結構確認；`/support` 版面另有電腦版與 375px 截圖，不是真人眼看）
 - 上線後要做：正式機 `.env` 備份後清空 Portaly 兩個設定並重啟後端，確認 `/api/sponsor/status` 回 `enabled:false`。
