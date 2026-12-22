@@ -358,7 +358,8 @@ export function LevelLadder() {
 
 function Viz({ children }: { children: ReactNode }) {
   return (
-    <div aria-hidden className="relative mt-4 flex min-h-[6.5rem] flex-col justify-center rounded-[0.9rem] bg-ink-50 p-4">
+    // LK-311：手機不出示意小圖，標題與一句話就講得清楚
+    <div aria-hidden className="relative mt-4 flex min-h-[6.5rem] flex-col justify-center rounded-[0.9rem] bg-ink-50 p-4 max-md:hidden">
       <span className="absolute top-2 right-2.5 text-xs font-bold text-ink-500">範例</span>
       {children}
     </div>
@@ -378,9 +379,7 @@ function Legend({ items }: { items: readonly (readonly [string, string])[] }) {
   );
 }
 
-// 手機左右滑那一列的每一格：露出下一格的一角，讓人看得出可以滑
-const swipeItem = "max-md:w-[88%] max-md:shrink-0 max-md:snap-start sm:max-md:w-[60%]";
-const cell = `reveal rounded-[1.25rem] border border-ink-200 bg-white p-5 md:p-7 ${swipeItem}`;
+const cell = "reveal rounded-[1.25rem] border border-ink-200 bg-white p-5 md:p-7";
 const cellTitle = "font-display text-xl font-extrabold text-ink-900";
 const cellText = "mt-1.5 text-[0.9375rem] leading-relaxed text-ink-600";
 
@@ -391,9 +390,9 @@ export function LandingWhat() {
       <h2 id="landing-what" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
         一份檔案，看得到這些
       </h2>
-      {/* LK-310：手機四格改成左右滑一列（貼齊螢幕兩側），不再直直疊四張 */}
-      <div className="mt-7 grid gap-3.5 max-md:-mx-4 max-md:flex max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:px-4 max-md:pb-1 max-md:[scrollbar-width:none] sm:max-md:-mx-6 sm:max-md:px-6 md:grid-cols-3 md:gap-4">
-        <div className={`reveal grid items-center gap-5 rounded-[1.25rem] bg-brand-900 p-5 md:col-span-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-10 md:p-7 ${swipeItem}`}>
+      {/* LK-311：手機直排；揭露層級全寬，其他三格只留標題與一句話（示意小圖收起）。LK-310 的左右滑在 iPhone Safari 會被吸附到螢幕邊緣、卡片被撐高，已拿掉 */}
+      <div className="mt-7 grid gap-3.5 md:grid-cols-3 md:gap-4">
+        <div className="reveal grid items-center gap-5 rounded-[1.25rem] bg-brand-900 p-5 md:col-span-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-10 md:p-7">
           <div>
             <h3 className="font-display text-2xl font-extrabold text-white">揭露層級</h3>
             <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-white/80">
