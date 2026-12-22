@@ -102,3 +102,4 @@ NPOFile 的伺服器、網域、資料爬取與人工維運都要花錢，目前
 - 測試：`manage.py test sponsor` 35 個全過；`npm run lint`、`npm run build` 通過。
 - 走查（本機 build＋測試金鑰，Claude 用瀏覽器看，不是真人）：W1 桌機 1280 四欄、手機 375 單欄不破版（scrollWidth＝375）；頁首測試模式提示出現；按「贊助 200 元」導到 Portaly 測試結帳頁，顯示資料守護者 NT$200、測試模式、要勾服務條款。
 - 2026-12-18：正式站上線後第一次建結帳 ReadTimeout（8 秒）回 502，之後約 1.3 秒；使用者決定把 Portaly 呼叫逾時放寬到 20 秒（gunicorn、nginx 皆 60 秒）。同日已送出 Portaly Payment 金流審核（服務網址 npofile.com/support）。
+- 2026-12-22 LK-312：使用者決定不升級 Portaly 頂級（Payment 網站串接只有頂級能用），贊助頁改導到 Portaly 傳送門贊助頁，每月方案與「管理每月贊助」拿掉，正式機拿掉 Portaly 金鑰；本票的網站結帳與付款通知程式保留但不啟用。
