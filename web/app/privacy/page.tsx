@@ -86,12 +86,6 @@ export default function PrivacyPage() {
             keep="處理完後留作紀錄，可申請刪除。"
           />
           <DataRow
-            name="贊助"
-            what="贊助本站營運時，付款完成後由 Portaly 傳來的 Email，以及方案、金額、付款與取消的時間。不存姓名、電話，也拿不到卡號（付款在 Portaly 的結帳頁完成）。只有管理員看得到，不公開贊助者名單或總額。"
-            why="對帳，以及處理每月贊助的取消與換卡（寄管理連結到這個 Email）。"
-            keep="最後一次付款滿 2 年後刪除 Email；可隨時申請提早刪除。"
-          />
-          <DataRow
             name="安全紀錄"
             what="瀏覽、登入、送出表單時的連線 IP（只拿來計算次數），以及管理後台每一次登入嘗試的帳號、IP 與時間。"
             why="限制短時間內的大量請求、防止有人猜密碼或灌留言。"
@@ -229,7 +223,7 @@ export default function PrivacyPage() {
             </li>
           )}
           <li>
-            <strong className="font-semibold">Portaly</strong>：只在你贊助本站時，由 Portaly 處理付款（卡號與持卡人資料都留在 Portaly，本站拿不到），再把付款結果與 Email 傳回本站。
+            <strong className="font-semibold">Portaly</strong>：贊助頁的按鈕會連到 Portaly 的贊助頁，付款、發票都在 Portaly 完成；你在那裡填的資料與卡號都留在 Portaly，本站拿不到。
           </li>
           <li>
             <strong className="font-semibold">司法或主管機關</strong>：依法律規定、法院或檢察機關的正式要求時。
