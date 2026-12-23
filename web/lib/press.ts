@@ -1,5 +1,5 @@
 // 新聞室（LK-189）：新聞稿內文的簡易排版、RSS、結構化資料。純函式，方便 make test-web。
-// 內文只認三種寫法：空一行分段、「## 」小標、「- 」條列；網址與信箱自動變連結。不收 HTML（照字面顯示）。
+// 內文只認四種寫法：空一行分段、「## 」小標、「- 」條列、單獨一行「[圖1]」放圖（LK-314）；網址與信箱自動變連結。不收 HTML（照字面顯示）。
 
 export type PressRow = {
   slug: string;
@@ -13,14 +13,20 @@ export type PressKit = { about: string; contact: string };
 
 export type PressIndex = { releases: PressRow[]; kit: PressKit };
 
-export type PressDetail = PressRow & { body: string; kit: PressKit };
+export type PressImage = { number: number; url: string; width: number; height: number; alt: string; caption: string };
+
+export type PressDetail = PressRow & { body: string; images: PressImage[]; kit: PressKit };
 
 export type Inline = { kind: "text"; text: string } | { kind: "link"; text: string; href: string };
 
 export type Block =
   | { kind: "heading"; text: string }
   | { kind: "paragraph"; lines: Inline[][] }
-  | { kind: "list"; items: Inline[][] };
+  | { kind: "list"; items: Inline[][] }
+  | { kind: "image"; number: number };
+
+// 跟後台 server/press/admin.py 的 IMAGE_LINE 同一個規則：單獨一行才算
+const IMAGE_RE = /^\[圖([1-9][0-9]?)\]$/;
 
 // http(s) 網址或信箱；網址結尾的中文標點、括號、句點不算進去
 const LINK_RE = /(https?:\/\/[^\s<>"'（）「」，。、；！？]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
@@ -42,7 +48,7 @@ export function inline(text: string): Inline[] {
   return out;
 }
 
-/** 內文切成段落、小標、條列 */
+/** 內文切成段落、小標、條列、圖 */
 export function parseBody(body: string): Block[] {
   const blocks: Block[] = [];
   for (const chunk of body.replace(/\r\n?/g, "\n").split(/\n\s*\n/)) {
@@ -56,7 +62,11 @@ export function parseBody(body: string): Block[] {
       list = [];
     };
     for (const line of lines) {
-      if (line.startsWith("## ")) {
+      const image = line.match(IMAGE_RE);
+      if (image) {
+        flush();
+        blocks.push({ kind: "image", number: Number(image[1]) });
+      } else if (line.startsWith("## ")) {
         flush();
         blocks.push({ kind: "heading", text: line.slice(3).trim() });
       } else if (/^[-•]\s/.test(line)) {
@@ -81,6 +91,7 @@ export function parseBody(body: string): Block[] {
 /** 內文轉成純文字（結構化資料 articleBody 用） */
 export function plainBody(body: string): string {
   return parseBody(body)
+    .filter((b) => b.kind !== "image")
     .map((b) =>
       b.kind === "heading"
         ? b.text

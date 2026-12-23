@@ -1,8 +1,10 @@
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
 BODY_HELP = (
     "空一行就是新的一段；「## 」開頭的一行是小標；「- 」開頭的一行是條列；直接貼 https:// 開頭的網址會變成連結。"
+    "單獨一行「[圖1]」會在那個位置放下面「內文圖片」編號 1 的圖。"
     "不收 HTML，貼進來的標籤會照字面顯示。"
 )
 
@@ -61,6 +63,37 @@ class PressRelease(models.Model):
     @property
     def is_public(self) -> bool:
         return self.status == self.Status.PUBLISHED and self.published_at is not None and self.published_at <= timezone.now()
+
+
+class PressImage(models.Model):
+    """新聞稿內文的圖（LK-314）：內文單獨一行「[圖N]」放編號 N 的圖。
+
+    上傳檢查與轉檔共用 orgs/media.py（重新存成 WebP、不帶 EXIF），原檔不存；看不看得到跟著新聞稿走。"""
+
+    release = models.ForeignKey(PressRelease, on_delete=models.CASCADE, related_name="images", verbose_name="新聞稿")
+    number = models.PositiveSmallIntegerField(
+        "編號", validators=[MinValueValidator(1), MaxValueValidator(99)], help_text="內文寫 [圖1] 就是放編號 1 的圖"
+    )
+    image = models.BinaryField("圖（WebP）", editable=False)
+    sha256 = models.CharField("圖雜湊", max_length=64, editable=False)
+    width = models.PositiveSmallIntegerField("寬", default=0, editable=False)
+    height = models.PositiveSmallIntegerField("高", default=0, editable=False)
+    alt = models.CharField("替代文字", max_length=300, help_text="用一兩句話寫出圖的內容，給看不到圖的人與搜尋引擎")
+    caption = models.CharField("圖說", max_length=200, blank=True, help_text="顯示在圖下面，可以空白")
+
+    class Meta:
+        verbose_name = "內文圖片"
+        verbose_name_plural = "內文圖片"
+        ordering = ["number"]
+        constraints = [
+            # 延後到交易結束才檢查：同一次存檔把兩張圖的編號對調才不會撞到
+            models.UniqueConstraint(
+                fields=["release", "number"], name="uniq_press_image_number", deferrable=models.Deferrable.DEFERRED
+            ),
+        ]
+
+    def __str__(self):
+        return f"圖{self.number}"
 
 
 class PressKit(models.Model):

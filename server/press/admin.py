@@ -1,8 +1,88 @@
+import base64
+import re
+
+from django import forms
 from django.conf import settings
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import PressKit, PressRelease
+from orgs import media
+from orgs.models import OrgMedia
+
+from .models import PressImage, PressKit, PressRelease
+
+# 跟前台 web/lib/press.ts 的 IMAGE_RE 同一個規則：單獨一行才算
+IMAGE_LINE = re.compile(r"^[^\S\r\n]*\[圖([1-9][0-9]?)\][^\S\r\n]*\r?$", re.MULTILINE)
+
+
+class PressImageForm(forms.ModelForm):
+    upload = forms.FileField(
+        label="圖檔", required=False, widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        help_text="JPG、PNG 或 WebP，5 MB 以內；要換圖就再選一張",
+    )
+
+    class Meta:
+        model = PressImage
+        fields = ("number", "alt", "caption")
+
+    def _get_validation_exclusions(self):
+        # 編號重複由 PressImageFormSet 整組一起看；逐張查資料庫會把「兩張圖對調編號」誤當成重複
+        return super()._get_validation_exclusions() | {"release"}
+
+    def clean_upload(self):
+        f = self.cleaned_data.get("upload")
+        if not f:
+            if not self.instance.sha256:
+                raise forms.ValidationError("請選擇圖片")
+            return None
+        if f.size > media.MAX_BYTES:
+            raise forms.ValidationError("檔案超過 5 MB，請縮小後再上傳")
+        try:
+            return media.process(f.read(), OrgMedia.Kind.PHOTO)
+        except media.MediaError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+    def save(self, commit=True):
+        if done := self.cleaned_data.get("upload"):
+            self.instance.image, self.instance.width, self.instance.height = done
+            self.instance.sha256 = media.sha(done[0])
+        return super().save(commit)
+
+
+class PressImageFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        numbers = [
+            f.cleaned_data["number"] for f in self.forms
+            if f.cleaned_data.get("number") and not f.cleaned_data.get("DELETE")
+        ]
+        if twice := sorted({n for n in numbers if numbers.count(n) > 1}):
+            raise forms.ValidationError(f"編號重複：{'、'.join(map(str, twice))}。每張圖要用不同的編號")
+        used = {int(n) for n in IMAGE_LINE.findall(self.instance.body or "")}
+        if missing := sorted(used - set(numbers)):
+            marks = "、".join(f"[圖{n}]" for n in missing)
+            raise forms.ValidationError(f"內文寫了 {marks}，但下面沒有這個編號的圖。請上傳，或把內文那一行刪掉")
+
+
+class PressImageInline(admin.StackedInline):
+    model = PressImage
+    form = PressImageForm
+    formset = PressImageFormSet
+    extra = 0
+    fields = ("number", "upload", "preview", "alt", "caption")
+    readonly_fields = ("preview",)
+
+    @admin.display(description="目前的圖")
+    def preview(self, obj):
+        if not obj or not obj.sha256:
+            return "（還沒有圖）"
+        # 草稿的圖前台網址是 404，後台直接把圖嵌進來
+        return format_html(
+            '<img src="data:image/webp;base64,{}" alt="" style="max-height:240px;max-width:100%">',
+            base64.b64encode(bytes(obj.image)).decode("ascii"),
+        )
 
 
 @admin.register(PressRelease)
@@ -16,6 +96,7 @@ class PressReleaseAdmin(admin.ModelAdmin):
     fields = ("title", "summary", "body", "status", "published_at", "slug", "public_link", "updated_at")
     readonly_fields = ("public_link", "updated_at")
     actions = ["publish", "unpublish"]
+    inlines = [PressImageInline]
 
     @admin.display(description="前台頁面")
     def public_link(self, obj):

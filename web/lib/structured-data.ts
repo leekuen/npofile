@@ -252,7 +252,7 @@ export function pressIndexJsonLd(pageUrl: string, opts: { name: string; descript
 /** 單篇新聞稿（LK-189）：NewsArticle＋麵包屑（首頁 › 新聞室 › 這一篇）；文字都是頁面上看得到的那些 */
 export function pressArticleJsonLd(
   pageUrl: string,
-  r: { title: string; summary: string; published_at: string; updated_at: string; body: string; slug: string },
+  r: { title: string; summary: string; published_at: string; updated_at: string; body: string; slug: string; imageUrls?: string[] },
 ): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
@@ -268,7 +268,7 @@ export function pressArticleJsonLd(
         datePublished: r.published_at,
         dateModified: r.updated_at,
         inLanguage: "zh-Hant-TW",
-        image: [abs("/brand/og-default.png")],
+        image: (r.imageUrls?.length ? r.imageUrls : ["/brand/og-default.png"]).map(abs),
         author: { "@id": PUBLISHER_ID },
         publisher: { "@id": PUBLISHER_ID },
         isPartOf: { "@id": WEBSITE_ID },
