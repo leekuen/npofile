@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { jsonLdString } from "@/lib/org-seo";
-import { type Inline, type PressKit, parseBody, plainBody, pressDate, updatedLater } from "@/lib/press";
+import { type Inline, type PressImage, type PressKit, parseBody, plainBody, pressDate, updatedLater } from "@/lib/press";
 import { ApiUnavailableError, getPressIndex, getPressRelease } from "@/lib/server-api";
 import { absoluteUrl, SITE_EMAIL } from "@/lib/site";
 import { pressArticleJsonLd } from "@/lib/structured-data";
@@ -29,8 +29,32 @@ function InlineText({ parts }: { parts: Inline[] }) {
   );
 }
 
-/** 新聞稿內文：段落、小標、條列（寫法見 lib/press.ts）；全部當文字輸出，不吃 HTML */
-export function PressBody({ body }: { body: string }) {
+/** 圖在電腦版最高幾 px：直式圖才不會占滿好幾個畫面 */
+const IMAGE_MAX_HEIGHT = 640;
+
+/** 內文的圖（LK-314）：先算好寬度，載入時文字不跳動；點圖開原尺寸 */
+function PressFigure({ image }: { image: PressImage }) {
+  const capped = Math.min(image.width, Math.round((IMAGE_MAX_HEIGHT * image.width) / image.height));
+  const width = { "--w": `${image.width}px`, "--w-md": `${capped}px` } as CSSProperties;
+  return (
+    <figure className="space-y-2 py-2">
+      <a
+        href={image.url}
+        target="_blank"
+        rel="noopener"
+        style={width}
+        className="mx-auto block w-[min(100%,var(--w))] md:w-[min(100%,var(--w-md))]"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- 同源 API 的 WebP，已縮好 */}
+        <img src={image.url} alt={image.alt} width={image.width} height={image.height} className="h-auto w-full rounded-xl" />
+      </a>
+      {image.caption && <figcaption className="text-center text-sm text-ink-600">{image.caption}</figcaption>}
+    </figure>
+  );
+}
+
+/** 新聞稿內文：段落、小標、條列、圖（寫法見 lib/press.ts）；全部當文字輸出，不吃 HTML */
+export function PressBody({ body, images = [] }: { body: string; images?: PressImage[] }) {
   return (
     <div className="space-y-4 leading-relaxed text-ink-800">
       {parseBody(body).map((b, i) => {
@@ -40,6 +64,10 @@ export function PressBody({ body }: { body: string }) {
               {b.text}
             </h2>
           );
+        }
+        if (b.kind === "image") {
+          const image = images.find((x) => x.number === b.number);
+          return image ? <PressFigure key={i} image={image} /> : null;
         }
         if (b.kind === "list") {
           return (
@@ -190,11 +218,15 @@ export async function PressArticleView({ params }: { params: Promise<{ slug: str
   }
   if (!r) notFound();
   const pageUrl = absoluteUrl(`/press/${r.slug}`);
+  // 只算內文真的放出來的圖
+  const imageUrls = parseBody(r.body).flatMap((b) =>
+    b.kind === "image" ? r.images.filter((x) => x.number === b.number).map((x) => x.url) : [],
+  );
   return (
     <article className="mx-auto max-w-3xl space-y-8">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLdString(pressArticleJsonLd(pageUrl, { ...r, body: plainBody(r.body) })) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdString(pressArticleJsonLd(pageUrl, { ...r, body: plainBody(r.body), imageUrls })) }}
       />
       <PageHeader
         crumbs={[{ href: "/", label: "首頁" }, { href: "/press", label: "新聞室" }, { label: "新聞稿" }]}
@@ -213,7 +245,7 @@ export async function PressArticleView({ params }: { params: Promise<{ slug: str
           </div>
         }
       />
-      <PressBody body={r.body} />
+      <PressBody body={r.body} images={r.images} />
       <footer className="space-y-6 border-t border-ink-200 pt-6">
         <Section id="about-npofile" title="關於 NPOFile">
           <p className="leading-relaxed text-ink-800">{r.kit.about}</p>

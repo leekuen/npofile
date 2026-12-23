@@ -34,6 +34,15 @@ test("網址與信箱變連結，中文標點與句點不算進網址", () => {
   assert.equal(parts.map((p) => p.text).join(""), "網站（https://npofile.com/press）。聯絡 press@example.org。看 https://a.tw/x.");
 });
 
+test("單獨一行 [圖N] 放圖；夾在句子裡的照字面；純文字版不出現（LK-314）", () => {
+  const blocks = parseBody("段\n[圖1]\n- 甲\n\n[圖12]\n\n見 [圖1] 說明\n\n[圖0]");
+  assert.deepEqual(
+    blocks.map((b) => (b.kind === "image" ? b.number : b.kind)),
+    ["paragraph", 1, "list", 12, "paragraph", "paragraph"],
+  );
+  assert.equal(plainBody("前\n\n[圖1]\n\n後"), "前\n\n後");
+});
+
 test("HTML 照字面，不會變成連結以外的東西", () => {
   const parts = inline('<script>alert(1)</script> javascript:alert(1)');
   assert.deepEqual(parts, [{ kind: "text", text: '<script>alert(1)</script> javascript:alert(1)' }]);
