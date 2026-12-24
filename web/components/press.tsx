@@ -3,12 +3,13 @@ import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 
 import { jsonLdString } from "@/lib/org-seo";
-import { type Inline, type PressImage, type PressKit, parseBody, plainBody, pressDate, updatedLater } from "@/lib/press";
+import { type Inline, type PressImage, type PressKit, type PressOrg, parseBody, plainBody, pressDate, updatedLater } from "@/lib/press";
 import { ApiUnavailableError, getPressIndex, getPressRelease } from "@/lib/server-api";
 import { absoluteUrl, SITE_EMAIL } from "@/lib/site";
 import { pressArticleJsonLd } from "@/lib/structured-data";
 
 import { PressCopy } from "./press-copy";
+import { PressOrgCards } from "./press-org-cards";
 import { EmptyState, ErrorBox, LoadingHint, PageHeader, SectionHeading, Skeleton, TextLink } from "./ui";
 
 const LINK = "text-brand-800 underline underline-offset-2 [overflow-wrap:anywhere] hover:text-brand-900";
@@ -53,8 +54,8 @@ function PressFigure({ image }: { image: PressImage }) {
   );
 }
 
-/** 新聞稿內文：段落、小標、條列、圖（寫法見 lib/press.ts）；全部當文字輸出，不吃 HTML */
-export function PressBody({ body, images = [] }: { body: string; images?: PressImage[] }) {
+/** 新聞稿內文：段落、小標、條列、圖、組織卡片（寫法見 lib/press.ts）；全部當文字輸出，不吃 HTML */
+export function PressBody({ body, images = [], orgs = [] }: { body: string; images?: PressImage[]; orgs?: PressOrg[] }) {
   return (
     <div className="space-y-4 leading-relaxed text-ink-800">
       {parseBody(body).map((b, i) => {
@@ -69,6 +70,7 @@ export function PressBody({ body, images = [] }: { body: string; images?: PressI
           const image = images.find((x) => x.number === b.number);
           return image ? <PressFigure key={i} image={image} /> : null;
         }
+        if (b.kind === "orgs") return <PressOrgCards key={i} groups={b.groups} orgs={orgs} />;
         if (b.kind === "list") {
           return (
             <ul key={i} className="list-disc space-y-1.5 pl-5">
@@ -226,7 +228,7 @@ export async function PressArticleView({ params }: { params: Promise<{ slug: str
     <article className="mx-auto max-w-3xl space-y-8">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLdString(pressArticleJsonLd(pageUrl, { ...r, body: plainBody(r.body), imageUrls })) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdString(pressArticleJsonLd(pageUrl, { ...r, body: plainBody(r.body, r.orgs), imageUrls })) }}
       />
       <PageHeader
         crumbs={[{ href: "/", label: "首頁" }, { href: "/press", label: "新聞室" }, { label: "新聞稿" }]}
@@ -245,7 +247,7 @@ export async function PressArticleView({ params }: { params: Promise<{ slug: str
           </div>
         }
       />
-      <PressBody body={r.body} images={r.images} />
+      <PressBody body={r.body} images={r.images} orgs={r.orgs} />
       <footer className="space-y-6 border-t border-ink-200 pt-6">
         <Section id="about-npofile" title="關於 NPOFile">
           <p className="leading-relaxed text-ink-800">{r.kit.about}</p>

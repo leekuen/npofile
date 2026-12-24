@@ -2,6 +2,7 @@ from django.http import Http404, HttpResponse
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from . import org_cards
 from .models import PressImage, PressKit, PressRelease
 
 # 後台「標準簡介」空白時用這段（LK-189）
@@ -55,7 +56,7 @@ def press_detail(request, slug):
     if r is None:
         raise Http404
     images = [_image(r.slug, m) for m in r.images.defer("image")]
-    return Response({**_row(r), "body": r.body, "images": images, "kit": _kit()})
+    return Response({**_row(r), "body": r.body, "images": images, "orgs": org_cards.orgs(r.body), "kit": _kit()})
 
 
 def press_image(request, slug, number):

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { inline, parseBody, plainBody, pressDate, pressRss, updatedLater } from "./press.ts";
+import { inline, parseBody, parseOrgCards, plainBody, pressDate, pressRss, updatedLater } from "./press.ts";
 
 test("內文：空行分段、## 小標、- 條列", () => {
   const blocks = parseBody("第一段\n同段第二行\n\n## 小標\n- 甲\n- 乙\n\n最後一段");
@@ -41,6 +41,41 @@ test("單獨一行 [圖N] 放圖；夾在句子裡的照字面；純文字版不
     ["paragraph", 1, "list", 12, "paragraph", "paragraph"],
   );
   assert.equal(plainBody("前\n\n[圖1]\n\n後"), "前\n\n後");
+});
+
+const CARDS = `前
+
+[組織卡片]
+環境保護｜山和海的事
+10000001｜海邊的垃圾，誰來撿？｜號召大家清沙灘。
+
+動物保護|替牠們說話
+10000002|誰替牠發聲？|為動物發聲。
+[/組織卡片]
+
+後`;
+
+test("組織卡片：領域分組、全形半形直線、中間空行都行（LK-315）", () => {
+  for (const body of [CARDS, CARDS.replaceAll("\n", "\r\n")]) {
+    const blocks = parseBody(body);
+    assert.deepEqual(blocks.map((b) => b.kind), ["paragraph", "orgs", "paragraph"]);
+    const b = blocks[1];
+    assert.ok(b.kind === "orgs");
+    assert.deepEqual(b.groups.map((g) => [g.code, g.tagline, g.items.length]), [
+      ["environment", "山和海的事", 1],
+      ["animal", "替牠們說話", 1],
+    ]);
+  }
+});
+
+test("組織卡片：純文字版換成名稱、沒有格式符號；查不到的組織不出現", () => {
+  const text = plainBody(CARDS, [{ ubn: "10000001", name: "海洋協會", logo_url: null }]);
+  assert.equal(text, "前\n\n環境保護：山和海的事\n・海洋協會：海邊的垃圾，誰來撿？號召大家清沙灘。\n\n動物保護：替牠們說話\n\n後");
+});
+
+test("組織卡片：看不懂的行略過、沒有結束行就照一般文字", () => {
+  assert.deepEqual(parseOrgCards("環保｜不是領域\n10000001｜沒有領域｜略過\n教育｜空的"), []);
+  assert.ok(parseBody("[組織卡片]\n教育｜一句\n10000001｜問？｜答").every((b) => b.kind === "paragraph"));
 });
 
 test("HTML 照字面，不會變成連結以外的東西", () => {

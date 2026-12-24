@@ -1,5 +1,5 @@
 // 新聞室（LK-189）：新聞稿內文的簡易排版、RSS、結構化資料。純函式，方便 make test-web。
-// 內文只認四種寫法：空一行分段、「## 」小標、「- 」條列、單獨一行「[圖1]」放圖（LK-314）；網址與信箱自動變連結。不收 HTML（照字面顯示）。
+// 內文只認五種寫法：空一行分段、「## 」小標、「- 」條列、單獨一行「[圖1]」放圖（LK-314）、「[組織卡片]」到「[/組織卡片]」是組織卡片（LK-315）；網址與信箱自動變連結。不收 HTML（照字面顯示）。
 
 export type PressRow = {
   slug: string;
@@ -15,7 +15,17 @@ export type PressIndex = { releases: PressRow[]; kit: PressKit };
 
 export type PressImage = { number: number; url: string; width: number; height: number; alt: string; caption: string };
 
-export type PressDetail = PressRow & { body: string; images: PressImage[]; kit: PressKit };
+/** 組織卡片用到的組織（LK-315）：名稱已去掉開頭的法人別 */
+export type PressOrg = { ubn: string; name: string; logo_url: string | null };
+
+export type PressDetail = PressRow & { body: string; images: PressImage[]; orgs?: PressOrg[]; kit: PressKit };
+
+export type OrgCardGroup = {
+  code: string;
+  label: string;
+  tagline: string;
+  items: { ubn: string; question: string; intro: string }[];
+};
 
 export type Inline = { kind: "text"; text: string } | { kind: "link"; text: string; href: string };
 
@@ -23,7 +33,8 @@ export type Block =
   | { kind: "heading"; text: string }
   | { kind: "paragraph"; lines: Inline[][] }
   | { kind: "list"; items: Inline[][] }
-  | { kind: "image"; number: number };
+  | { kind: "image"; number: number }
+  | { kind: "orgs"; groups: OrgCardGroup[] };
 
 // 跟後台 server/press/admin.py 的 IMAGE_LINE 同一個規則：單獨一行才算
 const IMAGE_RE = /^\[圖([1-9][0-9]?)\]$/;
@@ -48,10 +59,50 @@ export function inline(text: string): Inline[] {
   return out;
 }
 
-/** 內文切成段落、小標、條列、圖 */
+// 組織卡片：跟後台 server/press/org_cards.py 同一個規則，後台存檔時已擋掉寫錯的，這裡看不懂的行直接略過
+const ORG_CARDS_RE = /^[^\S\n]*\[組織卡片\][^\S\n]*\n([\s\S]*?)^[^\S\n]*\[\/組織卡片\][^\S\n]*$/m;
+
+const FIELD_CODES: Record<string, string> = {
+  社會福利: "welfare",
+  教育: "education",
+  文化藝術: "culture",
+  醫療健康: "health",
+  環境保護: "environment",
+  動物保護: "animal",
+  國際援助: "international",
+  人權與公民: "rights",
+};
+
+/** 「[組織卡片]」中間那幾行：領域｜一句話、統編｜問題｜介紹 */
+export function parseOrgCards(text: string): OrgCardGroup[] {
+  const groups: OrgCardGroup[] = [];
+  for (const line of text.split("\n")) {
+    const cells = line.split(/[｜|]/).map((c) => c.trim());
+    if (cells.length === 3 && /^[0-9]{8}$/.test(cells[0])) {
+      groups.at(-1)?.items.push({ ubn: cells[0], question: cells[1], intro: cells[2] });
+    } else if (cells.length === 2 && FIELD_CODES[cells[0]]) {
+      groups.push({ code: FIELD_CODES[cells[0]], label: cells[0], tagline: cells[1], items: [] });
+    }
+  }
+  return groups.filter((g) => g.items.length > 0);
+}
+
+/** 內文切成段落、小標、條列、圖、組織卡片 */
 export function parseBody(body: string): Block[] {
+  // split 帶一個括號群組：單數位置是卡片裡的文字，其他是一般內文
+  return body
+    .replace(/\r\n?/g, "\n")
+    .split(new RegExp(ORG_CARDS_RE, "gm"))
+    .flatMap((part, i): Block[] => {
+      if (i % 2 === 0) return parseText(part);
+      const groups = parseOrgCards(part);
+      return groups.length ? [{ kind: "orgs", groups }] : [];
+    });
+}
+
+function parseText(body: string): Block[] {
   const blocks: Block[] = [];
-  for (const chunk of body.replace(/\r\n?/g, "\n").split(/\n\s*\n/)) {
+  for (const chunk of body.split(/\n\s*\n/)) {
     const lines = chunk.split("\n").map((l) => l.trim()).filter(Boolean);
     let para: string[] = [];
     let list: string[] = [];
@@ -88,17 +139,32 @@ export function parseBody(body: string): Block[] {
   return blocks;
 }
 
-/** 內文轉成純文字（結構化資料 articleBody 用） */
-export function plainBody(body: string): string {
+/** 內文轉成純文字（結構化資料 articleBody 用）；orgs 給組織卡片換上名稱 */
+export function plainBody(body: string, orgs: PressOrg[] = []): string {
+  const text = (l: Inline[]) => l.map((x) => x.text).join("");
   return parseBody(body)
-    .filter((b) => b.kind !== "image")
-    .map((b) =>
-      b.kind === "heading"
-        ? b.text
-        : b.kind === "paragraph"
-          ? b.lines.map((l) => l.map((x) => x.text).join("")).join("\n")
-          : b.items.map((l) => `・${l.map((x) => x.text).join("")}`).join("\n"),
-    )
+    .flatMap((b): string[] => {
+      switch (b.kind) {
+        case "image":
+          return [];
+        case "heading":
+          return [b.text];
+        case "paragraph":
+          return [b.lines.map(text).join("\n")];
+        case "list":
+          return [b.items.map((l) => `・${text(l)}`).join("\n")];
+        case "orgs":
+          return b.groups.map((g) =>
+            [
+              `${g.label}：${g.tagline}`,
+              ...g.items.flatMap((x) => {
+                const org = orgs.find((o) => o.ubn === x.ubn);
+                return org ? [`・${org.name}：${x.question}${x.intro}`] : [];
+              }),
+            ].join("\n"),
+          );
+      }
+    })
     .join("\n\n");
 }
 

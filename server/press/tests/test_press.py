@@ -8,6 +8,8 @@ from django.utils import timezone
 from PIL import Image
 
 from orgs.management.commands.indexnow_ping import collect_paths
+from orgs.models import Organization, OrgLogo
+from press import org_cards
 from press.models import PressImage, PressKit, PressRelease
 from press.views import DEFAULT_ABOUT
 
@@ -210,3 +212,95 @@ class IndexNowTests(TestCase):
         self.assertIn("/press", paths)
         self.assertIn("/press/fresh", paths)
         self.assertNotIn("/press/hidden", paths)
+
+
+CARDS = """前言
+
+[組織卡片]
+環境保護｜山和海的事
+10000001｜海邊的垃圾，誰來撿？｜號召大家清沙灘。
+10000002|留一塊荒野？|帶人走進自然。
+
+動物保護｜替牠們說話
+10000003｜誰替牠發聲？｜為動物發聲。
+[/組織卡片]
+
+結尾"""
+
+
+class OrgCardsTests(TestCase):
+    """組織卡片（LK-315）"""
+
+    def setUp(self):
+        for ubn, name in (
+            ("10000001", "社團法人台灣海洋協會"), ("10000002", "財團法人荒野基金會"), ("10000003", "動物協會"),
+        ):
+            Organization.objects.create(ubn=ubn, name=name)
+        self.client.force_login(get_user_model().objects.create_superuser("cards", "c@example.org", "x"))
+
+    def save(self, body, status="draft"):
+        return self.client.post("/admin/press/pressrelease/add/", {
+            "title": "標題", "summary": "摘要", "body": body, "slug": "cards", "status": status,
+            "published_at_0": "", "published_at_1": "",
+            "images-TOTAL_FORMS": "0", "images-INITIAL_FORMS": "0", "images-MIN_NUM_FORMS": "0", "images-MAX_NUM_FORMS": "1000",
+        })
+
+    def assertBlocked(self, body, message):
+        resp = self.save(body)
+        self.assertContains(resp, message)
+        self.assertFalse(PressRelease.objects.filter(slug="cards").exists())
+
+    def test_published_brings_names_and_order(self):
+        self.assertEqual(self.save(CARDS, "published").status_code, 302)
+        orgs = self.client.get("/api/press/cards").json()["orgs"]
+        self.assertEqual([o["ubn"] for o in orgs], ["10000001", "10000002", "10000003"])
+        self.assertEqual([o["name"] for o in orgs], ["台灣海洋協會", "荒野基金會", "動物協會"])
+        self.assertIsNone(orgs[0]["logo_url"])
+
+    def test_logo_url_when_shown(self):
+        org = Organization.objects.get(ubn="10000001")
+        OrgLogo.objects.create(organization=org, status=OrgLogo.Status.SHOWN, sha256="a" * 64)
+        make(slug="cards", body=CARDS)
+        self.assertIn("/api/orgs/10000001/logo", self.client.get("/api/press/cards").json()["orgs"][0]["logo_url"])
+
+    def test_draft_is_404(self):
+        self.save(CARDS)
+        self.assertEqual(self.client.get("/api/press/cards").status_code, 404)
+
+    def test_plain_release_has_no_orgs(self):
+        make(slug="plain", body="統編 10000001｜不是卡片")
+        self.assertEqual(self.client.get("/api/press/plain").json()["orgs"], [])
+
+    def test_windows_newlines(self):
+        self.assertEqual(self.save(CARDS.replace("\n", "\r\n"), "published").status_code, 302)
+        self.assertEqual(len(self.client.get("/api/press/cards").json()["orgs"]), 3)
+
+    def test_bad_format_blocked(self):
+        for body, message in (
+            (CARDS.replace("[/組織卡片]", ""), "少了一行 [/組織卡片]"),
+            (CARDS.replace("[組織卡片]\n", "", 1), "[/組織卡片] 前面沒有 [組織卡片]"),
+            (CARDS.replace("環境保護", "環保"), "「環保」不是領域名稱"),
+            (CARDS.replace("動物保護", "環境保護"), "領域「環境保護」重複了"),
+            (CARDS.replace("｜號召大家清沙灘。", ""), "要寫成：統編｜問題｜介紹"),
+            (CARDS.replace("10000002", "10000001"), "10000001 重複了"),
+            (CARDS.replace("10000003", "1000003"), "看不懂"),
+            (CARDS.replace("10000003｜誰替牠發聲？｜為動物發聲。\n", ""), "「動物保護」下面沒有組織"),
+            (CARDS.replace("環境保護｜山和海的事\n", ""), "前面要先有一行領域"),
+            ("[組織卡片]\n[/組織卡片]", "裡面沒有領域"),
+        ):
+            with self.subTest(message):
+                self.assertBlocked(body, message)
+
+    def test_missing_end_says_only_that(self):
+        _, errors = org_cards.check(CARDS.replace("[/組織卡片]", "") + "\n\n一般段落\n- 條列")
+        self.assertEqual(errors, ["[組織卡片] 後面少了一行 [/組織卡片]"])
+
+    def test_unknown_org_blocked(self):
+        self.assertBlocked(CARDS.replace("10000003", "99999999"), "統編 99999999 在網站上查不到組織")
+
+    def test_one_query_for_many_orgs(self):
+        make(slug="cards", body=CARDS)
+        with self.assertNumQueries(1):
+            org_cards.orgs(CARDS)
+        with self.assertNumQueries(0):
+            org_cards.orgs("沒有卡片")

@@ -9,6 +9,7 @@ from django.utils.html import format_html
 from orgs import media
 from orgs.models import OrgMedia
 
+from . import org_cards
 from .models import PressImage, PressKit, PressRelease
 
 # 跟前台 web/lib/press.ts 的 IMAGE_RE 同一個規則：單獨一行才算
@@ -85,10 +86,26 @@ class PressImageInline(admin.StackedInline):
         )
 
 
+class PressReleaseForm(forms.ModelForm):
+    class Meta:
+        model = PressRelease
+        fields = "__all__"
+
+    def clean_body(self):
+        """組織卡片（LK-315）寫錯就不能存：前台會少一塊，發布後才發現就太晚了。"""
+        body = self.cleaned_data["body"]
+        ubns, errors = org_cards.check(body)
+        errors += [f"統編 {u} 在網站上查不到組織" for u in org_cards.missing(ubns)]
+        if errors:
+            raise forms.ValidationError([f"組織卡片：{e}" for e in errors])
+        return body
+
+
 @admin.register(PressRelease)
 class PressReleaseAdmin(admin.ModelAdmin):
     """新聞稿（LK-189）：先存草稿，看過再把狀態改成「已發布」；改回草稿前台就看不到。"""
 
+    form = PressReleaseForm
     list_display = ("title", "status", "published_at", "updated_at", "public_link")
     list_filter = ("status",)
     search_fields = ("title", "summary", "body")
