@@ -858,6 +858,7 @@ class OrgAlias(models.Model):
         MISSION = "mission", "官網理念自稱"
         ADMIN = "admin", "管理員新增"
         FORMER_NAME = "former_name", "申請時的名稱（政府名冊改名前，LK-224）"
+        SEARCH_AI = "search_ai", "每週 AI 判讀搜不到的字（LK-316）"
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="aliases", verbose_name="組織")
     name = models.CharField("別名", max_length=50)
