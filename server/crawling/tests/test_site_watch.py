@@ -113,6 +113,23 @@ class ApplyTests(Base):
         self.see(SUSPECT, 21)
         self.assertEqual((self.row().state, self.held()), (S.OPEN, True))
 
+    def test_cleared_comes_back_when_domain_expires(self):
+        self.see(REVIEW)
+        site_watch.clear(self.row())
+        self.see(DNS, 7)
+        self.assertEqual((self.row().state, self.held()), (S.CLEARED, False), "只有一次查不到還不列")
+        self.see(DNS, 14)
+        self.assertEqual((self.row().state, self.row().kind, self.held()), (S.OPEN, K.DNS, True))
+        self.see(REVIEW, 21)
+        self.assertTrue(self.held(), "網域被買走、換成別的內容，繼續停")
+
+    def test_cleared_dns_is_not_listed_again(self):
+        self.see(DNS)
+        self.see(DNS, 7)
+        site_watch.clear(self.row())
+        self.see(DNS, 14)
+        self.assertEqual((self.row().state, self.held()), (S.CLEARED, False))
+
 
 class ReadersTests(Base):
     """每個讀官網的地方：停了就跳過（指定統編也一樣），網址換了就恢復。"""

@@ -95,8 +95,8 @@ def apply_result(org_id: int, website: str, v: sitewatch.Verdict, now=None) -> O
             row.dns_misses = min(row.dns_misses + 1, 999)
             row.last_miss_at = now
         reason = f"{reason}（連續 {row.dns_misses} 次）"
-        if row.state != State.CLEARED and (was_held and row.kind == Kind.SUSPECT or row.dns_misses < DNS_MISSES):
-            if not was_held and row.state != State.OPEN:
+        if row.dns_misses < DNS_MISSES or (was_held and row.kind == Kind.SUSPECT):
+            if row.state == State.NONE:
                 row.kind, row.reason = Kind.DNS, reason[:300]
             row.save()
             return row
@@ -106,8 +106,9 @@ def apply_result(org_id: int, website: str, v: sitewatch.Verdict, now=None) -> O
             # 網域恢復了卻找不到組織名稱，很像剛被別人買走；停放頁換成別的內容也一樣：繼續停（使用者 2026-12-25 同意）
             kind, reason = sitewatch.SUSPECT, f"之前已停止顯示，現在{reason}"
 
-    # 按過「沒問題」的不再列，除非從別的類別變成疑似換人
-    relist = row.state != State.CLEARED or (kind == sitewatch.SUSPECT and row.kind != Kind.SUSPECT)
+    # 按過「沒問題」的不再列，除非從別的類別變成疑似換人，或之後網域連續查不到——過期的網域最容易被別人買走
+    # （使用者 2026-12-25 同意）。按「沒問題」時就是同一類的不重列
+    relist = row.state != State.CLEARED or (kind in (sitewatch.SUSPECT, sitewatch.DNS) and row.kind != kind)
     row.kind, row.reason, row.title, row.final_url = kind, reason[:300], v.title[:200], v.final_url[:1000]
     if relist:
         if kind == sitewatch.OK:
