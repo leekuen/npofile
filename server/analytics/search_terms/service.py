@@ -42,10 +42,12 @@ def terms(days: int) -> Iterator[tuple[str, str, int]]:
     for r in rows.order_by("-n", "query"):
         if key := name_key(r["query"]):
             grouped.setdefault(key, [r["query"], 0])[1] += r["n"]
+    need = settings.SEARCH_REVIEW_MIN_SEARCHES
     done = set(SearchTermReview.objects.exclude(status=Status.FAILED, attempts__lt=MAX_ATTEMPTS)
                .values_list("key", flat=True))
     for key, (query, n) in sorted(grouped.items(), key=lambda kv: -kv[1][1]):
-        if key in done or private(query):
+        # 冷門字、統編與文號查了幾乎沒用，不花錢（2026-12-24 使用者同意）
+        if n < need or key in done or private(query) or validate.is_number(query):
             continue
         if not name_search.search(Organization.objects.all(), query, synonyms=True).exists():
             yield key, query, n

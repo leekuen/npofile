@@ -200,6 +200,8 @@ AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞�
 `python manage.py review_search_terms --limit 20`（`--dry-run` 只印不寫，照樣花錢；`--limit 0` 不限個數）。
 **放金鑰前**：隱私頁要先寫明搜尋字會交給 Claude；而且金鑰一放，下個週一就會自動跑最多 60 個字，要先試跑量單價的話，
 同時設 `SEARCH_REVIEW_MAX_PER_RUN=1`（不要設 0，0 是不限），同意費用後再拿掉。
+只查 30 天內搜過 2 次以上、不是數字或文號的字；要連冷門字一起補，設 `SEARCH_REVIEW_MIN_SEARCHES=1`。
+每個字約 0.05 美元（Sonnet 5.6，2026-12-24 實測；Opus 5.6 約 0.10，換模型設 `SEARCH_REVIEW_MODEL`）。
 結果在後台〈搜不到的字判讀〉。`SEARCH_REVIEW_AUTO_APPLY=true` 才會把通過所有檢查的直接設成別名，預設全部等管理員同意。
 
 費用上限靠兩層：Console 的每月上限，以及每次最多處理幾筆（`FINANCIAL_EXTRACT_MAX_PER_RUN` 預設 50 份財報（LK-218）、

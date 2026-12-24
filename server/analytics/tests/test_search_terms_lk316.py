@@ -9,6 +9,7 @@ from unittest import mock
 
 import anthropic
 import httpx2
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.management import CommandError, call_command
@@ -86,6 +87,7 @@ def good(**kw):
     return [reply(use("find_org", query=NAME), searches=1), reply(result(**kw))]
 
 
+@override_settings(SEARCH_REVIEW_MIN_SEARCHES=1)
 class Base(TestCase):
     def setUp(self):
         self.org = Organization.objects.create(ubn="11111111", name=NAME, website=SITE)
@@ -113,6 +115,14 @@ class TermsTests(Base):
         for q in ("a@example.org", "0912-345-678", "02 2345 6789", "A123456789", "+886 912345678", "某某某0912345678", "電話02-2345-6789轉1"):
             self.search(q, 4)
         self.assertEqual([(q, n) for _, q, n in service.terms(30)], [("友洗", 3), ("毛毛花園", 1)])
+
+    @override_settings(SEARCH_REVIEW_MIN_SEARCHES=2)
+    def test_rare_terms_and_numbers_are_skipped(self):
+        self.search("冷門的字")
+        self.search("毛毛花園", 2)
+        self.search("52004800", 5)
+        self.search("台內社字第8189471號", 5)
+        self.assertEqual([q for _, q, _ in service.terms(30)], ["毛毛花園"])
 
     def test_judged_terms_are_not_repeated_but_failed_ones_get_one_retry(self):
         for q in ("甲甲甲甲", "乙乙乙乙", "丙丙丙丙"):
@@ -143,7 +153,7 @@ class AskTests(Base):
         self.assertEqual((a.ubn, a.seen_ubns), ("11111111", {"11111111"}))
         self.assertEqual((a.usage["searches"], a.usage["input"]), (1, 2000))
         first, second = self.ai.calls
-        self.assertEqual(first["model"], "claude-opus-5-6")
+        self.assertEqual(first["model"], settings.SEARCH_REVIEW_MODEL)
         self.assertNotIn("tool_choice", first)
         self.assertEqual(first["tools"][0]["max_uses"], 3)
         self.assertEqual(first["tools"][0]["user_location"]["country"], "TW")
@@ -315,7 +325,7 @@ class CommandTests(Base):
         row = self.client.get("/api/orgs", {"q": "毛毛花園"}).json()["results"][0]
         self.assertEqual((row["ubn"], row["matched_aliases"]), ("11111111", ["毛毛花園"]))
         self.assertIn("已自動生效 1 個", out)
-        self.assertIn("約 0.02 美元", out)  # 2 次各 1000 進 100 出＝0.012，加 1 次搜尋 0.01
+        self.assertIn("約 0.02 美元", out)  # Sonnet：2 次各 1000 進 100 出＝0.006，加 1 次搜尋 0.01
 
     @override_settings(SEARCH_REVIEW_AUTO_APPLY=False)
     def test_switch_off_leaves_it_pending(self):

@@ -31,11 +31,16 @@ _SEARCH_PATH = re.compile(r"(^|/)(search|tags?|label)([/.]|$)", re.I)
 _DOC_NO = re.compile(r"字第?\d+號?|第\d+號")
 
 
+def is_number(term: str) -> bool:
+    """純數字（統編、電話）或公文文號。"""
+    return bool(name_search.digits_of(term) or _DOC_NO.search(name_key(term)))
+
+
 def term_ok(term: str) -> bool:
     """字本身適不適合當別名：3～50 字、不是純數字（統編、電話）或文號、不是「基金會」「臺北市」這種通稱。"""
     key = name_key(term)
     return (MIN_KEY <= len(key) and len(term) <= OrgAlias._meta.get_field("name").max_length
-            and not name_search.digits_of(term) and not _DOC_NO.search(key)
+            and not is_number(term)
             and term not in GENERIC and bool(search_suggest.core_of(term)))
 
 
