@@ -301,6 +301,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     # 官網無法自動讀取（LK-146）："blocked"（擋自動讀取）、"unreachable"（連不上）、讀得到或沒爬過是空字串。
     # 只給檢核表多一行提示句；日期與技術細節只在後台。不影響層級。
     site_unreadable = serializers.SerializerMethodField()
+    # 官網疑似換人、等管理員決定的先給空字串（LK-317）；為什麼是空的只在後台看得到
+    website = serializers.SerializerMethodField()
+    donate_url = serializers.SerializerMethodField()
     # 常用簡稱（LK-302）：組織頁標題、摘要、問答與 JSON-LD 用，讓用簡稱問 AI 的人對得到這頁。
     # 跟搜尋結果卡的「又稱」同一份資料（原本就公開）；申請時的舊名稱不算簡稱、不列。
     aliases = serializers.SerializerMethodField()
@@ -384,8 +387,18 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             names.append(a.name)
         return names
 
+    def get_website(self, obj):
+        from crawling import site_watch  # crawling 依賴 orgs，這裡晚一點才載入
+
+        return site_watch.public_website(obj)
+
+    def get_donate_url(self, obj):
+        from crawling import site_watch
+
+        return site_watch.public_donate_url(obj)
+
     def get_site_unreadable(self, obj):
-        if not obj.website:
+        if not self.get_website(obj):
             return ""
         from crawling.models import OrgSiteCheck  # crawling 依賴 orgs，這裡晚一點才載入
 

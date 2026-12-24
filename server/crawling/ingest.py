@@ -877,7 +877,8 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
     d = rec.payload
     notes = []
     website = clean_website(d.get("website"))
-    if website and not org.website:
+    # 管理員清空並鎖定的（官網被別人拿走）不能補回去（LK-317）
+    if website and not org.website and "website" not in (org.locked_fields or []):
         org.website = website
         org.save(update_fields=["website"])
         notes.append("補上官網")

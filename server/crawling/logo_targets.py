@@ -15,6 +15,7 @@ from npofile_crawler import orgsite
 
 from orgs.models import Organization, OrgLogo
 
+from . import site_watch
 from .models import CrawlerSource, OrgLogoCheck
 
 
@@ -32,6 +33,7 @@ def targets(only: list[str] | None = None) -> Iterator[tuple[str, str, str]]:
     skip = OrgLogo.objects.filter(Q(manual=True) | Q(status=OrgLogo.Status.BLOCKED)).values("organization_id")
     qs = (
         Organization.objects.exclude(website="")
+        .exclude(id__in=site_watch.held_ids())  # 官網疑似換人的先不讀（LK-317）
         .exclude(id__in=skip)
         .annotate(last_checked=Subquery(last), last_site=Subquery(last_site))
         # 沒找過的（NULL）排最前面：PostgreSQL 預設把 NULL 排最後、SQLite 排最前，要明講

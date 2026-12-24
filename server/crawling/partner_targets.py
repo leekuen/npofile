@@ -15,6 +15,7 @@ from npofile import ai
 
 from orgs.models import CompanyESG, Donor, Organization, OrgDocument
 
+from . import site_watch
 from .models import CrawlerSource, CrawlRecord, OrgPartnerCheck
 
 log = logging.getLogger(__name__)
@@ -56,8 +57,10 @@ def targets(only: list[str] | None = None) -> Iterator[tuple[str, str, str, list
 
 def _emit(chunk: list[tuple]) -> Iterator[tuple[str, str, str, list[partners.Doc]]]:
     docs = _docs([r[0] for r in chunk])
+    # 官網疑似換人的（LK-317）：不讀官網，已收的年報照讀
+    held = set(site_watch.held_ids().filter(organization_id__in=[r[0] for r in chunk]).values_list("organization_id", flat=True))
     for org_id, ubn, name, website in chunk:
-        site = website if orgsite.is_crawlable_site(website) else ""
+        site = website if orgsite.is_crawlable_site(website) and org_id not in held else ""
         org_docs = docs.get(org_id, [])
         if not site and not org_docs:
             continue

@@ -111,6 +111,15 @@ NOT_LOGO_RE = re.compile(
     re.I,
 )
 
+# 社群平台的圖示（LK-317）：icon_threads.svg 這種。平台全名看檔名就算；x、ig、mail 這類短字太容易撞到正常檔名，
+# 前後要有 icon、social 之類的字才算。只看檔名，不看整個網址
+SOCIAL_ICON_RE = re.compile(
+    r"(?:^|[-_.])(?:threads|tiktok|twitter|linkedin|telegram|whatsapp|wechat|weibo|pinterest|messenger)(?=[-_.\d]|$)"
+    r"|(?:icon|ico|btn|button|social|sns|share|follow)s?[-_.]?(?:x|ig|yt|mail|email|tel|phone|rss)(?=[-_.]|$)"
+    r"|(?:^|[-_.])(?:x|ig|yt|mail|email|tel|phone|rss)[-_.]?(?:icon|ico|btn|button)(?=[-_.\d]|$)",
+    re.I,
+)
+
 
 @dataclass(frozen=True)
 class Candidate:
@@ -160,6 +169,10 @@ def _on_platform_site(url: str) -> bool:
     return any(host.endswith("." + h) for h in PLATFORM_SITE_HOSTS)
 
 
+def is_social_icon(url: str) -> bool:
+    return bool(SOCIAL_ICON_RE.search(unquote(urlparse(url).path).rsplit("/", 1)[-1]))
+
+
 def is_platform_asset(url: str) -> bool:
     """平台自己的圖（LK-177）：用這個平台的每個組織都是同一張。"""
     return bool(PLATFORM_ASSET_RE.search(url))
@@ -197,7 +210,7 @@ def logo_imgs(soup: BeautifulSoup, base: str, org_name: str = "") -> list[tuple[
         path = unquote(urlparse(src).path)
         near = [p for _, p in zip(range(3), img.parents)]  # 只看最近三層：再外面多半是整頁的版面區塊
         wrappers = " ".join(_attrs_text(p) for p in near if getattr(p, "name", None) in ("a", "div", "span", "h1", "header", "figure"))
-        if NOT_LOGO_RE.search(own) or NOT_LOGO_RE.search(path) or NOT_LOGO_RE.search(wrappers):
+        if NOT_LOGO_RE.search(own) or NOT_LOGO_RE.search(path) or NOT_LOGO_RE.search(wrappers) or is_social_icon(src):
             continue
         alt = (img.get("alt") or "").strip()
         if LOGO_RE.search(own) or LOGO_RE.search(path) or LOGO_RE.search(wrappers):
@@ -250,7 +263,7 @@ def candidates(html: str, page_url: str, org_name: str = "") -> list[Candidate]:
     for c in out:
         if c.url in seen or not c.url.lower().startswith(("http://", "https://")):
             continue
-        if is_platform_asset(c.url):
+        if is_platform_asset(c.url) or is_social_icon(c.url):
             continue
         if platform_site and c.method in ("apple_touch_icon", "og_image", "favicon"):
             continue  # 平台子網域上的網站圖示、分享圖是平台的（oen 應援的閃電圖示）

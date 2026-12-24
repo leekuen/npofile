@@ -18,6 +18,7 @@ from django.conf import settings
 from npofile_crawler import orgsite
 from npofile_crawler.http import PoliteClient
 
+from crawling import site_watch
 from crawling.org_submissions import UnsafeURL, check_public
 from orgs import period
 
@@ -125,7 +126,7 @@ class Collector:
         return len([f for f in self.files if not f.get("error")]) >= self.max_files
 
     def _entry(self, url: str, found_on: str, title: str, origin: str) -> dict:
-        website = self.org.website or ""
+        website = site_watch.public_website(self.org)
         from_site = bool(website) and (orgsite._same_org_site(found_on or url, website)
                                        or orgsite._same_org_site(url, website))
         return {"no": len(self.files) + 1, "url": url, "found_on": found_on, "title": title[:200], "origin": origin,
@@ -218,7 +219,7 @@ def gather(folder: Path, org, client: PoliteClient, *, report_message: str | Non
                 docs = []
             for d in docs:
                 col.add_doc(d, origin)
-    if org.website and not col.full:
+    if org.website and not col.full and not site_watch.is_held(org):  # 官網疑似換人的不去找報告（LK-317）
         try:
             check_public(org.website)
             docs = orgsite.discover(client, org.website, since, max_pages=MAX_PAGES)

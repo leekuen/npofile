@@ -1173,7 +1173,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
   if (years.length === 0 && !hasDocs && spending.length === 0) {
     return (
       <EmptyState title="還沒有收錄到這個組織官網公開的財務報告">
-        {org.website ? "我們會定期到組織官網找年報與財務報告。" : "這個組織沒有登記官網，目前無法自動收錄。"}
+        {org.website ? "我們會定期到組織官網找年報與財務報告。" : "目前沒有可以自動收錄的官網。"}
       </EmptyState>
     );
   }

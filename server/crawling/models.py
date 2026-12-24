@@ -198,6 +198,48 @@ class ReportReadAttempt(models.Model):
         return f"{self.ubn} {self.url}"
 
 
+class OrgSiteWatch(models.Model):
+    """組織官網有沒有換人（LK-317）：每週檢查一次的結果與管理員的決定，一個組織一筆，只有後台看得到。
+    什麼情況要停止顯示與抓取寫在 site_watch.held()；判斷規則在 npofile_crawler/sitewatch.py。"""
+
+    class Kind(models.TextChoices):
+        OK = "ok", "正常"
+        SUSPECT = "suspect", "疑似換人"
+        REVIEW = "review", "待看"
+        DNS = "dns", "網域查不到"
+        UNREADABLE = "unreadable", "讀不到"
+
+    class State(models.TextChoices):
+        NONE = "none", "不用處理"
+        OPEN = "open", "等你決定"
+        CONFIRMED = "confirmed", "已確認換人"
+        CLEARED = "cleared", "沒問題"
+
+    organization = models.OneToOneField("orgs.Organization", on_delete=models.CASCADE, related_name="site_watch", verbose_name="組織")
+    website = models.CharField("檢查的官網", max_length=500, blank=True)
+    kind = models.CharField("類別", max_length=12, choices=Kind.choices, default=Kind.OK, db_index=True)
+    state = models.CharField("狀態", max_length=10, choices=State.choices, default=State.NONE, db_index=True)
+    reason = models.CharField("判斷原因", max_length=300, blank=True)
+    title = models.CharField("頁面標題", max_length=200, blank=True)
+    final_url = models.CharField("最後停在哪個網址", max_length=1000, blank=True)
+    dns_misses = models.PositiveSmallIntegerField("連續幾次查不到網域", default=0)
+    last_miss_at = models.DateTimeField("最近一次查不到網域", null=True, blank=True)
+    found_at = models.DateTimeField("發現日期", null=True, blank=True)
+    checked_at = models.DateTimeField("最近檢查", null=True, blank=True)
+    decided_at = models.DateTimeField("處理時間", null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+", verbose_name="處理人")
+    snapshot = models.JSONField("處理前的原值", default=dict, blank=True)
+
+    class Meta:
+        verbose_name = "官網疑似換人"
+        verbose_name_plural = "官網疑似換人"
+        ordering = ["-found_at", "-id"]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.get_kind_display()}"
+
+
 class OrgSiteCheck(models.Model):
     """組織官網最近一次被爬的時間（LK-17）：每次從最久沒爬（或從沒爬過）的組織開始。"""
 

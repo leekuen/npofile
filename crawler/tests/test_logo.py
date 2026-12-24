@@ -292,6 +292,19 @@ class PickTests(unittest.TestCase):
         self.assertEqual([i.ubn for i in logo.fetch(client, logo_targets=targets)], ["22222222"])
 
 
+class SocialIconTests(unittest.TestCase):
+    """LK-317：社群圖示不是標誌；只看檔名，短字要有 icon 之類的字才算。"""
+
+    def test_social_icons(self):
+        for f in ("icon_threads.svg", "threads.png", "twitter-logo.svg", "logo-tiktok.png", "icon-x.svg", "btn_mail.png", "ig-icon.png"):
+            self.assertTrue(logo.is_social_icon(SITE + "img/" + f), f)
+
+    def test_normal_logos(self):
+        for f in ("logo.svg", "logo-x2.png", "twlogo.png", "mailogo.png", "logo_icon.png", "telephone-hope-logo.png", "ytlogo.png",
+                  "logo.png?share=twitter", "twitter/logo.png", "phoenix-logo.png"):
+            self.assertFalse(logo.is_social_icon(SITE + "img/" + f), f)
+
+
 if __name__ == "__main__":
     unittest.main()
 
