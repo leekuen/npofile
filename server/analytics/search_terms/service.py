@@ -24,14 +24,14 @@ MAX_ATTEMPTS = 2
 FIND_LIMIT = 8
 
 _EMAIL = re.compile(r"\S@\S")
+_PHONE = re.compile(r"(?<!\d)(0|886)\d{8,9}(?!\d)")  # 前後夾著別的字也算
 _TW_ID = re.compile(r"[A-Z][1289]\d{8}", re.I)
 
 
 def private(term: str) -> bool:
-    """像 Email、電話、身分證字號的不送出去。"""
-    digits = re.sub(r"[\s\-－()（）+]", "", term)
-    phone = digits.isdigit() and ((digits.startswith("0") and len(digits) >= 9) or digits.startswith("886"))
-    return bool(_EMAIL.search(term) or _TW_ID.search(term) or phone)
+    """字裡有 Email、電話、身分證字號的不送出去。"""
+    compact = re.sub(r"[\s\-－()（）+.]", "", term)
+    return bool(_EMAIL.search(term) or _TW_ID.search(term) or _PHONE.search(compact))
 
 
 def terms(days: int) -> Iterator[tuple[str, str, int]]:

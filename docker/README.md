@@ -198,6 +198,8 @@ AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞�
 在 Console 另開 workspace（例：`npofile-search`）、設每月上限、建金鑰，貼到主機 `.env` 的 `SEARCH_REVIEW_ANTHROPIC_API_KEY`，
 再 `docker compose up -d`。每週一 08:00 跑；沒設金鑰就馬上結束。手動跑（在 scheduler 裡）：
 `python manage.py review_search_terms --limit 20`（`--dry-run` 只印不寫，照樣花錢；`--limit 0` 不限個數）。
+**放金鑰前**：隱私頁要先寫明搜尋字會交給 Claude；而且金鑰一放，下個週一就會自動跑最多 60 個字，要先試跑量單價的話，
+同時設 `SEARCH_REVIEW_MAX_PER_RUN=1`（不要設 0，0 是不限），同意費用後再拿掉。
 結果在後台〈搜不到的字判讀〉。`SEARCH_REVIEW_AUTO_APPLY=true` 才會把通過所有檢查的直接設成別名，預設全部等管理員同意。
 
 費用上限靠兩層：Console 的每月上限，以及每次最多處理幾筆（`FINANCIAL_EXTRACT_MAX_PER_RUN` 預設 50 份財報（LK-218）、

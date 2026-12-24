@@ -27,7 +27,8 @@ SEARCH_PRICE = 0.01
 _STR = {"type": "string"}
 TOOLS = [
     # 直接呼叫（不經程式過濾）：max_uses 才會在整個過程裡確實擋住
-    {"type": "web_search_20260318", "name": "web_search", "max_uses": MAX_SEARCHES, "allowed_callers": ["direct"]},
+    {"type": "web_search_20260318", "name": "web_search", "max_uses": MAX_SEARCHES, "allowed_callers": ["direct"],
+     "user_location": {"type": "approximate", "country": "TW", "timezone": "Asia/Taipei"}},
     {
         "name": "find_org",
         "description": "查本站的台灣非營利組織名冊。給名稱（登記全名最準）或 8 碼統一編號，回最多 8 個組織的統編、登記全名、別名、官網。"

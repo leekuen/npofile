@@ -97,16 +97,25 @@ def collides(term: str, org: Organization) -> bool:
     return name_search.search(Organization.objects.exclude(pk=org.pk), term, synonyms=True).exists()
 
 
+def _valid_url(url: str) -> bool:
+    """網址解得開。Claude 給的壞網址（http://[x）會讓 urlparse 丟例外，不能因此中斷整輪。"""
+    try:
+        return bool(urlparse(url).hostname)
+    except ValueError:
+        return False
+
+
 def check(term: str, a: Answer, org: Organization | None, client) -> list[dict]:
     """逐項檢查；全部 ok 才可以直接生效。前面沒過就不去抓網頁。"""
+    url_ok = _valid_url(a.evidence_url)
     out = [
         ("組織在名冊裡，而且這次查過", org is not None and org.ubn in a.seen_ubns),
         ("是組織的本名、簡稱或自有品牌", a.relation in OWN_RELATIONS),
         ("沒有其他可能", not a.ambiguous),
         ("字適合當別名（3～50 字、不是數字或通稱）", term_ok(term)),
         ("沒跟其他組織的名稱或別名相撞", org is not None and not collides(term, org)),
-        ("出處在組織登記的官網", org is not None and on_own_site(a.evidence_url, org) and not site_shared(org)),
-        ("出處不是搜尋結果頁", bool(a.evidence_url) and not echoes(a.evidence_url, term)),
+        ("出處在組織登記的官網", org is not None and url_ok and on_own_site(a.evidence_url, org) and not site_shared(org)),
+        ("出處不是搜尋結果頁", url_ok and not echoes(a.evidence_url, term)),
     ]
     found = (False, False, False)
     if all(ok for _, ok in out):
