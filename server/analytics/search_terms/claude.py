@@ -26,7 +26,8 @@ SEARCH_PRICE = 0.01
 
 _STR = {"type": "string"}
 TOOLS = [
-    # 直接呼叫（不經程式過濾）：max_uses 才會在整個過程裡確實擋住
+    # 直接呼叫，搜尋結果整份讀。試過先用程式篩（動態過濾，2026-12-24 用 Sonnet 測 10 個字）：會多搜一倍，反而貴 45%，
+    # 而且 max_uses 只管單一請求，擋不住整個字的搜尋次數
     {"type": "web_search_20260318", "name": "web_search", "max_uses": MAX_SEARCHES, "allowed_callers": ["direct"],
      "user_location": {"type": "approximate", "country": "TW", "timezone": "Asia/Taipei"}},
     {

@@ -109,4 +109,6 @@ class Command(BaseCommand):
         usd = claude.cost(self.usage, settings.SEARCH_REVIEW_MODEL)
         each = f"，平均每個字 {usd / n:.3f} 美元" if usd is not None and n else ""
         money = f"約 {usd:.2f} 美元" if usd is not None else "費用不明（不認得的模型）"
-        return f"搜尋 {self.usage['searches']} 次，{money}{each}"
+        u = self.usage
+        tokens = f"（輸入 {u['input']}、輸出 {u['output']}、寫快取 {u['cache_write']}、讀快取 {u['cache_read']} token）"
+        return f"搜尋 {self.usage['searches']} 次，{money}{each}{tokens}"

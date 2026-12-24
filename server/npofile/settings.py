@@ -295,8 +295,9 @@ TRIAGE_MAX_FILES = int(os.environ.get("TRIAGE_MAX_FILES", "8"))
 # 每週判讀「搜不到的字」（LK-316）：專用的 API 金鑰，跟上面的 ANTHROPIC_API_KEY 分開——設那一把會讓其他 AI 步驟一起改成付費。
 # 沒設就不判讀，不改用其他金鑰或訂閱權杖。每次最多判讀幾個字（0＝不限）；AUTO_APPLY=1 才把通過所有檢查的直接設成別名
 SEARCH_REVIEW_ANTHROPIC_API_KEY = "" if _RUNNING_TESTS else os.environ.get("SEARCH_REVIEW_ANTHROPIC_API_KEY", "")
-SEARCH_REVIEW_MODEL = os.environ.get("SEARCH_REVIEW_MODEL", "claude-opus-5-6")
+SEARCH_REVIEW_MODEL = os.environ.get("SEARCH_REVIEW_MODEL", "claude-sonnet-5-6")
 SEARCH_REVIEW_MAX_PER_RUN = int(os.environ.get("SEARCH_REVIEW_MAX_PER_RUN", "60"))
+SEARCH_REVIEW_MIN_SEARCHES = int(os.environ.get("SEARCH_REVIEW_MIN_SEARCHES", "2"))  # 30 天內搜過幾次以上才判讀
 SEARCH_REVIEW_AUTO_APPLY = env_bool("SEARCH_REVIEW_AUTO_APPLY", False)
 # 政治人物名冊（LK-227）：現任立委的屆別；改選後改這個（地方選舉自動抓中選會最近一次）
 POLITICIANS_LEGISLATOR_TERM = int(os.environ.get("POLITICIANS_LEGISLATOR_TERM", "11"))
