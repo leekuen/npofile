@@ -15,6 +15,7 @@ from npofile import ai
 from orgs import period
 from orgs.models import FinancialYear, Organization, OrgDocument
 
+from . import site_watch
 from .models import CrawlerSource, CrawlRecord, OrgSiteCheck, ReportReadAttempt
 from .shared_sites import OWN, SharedSites, make_judge
 
@@ -27,6 +28,7 @@ def targets(only: list[str] | None = None) -> Iterator[tuple[str, str]]:
     last = OrgSiteCheck.objects.filter(ubn=OuterRef("ubn")).values("checked_at")[:1]
     qs = (
         Organization.objects.exclude(website="")
+        .exclude(id__in=site_watch.held_ids())  # 官網疑似換人的先不讀（LK-317）
         .annotate(last_checked=Subquery(last))
         # 沒爬過的（NULL）排最前面：PostgreSQL 預設把 NULL 排最後、SQLite 排最前，要明講
         .order_by(F("last_checked").asc(nulls_first=True), "-disclosure_level", "ubn")

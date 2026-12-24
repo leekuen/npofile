@@ -16,6 +16,9 @@
 30 6 * * 0 /app/deploy/run-job.sh esg python manage.py sync_esg
 # 每週一 06:00 同步政治人物名冊：立法院現任立委＋中選會最近一次地方選舉當選人（LK-227）
 0 6 * * 1 /app/deploy/run-job.sh politicians python manage.py sync_politicians
+# 每週五 13:00 檢查組織官網有沒有被別人拿去用（LK-317；每個官網只讀首頁、約 20～30 分鐘；疑似的先停止顯示與抓取，
+# 列在後台「官網疑似換人」。排在週六的近期動態、週日的介紹與成果之前）
+0 13 * * 5 /app/deploy/run-job.sh sitewatch python manage.py check_org_sites
 # 每週一 08:00 請 Claude 判讀近 30 天「搜不到的字」是哪個組織（LK-316；專用金鑰，沒設就馬上結束；判過的字不重判；
 # 通過所有檢查的才設成別名，其他列在後台「搜不到的字判讀」）
 0 8 * * 1 /app/deploy/run-job.sh searchterms python manage.py review_search_terms

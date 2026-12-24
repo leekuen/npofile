@@ -3,6 +3,7 @@ import json
 from django.conf import settings
 from django import forms
 from django.contrib import admin, messages
+from django.db.models import Exists, OuterRef
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
@@ -11,10 +12,10 @@ from npofile_crawler.financials import AMOUNT_FIELDS
 
 from orgs.models import ControlYuanCase, FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
 
-from . import progress
+from . import progress, site_watch
 from .ingest import apply_records, recompute_ubns, run_source
 from .models import (ActivityProgress, BankDisclosurePage, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck, OrgPartnerCheck,
-                     OrgMissionCheck, OrgSiteCheck, ReportReadAttempt)
+                     OrgMissionCheck, OrgSiteCheck, OrgSiteWatch, ReportReadAttempt)
 
 TRIAL_LIMIT = 5
 
@@ -460,6 +461,114 @@ class CrawlRequestAdmin(admin.ModelAdmin):
         )
         self.message_user(request, f"已取消 {n} 筆" + ("（執行中的不能取消）" if n < queryset.count() else ""),
                           messages.SUCCESS)
+
+
+class _WatchStateFilter(admin.SimpleListFilter):
+    """預設只看等你決定的。"""
+
+    title = "狀態"
+    parameter_name = "state"
+
+    def lookups(self, request, model_admin):
+        S = OrgSiteWatch.State
+        return [(S.CONFIRMED.value, S.CONFIRMED.label), (S.CLEARED.value, S.CLEARED.label), ("all", "全部")]
+
+    def choices(self, changelist):
+        yield {"selected": self.value() is None, "query_string": changelist.get_query_string(remove=[self.parameter_name]),
+               "display": OrgSiteWatch.State.OPEN.label}
+        for value, label in self.lookup_choices:
+            yield {"selected": self.value() == value, "display": label,
+                   "query_string": changelist.get_query_string({self.parameter_name: value})}
+
+    def queryset(self, request, queryset):
+        if self.value() == "all":
+            return queryset
+        return queryset.filter(state=self.value() or OrgSiteWatch.State.OPEN)
+
+
+@admin.register(OrgSiteWatch)
+class OrgSiteWatchAdmin(admin.ModelAdmin):
+    """官網疑似換人（LK-317）：每週檢查的結果。疑似換人、網域查不到的，在決定之前前台不放官網、爬蟲不讀。
+
+    標題與網址是外部網站來的字，一律跳脫，連結只給 http(s)。"""
+
+    list_display = ("org_link", "kind", "state", "is_stopped", "site_link", "why", "found_at", "checked_at")
+    list_filter = (_WatchStateFilter, "kind")
+    search_fields = ("organization__name", "organization__ubn", "website")
+    list_select_related = ("organization",)
+    list_per_page = 50
+    actions = ("confirm_changed", "mark_fine", "undo_confirm")
+    fields = ("org_link", "kind", "state", "is_stopped", "site_link", "final_link", "title", "reason", "dns_misses",
+              "found_at", "checked_at", "leftover_list", "decided_at", "decided_by")
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_decide_permission(self, request):
+        return request.user.has_perm("crawling.change_orgsitewatch") and request.user.has_perm("orgs.change_organization")
+
+    def get_queryset(self, request):
+        held = OrgSiteWatch.objects.filter(pk=OuterRef("pk"), pk__in=site_watch.held().values("pk"))
+        return super().get_queryset(request).annotate(stopped=Exists(held))
+
+    @admin.display(description="組織", ordering="organization__name")
+    def org_link(self, obj):
+        url = reverse("admin:orgs_organization_change", args=[obj.organization_id])
+        return format_html('<a href="{}">{}</a>（{}）', url, obj.organization.name, obj.organization.ubn)
+
+    @admin.display(description="已停止顯示與抓取", boolean=True)
+    def is_stopped(self, obj):
+        return obj.stopped
+
+    def _link(self, url):
+        if not url.lower().startswith(("http://", "https://")):
+            return url or "－"
+        return format_html('<a href="{}" target="_blank" rel="noopener noreferrer nofollow">{}</a>', url, url[:60])
+
+    @admin.display(description="檢查的官網")
+    def site_link(self, obj):
+        return self._link(obj.website)
+
+    @admin.display(description="最後停在")
+    def final_link(self, obj):
+        return self._link(obj.final_url)
+
+    @admin.display(description="頁面標題與判斷原因")
+    def why(self, obj):
+        return format_html('<div style="min-width:18em">{}<br>{}</div>', obj.title or "（沒有標題）", obj.reason)
+
+    @admin.display(description="確認換人時不會自動移除")
+    def leftover_list(self, obj):
+        rows = site_watch.leftovers(obj)
+        return "、".join(f"{k} {n} 筆" for k, n in rows.items()) + "（多半是換人之前收的，請自己看過）" if rows else "－"
+
+    def _run(self, request, queryset, func, done: str):
+        ok = 0
+        for row in queryset.select_related("organization"):
+            why = func(row, request.user)
+            if why:
+                self.message_user(request, f"{row.organization.name}沒有處理：{why}", messages.WARNING)
+            else:
+                self.log_change(request, row, done)
+                ok += 1
+        if ok:
+            self.message_user(request, f"{done} {ok} 個組織。", messages.SUCCESS)
+
+    @admin.action(description="確認換人（清空並鎖定官網，移除從那裡抓來的標誌、文章、社群連結與介紹）", permissions=["decide"])
+    def confirm_changed(self, request, queryset):
+        self._run(request, queryset, site_watch.confirm, "已確認換人")
+
+    @admin.action(description="沒問題（恢復顯示與抓取）", permissions=["decide"])
+    def mark_fine(self, request, queryset):
+        self._run(request, queryset, site_watch.clear, "已標成沒問題")
+
+    @admin.action(description="復原「確認換人」（資料放回去，回到等你決定）", permissions=["decide"])
+    def undo_confirm(self, request, queryset):
+        self._run(request, queryset, site_watch.restore, "已復原")
 
 
 @admin.register(OrgSiteCheck)

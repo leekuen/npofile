@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl, unquote, urlparse
 from npofile_crawler import orgsite
 
 from community.triage.fetch import page_text
+from crawling import site_watch
 from orgs import name_search, search_suggest
 from orgs.aliases import GENERIC
 from orgs.models import OrgAlias, Organization
@@ -55,6 +56,8 @@ def on_own_site(url: str, org: Organization) -> bool:
 
     登記的網址帶路徑時（blog.yam.com/某帳號、新聞網站的某一篇）可能是很多人共用的平台，只認同一段路徑底下的頁。"""
     site = org.website or ""
+    if site_watch.is_held(org):  # 官網疑似換人（LK-317）：上面寫什麼都不能當出處
+        return False
     if not orgsite.is_crawlable_site(site) or not orgsite.is_crawlable_site(url):
         return False
     if orgsite._host(site) == orgsite.GOOGLE_SITES_HOST:

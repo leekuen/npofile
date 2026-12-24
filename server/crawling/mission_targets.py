@@ -14,6 +14,7 @@ from npofile import ai
 
 from orgs.models import Organization, OrgMission, RegistryEntry
 
+from . import site_watch
 from .models import CrawlerSource, CrawlRecord, OrgMissionCheck
 
 log = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ def targets(redo_first: bool = False, only: list[str] | None = None) -> Iterator
     redo = OrgMission.objects.filter(organization_id=OuterRef("pk"), summary_method=OrgMission.Method.FIRST_SENTENCE, locked=False)
     qs = (
         Organization.objects.exclude(website="")
+        .exclude(id__in=site_watch.held_ids())  # 官網疑似換人的先不讀（LK-317）
         .exclude(id__in=has_registry)
         .exclude(id__in=locked)
         .exclude(id__in=better)

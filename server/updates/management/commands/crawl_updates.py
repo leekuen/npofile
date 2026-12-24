@@ -19,6 +19,7 @@ from npofile_crawler import orgposts
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.orgsite import is_crawlable_site
 
+from crawling import site_watch
 from orgs.models import Organization
 from updates import services
 from updates.models import OrgPost, OrgSocial
@@ -26,7 +27,7 @@ from updates.models import OrgPost, OrgSocial
 
 def targets(ubn: str | None = None):
     """有資料（has_data）、有官網的組織：從沒找過的先，再來最久沒找的，同樣久的揭露層級高的先。"""
-    qs = Organization.objects.exclude(website="")
+    qs = Organization.objects.exclude(website="").exclude(id__in=site_watch.held_ids())  # 官網疑似換人的先不讀（LK-317）
     if ubn:
         return qs.filter(ubn=ubn)
     last = OrgSocial.objects.filter(organization=OuterRef("pk")).values("checked_at")[:1]
