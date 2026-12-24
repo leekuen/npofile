@@ -1,7 +1,9 @@
 """官網換人的判斷規則（LK-317）：案例的標題與字樣取自 2026-12-25 掃到的真實網站。不連網。"""
 
 import socket
+import ssl
 import unittest
+from unittest import mock
 
 import httpcore
 import httpx
@@ -87,6 +89,30 @@ class NameNotFoundTests(unittest.TestCase):
 
 
 class ReadTests(unittest.TestCase):
+    def test_bad_certificate_is_read_again_without_verifying(self):
+        """封鎖頁常用自簽憑證：第一次讀不到，改用不驗證憑證的連線再讀。"""
+        made = []
+
+        class Client:
+            def __init__(self, verify_tls=True, **kw):
+                self.verify = verify_tls
+                made.append(verify_tls)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                pass
+
+            def get(self, url, **kw):
+                if self.verify:
+                    raise httpx.ConnectError("x") from ssl.SSLCertVerificationError("self-signed")
+                return httpx.Response(200, html="<title>此網域已經遭到封鎖</title>", request=httpx.Request("GET", url))
+
+        with mock.patch.object(w, "PoliteClient", Client):
+            [(url, p)] = w.read_all(["https://npo.org.tw/"])
+        self.assertEqual((made, judge(p).kind), ([True, False], w.SUSPECT))
+
     def test_decode_meta_big5(self):
         html = '<meta charset="big5"><title>台北市醫師公會</title>'.encode("big5")
         self.assertIn("醫師公會", w._decode(httpx.Response(200, content=html, headers={"content-type": "text/html"})))

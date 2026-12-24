@@ -17,6 +17,7 @@ import html as htmllib
 import logging
 import re
 import socket
+import ssl
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -100,6 +101,20 @@ def _decode(resp: httpx.Response) -> str:
 _NO_SUCH_NAME = {getattr(socket, n) for n in ("EAI_NONAME", "EAI_NODATA") if hasattr(socket, n)} | {-2, -5, 11001, 11004}
 
 
+def _chain(exc: BaseException) -> Iterator[BaseException]:
+    """這個例外與引發它的每一層。"""
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        yield cur
+        seen.add(id(cur))
+        cur = cur.__cause__ or cur.__context__
+
+
+def bad_certificate(exc: BaseException) -> bool:
+    return any(isinstance(e, ssl.SSLCertVerificationError) for e in _chain(exc))
+
+
 def name_not_found(exc: BaseException, website: str) -> bool:
     """這個官網的網域不存在。暫時解析失敗（EAI_AGAIN）、連不上、轉去的另一個網域不存在都不算。"""
     try:
@@ -108,14 +123,11 @@ def name_not_found(exc: BaseException, website: str) -> bool:
         asked = ""
     if asked and asked.lower() != (urlparse(website).hostname or "").lower():
         return False
-    seen: set[int] = set()
-    cur: BaseException | None = exc
-    while cur is not None and id(cur) not in seen:
-        if isinstance(cur, socket.gaierror):
-            return cur.errno in _NO_SUCH_NAME
-        seen.add(id(cur))
-        cur = cur.__cause__ or cur.__context__
-    return False
+    found = next((e for e in _chain(exc) if isinstance(e, socket.gaierror)), None)
+    return found is not None and found.errno in _NO_SUCH_NAME
+
+
+BAD_CERT = "憑證有問題"
 
 
 def read_home(client: PoliteClient, website: str) -> Page:
@@ -135,12 +147,19 @@ def read_home(client: PoliteClient, website: str) -> Page:
         if name_not_found(exc, website):
             return Page(error=DNS, note="查不到這個網域")
         log.info("sitewatch: %s %s", website, exc)
+        if bad_certificate(exc):
+            return Page(error=UNREADABLE, note=BAD_CERT)
         return Page(error=UNREADABLE, note=f"讀不到（{type(exc).__name__}）")
 
 
 def _read_host(min_interval: float, urls: list[str]) -> list[tuple[str, Page]]:
     with PoliteClient(min_interval=min_interval, timeout=TIMEOUT, retries=1) as client:
-        return [(u, read_home(client, u)) for u in urls]
+        out = {u: read_home(client, u) for u in urls}
+    # 網域被封鎖、停放的頁面常用無效憑證：不驗證憑證再讀一次。只拿來判斷是誰的網站，不採用上面的資料
+    if again := [u for u, page in out.items() if page.note == BAD_CERT]:
+        with PoliteClient(min_interval=min_interval, timeout=TIMEOUT, retries=1, verify_tls=False) as client:
+            out.update((u, read_home(client, u)) for u in again)
+    return list(out.items())
 
 
 def read_all(websites: Iterable[str], workers: int = 8, min_interval: float = 1.0) -> Iterator[tuple[str, Page]]:
