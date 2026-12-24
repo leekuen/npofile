@@ -18,7 +18,7 @@ function GiftRow({ who, gift, note, className = "" }: { who: ReactNode; gift: Gi
     <li className={`py-2.5 first:pt-0 last:pb-0 md:flex md:items-baseline md:justify-between md:gap-4 ${className}`}>
       <p className="break-words text-ink-900">
         {who}
-        <span className="ml-1.5 font-num tabular-nums">{formatMoney(gift.amount)}</span>
+        <span className="ml-1.5 font-num whitespace-nowrap tabular-nums">{formatMoney(gift.amount)}</span>
       </p>
       <p className="mt-0.5 shrink-0 text-xs text-ink-600 md:mt-0">
         <span className="font-num tabular-nums">{formatRocDate(gift.gift_date)}</span>

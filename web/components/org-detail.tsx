@@ -58,6 +58,7 @@ import {
   StatusBadges,
 } from "./org-overview";
 import { PeerFunders } from "./peer-funders";
+import { Phrase } from "./phrase";
 import { OrgCrumb } from "./list-origin";
 import { SimilarOrgs } from "./similar-orgs";
 import { SocialLinks } from "./org-updates";
@@ -180,8 +181,8 @@ export async function OrgDetailView({
                   variant="header"
                 />
               </div>
-              <h1 className="font-display text-2xl font-extrabold text-balance break-words text-ink-900 sm:text-[2rem] sm:leading-tight">
-                {org.name}
+              <h1 className="font-display text-2xl font-extrabold text-balance break-words text-ink-900 max-md:break-keep sm:text-[2rem] sm:leading-tight">
+                <OrgNameTitle name={org.name} />
               </h1>
               <div className="col-span-2 sm:col-span-1 sm:col-start-2">
                 {/* 手機（LK-265）：層級大卡改成徽章列最前面的一顆膠囊 */}
@@ -1743,6 +1744,17 @@ function AchievementRate({ rate }: { rate: number }) {
   );
 }
 
+/** 頁首的組織名稱（LK-318）：手機把法人別拆成上面一行小字，名稱只在詞與詞之間換行；h1 的文字仍是完整全名 */
+function OrgNameTitle({ name }: { name: string }) {
+  const prefix = name.match(/^(?:財團|社團)法人(?=.)/)?.[0] ?? "";
+  return (
+    <>
+      {prefix && <span className="max-md:block max-md:text-sm max-md:font-bold max-md:text-ink-600">{prefix}</span>}
+      <Phrase text={name.slice(prefix.length)} />
+    </>
+  );
+}
+
 const OVERVIEW_METRICS = 3;
 const OVERVIEW_PROGRAMS = 2;
 
@@ -1763,10 +1775,10 @@ function ImpactPreview({ org, index }: { org: OrgDetail; index: number }) {
     >
       <div className="space-y-4">
         {metrics.length > 0 && (
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3">
+          <ul className="max-md:divide-y max-md:divide-ink-200 md:grid md:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] md:gap-3">
             {metrics.slice(0, OVERVIEW_METRICS).map((m) => (
-              <li key={m.label}>
-                <MetricCard m={m} />
+              <li key={m.label} className="max-md:py-2.5 max-md:first:pt-0">
+                <MetricCard m={m} row />
               </li>
             ))}
           </ul>
