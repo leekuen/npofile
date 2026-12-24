@@ -1,13 +1,13 @@
 ---
 id: LK-304
 title: 網站地圖拆分與 http 轉 https
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成        # 待開發 | 開發中 | 完成 | 作廢
 roles: [訪客,搜尋引擎]
 owner: Claude
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-18
-updated: 2026-12-19
+updated: 2026-12-25
 ---
 
 ## 目的（要解決什麼問題）
@@ -59,7 +59,7 @@ http 版網址又沒轉 https，讓 Google 收了一堆重複頁、浪費檢索�
 - [x] 各子檔網址總數＝原本單一網站地圖的網址數（12/18 原為 49,067，允許當天資料增減）
 - [x] `/sitemaps/nope.xml`、`/sitemaps/orgs-99.xml` 回 404
 - [x] `curl -I http://npofile.com/orgs/20009253` 回 301／308 到 https
-- [ ] 搜尋控制台重新提交 /sitemap.xml，看得到各子檔與各自「已發現的網頁」數
+- [x] 搜尋控制台重新提交 /sitemap.xml，看得到各子檔與各自「已發現的網頁」數
 - [x] W1 robots.txt 仍有 `Sitemap: https://npofile.com/sitemap.xml`
 - [x] W2 llms.txt 的 Sitemap 連結打得開
 - [x] W3 indexnow_ping 程式不依賴網站地圖（看程式確認）
@@ -90,3 +90,7 @@ http 版網址又沒轉 https，讓 Google 收了一堆重複頁、浪費檢索�
 - 走查（HTML 檢查）W3 `indexnow_ping.collect_paths` 自己從資料庫取路徑，不讀前台網站地圖，不受影響。
 - 走查（HTTP 腳本）W4 使用者 12/19 說已開 Always Use HTTPS 後，正式站 https 首頁、/orgs/20009253、/api/orgs、/support 都回 200。
   但 `http://npofile.com/...` 當下仍回 200、沒轉址（Server: cloudflare）→ 開關可能還沒生效或開在別處，待上線後再驗（驗收標準第 4 條未勾）。
+
+## 正式站驗收（2026-12-25）
+
+- 搜尋控制台：/sitemap.xml 讀取成功、共 9,746 頁；orgs-1.xml 讀取成功、4,852 頁（都是 12/24 讀取）。數量比 12/19 少是 LK-305 薄頁不收錄造成的。
