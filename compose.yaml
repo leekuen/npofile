@@ -61,6 +61,11 @@ x-ai-env: &ai-env
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
   FINANCIAL_EXTRACT_MAX_PER_RUN: ${FINANCIAL_EXTRACT_MAX_PER_RUN:-50}
+  # 每週判讀搜不到的字（LK-316）：專用金鑰，不影響其他 AI 步驟；沒設就不判讀
+  SEARCH_REVIEW_ANTHROPIC_API_KEY: ${SEARCH_REVIEW_ANTHROPIC_API_KEY:-}
+  SEARCH_REVIEW_MODEL: ${SEARCH_REVIEW_MODEL:-claude-opus-5-6}
+  SEARCH_REVIEW_MAX_PER_RUN: ${SEARCH_REVIEW_MAX_PER_RUN:-60}
+  SEARCH_REVIEW_AUTO_APPLY: ${SEARCH_REVIEW_AUTO_APPLY:-false}
 
 # 異地備份（LK-161）：只給 scheduler（備份在那裡跑）。R2 金鑰與加密密碼都在 .env，沒設就只留本機備份。
 # 每晚 02:00 備份完用 rclone crypt 邊讀邊加密上傳（不在主機另存加密檔），結果寫進後台「爬蟲執行紀錄」來源「資料庫備份」。

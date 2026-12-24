@@ -1,9 +1,10 @@
 """組織別名（LK-142）：捐款人習慣打簡稱（家扶、世展、TFT），搜尋要連別名一起比對。
 
-別名有三個來源（OrgAlias.Source）：
+別名的來源（OrgAlias.Source）：
 - 整理清單：agent 依近 5 年公開募款前段＋媒體常見稱呼整理、附出處，資料遷移寫入（清單在 alias_seed.py）。
 - 官網自稱：組織理念原文裡「財團法人○○基金會（以下簡稱 X）」的 X，排除「本會」這種通稱。
-- 管理員新增：後台組織頁的「別名」區塊。
+- 管理員新增：後台組織頁的「別名」區塊、流量統計頁〈搜不到的字〉的「設為別名」。
+- 每週 AI 判讀：排程 review_search_terms 判讀搜不到的字後建的（LK-316，analytics/search_terms/）。
 """
 
 import re
@@ -64,3 +65,24 @@ def sync_from_mission(org, text: str) -> int:
         )
         added += created
     return added
+
+
+def create_alias(org, name: str, source: str, source_url: str = ""):
+    """建一筆別名，回（別名或 None, 不能建的原因）。後台「設為別名」（LK-298）與每週 AI 判讀（LK-316）共用。"""
+    from django.core.exceptions import ValidationError
+
+    from .models import OrgAlias
+    from .name_key import name_key
+
+    name = name.strip()
+    if not name_key(name):
+        return None, "這個關鍵字拿掉空白與標點後沒有字。"
+    if OrgAlias.objects.filter(organization=org, name_key=name_key(name)).exists():
+        return None, f"{org.name}已經有別名「{name}」。"
+    alias = OrgAlias(organization=org, name=name, source=source, source_url=source_url.strip())
+    try:
+        alias.full_clean()
+    except ValidationError as e:
+        return None, " ".join(e.messages)
+    alias.save()
+    return alias, ""
