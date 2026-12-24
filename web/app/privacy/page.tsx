@@ -32,7 +32,7 @@ export default function PrivacyPage() {
       eyebrow="你的資料怎麼被使用"
       title="隱私權政策"
       lead="本站只收經營網站必要的資料，不賣資料、不放廣告追蹤。以下依個人資料保護法說明收什麼、做什麼用、放多久，以及怎麼申請查詢、更正或刪除。"
-      updated="2026 年 12 月 12 日"
+      updated="2026 年 12 月 24 日"
       toc={TOC}
     >
       <DocSection id="who" title="誰在收集">
@@ -230,7 +230,7 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          本站用 AI（Anthropic 的 Claude）整理的是組織的公開文件；你的帳號、留言與回報內容不會交給 AI 服務。資料存放在本站管理的伺服器，只有站方能存取。
+          本站用 AI（Anthropic 的 Claude）整理組織的公開文件、初步判讀資料回報與組織提交的內容，並查詢搜不到的關鍵字指的是哪個組織。交給 AI 的回報不含聯絡方式，關鍵字不含是誰搜的。你的帳號與留言不會交給 AI 服務。資料存放在本站管理的伺服器，只有站方能存取。
         </p>
       </DocSection>
 
