@@ -172,6 +172,10 @@ export default function PrivacyPage() {
             </li>
           )}
         </ul>
+        {/* LK-318 */}
+        <p>
+          你最近看過的組織（最多 4 個）會記在這個瀏覽器裡，下次打開首頁可以接著看。這份清單不會傳給本站，在首頁按「清除」就刪掉。
+        </p>
         <p>
           {GA_MEASUREMENT_ID ? "本站自己的瀏覽統計不用 Cookie。" : "瀏覽統計不用 Cookie。"}不想被計入，在本站任一網址後面加上 <code className="rounded bg-ink-100 px-1.5 py-0.5 text-sm">?notrack=1</code> 開一次（例：
           <TextLink href="/?notrack=1" className="mx-1">
