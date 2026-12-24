@@ -505,8 +505,11 @@ class OrgSiteWatchAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
-    def has_delete_permission(self, request, obj=None):
-        return False
+    # 不關掉刪除權限：後台刪組織時會連這筆一起刪，這裡不准就整個刪不掉；只拿掉清單上的整批刪除
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
 
     def has_decide_permission(self, request):
         return request.user.has_perm("crawling.change_orgsitewatch") and request.user.has_perm("orgs.change_organization")

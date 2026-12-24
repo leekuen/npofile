@@ -34,8 +34,14 @@ class JudgeTests(unittest.TestCase):
             self.assertEqual(judge(p).kind, w.SUSPECT, p.html)
 
     def test_other_content_is_review(self):
-        for title in ("6686体育 - 球迷互动", "喜力昂產品資訊｜規格、包裝與常見問題", "KASKUSTOTO | Platform"):
-            self.assertEqual(judge(page(title)).kind, w.REVIEW, title)
+        self.assertEqual(judge(page("喜力昂產品資訊｜規格、包裝與常見問題")).kind, w.REVIEW)
+        self.assertEqual(judge(page("年度報告", FILL + "会员注册")).kind, w.REVIEW, "只出現一次不算")
+
+    def test_foreign_gambling_words(self):
+        for title, body in (("6686体育 - 球迷互动", "一起看球"), ("首页-天富注册", "天富注册 登录"), ("KASKUSTOTO | Platform", "situs KASKUSTOTO")):
+            self.assertEqual(judge(page(title, FILL + body)).kind, w.SUSPECT, title)
+        # 有組織名稱的簡體版頁面不受影響
+        self.assertEqual(judge(page("臺灣愛田關懷協會", FILL + "体育 注册 " * 20)).kind, w.OK)
 
     def test_keyword_alone_is_not_enough(self):
         """都市改革組織在談博弈政策：有名稱，字樣 5 次不列；被植入廣告的（承霖）次數多很多，列為待看。"""

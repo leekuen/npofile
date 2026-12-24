@@ -69,6 +69,15 @@ class ApplyTests(Base):
         self.see(DNS, 14)
         self.assertFalse(self.held())
 
+    def test_blocked_page_between_misses_restarts_count(self):
+        self.see(DNS)
+        self.see(V("unreadable"), 7)  # 有回應（擋機器人、錯誤頁）＝網域在
+        self.see(DNS, 14)
+        self.assertEqual((self.row().dns_misses, self.held()), (1, False))
+        self.see(V("unreadable", final=""), 21)  # 完全連不上：看不出網域在不在，不歸零
+        self.see(DNS, 28)
+        self.assertTrue(self.held())
+
     def test_domain_back_without_name_stays_held(self):
         self.see(DNS)
         self.see(DNS, 7)
@@ -217,6 +226,14 @@ class DecideTests(Base):
         _apply_mission(rec, Organization.objects.get(pk=org.pk), "x")
         self.assertEqual(Organization.objects.get(pk=org.pk).website, SITE, "沒鎖定的空白官網照補")
 
+    def test_org_can_still_be_deleted_in_admin(self):
+        self.client.force_login(get_user_model().objects.create_superuser("d", "d@x.tw", "p"))
+        for m in (OrgLogo, OrgPost, OrgSocial, OrgMission):
+            m.objects.all().delete()
+        r = self.client.post(f"/admin/orgs/organization/{self.org.pk}/delete/", {"post": "yes"})
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(Organization.objects.filter(pk=self.org.pk).exists())
+
     def test_admin(self):
         url = "/admin/crawling/orgsitewatch/"
         U = get_user_model()
@@ -255,6 +272,12 @@ class CommandTests(Base):
         self.assertEqual(OrgSiteWatch.objects.count(), 0)
         self.run_with(self.bad)
         self.assertTrue(self.held())
+
+    def test_schedule_waits_for_first_manual_run(self):
+        self.assertIn("第一輪還沒手動跑過", self.run_with(self.bad, scheduled=True))
+        self.assertEqual(OrgSiteWatch.objects.count(), 0)
+        self.run_with(self.bad)
+        self.assertIn("檢查了 1 家", self.run_with(self.bad, scheduled=True))
 
     def test_too_many_dns_failures_write_nothing(self):
         Organization.objects.bulk_create([Organization(ubn=f"{i:08d}", name=f"協會{i}", website=f"https://n{i}.org.tw/") for i in range(60)])

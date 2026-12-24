@@ -44,6 +44,10 @@ INJECTED_GAMBLING = 10  # 名稱還在時，賭博字樣到這個數才列（談
 GAMBLING_RE = re.compile(
     r"togel|slot ?(?:online|gacor|88)|gacor|\bcasino|娛樂城|百家樂|老虎機|博弈|博彩|投注|bet365|線上賭|六合彩|"
     r"成人(?:影片|視頻)|無碼|\bporn|\bviagra|威尼斯人|pg电子|电子游戏平台|棋牌|开云|澳门", re.I)
+# 只在找不到組織名稱時才看：簡體的體育投注站、印尼的彩票站（天富注册、6686体育、KASKUSTOTO）。
+# 有名稱的正常網站也會寫「体育」「注册」（簡體版頁面），所以不拿來判斷被植入廣告
+GAMBLING_UNNAMED_RE = re.compile(
+    GAMBLING_RE.pattern + r"|体育|注册|开户|彩票|球迷|\b\w*toto\b|\bsitus\b|\bbandar\b|\bjudi\b", re.I)
 PARKED_RE = re.compile(
     r"domain (?:is|may be) for sale|buy this domain|this domain (?:has|is|was)\b|recently registered|"
     r"parked (?:free|domain)|hugedomains|\bafternic|域名出售|网域出售|網域(?:出售|已過期)|網域已經?遭到?封鎖|"
@@ -229,6 +233,8 @@ def judge(page: Page, website: str, name: str, aliases: Iterable[str] = ()) -> V
         if len(hits) >= INJECTED_GAMBLING:
             return out(REVIEW, f"有組織名稱，但賭博字樣出現 {len(hits)} 次（{words}），可能被植入廣告")
         return out(OK, "")
+    hits = [m[0] for m in GAMBLING_UNNAMED_RE.finditer(text)]
+    words = "、".join(list(dict.fromkeys(hits))[:3])
     if len(hits) >= 2 or GAMBLING_RE.search(title):
         return out(SUSPECT, f"找不到組織名稱，賭博或色情字樣出現 {len(hits)} 次（{words}）")
     if CHALLENGE_TITLE_RE.search(title):

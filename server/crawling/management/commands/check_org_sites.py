@@ -3,6 +3,7 @@
 每個官網只讀首頁；全部讀完才一次寫入。查不到網域的超過 MAX_DNS_SHARE 就整輪不寫、回報失敗：
 平常約 6%，突然很多多半是主機自己的網域解析壞了，寫進去會把大量正常官網停掉。
 --dry-run：只印結果，不寫資料庫。
+--scheduled：排程用。第一輪要管理員看過試跑結果、手動跑過才開始，還沒有任何檢查紀錄就直接結束。
 """
 
 from collections import Counter, defaultdict
@@ -26,9 +27,13 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--ubn", action="append", help="只檢查這個統編（可以給好幾次）")
         parser.add_argument("--limit", type=int, default=None, help="最多檢查幾家（試跑用）")
+        parser.add_argument("--scheduled", action="store_true", help="排程用：第一輪還沒手動跑過就直接結束")
         parser.add_argument("--dry-run", action="store_true", help="只印結果，不寫資料庫")
 
-    def handle(self, *args, ubn, limit, dry_run, **opts):
+    def handle(self, *args, ubn, limit, dry_run, scheduled, **opts):
+        if scheduled and not OrgSiteWatch.objects.exists():
+            self.stdout.write("第一輪還沒手動跑過（先 --dry-run 看結果，再不加參數跑一次），這次不檢查")
+            return
         qs = site_watch.checkable().order_by("ubn")
         if ubn:
             qs = qs.filter(ubn__in=ubn)
@@ -49,7 +54,8 @@ class Command(BaseCommand):
         counts = Counter(r[4].kind for r in results)
         labels = dict(OrgSiteWatch.Kind.choices)
         for _, code, name, website, v in sorted(results, key=lambda r: (r[4].kind, r[1])):
-            if v.kind in (sitewatch.SUSPECT, sitewatch.REVIEW) or (ubn and v.kind != sitewatch.OK):
+            if v.kind in (sitewatch.SUSPECT, sitewatch.REVIEW) or ((ubn or dry_run) and v.kind == sitewatch.DNS) or (
+                    ubn and v.kind != sitewatch.OK):
                 self.stdout.write(f"  {labels[v.kind]} {code} {name} {website}｜{v.title[:40]}｜{v.reason}")
         summary = "、".join(f"{label} {counts[k]}" for k, label in labels.items())
         if len(results) >= MIN_FOR_SHARE and counts[sitewatch.DNS] > len(results) * MAX_DNS_SHARE:

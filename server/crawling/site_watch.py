@@ -86,6 +86,8 @@ def apply_result(org_id: int, website: str, v: sitewatch.Verdict, now=None) -> O
     if kind == sitewatch.UNREADABLE:  # 看不出來：維持上一次的判斷
         if first:
             row.kind, row.reason = Kind.UNREADABLE, reason[:300]
+        if v.final_url:  # 網站有回應，網域是在的：「連續查不到」重新算。已經停掉的照樣停
+            row.dns_misses, row.last_miss_at = 0, None
         row.save()
         return row
     if kind == sitewatch.DNS:
