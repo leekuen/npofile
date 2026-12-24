@@ -67,7 +67,7 @@ class JudgeTests(unittest.TestCase):
 
     def test_unreadable(self):
         for p in (page("Not Found", status=404), page("娛樂城 百家樂", status=403), page("", "Loading"),
-                  page("正在確認你是不是機器人！"), page("CrowdSec Challenge"), w.Page(error=w.UNREADABLE, note="逾時")):
+                  page("正在確認你是不是機器人！"), page("CrowdSec Challenge"), page("Making sure you're not a bot!"), w.Page(error=w.UNREADABLE, note="逾時")):
             self.assertEqual(judge(p).kind, w.UNREADABLE, p.html)
 
     def test_moved_is_noted(self):

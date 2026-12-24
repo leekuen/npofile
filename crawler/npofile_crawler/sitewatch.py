@@ -56,7 +56,7 @@ PARKED_RE = re.compile(
 PARKED_RAW_RE = re.compile(r"""["'/]/?lander["'?]|sedoparking|parkingcrew|bodis\.com|hugedomains|//(?:www\.)?dan\.com|buy this domain""", re.I)
 
 # 其他防護服務的驗證頁（Cloudflare 的由 orgsite.is_challenge 判斷）
-CHALLENGE_TITLE_RE = re.compile(r"機器人|captcha|crowdsec|challenge|security check|are you (?:a )?(?:human|robot)", re.I)
+CHALLENGE_TITLE_RE = re.compile(r"機器人|not a bot|captcha|crowdsec|challenge|security check|are you (?:a )?(?:human|robot)", re.I)
 
 # 核心名稱：拿掉法人類別、縣市、通用詞，剩下的字才認得出是哪個組織
 _GENERIC_RE = re.compile(
