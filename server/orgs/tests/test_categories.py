@@ -81,6 +81,60 @@ class RuleTests(SimpleTestCase):
         for name in ("測試縣原住民族群發展協會", "測試族群平等協會", "測試客家協會"):
             self.assertIn("culture.ethnic", codes(name), name)
 
+    def test_broad_care_words_are_not_longterm(self):
+        """LK-336：「照顧服務」「安養」「養護」太廣，講的是別種照顧時不算長期照顧，改留在它真正的類別。"""
+        for name, stays in (
+            ("測試市私立測試兒童課後照顧服務中心", {"education.tutoring", "target.children"}),
+            ("測試市兒童課後照顧暨幼兒延長照顧服務協會", {"education.tutoring", "target.children"}),  # 「延長照顧」不是長照
+            ("測試市嬰幼兒照顧服務協會", {"welfare", "target.children"}),
+            ("測試縣社區婦幼照顧服務協會", {"welfare"}),
+            ("測試縣月子照顧服務員協會", {"welfare"}),
+            ("測試市產後月嫂照顧服務員協會", {"welfare"}),
+            ("測試產後護理之家", {"health"}),
+            ("測試外籍移工生活照顧服務協會", {"welfare", "target.immigrants"}),
+            ("測試縣社區學習照顧服務協會", {"welfare"}),
+            ("測試第二專長照顧就業技能協會", {"welfare.employment"}),  # 「專長」＋「照顧」
+            ("測試皮膚養護教育協會", {"education"}),
+            ("測試平安養生環保協會", {"environment"}),  # 「平安」＋「養生」
+        ):
+            got = codes(name)
+            self.assertNotIn("welfare.longterm", got, name)
+            self.assertLessEqual(stays, got, name)
+        self.assertEqual(codes("測試美髮養護協會"), set())
+        for name in ("測試市私立測試兒童課後照顧服務中心", "測試產後護理之家", "測試皮膚養護教育協會", "測試平安養生環保協會"):
+            self.assertNotIn("welfare", codes(name), name)
+        self.assertNotIn("target.elderly", codes("測試平安養生環保協會"))
+        for project in ("115年脆弱家庭兒童課後照顧服務", "115年籌募失依兒童、少年照顧服務經費", "115年癌友家庭照顧服務計畫", "115年弱勢家庭支持照顧服務計畫"):
+            got = codes("某某協會", projects=[project])
+            self.assertNotIn("welfare.longterm", got, project)
+
+    def test_animal_care_is_not_longterm(self):
+        """LK-336：動物的安養、長照是動物保護，不是長期照顧，也不是服務長者。"""
+        for name in ("測試寵物安養協會", "測試關懷流浪動物長照協會", "測試吉娃娃長期照顧協會", "測試同伴動物居家養護協會"):
+            got = codes(name)
+            self.assertIn("animal", got, name)
+            self.assertFalse({"welfare", "welfare.longterm", "target.elderly"} & got, name)
+        for project in ("115年無主老狗救助暨長照計畫", "115年中途犬貓安養照護專案"):
+            self.assertFalse({"welfare.longterm", "target.elderly"} & codes("某某協會", projects=[project]), project)
+        # 活動名稱沒寫動物，但組織名稱看得出是動物團體
+        self.assertFalse({"welfare.longterm", "target.elderly"} & codes("測試流浪貓協會", projects=["安養中心修繕計畫"]))
+        self.assertNotIn("welfare.longterm", codes("測試關懷生命協會", projects=["日常養護救援活動"]))
+
+    def test_real_longterm_care_stays(self):
+        """LK-336：真的長照不能被誤刪；身心障礙者的照顧也算（使用者 2026-12-26 決定）。"""
+        for name in (
+            "測試市私立測試老人養護中心", "測試市私立測試老人養護所", "測試安養院", "測試市照顧服務員協會", "測試病患照顧服務協會",
+            "測試護理之家", "測試市日間照顧協會", "測試縣私立測試居家長照機構", "測試老人長期照顧中心（養護型）",
+            "測試老人長期照顧暨婦幼緊急安置協會", "測試平安安養中心", "測試市私立測試身心障礙養護院", "測試植物人養護協會",
+            "測試市政府委託測試基金會經營管理測試身障社區長照機構（日間照顧）",
+        ):
+            self.assertLessEqual({"welfare", "welfare.longterm"}, codes(name), name)
+        for project in ("115年早療暨長照服務營運費用", "115年心智障礙者照顧服務計畫", "115年孤貧長者照顧服務", "115年近貧居家照顧服務補助"):
+            self.assertIn("welfare.longterm", codes("某某協會", projects=[project]), project)
+        # 同一個組織，一個活動不算、另一個真的是長照
+        self.assertIn("welfare.longterm", codes("某某協會", projects=["兒童課後照顧服務", "老人養護中心新建計畫"]))
+        self.assertIn("target.elderly", codes("測試安養院"))
+
     def test_project_names_are_used(self):
         self.assertIn("target.children", codes("某某協會", projects=["115年偏鄉兒童課輔計畫"]))
 
