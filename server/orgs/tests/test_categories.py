@@ -104,7 +104,7 @@ class RuleTests(SimpleTestCase):
         for name in ("測試市私立測試兒童課後照顧服務中心", "測試產後護理之家", "測試皮膚養護教育協會", "測試平安養生環保協會"):
             self.assertNotIn("welfare", codes(name), name)
         self.assertNotIn("target.elderly", codes("測試平安養生環保協會"))
-        for project in ("115年脆弱家庭兒童課後照顧服務", "115年籌募失依兒童、少年照顧服務經費", "115年癌友家庭照顧服務計畫", "115年弱勢家庭支持照顧服務計畫"):
+        for project in ("測試家庭兒童課後照顧服務計畫", "測試兒童、少年照顧服務計畫", "測試癌友家庭照顧服務", "測試家庭支持照顧服務計畫"):
             got = codes("某某協會", projects=[project])
             self.assertNotIn("welfare.longterm", got, project)
 
@@ -114,7 +114,7 @@ class RuleTests(SimpleTestCase):
             got = codes(name)
             self.assertIn("animal", got, name)
             self.assertFalse({"welfare", "welfare.longterm", "target.elderly"} & got, name)
-        for project in ("115年無主老狗救助暨長照計畫", "115年中途犬貓安養照護專案"):
+        for project in ("測試老狗長照計畫", "測試犬貓安養計畫"):
             self.assertFalse({"welfare.longterm", "target.elderly"} & codes("某某協會", projects=[project]), project)
         # 活動名稱沒寫動物，但組織名稱看得出是動物團體
         self.assertFalse({"welfare.longterm", "target.elderly"} & codes("測試流浪貓協會", projects=["安養中心修繕計畫"]))
@@ -129,7 +129,7 @@ class RuleTests(SimpleTestCase):
             "測試市政府委託測試基金會經營管理測試身障社區長照機構（日間照顧）",
         ):
             self.assertLessEqual({"welfare", "welfare.longterm"}, codes(name), name)
-        for project in ("115年早療暨長照服務營運費用", "115年心智障礙者照顧服務計畫", "115年孤貧長者照顧服務", "115年近貧居家照顧服務補助"):
+        for project in ("測試早療暨長照服務計畫", "測試心智障礙者照顧服務計畫", "測試長者照顧服務計畫", "測試居家照顧服務補助"):
             self.assertIn("welfare.longterm", codes("某某協會", projects=[project]), project)
         # 同一個組織，一個活動不算、另一個真的是長照
         self.assertIn("welfare.longterm", codes("某某協會", projects=["兒童課後照顧服務", "老人養護中心新建計畫"]))
