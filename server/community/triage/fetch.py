@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 from django.conf import settings
-from npofile_crawler import orgsite
+from npofile_crawler import drive, orgsite
 from npofile_crawler.http import PoliteClient
 
 from crawling import site_watch
@@ -98,8 +98,8 @@ def identify(text: str, org) -> tuple[str, list[str]]:
 
 def download_pdf(client: PoliteClient, url: str) -> bytes | None:
     body = orgsite.download_pdf(client, url)
-    if body is None and (file_id := orgsite.drive_id(url)):
-        # 雲端硬碟大檔會先給病毒掃描確認頁：改用直接下載網址（LK-277 票的做法）
+    if body is None and not drive.api_key() and (file_id := orgsite.drive_id(url)):
+        # 沒設金鑰時，雲端硬碟大檔會先給病毒掃描確認頁：改用直接下載網址（LK-277）。官方服務沒有這一頁（LK-337）
         try:
             resp = client.get(f"https://drive.usercontent.google.com/download?id={file_id}&confirm=t",
                               max_bytes=orgsite.MAX_PDF_BYTES)

@@ -5,7 +5,7 @@ from unittest import mock
 
 from django.core.management import call_command
 from django.test import TestCase
-from npofile_crawler import financials
+from npofile_crawler import drive, financials, orgsite
 
 from crawling import reread_skipped
 from crawling.models import CrawlerSource, CrawlRecord, ReportReadAttempt
@@ -54,6 +54,17 @@ class RereadSkippedTests(TestCase):
         self.assertEqual(result["link"], 1)
         fy = FinancialYear.objects.get(organization=self.org, year=YEAR)
         self.assertEqual((fy.document_url, fy.total_revenue), (VIEW, None))
+
+    def test_drive_not_available_now_is_picked_again(self):
+        """LK-337：雲端硬碟暫時下載不到的不算重讀過，下次還會挑到。"""
+        rec = skipped(self.src)
+        client = mock.MagicMock()
+        drive.usage(client).later.add(orgsite.drive_id(VIEW))
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=None):
+            result = reread_skipped.reread(client=client, out=lambda *_: None)
+        self.assertEqual((result["later"], result["link"]), (1, 0))
+        self.assertEqual([r.pk for r in reread_skipped.targets()], [rec.pk])
+        self.assertFalse(FinancialYear.objects.exists())
 
     def test_off_limits_report_only_keeps_the_link(self):
         """LK-329：網站規則檔不准程式打開的不下載，只留報告連結。"""

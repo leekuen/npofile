@@ -7,7 +7,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
-from npofile_crawler import financials
+from npofile_crawler import drive, financials
 from rest_framework.test import APIClient
 
 from community.models import OrgSubmission
@@ -215,6 +215,21 @@ class ReadTests(TestCase):
         self.assertEqual(list(CrawlRecord.objects.values_list("kind", flat=True)), ["document"])
         self.assertEqual(sub.result, f"讀到 1 筆，1 筆進待審核；「{YEAR}年度財務報告」的數字沒採用（附設機構或據點的報告：某日照中心）")
         self.assertEqual(list(ReportReadAttempt.objects.values_list("ubn", "url", "result")), [(self.org.ubn, pdf, "partial")])
+
+    def test_drive_file_not_available_now_says_so(self):
+        """LK-337：雲端硬碟暫時下載不到：報告照樣送審，結果寫明數字還沒讀。"""
+        url = "https://drive.google.com/file/d/1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X/view"
+        sub = self.submit(url, kind="financial")
+
+        def later(client, _url):
+            drive.usage(client).later.add("1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X")
+
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=mock.Mock()), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", side_effect=later):
+            self.run_queue({url: ("text/html", "")})
+        sub.refresh_from_db()
+        self.assertEqual(list(CrawlRecord.objects.values_list("kind", flat=True)), ["document"])
+        self.assertIn("在雲端硬碟，暫時下載不到，還沒讀數字", sub.result)
 
     def test_pasted_file_is_opened_whatever_the_rules_say(self):
         """LK-329：貼上的那一個網址是請我們看的，照開、照讀數字。"""

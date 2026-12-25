@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlparse
 from bs4 import BeautifulSoup
 from django.conf import settings
 from django.utils import timezone
-from npofile_crawler import financials, orgsite
+from npofile_crawler import drive, financials, orgsite
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
 
@@ -125,6 +125,8 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None, notes: list[s
                                                  payload__document_url=target.url).exists():
             target = None
         pdf = orgsite.download_pdf(client, target.url) if target else None
+        if pdf is None and target and notes is not None and drive.is_later(client, orgsite.drive_id(target.url)):
+            notes.append(f"「{target.title}」在雲端硬碟，暫時下載不到，還沒讀數字")
         data = extractor(pdf, target.year, target.title, orgsite_targets.org_name(ubn)) if pdf else None
         if pdf and financials.outcome(extractor, data) == financials.PARTIAL:  # 不是整個組織整年的（LK-323）：報告照收，數字不帶
             why = financials.reason(extractor)

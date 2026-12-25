@@ -238,6 +238,11 @@ _RUNNING_TESTS = sys.argv[1:2] == ["test"]
 TURNSTILE_SITE_KEY = "" if _RUNNING_TESTS else os.environ.get("TURNSTILE_SITE_KEY", "")
 TURNSTILE_SECRET_KEY = "" if _RUNNING_TESTS else os.environ.get("TURNSTILE_SECRET_KEY", "")
 
+# Google 雲端硬碟的官方下載服務（LK-337）：金鑰由 npofile_crawler.drive 直接讀環境變數 GOOGLE_DRIVE_API_KEY，這裡不另外存。
+# 沒設就照舊下載。跑 manage.py test 時清掉，本機 .env 填了真金鑰也不影響測試
+if _RUNNING_TESTS:
+    os.environ.pop("GOOGLE_DRIVE_API_KEY", None)
+
 # 贊助 NPOFile（LK-295，Portaly Payment）：兩個都設才開放贊助頁；測試金鑰 pcs_test_、正式金鑰 pcs_live_，程式不用改。
 # 跑 manage.py test 時一律清空（測試用 override_settings 自己給）。金鑰不要寫進 log、不要貼進對話。
 PORTALY_API_KEY = "" if _RUNNING_TESTS else os.environ.get("PORTALY_API_KEY", "")

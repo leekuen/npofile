@@ -101,6 +101,17 @@ class FetchTests(Base):
         client.request.assert_not_called()
         self.assertTrue(all(f["error"].startswith("讀不到") for f in col.files))
 
+    def test_drive_fallback_only_without_a_key(self):
+        """LK-337：有雲端硬碟金鑰時，下載不到也不改用舊的下載網址；沒設金鑰照舊。"""
+        url = "https://drive.google.com/file/d/1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X/view"
+        for key, tried in (("test-key", False), ("", True)):
+            client = mock.Mock()
+            client.get.return_value = SimpleNamespace(content=b"%PDF-1.4")
+            with mock.patch.dict("os.environ", {"GOOGLE_DRIVE_API_KEY": key}), \
+                    mock.patch.object(fetch.orgsite, "download_pdf", return_value=None):
+                body = fetch.download_pdf(client, url)
+            self.assertEqual((client.get.called, body), (tried, b"%PDF-1.4" if tried else None))
+
     def gather(self, pages, rules="/files/", moved=None, **kw):
         """假連線：網址 → 內容，沒列的當作 404；moved：轉到哪裡。回傳（檔案清單 {網址: 說明}, 連過哪些檔）。"""
         opened = []

@@ -22,7 +22,7 @@ from collections import defaultdict
 
 from django.conf import settings
 from django.db.models import Q
-from npofile_crawler import financials, orgsite, twnpos
+from npofile_crawler import drive, financials, orgsite, twnpos
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
 
@@ -86,10 +86,10 @@ def _ocr_values(pdf: bytes) -> dict | None:
 def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=None, client=None,
            out=print) -> dict:
     """回傳 {"total": 對象份數, "done": 處理份數, "ocr": 新規則讀出, "ai": Claude 讀出, "link": 只留連結,
-    "partial": 範圍或期間不合, "runs": [...]}。"""
+    "partial": 範圍或期間不合, "later": 雲端硬碟暫時下載不到、下次再讀, "runs": [...]}。"""
     todo = targets(ubns, ai=extractor is not None)
     items: dict[str, list[Item]] = defaultdict(list)
-    stats = {"total": len(todo), "done": 0, "ocr": 0, "ai": 0, "link": 0, "partial": 0}
+    stats = {"total": len(todo), "done": 0, "ocr": 0, "ai": 0, "link": 0, "partial": 0, "later": 0}
     own = client is None
     client = client or PoliteClient(min_interval=settings.CRAWLER_MIN_INTERVAL)
     robots = orgsite._RobotsByHost(client)
@@ -106,6 +106,10 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
             # 不是自律聯盟、也沒有 Claude 可讀的，下載了也讀不出東西：直接只留連結
             need = r.source.key == "twnpos" or extractor is not None
             pdf = orgsite.download_pdf(client, url) if need and robots.file_allowed(url) else None
+            if pdf is None and drive.is_later(client, orgsite.drive_id(url)):
+                stats["later"] += 1  # 不留紀錄，下次還會挑到（LK-337）
+                out(f"雲端硬碟暫時下載不到，下次再讀：{label}")
+                continue
             data, how = None, "link"
             if pdf and r.source.key == "twnpos":
                 data = _ocr_values(pdf)
