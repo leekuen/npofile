@@ -54,6 +54,20 @@ INVISIBLE_RE = re.compile("[­᠎​-‏‪-‮⁠-⁯﻿]")
 UBN_NOTE_RE = re.compile(r"\s*[(]?\s*(?:統一編號|統編)\s*[:]?\s*\d{8}\s*[)]?\s*$")
 TRAILING_PUNCT_RE = re.compile(r"[\s。.,，、;；]+$")
 SHARE_RE = re.compile(r"\(股\)(?:公司)?")
+# 名稱被遮住（LK-322）。長得像 O、X 的字先換成同一個：俄文 U+041E／U+043E、希臘文 U+039F／U+03BF、乘號
+MASK_LOOKALIKE = str.maketrans("\u041e\u043e\u039f\u03bf×✕", "OoOoXX")
+# 名稱後面附的統編不算名稱：有清冊把每一格正中間的字換成 O，落在空白或統編上時公司名稱其實完整
+# （「某某有限公司O 12345678」）。至少要有一個數字，「社OOOOOOOO」才不會被當成統編
+MASK_UBN_TAIL_RE = re.compile(r"(?<=[司社室所行會局])(?=\D*\d)O? *(?:[統O][編O])?:? *[\dO]{8,9}$")
+CN_DIGITS = "一二三四五六七八九十"
+MASKED_RE = re.compile(
+    r"[○〇◯●◎□*]"
+    r"|(?<![A-Za-z0-9])(?:[Oo]{2,}|[Xx]{2,})(?![A-Za-z0-9])"  # 連續兩個以上；單獨一個 X 是兩家聯名，不算
+    r"|(?<![A-Za-z0-9])(?<![A-Za-z][.&'-])[Oo][一-鿿]"  # 單獨一個 O 緊貼中文字；「A&O音響」不算
+    r"|[一-鿿][Oo](?![A-Za-z0-9]|[.&'-][A-Za-z])"  # 「某某O.K.商店」不算
+    # 單獨一個 0 夾在中文字中間（「某0人壽」）；中文數字裡的 0（「三六0度」）、連續兩個 0（清冊多打的字）不算
+    rf"|(?![{CN_DIGITS}])[一-鿿]0(?![{CN_DIGITS}])[一-鿿]"
+)
 
 DEFAULT_INDIVIDUAL_THRESHOLD = 100_000
 
@@ -71,6 +85,12 @@ def identity_key(name: str) -> str:
     """判斷是不是同一位（只用來比對，不拿來顯示）：台當臺、不看空白、(股) 當股份有限公司、英文不分大小寫。"""
     key = normalize(name).replace("台", "臺").replace(" ", "")
     return SHARE_RE.sub("股份有限公司", key).casefold()
+
+
+def is_masked(name: str) -> bool:
+    """名稱是不是被遮住、認不出是誰（「華○工業有限公司」「甲OO乙股份有限公司」）。要列出捐款人的地方用這支（LK-322）。
+    匯入清冊時另有各自的規則（annual_donors、relief、worldvision、corporate_gifts），那裡決定的是收不收、算不算匿名。"""
+    return bool(MASKED_RE.search(MASK_UBN_TAIL_RE.sub("", normalize(name).translate(MASK_LOOKALIKE))))
 
 
 def classify(name: str) -> str:
