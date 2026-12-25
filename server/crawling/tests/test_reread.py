@@ -6,6 +6,7 @@ from unittest import mock
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
+from npofile_crawler import financials
 
 from crawling import reread
 from crawling.models import CrawlerSource, CrawlRecord
@@ -18,7 +19,7 @@ YEAR = period.since_roc_year() + 2
 M = FinancialYear.Method
 
 
-def read_ok(pdf, year, title):
+def read_ok(pdf, year, title, org):
     return {"year": year, "audited": True, "total_revenue": 38_375_174, "contributions": 36_608_275,
             "total_expenses": 37_029_761, "surplus": 1_345_413, "personnel_expenses": 17_806_166,
             "office_expenses": 3_135_937, "activity_expenses": 9_166_989, "notes": "第 5 頁", "method": "ai"}
@@ -60,10 +61,26 @@ class RereadTests(TestCase):
         self.assertEqual(reread.targets(), [])  # 讀過但沒有分類：同一份不再花一次讀
 
     def test_other_year_or_unreadable_left_alone(self):
-        result = self.run_reread(extractor=lambda pdf, year, title: {**read_ok(pdf, year, title), "year": year - 1})
+        result = self.run_reread(extractor=lambda pdf, year, title, org: {**read_ok(pdf, year, title, org), "year": year - 1})
         self.assertEqual(result["found"], 0)
         self.fy.refresh_from_db()
         self.assertEqual(self.fy.method, "ocr")
+
+    def test_not_whole_report_left_alone_and_printed(self):
+        """LK-323：重讀發現不是整個組織整年的：站上先不動，印出原因讓人看。"""
+        asked, printed = [], []
+
+        def ex(pdf, year, title, org):
+            asked.append(org)
+            ex.last_outcome, ex.last_note = financials.PARTIAL, "單一專案或勸募活動的報告"
+            return None
+        ex.last_outcome = ex.last_note = ""
+        with mock.patch("crawling.reread.orgsite.download_pdf", return_value=b"%PDF-1.4"):
+            result = reread.reread(ex, client=mock.MagicMock(), out=printed.append)
+        self.assertEqual((result["read"], result["found"], asked), (1, 0, [self.fy.organization.name]))
+        self.assertIn("範圍或期間不合（單一專案或勸募活動的報告），這次先不動", printed[0])
+        self.fy.refresh_from_db()
+        self.assertEqual((self.fy.method, self.fy.contributions), ("ocr", 36_608_275))
 
     def test_limit(self):
         self.assertEqual(self.run_reread(limit=0)["read"], 0)

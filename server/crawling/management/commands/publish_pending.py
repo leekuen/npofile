@@ -9,9 +9,9 @@ from collections import Counter
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from crawling.financial_checks import batch_problems
 from crawling.ingest import NO_SCORE_KINDS, ORGLESS_KINDS, apply_records, hold_failed_checks, recompute_ubns
 from crawling.models import CrawlRecord
-from crawling.checks import record_problems
 
 CHUNK = 500
 
@@ -28,9 +28,9 @@ class Command(BaseCommand):
         ids = list(ready_q.order_by("id").values_list("id", flat=True))
         if dry_run:
             held = Counter()
-            for r in CrawlRecord.objects.filter(id__in=ids).only("kind", "payload").iterator(chunk_size=CHUNK):
-                if record_problems(r.kind, r.payload):
-                    held[r.kind] += 1
+            for i in range(0, len(ids), CHUNK):  # 跟正式上架同一套檢查、同樣分批（LK-323）
+                records = list(CrawlRecord.objects.filter(id__in=ids[i:i + CHUNK]).only("kind", "payload", "ubn"))
+                held.update(r.kind for r, problems in zip(records, batch_problems(records)) if problems)
             self.stdout.write(f"待審核 {pending.count()} 筆，對得到組織 {len(ids)} 筆，自動檢查沒過 {sum(held.values())} 筆 {dict(held)}")
             return
         ok = failed = held = 0

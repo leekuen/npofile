@@ -21,7 +21,7 @@ import json
 import logging
 import re
 from datetime import date
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping, Set
 from dataclasses import dataclass, replace
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
@@ -1133,18 +1133,32 @@ def _partial_statement(title: str) -> bool:
     return bool(PARTIAL_STATEMENT_RE.search(title)) and not WHOLE_STATEMENT_RE.search(title)
 
 
-def pick_for_extraction(docs: Iterable[DocLink]) -> list[DocLink]:
-    """每年挑一份來讀數字：財務報告優先，其次年報；工作／成果報告通常沒有完整報表，不讀。
-    同種類有好幾份時，只有資產負債表這類（讀不到收支）的排最後，其餘照找到的順序（LK-214）。"""
+# 這個組織的這份檔讀出過哪幾年的數字（LK-323）；空集合＝對這個組織不採用（被管理員退回、或不是它整年的財報）
+ReadYears = Mapping[str, Set[int]]
+
+
+def pick_for_extraction(docs: Iterable[DocLink], read_years: ReadYears | None = None) -> list[DocLink]:
+    """每年挑一份來讀數字：財務報告優先，其次年報；工作／成果報告不挑（種類是年報或財報才挑）。
+    同種類有好幾份時，只有資產負債表這類（讀不到收支）的排最後，其餘照找到的順序（LK-214）。
+
+    read_years：{檔案網址: 讀出過的年度}（LK-323），網址要先經過 canonical_url。其他條件一樣時，已經讀出這一年數字的優先——
+    挑中了、因為讀過就不再讀，所以同一年不會又讀同級的別份、把對的數字蓋掉；較正式的還是會勝出。
+    讀出來是別的年度的、對這個組織不採用的（空集合），對這一年沒有用，先拿掉，不擋住這一年真正的財報。"""
     best: dict[int, DocLink] = {}
 
-    def rank(d: DocLink) -> tuple[int, bool]:
-        return KIND_PRIORITY[d.doc_kind], _partial_statement(d.title)
+    def years_read(d: DocLink) -> Set[int] | None:
+        return read_years.get(canonical_url(d.read_url)) if read_years else None
+
+    def rank(d: DocLink) -> tuple[int, bool, bool]:
+        return KIND_PRIORITY[d.doc_kind], _partial_statement(d.title), years_read(d) is None
 
     for d in docs:
         if d.doc_kind not in KIND_PRIORITY:  # 工作／成果報告通常沒有完整報表；捐贈名單清冊另外讀
             continue
         if not d.is_file:  # 網頁形式的年報（LK-89）不下載、不讀數字
+            continue
+        years = years_read(d)
+        if years is not None and d.year not in years:
             continue
         cur = best.get(d.year)
         if cur is None or rank(d) < rank(cur):
@@ -1152,28 +1166,30 @@ def pick_for_extraction(docs: Iterable[DocLink]) -> list[DocLink]:
     return [best[y] for y in sorted(best, reverse=True)]
 
 
-Extractor = Callable[[bytes, int, str], "dict | None"]
+Extractor = Callable[[bytes, int, str, str], "dict | None"]  # (PDF, 網站標示的年度, 標題, 組織名稱)
 
 # 共用官網的報告是誰的（LK-283，fetch 的 judge 回傳）
 DOC_OWN, DOC_OTHER, DOC_UNCLEAR = "own", "other", "unclear"
 
 
 def new_read_stats() -> dict:
-    """這次讀報告數字的統計（LK-218），寫進執行紀錄：讀了幾份、讀出數字、沒讀出數字、讀取失敗、下載失敗。"""
-    return {"read": 0, "found": 0, "empty": 0, "error": 0, "download_failed": 0}
+    """這次讀報告數字的統計（LK-218），寫進執行紀錄：讀了幾份、讀出數字、沒讀出數字、不是整個組織整年的（LK-323）、
+    讀取失敗、下載失敗。"""
+    return {"read": 0, "found": 0, "empty": 0, "partial": 0, "error": 0, "download_failed": 0}
 
 
 def _read_doc(client: PoliteClient, ubn: str, d: DocLink, extractor: Extractor, since_roc: int | None,
-              on_read: Callable[[str, str, str], None] | None, stats: dict | None) -> Item | None:
-    """下載一份報告、讀數字（LK-218）。讀過卻沒讀出數字（或讀出的年度在近 5 年以前）→ 回報 on_read(統編, 網址, "empty")，
-    之後不再讀；下載失敗、讀取出錯、名額用完 → 什麼都不記，下次再試。"""
+              on_read: Callable[..., None] | None, stats: dict | None, org: str = "") -> Item | None:
+    """下載一份報告、讀數字（LK-218）。讀過卻沒讀出數字（或讀出的年度在近 5 年以前）→ 回報 on_read(統編, 網址, "empty")；
+    不是整個組織整年的財報 → on_read(統編, 網址, "partial", 原因)（LK-323）；兩種之後都不再讀。
+    下載失敗、讀取出錯、名額用完 → 什麼都不記，下次再試。org：組織名稱，讓模型判斷這份報告是不是它的。"""
     url = d.read_url
     pdf = download_pdf(client, url)
     if pdf is None:
         if stats is not None:
             stats["download_failed"] += 1
         return None
-    data = extractor(pdf, d.year, d.title)
+    data = extractor(pdf, d.year, d.title, org)
     result = financials.outcome(extractor, data)
     if result == financials.QUOTA:
         return None
@@ -1182,6 +1198,12 @@ def _read_doc(client: PoliteClient, ubn: str, d: DocLink, extractor: Extractor, 
     if result == financials.ERROR:
         if stats is not None:
             stats["error"] += 1
+        return None
+    if result == financials.PARTIAL:
+        if stats is not None:
+            stats["partial"] += 1
+        if on_read is not None:
+            on_read(ubn, url, financials.PARTIAL, financials.reason(extractor))
         return None
     year = (data or {}).pop("year", None) or d.year
     if not data or (since_roc is not None and year < since_roc):
@@ -1203,14 +1225,17 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
           targets: Iterable[tuple[str, str]] = (), extractor: Extractor | None = None,
           seen_docs: frozenset[str] | set[str] = frozenset(), skipped_docs: list[int] | None = None,
           site_status: Callable[[str, str], None] | None = None,
-          backlog: Iterable[tuple[str, DocLink]] = (), on_read: Callable[[str, str, str], None] | None = None,
+          backlog: Iterable[tuple[str, DocLink]] = (), on_read: Callable[..., None] | None = None,
           read_stats: dict | None = None, empty_docs: frozenset[str] | set[str] = frozenset(),
-          judge: Callable[[str, DocLink], tuple[str, str]] | None = None) -> Iterator[Item]:
+          judge: Callable[[str, DocLink], tuple[str, str]] | None = None,
+          org_name: Callable[[str], str] | None = None, read_years: Mapping[str, ReadYears] | None = None,
+          settled: Set[tuple[str, int]] = frozenset()) -> Iterator[Item]:
     """targets：（統編, 官網）依序爬；limit 算的是組織數。seen_docs：已經讀過數字（或讀過沒讀出數字）的檔案網址，不再讀。
 
     backlog：（統編, 報告）之前爬到、還沒讀過數字的報告，已排好先後（LK-218：沒有任何財務數字的組織先）；
     有 extractor 時一開始先讀，名額用完或連續下載失敗太多就停，剩下的名額才給這次爬到的新報告。
-    on_read：讀過卻沒讀出數字時呼叫 (統編, 網址, "empty")，伺服器記下來之後不再讀（LK-218）。
+    on_read：讀過卻沒讀出數字時呼叫 (統編, 網址, "empty")，不是整個組織整年的財報時呼叫 (統編, 網址, "partial", 原因)
+    （LK-323）；伺服器記下來之後不再讀（LK-218）。
     read_stats：new_read_stats() 的統計，寫進執行紀錄。
     empty_docs：讀過卻沒讀出數字的檔案網址（也在 seen_docs 裡）：挑每年要讀哪一份時先拿掉，同一年有別份就讀別份。
     skipped_docs：沒有 extractor（沒設讀取報告的金鑰）時，把「本來要讀數字、這次跳過」的報告份數加在 [0]（LK-53），
@@ -1218,9 +1243,20 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     site_status：每家爬完呼叫一次 (統編, 讀不到的原因)，原因是 BLOCKED／UNREACHABLE，讀得到是空字串（LK-146）。
     judge：官網和別的組織共用時（LK-283），(統編, 報告) → (DOC_OWN|DOC_OTHER|DOC_UNCLEAR, 說明)：
     DOC_OWN 照舊；DOC_OTHER（兄弟組織的）不收；DOC_UNCLEAR（看不出是誰的）報告照收、資料帶 shared_site＝說明
-    （伺服器留給管理員審核；說明空白就不帶），不讀數字也不讀清冊。"""
+    （伺服器留給管理員審核；說明空白就不帶），不讀數字也不讀清冊。
+    org_name：統編 → 組織名稱（可附別名），讀報告時告訴模型這是哪個組織（LK-323）。
+    read_years：{統編: {檔案網址: 讀出過的年度}}，見 pick_for_extraction；網址要先經過 canonical_url。
+    settled：（統編, 年度）已有政府決算或管理員鎖定的數字：讀了也不會採用，不讀（LK-323）。"""
     seen_docs = {canonical_url(u) for u in seen_docs}  # 舊紀錄的雲端網址寫法不同（LK-206）
     empty_docs = {canonical_url(u) for u in empty_docs}
+    read_years = {ubn: dict(files) for ubn, files in (read_years or {}).items()}
+
+    def read_doc(ubn: str, d: DocLink) -> Item | None:
+        item = _read_doc(client, ubn, d, extractor, since_roc, on_read, read_stats, org_name(ubn) if org_name is not None else "")
+        if item is not None:  # 這次讀出來的也算讀過：剛讀完積壓的報告，接著爬到同一家時不再讀同一年的別份（LK-323）
+            read_years.setdefault(ubn, {})[canonical_url(d.read_url)] = {item.data["year"]}
+        return item
+
     if extractor is not None:
         downloads_failed = 0
         for ubn, d in backlog:
@@ -1230,7 +1266,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
                 continue
             seen_docs.add(d.read_url)  # 同一份檔不在這次爬到時又讀一次
             before = (read_stats or {}).get("download_failed", 0)
-            item = _read_doc(client, ubn, d, extractor, since_roc, on_read, read_stats)
+            item = read_doc(ubn, d)
             if read_stats is not None and read_stats["download_failed"] > before:
                 downloads_failed += 1
             if item is not None:
@@ -1270,18 +1306,19 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             for item in download_list(client, d):
                 item.ubn = ubn
                 yield item
-        readable = [d for d in docs if d.read_url not in empty_docs and id(d) not in unclear]
+        # 讀過沒讀出數字的檔先拿掉再挑，同一年還有別份就讀別份；挑到已經讀出數字的就跳過（同一年不重複花錢）
+        readable = [d for d in docs if d.read_url not in empty_docs and id(d) not in unclear and (ubn, d.year) not in settled]
+        picked = pick_for_extraction(readable, read_years.get(ubn))
         if extractor is None:
             if skipped_docs is not None:
-                skipped_docs[0] += sum(1 for d in pick_for_extraction(readable) if d.read_url not in seen_docs)
+                skipped_docs[0] += sum(1 for d in picked if d.read_url not in seen_docs)
             continue
-        # 讀過沒讀出數字的檔先拿掉再挑，同一年還有別份就讀別份；挑到已經讀出數字的就跳過（同一年不重複花錢）
-        for d in pick_for_extraction(readable):
+        for d in picked:
             if d.read_url in seen_docs:
                 continue
             if financials.exhausted(extractor):
                 break  # 名額用完：不再下載（沒讀的下次從積壓的報告讀）
             seen_docs.add(d.read_url)
-            item = _read_doc(client, ubn, d, extractor, since_roc, on_read, read_stats)
+            item = read_doc(ubn, d)
             if item is not None:
                 yield item
