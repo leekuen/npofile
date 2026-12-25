@@ -30,4 +30,4 @@ class Command(BaseCommand):
         pending = sum(r.pending for r in result["runs"])
         self.stdout.write(
             f"對象 {result['total']} 份，這次處理 {result['done']} 份：新規則讀到 {result['ocr']}、Claude 讀到 {result['ai']}、"
-            f"只留連結 {result['link']}；上架 {applied} 筆，留審核 {pending} 筆")
+            f"只留連結 {result['link']}、範圍或期間不合 {result['partial']}；上架 {applied} 筆，留審核 {pending} 筆")

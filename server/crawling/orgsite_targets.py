@@ -3,23 +3,28 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections import defaultdict
+from collections.abc import Collection, Iterator
 
 from django.conf import settings
-from django.db.models import F, OuterRef, Subquery
+from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 from npofile_crawler import orgsite
+from npofile_crawler.financials import AMOUNT_FIELDS
 
 from npofile import ai
 
 from orgs import period
-from orgs.models import FinancialYear, Organization, OrgDocument
+from orgs.models import FinancialYear, OrgAlias, Organization, OrgDocument
 
 from . import site_watch
+from .checks import NOTHING_READ
 from .models import CrawlerSource, CrawlRecord, OrgSiteCheck, ReportReadAttempt
 from .shared_sites import OWN, SharedSites, make_judge
 
 log = logging.getLogger(__name__)
+
+MAX_ALIASES = 5  # 讀報告時最多附幾個別名
 
 
 def targets(only: list[str] | None = None) -> Iterator[tuple[str, str]]:
@@ -74,31 +79,73 @@ def claude_code_extractor():
 
 
 def seen_docs(source: CrawlerSource) -> set[str]:
-    """已經讀過的檔案網址，不再花錢重讀：讀出數字的（不論核准或退回），加上讀過沒讀出數字的（LK-218）。"""
-    payloads = CrawlRecord.objects.filter(source=source, kind=CrawlRecord.Kind.FINANCIAL).values_list("payload", flat=True)
+    """已經讀過的檔案網址，不再花錢重讀：讀出數字的，加上讀過沒讀出數字的（LK-218）。
+    只有退回紀錄的不算（LK-323）：退回只代表這個組織不採用（read_years 會擋），共用官網時正主還是要讀得到同一份檔。"""
+    payloads = (CrawlRecord.objects.filter(source=source, kind=CrawlRecord.Kind.FINANCIAL)
+                .exclude(status=CrawlRecord.Status.REJECTED).values_list("payload", flat=True))
     return {p.get("document_url") for p in payloads if p.get("document_url")} | empty_docs()
 
 
 def empty_docs() -> set[str]:
-    """讀過、沒讀出數字的檔案網址（LK-218）。"""
-    return set(ReportReadAttempt.objects.values_list("url", flat=True))
+    """讀過、沒讀出數字的檔案網址（LK-218），不管哪個組織都不再讀。"""
+    return set(ReportReadAttempt.objects.filter(result=ReportReadAttempt.Result.EMPTY).values_list("url", flat=True))
 
 
-def record_read(ubn: str, url: str, result: str) -> None:
-    """讀過沒讀出數字的報告記下來（LK-218），之後不再讀。"""
-    ReportReadAttempt.objects.update_or_create(url=url[:1000], defaults={"ubn": ubn, "result": result})
+def record_read(ubn: str, url: str, result: str, note: str = "") -> None:
+    """讀過不採用的報告記下來，之後不再讀：沒讀出數字（LK-218），或不是這個組織整年的財報（LK-323，note 寫原因）。"""
+    ReportReadAttempt.objects.update_or_create(url=url[:1000], ubn=ubn, defaults={"result": result, "note": note[:300]})
+
+
+def read_years(source: CrawlerSource) -> dict[str, dict[str, set[int]]]:
+    """{統編: {檔案網址: 讀出過哪幾年的數字}}（LK-323），給 orgsite.pick_for_extraction 決定每年要讀哪一份。
+    空集合＝對這個組織不採用：被管理員退回的、範圍或期間不合的。別的來源讀不出數字而自動略過的不算退回，官網這邊照樣可以讀。"""
+    out: dict[str, dict[str, set[int]]] = defaultdict(dict)
+    skipped = f"自動略過：{NOTHING_READ}"
+    rows = (CrawlRecord.objects.filter(kind=CrawlRecord.Kind.FINANCIAL)
+            .exclude(~Q(source=source) & Q(status=CrawlRecord.Status.REJECTED, review_note=skipped))
+            .values_list("ubn", "payload", "status"))
+    for ubn, payload, status in rows.iterator(chunk_size=2000):
+        url = orgsite.canonical_url(payload.get("document_url") or "")
+        if url:
+            years = out[ubn].setdefault(url, set())
+            if status != CrawlRecord.Status.REJECTED:
+                years.add(payload.get("year"))
+    for ubn, url in ReportReadAttempt.objects.filter(result=ReportReadAttempt.Result.PARTIAL).values_list("ubn", "url"):
+        out[ubn].setdefault(orgsite.canonical_url(url), set())
+    return dict(out)
+
+
+def settled_years() -> set[tuple[str, int]]:
+    """（統編, 年度）已有政府公開決算的數字、或管理員鎖定的（LK-323）：官網的報告讀了也不會採用（ingest._apply_financial），不花額度讀。"""
+    has_numbers = Q()
+    for field in AMOUNT_FIELDS:
+        has_numbers |= Q(**{f"{field}__isnull": False})
+    rows = FinancialYear.objects.filter(Q(locked=True) | (Q(method=FinancialYear.Method.OFFICIAL) & has_numbers))
+    return set(rows.values_list("organization__ubn", "year"))
+
+
+def org_name(ubn: str) -> str:
+    """讀報告時告訴模型這是哪個組織（LK-323）：名稱，有簡稱、舊名的附在後面。
+    AI 從搜尋紀錄判讀出來的別名不帶：可能是計畫或品牌名稱，反而讓模型把單一專案當成整個組織。"""
+    org = Organization.objects.filter(ubn=ubn).first()
+    if org is None:
+        return ""
+    names = org.aliases.exclude(source=OrgAlias.Source.SEARCH_AI).values_list("name", flat=True)[:MAX_ALIASES]
+    return org.name + (f"（又稱：{'、'.join(names)}）" if names else "")
 
 
 def _doc_link(doc: OrgDocument) -> orgsite.DocLink:
     return orgsite.DocLink(doc.year, doc.kind, doc.title, doc.url, doc.found_on, file_url=doc.file_url)
 
 
-def backlog(seen: set[str], empty: set[str], only: list[str] | None = None,
-            shared: SharedSites | None = None) -> list[tuple[str, orgsite.DocLink]]:
+def backlog(seen: set[str], empty: set[str], only: list[str] | None = None, shared: SharedSites | None = None,
+            read: dict[str, dict[str, set[int]]] | None = None,
+            settled: Collection[tuple[str, int]] = ()) -> list[tuple[str, orgsite.DocLink]]:
     """之前爬到、還沒讀過數字的報告（LK-218），一個組織一年挑一份（挑法同 orgsite.pick_for_extraction），排好先後：
     還沒有任何財務數字的組織先，同一家新年度先。讀過沒讀出數字的檔先拿掉再挑（同一年有別份就讀別份）；
     挑到已經讀出數字的那一年就跳過。只看近 5 年、組織官網與組織提供的報告。
-    shared：共用官網的對照（LK-283），只讀看得出是這家自己的報告（兄弟組織的、看不出是誰的都不讀）。"""
+    shared：共用官網的對照（LK-283），只讀看得出是這家自己的報告（兄弟組織的、看不出是誰的都不讀）。
+    read：read_years()，同一年讀過的優先、對這個組織不採用的先拿掉；settled：settled_years()，這些年度不讀（LK-323）。"""
     docs = (OrgDocument.objects.filter(year__gte=period.since_roc_year(),
                                        kind__in=[OrgDocument.Kind.FINANCIAL, OrgDocument.Kind.ANNUAL])
             .select_related("organization").order_by("organization_id", "-year", "id"))
@@ -110,6 +157,8 @@ def backlog(seen: set[str], empty: set[str], only: list[str] | None = None,
         link = _doc_link(doc)
         if not link.is_file or orgsite.canonical_url(link.read_url) in empty:
             continue
+        if (doc.organization.ubn, link.year) in settled:
+            continue
         if shared is not None and shared.judge_doc(doc.organization.ubn, link) != OWN:
             continue
         by_org.setdefault(doc.organization_id, []).append(link)
@@ -117,7 +166,7 @@ def backlog(seen: set[str], empty: set[str], only: list[str] | None = None,
     has_numbers = set(FinancialYear.objects.filter(organization_id__in=by_org).values_list("organization_id", flat=True))
     picked = []
     for org_id, links in by_org.items():
-        for link in orgsite.pick_for_extraction(links):
+        for link in orgsite.pick_for_extraction(links, (read or {}).get(ubn_of[org_id])):
             if orgsite.canonical_url(link.read_url) not in seen:
                 picked.append((org_id in has_numbers, -link.year, ubn_of[org_id], link))
     picked.sort(key=lambda row: row[:3])
@@ -131,20 +180,23 @@ def record_site_status(ubn: str, unreadable: str) -> None:
 
 
 def read_options() -> dict:
-    """別的來源要讀財報數字時（LK-236 社會局平台）：同一套 extractor 與每次上限、讀過沒讀出數字的不再讀。"""
+    """別的來源要讀財報數字時（LK-236 社會局平台）：同一套 extractor 與每次上限。
+    讀過不採用的都不再讀：平台上一份檔只屬於一家，範圍或期間不合的也不用分組織看。"""
     return {"extractor": extractor(), "on_read": record_read, "read_stats": orgsite.new_read_stats(),
-            "empty_docs": empty_docs(), "skipped_docs": [0]}
+            "empty_docs": set(ReportReadAttempt.objects.values_list("url", flat=True)), "skipped_docs": [0]}
 
 
 def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
     ex = extractor()
     seen, empty = seen_docs(source), empty_docs()
     shared = SharedSites.from_db()  # 兩家以上登記同一個官網（LK-283）
+    read, settled = read_years(source), settled_years()
     return {"targets": targets(only), "extractor": ex, "seen_docs": seen, "skipped_docs": [0],
             "site_status": record_site_status, "judge": make_judge(shared),
             # 積壓的報告只在讀得了數字時才排（排序要查整張報告表）
-            "backlog": backlog(seen, empty, only, shared) if ex is not None else [],
-            "on_read": record_read, "read_stats": orgsite.new_read_stats(), "empty_docs": empty}
+            "backlog": backlog(seen, empty, only, shared, read, settled) if ex is not None else [],
+            "on_read": record_read, "read_stats": orgsite.new_read_stats(), "empty_docs": empty,
+            "org_name": org_name, "read_years": read, "settled": settled}
 
 
 def skipped_note(values: dict) -> str:
@@ -156,6 +208,8 @@ def skipped_note(values: dict) -> str:
     if not stats.get("read") and not stats.get("download_failed"):
         return ""
     parts = [f"讀報告數字 {stats.get('read', 0)} 份：讀出 {stats.get('found', 0)}、沒讀出數字 {stats.get('empty', 0)}"]
+    if stats.get("partial"):
+        parts.append(f"範圍或期間不合 {stats['partial']}")
     if stats.get("error"):
         parts.append(f"讀取失敗 {stats['error']}")
     if stats.get("download_failed"):

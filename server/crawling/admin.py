@@ -8,7 +8,7 @@ from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
-from npofile_crawler.financials import AMOUNT_FIELDS
+from npofile_crawler.financials import AMOUNT_FIELDS, SCOPE_LABELS
 
 from orgs.models import ControlYuanCase, FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
 
@@ -164,7 +164,10 @@ def _ext_link(url, text):
 def _financial_table(rec):
     """年度財務：一個欄位一列，金額加千分位，旁邊放原始報告連結，方便對照 PDF 核准。"""
     p = rec.payload
-    rows = [("年度", f"民國 {p.get('year')} 年"), ("報告", p.get("document_title") or "—")]
+    period = f"{p['period_start']}～{p['period_end']}" if p.get("period_start") and p.get("period_end") else "—"
+    rows = [("年度", f"民國 {p.get('year')} 年"), ("報告", p.get("document_title") or "—"),
+            # LK-323：先看是不是整個組織、整年的，再看數字
+            ("報表抬頭", p.get("entity") or "—"), ("涵蓋範圍", SCOPE_LABELS.get(p.get("scope"), "—")), ("涵蓋期間", period)]
     rows += [(FIELD_LABELS[f], "—（報告沒列）" if p.get(f) is None else f"{p[f]:,} 元") for f in AMOUNT_FIELDS]
     audited = {True: "有", False: "沒有", None: "看不出來"}[p.get("audited")]
     rows += [("經會計師查核", audited), ("AI 備註", p.get("notes") or "—")]
@@ -587,11 +590,12 @@ class OrgSiteCheckAdmin(admin.ModelAdmin):
 
 @admin.register(ReportReadAttempt)
 class ReportReadAttemptAdmin(admin.ModelAdmin):
-    """讀過沒讀出數字的報告（LK-218）：刪掉一筆，下次爬取會再讀那份檔。"""
+    """未採用報告（LK-218、LK-323）：刪掉一筆，下次爬取會再讀那份檔。"""
 
-    list_display = ("ubn", "url", "result", "tried_at")
+    list_display = ("ubn", "url", "result", "note", "tried_at")
+    list_filter = ("result",)
     search_fields = ("ubn", "url")
-    readonly_fields = ("ubn", "url", "result", "tried_at")
+    readonly_fields = ("ubn", "url", "result", "note", "tried_at")
 
     def has_add_permission(self, request):
         return False

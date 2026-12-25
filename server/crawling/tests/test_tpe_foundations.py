@@ -6,6 +6,7 @@ from unittest import mock
 
 import pypdfium2 as pdfium
 from django.test import TestCase
+from npofile_crawler import financials
 from npofile_crawler import tpe_foundations as tpe
 
 from crawling.ingest import run_source
@@ -65,7 +66,7 @@ class FakeExtractor:
     def __init__(self, year):
         self.year, self.calls = year, 0
 
-    def __call__(self, pdf, year, title):
+    def __call__(self, pdf, year, title, org):
         self.calls += 1
         assert len(pdfium.PdfDocument(pdf)) == 2 * len(pdfium.PdfDocument(STATEMENT_PDF))
         return {"year": self.year, "audited": None, "total_revenue": 1000, "total_expenses": 800, "notes": "p1",
@@ -138,6 +139,22 @@ class TaipeiFoundationTests(TestCase):
         self.crawl()
         self.assertFalse(FinancialYear.objects.exists())
         self.assertTrue(ReportReadAttempt.objects.filter(ubn=UBN, url__contains="RT05").exists())
+
+    def test_not_whole_foundation_recorded_and_not_downloaded_again(self):
+        """LK-323：期中或附設機構的報表：不收數字、記下原因，下次不再下載。"""
+        def ex(pdf, year, title, org):
+            ex.last_outcome, ex.last_note = financials.PARTIAL, f"不滿一年：{org}"
+            return None
+        ex.last_outcome = ex.last_note = ""
+        self.extractor = ex
+        run = self.crawl()
+        self.assertIn("範圍或期間不合 1", run.note)
+        self.assertFalse(FinancialYear.objects.exists())
+        got = ReportReadAttempt.objects.get()
+        self.assertEqual((got.ubn, got.result, got.note), (UBN, "partial", f"不滿一年：{NAME}"))
+        self.platform.downloads.clear()
+        self.crawl()
+        self.assertEqual(self.platform.downloads, [])
 
     def test_no_extractor_notes_skipped(self):
         with mock.patch("crawling.orgsite_targets.extractor", return_value=None):
