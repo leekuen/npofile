@@ -158,7 +158,7 @@ MAX_PROBE = 10  # 每個網站最多連幾個下載網址確認
 FOLLOW_KINDS = ("financial", "annual")
 MAX_FOLLOW = 5  # 每個網站最多打開幾個網頁形式的報告
 MAX_FOLLOW_FILES = 5  # 每頁最多看幾個檔
-MAX_BACKLOG_DOWNLOAD_FAILS = 20  # 讀積壓的報告時，下載失敗累計幾份就停（官網掛了一堆時不要耗掉整晚）
+MAX_BACKLOG_DOWNLOAD_FAILS = 20  # 讀積壓的報告時，下載失敗的份數加上讀不到規則檔的主機數（LK-338）到幾個就停（官網掛了一堆時不要耗掉整晚）
 # 官網讀不到的原因（LK-146）：起點頁（存的網址與同網域首頁）全都讀不到時才記，前台只顯示提示句。
 # 不繞過任何機器人驗證：遇到就停、記下來，請組織到工具包貼報告網址。
 BLOCKED = "blocked"  # 機器人驗證頁（Cloudflare「Just a moment...」）、403／429 拒絕、robots.txt 不讓讀
@@ -968,6 +968,11 @@ class _RobotsByHost:
         """這次讀不到這個網址的規則檔（LK-338）：回原始例外；讀到了、沒有規則檔、貼上的網址回 None。"""
         return None if url in self.pasted else self._of(canonical_url(url)).error
 
+    @property
+    def unread_hosts(self) -> int:
+        """這次有幾個主機讀不到規則檔；每個主機只試一次，所以照主機算，不照份數。"""
+        return sum(h.error is not None for h in self.hosts.values())
+
     def mark(self, d: DocLink) -> DocLink:
         """標上這份檔能不能打開：規則檔不准的 off_limits，這次讀不到規則檔的 later。"""
         if self.error(d.read_url) is not None:
@@ -1030,7 +1035,7 @@ def _walk(client: PoliteClient, robots: _RobotsByHost, start: str, since_roc: in
         if not robots.allowed(url):
             if depth == 0:  # 規則檔連不上、伺服器出錯，就是官網連不上，不是擋自動讀取（LK-338）
                 error = robots.error(url)
-                start_reason = BLOCKED if error is None else failure_reason(error)
+                start_reason = BLOCKED if error is None else failure_reason(error) or UNREACHABLE
             continue
         seen.add(url)
         try:
@@ -1334,7 +1339,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     if extractor is not None:
         downloads_failed = 0
         for (ubn, _), rows in groupby(backlog, key=lambda row: (row[0], row[1].year)):
-            if financials.exhausted(extractor) or downloads_failed >= MAX_BACKLOG_DOWNLOAD_FAILS:
+            if financials.exhausted(extractor) or downloads_failed + robots.unread_hosts >= MAX_BACKLOG_DOWNLOAD_FAILS:
                 break
             docs = [robots.mark(d) for _, d in rows]
             picked = pick_for_extraction(docs, read_years.get(ubn))

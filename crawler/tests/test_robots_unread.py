@@ -104,6 +104,15 @@ class FetchTests(unittest.TestCase):
         self.assertEqual((self.reader.read, self.stats["later"]), (["113年度財務報告"], 40))
         self.assertEqual(self.client.requested.count(other + "robots.txt"), 1)
 
+    def test_many_hosts_down_stops_the_backlog(self):
+        """很多主機都連不上（例如自己的網路壞了）：不逐一等到逾時，試到上限就停，接著爬官網。"""
+        n = orgsite.MAX_BACKLOG_DOWNLOAD_FAILS
+        hosts = [f"https://h{i}.example.org/" for i in range(n + 5)]
+        docs = [(str(i), orgsite.DocLink(114, "financial", "114年度財務報告", h + "f.pdf", h)) for i, h in enumerate(hosts)]
+        self.crawl({h + "robots.txt": UNREAD["逾時"] for h in hosts} | {SITE: page()}, backlog=docs, targets=[("99", SITE)])
+        self.assertEqual((sum(u.startswith("https://h") for u in self.client.requested), self.stats["later"]), (n, n))
+        self.assertIn(SITE, self.client.requested)
+
     def test_already_read_is_not_counted(self):
         self.crawl({}, robots=UNREAD["500"], backlog=[("1", doc(114, "files/f114.pdf"))], seen_docs={F114})
         self.assertEqual(self.stats["later"], 0)
@@ -140,7 +149,7 @@ class StartPageTests(unittest.TestCase):
     """組織頁的提示：規則檔連不上是「連不上」，不是「擋自動讀取」。"""
 
     def test_reason(self):
-        for robots, reason in ((UNREAD["500"], orgsite.UNREACHABLE), (UNREAD["連不上"], orgsite.UNREACHABLE),
+        for robots, reason in (*((exc, orgsite.UNREACHABLE) for exc in UNREAD.values()),
                                ("User-agent: *\nDisallow: /", orgsite.BLOCKED), (NO_RULES["404"], "")):
             status = {}
             orgsite.discover(ErrorClient({ROBOTS: robots, SITE: page()}), SITE, status=status)
