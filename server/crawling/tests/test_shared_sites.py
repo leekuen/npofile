@@ -167,13 +167,14 @@ class SharedSiteIngestTests(TestCase):
         for ubn, name in wbc:
             Organization.objects.create(ubn=ubn, name=name, website="https://www.wbc.org.tw/")
         taichung = Organization.objects.get(ubn="21841802")
-        OrgDocument.objects.create(organization=taichung, year=114, kind="financial",
-                                   title="台灣沐風-114年度-財務報表", url=WBC + "tw114.pdf")
-        OrgDocument.objects.create(organization=taichung, year=113, kind="financial",
-                                   title="台中沐風-113年度-財務報表", url=WBC + "tc113.pdf")
+        y = period.since_roc_year() + 3  # 三個年度都在近 5 年內，跨年也不會被濾掉（LK-326；網址裡的數字只是檔名）
+        OrgDocument.objects.create(organization=taichung, year=y, kind="financial",
+                                   title=f"台灣沐風-{y}年度-財務報表", url=WBC + "tw114.pdf")
+        OrgDocument.objects.create(organization=taichung, year=y - 1, kind="financial",
+                                   title=f"台中沐風-{y - 1}年度-財務報表", url=WBC + "tc113.pdf")
         got = orgsite_targets.backlog(set(), set(), shared=SharedSites.from_db())
         self.assertEqual([(u, d.url) for u, d in got], [("21841802", WBC + "tc113.pdf")])
-        OrgDocument.objects.create(organization=taichung, year=112, kind="financial", title="112年度財務報表",
+        OrgDocument.objects.create(organization=taichung, year=y - 2, kind="financial", title=f"{y - 2}年度財務報表",
                                    url=WBC + "112.pdf")
         got = orgsite_targets.backlog(set(), set(), shared=SharedSites.from_db())
         self.assertNotIn(WBC + "112.pdf", [d.url for _, d in got])  # 看不出是誰的也不讀
