@@ -437,12 +437,12 @@ PATHS = {
     ),
     "/api/v1/orgs/{ubn}/donors": _op(
         "getOrganizationDonors", "捐給組織的企業與團體",
-        "近 5 年具名捐款的企業與團體，依金額由多到少，每頁 20 筆。個人捐款人的姓名本站不公開，API 裡也沒有。",
+        "近 5 年具名捐款的企業與團體，依金額由多到少，每頁 20 筆。個人捐款人的姓名本站不公開，API 裡也沒有；名稱被清冊遮住的也不列。",
         "OrgDonorsResponse", [UBN, PAGE], not_found=True, donor=True,
     ),
     "/api/v1/donors": _op(
         "searchDonors", "搜尋捐款企業與團體",
-        "範圍同本站「捐款企業」排行：近 5 年有捐款的企業與團體（不含政策性捐助），依合計由多到少，每頁 20 筆。",
+        "範圍同本站「捐款企業」排行：近 5 年有捐款的企業與團體（不含政策性捐助、名稱被清冊遮住的），依合計由多到少，每頁 20 筆。",
         "DonorListResponse",
         [
             _param("q", "名稱或統一編號", {"type": "string", "maxLength": 100}, example="台積電"),

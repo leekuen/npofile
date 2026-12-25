@@ -145,7 +145,8 @@ class PersonNameRuleTests(TestCase):
         self.assertGreater(len(people), len(CARRIES_PERSON) + 25)  # 空白不同的寫法是同一位（name_key），不會每個都進來
         shown = Donor.objects.exclude(donor_rules.hidden_name_q("name")).values_list("name", flat=True)
         self.assertEqual(set(shown), stored - people - {account})
-        self.assertEqual({d.name for d in Donor.objects.all() if d.is_public}, set(shown))
+        # 「顏○宮」這種分不出是人還是宮廟的，不當個人，但名稱被遮所以也不公開（LK-332）
+        self.assertEqual({d.name for d in Donor.objects.all() if d.is_public}, set(shown.filter(name_masked=False)))
 
 
 class AccountNumberRuleTests(TestCase):

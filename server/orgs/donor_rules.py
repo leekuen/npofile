@@ -5,6 +5,8 @@
   資料庫照存、後台查得到。名稱裡夾著個人的企業或團體（「某公司+王某某先生」「某公司-王某某」）也當個人，見 PERSON_IN_NAME；
   整串就是姓名、只因為帶了「宮、堂、局」這些字而被分成團體的，見 WHOLE_PERSON。
 - 名稱裡帶銀行帳號的（「不具名捐贈(某某銀行000/帳號)」，LK-286）：不公開捐款人頁、不進排行，逐筆明細寫「匿名」。
+- 名稱被清冊遮住的企業與團體（「甲OO乙公司」，LK-332）：認不出是誰，不公開捐款人頁、不進排行；逐筆明細那一列寫「名稱被遮住」，
+  組織頁另外給筆數與合計（masked_donations）。看資料庫欄位 Donor.name_masked；同時夾著個人的算個人。
 - 被隱藏的捐款人：哪裡都不出現，金額併入匿名摘要。
 - 收據編號：不出現在任何公開輸出。
 - 企業與基金會夥伴（LK-115）：只有企業、團體，沒下架、捐款人沒被隱藏、年度在近 5 年（年度不明的算在內）才公開；
@@ -20,7 +22,7 @@ import unicodedata
 from django.db.models import Count, F, IntegerField, Max, Min, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce, ExtractYear
 from npofile_crawler import relief
-from npofile_crawler.donors import COMMON_SURNAMES
+from npofile_crawler.donors import COMMON_SURNAMES, is_masked
 
 from . import period, policy_funding, scoring
 from .models import DisasterDonation, Donation, Donor, DonorListSummary, Organization, OrgPartner, Penalty
@@ -182,8 +184,21 @@ def hidden_name_q(field: str) -> Q:
 
 
 def public_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
-    """可以寫出捐款人名稱的逐筆：企業與團體，且名稱裡沒有夾著個人（LK-281）、沒有銀行帳號（LK-286）。"""
-    return qs.filter(donor__kind__in=Donor.PUBLIC_KINDS).exclude(hidden_name_q("donor__name"))
+    """可以寫出捐款人名稱的逐筆：企業與團體，且名稱沒被遮住（LK-332）、沒有夾著個人（LK-281）、沒有銀行帳號（LK-286）。"""
+    return qs.filter(donor__kind__in=Donor.PUBLIC_KINDS, donor__name_masked=False).exclude(hidden_name_q("donor__name"))
+
+
+def refresh_name_masked(donor_model) -> int:
+    """重新核對每位捐款人的 name_masked，只改不一致的，回傳改了幾位。
+    資料庫更新檔與每天的 recompute_scores 共用，所以只用傳進來的 model，不依賴 Donor.save()。"""
+    wrong: dict[bool, list[int]] = {True: [], False: []}
+    for pk, name, stored in donor_model.objects.values_list("pk", "name", "name_masked").iterator(chunk_size=5000):
+        if (masked := is_masked(name)) != stored:
+            wrong[masked].append(pk)
+    for masked, pks in wrong.items():
+        for i in range(0, len(pks), 900):
+            donor_model.objects.filter(pk__in=pks[i : i + 900]).update(name_masked=masked)
+    return sum(map(len, wrong.values()))
 
 
 def _person_donation_q() -> Q:
@@ -301,6 +316,16 @@ def individual_donations(org: Organization, summary: dict | None) -> dict | None
     return {"count": count, "amount": amount} if count else None
 
 
+def masked_donations(org: Organization) -> dict | None:
+    """「另有名稱被遮住的企業與團體捐款 N 筆，合計 X 元」（LK-332）：近 5 年、具名，排行裡列不出名稱的那些。
+    夾著個人的已算在 individual_donations、帶銀行帳號的寫「匿名」，都不重複算進來。"""
+    agg = (
+        ranked_donations(org.donations.filter(donor__kind__in=Donor.PUBLIC_KINDS, donor__name_masked=True))
+        .exclude(hidden_name_q("donor__name")).aggregate(count=Count("id"), amount=Sum("amount"))
+    )
+    return agg if agg["count"] else None
+
+
 def dated_q(prefix: str = "") -> Q:
     """畫進年度趨勢、算「持續幾年」「最近一次」的捐款（LK-38）：有日期、落在近 5 年的西元年、不晚於今天。
     日期在今天之後的多半是清冊打錯（本機看過 2028、2055 年），照算總額與排名，但不畫進年度、不當成最近一次。"""
@@ -346,7 +371,8 @@ def public_donors(include_policy: bool = False, with_pages: bool = False) -> Que
     policy = in_window & policy_funding.q("donations__")
     dated = counted & dated_q("donations__")
     yeared = counted & year_q("donations__")
-    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False).exclude(hidden_name_q("name")).annotate(
+    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False, name_masked=False)
+    qs = qs.exclude(hidden_name_q("name")).annotate(
         total=Coalesce(Sum("donations__amount", filter=counted), 0),
         donation_count=Count("donations", filter=counted, distinct=True),
         org_count=Count("donations__organization", filter=counted, distinct=True),
