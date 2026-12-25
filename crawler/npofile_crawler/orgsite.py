@@ -1161,7 +1161,7 @@ ReadYears = Mapping[str, Set[int]]
 
 
 def pick_for_extraction(docs: Iterable[DocLink], read_years: ReadYears | None = None) -> list[DocLink]:
-    """每年挑一份來讀數字：財務報告優先，其次年報；工作／成果報告不挑（種類是年報或財報才挑）。規則檔不准打開的不挑（LK-329）。
+    """每年挑一份來讀數字：財務報告優先，其次年報，都沒有才挑工作／成果報告。規則檔不准打開的不挑（LK-329）。
     同種類有好幾份時，只有資產負債表這類（讀不到收支）的排最後，其餘照找到的順序（LK-214）。
 
     read_years：{檔案網址: 讀出過的年度}（LK-323），網址要先經過 canonical_url。其他條件一樣時，已經讀出這一年數字的優先——
@@ -1176,7 +1176,7 @@ def pick_for_extraction(docs: Iterable[DocLink], read_years: ReadYears | None = 
         return KIND_PRIORITY[d.doc_kind], _partial_statement(d.title), years_read(d) is None
 
     for d in docs:
-        if d.doc_kind not in KIND_PRIORITY:  # 工作／成果報告通常沒有完整報表；捐贈名單清冊另外讀
+        if d.doc_kind not in KIND_PRIORITY:  # 捐贈名單清冊另外讀
             continue
         if not d.is_file or d.off_limits:  # 網頁形式的年報（LK-89）不下載、不讀數字
             continue
@@ -1280,11 +1280,11 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     robots = _RobotsByHost(client)  # 整晚共用
 
     def ask_person(ubn: str, docs: Iterable[DocLink], picked: Iterable[DocLink]) -> None:
-        """規則檔不准打開的財報、年報：那一年沒有別份可以讀、也沒讀出過數字的，請管理員自己看（LK-329）。"""
+        """規則檔不准打開的報告：那一年沒有別份可以讀、也沒讀出過數字的，請管理員自己看（LK-329）。"""
         if on_read is None:
             return
         known = read_years.get(ubn, {})  # 以前讀過的檔（那時誤判成准的也算）
-        shut = [d for d in docs if d.off_limits and d.doc_kind in FOLLOW_KINDS]
+        shut = [d for d in docs if d.off_limits and d.doc_kind in KIND_PRIORITY]
         done = {d.year for d in picked}.union(*(known.get(canonical_url(d.read_url), ()) for d in shut))
         for d in shut:
             if d.year not in done and canonical_url(d.read_url) not in known:

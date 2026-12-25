@@ -77,7 +77,7 @@ class ListTests(Base):
         self.add("not-over", THIS_YEAR)
         self.add("work", LAST - 1, kind="work")
         self.add("readable", LAST - 2, noted=False)  # 准的，程式自己會讀
-        self.assertEqual(self.listed(), [("甲基金會", LAST, "fin"), ("甲基金會", since, "ann")])
+        self.assertEqual(self.listed(), [("甲基金會", LAST, "fin"), ("甲基金會", LAST - 1, "work"), ("甲基金會", since, "ann")])
 
     def test_listed_once_the_year_is_over(self):
         self.add("fin", THIS_YEAR)
@@ -97,11 +97,11 @@ class ListTests(Base):
         self.assertEqual([(r.title, r.financial_id) for r in rows], [("b", empty.pk), ("c", None)])
 
     def test_one_a_year_financial_report_first(self):
-        """財報先、年報後；只有資產負債表的在同種類裡最後；多半沒有報表的（監察、業務報告）別份都看過了才列。"""
-        names = {"audit": "年度決算監察報告書", "ann": "年報", "bs": "年度資產負債表", "ie": "年度收支決算表"}
+        """財報先、年報後；只有資產負債表的在同種類裡最後；多半沒有報表的（監察報告、工作報告）別份都看過了才列。"""
+        names = {"wor": "年度成果報告", "audit": "年度決算監察報告書", "ann": "年報", "bs": "年度資產負債表", "ie": "年度收支決算表"}
         for name, title in names.items():
-            self.add(name, title=title, kind="annual" if name == "ann" else "financial")
-        for name in ("ie", "bs", "ann", "audit"):
+            self.add(name, title=title, kind={"wor": "work", "ann": "annual"}.get(name, "financial"))
+        for name in ("ie", "bs", "ann", "audit", "wor"):
             self.assertEqual(self.listed(), [("甲基金會", LAST, names[name])])
             orgsite_targets.record_read(UBN, SITE + name, "empty")
         self.assertEqual(self.listed(), [])

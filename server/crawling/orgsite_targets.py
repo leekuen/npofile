@@ -30,9 +30,8 @@ log = logging.getLogger(__name__)
 MAX_ALIASES = 5  # 讀報告時最多附幾個別名
 # 規則檔（robots.txt）不准、所以沒打開的檔，寫給管理員看的說明（LK-329）
 ROBOTS_NOTE = "網站規則檔不准程式自動打開，請人工看"
-# 標題看得出多半沒有報表的：同一年有好幾份要人工看時，別份都看過了才列
-NO_FIGURES_RE = re.compile(r"業務報告|業務執行|監察報告|工作報告")
-REPORT_KINDS = (OrgDocument.Kind.FINANCIAL, OrgDocument.Kind.ANNUAL)  # 會去讀數字的種類
+NO_FIGURES_RE = re.compile(r"業務報告|業務執行|監察報告|工作報告")  # 標題看得出多半沒有報表的
+REPORT_KINDS = (OrgDocument.Kind.FINANCIAL, OrgDocument.Kind.ANNUAL)  # 多半有報表的種類
 HAS_NUMBERS = reduce(or_, (Q(**{f"{field}__isnull": False}) for field in AMOUNT_FIELDS))  # 年度財務至少有一個金額
 
 
@@ -213,10 +212,11 @@ def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
 
 
 def reports_to_read() -> QuerySet[ReportToRead]:
-    """〈要人工看的報告〉列哪幾筆（LK-329）：規則檔不准程式打開的財報、年報，近 5 年、年度已經結束、那一年還沒有任何數字的，
-    一個組織一年一份（挑法同 orgsite.pick_for_extraction，多半沒有報表的最後才列）。每次都現算：填了數字、標成看過的就不在了。
+    """〈要人工看的報告〉列哪幾筆（LK-329）：規則檔不准程式打開的報告（程式會去讀數字的那幾種），近 5 年、年度已經結束、
+    那一年還沒有任何數字的，一個組織一年一份。挑法同 orgsite.pick_for_extraction，工作報告和看標題多半沒有報表的，別份都看過了才列。
+    每次都現算：填了數字、標成看過的就不在了。
     每一列另外帶組織（org_id、org_name）、報告（year、kind、title）與那一年的年度財務（financial_id，還沒建是 None）。"""
-    docs = (OrgDocument.objects.filter(organization__ubn=OuterRef("ubn"), kind__in=REPORT_KINDS,
+    docs = (OrgDocument.objects.filter(organization__ubn=OuterRef("ubn"), kind__in=list(orgsite.KIND_PRIORITY),
                                        year__gte=period.since_roc_year(), year__lt=period.today().year - 1911)
             .filter(Q(url=OuterRef("url")) | Q(file_url=OuterRef("url"))).order_by("id"))
     financials = FinancialYear.objects.filter(organization_id=OuterRef("org_id"), year=OuterRef("year"))
@@ -232,7 +232,7 @@ def reports_to_read() -> QuerySet[ReportToRead]:
         by_org[row.ubn][orgsite.DocLink(row.year, row.kind, row.title, row.url, "", file_url=row.url)] = row.pk
     best = []
     for links in by_org.values():
-        picked = orgsite.pick_for_extraction(d for d in links if not NO_FIGURES_RE.search(d.title))
+        picked = orgsite.pick_for_extraction(d for d in links if d.doc_kind in REPORT_KINDS and not NO_FIGURES_RE.search(d.title))
         done = {d.year for d in picked}
         picked += orgsite.pick_for_extraction(d for d in links if d.year not in done)
         best += [links[d] for d in picked]

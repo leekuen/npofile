@@ -57,7 +57,7 @@ class OffLimitsTests(unittest.TestCase):
                          [("document", "114年度財務報告", 114, "financial", SITE + "files/f114.pdf"),
                           ("document", "114年度工作報告", 114, "work", SITE + "files/w114.pdf")])
         self.assertEqual((self.opened(), self.reader.read), ([], []))
-        self.assertEqual(self.asked, [("1", SITE + "files/f114.pdf", "robots")])  # 工作報告本來就不讀數字，不用請人看
+        self.assertEqual(self.asked, [("1", SITE + "files/f114.pdf", "robots"), ("1", SITE + "files/w114.pdf", "robots")])
         self.assertEqual(self.stats, orgsite.new_read_stats())  # 不算下載失敗
 
     def test_hidden_characters_and_normal_rules(self):
@@ -87,6 +87,17 @@ class OffLimitsTests(unittest.TestCase):
         self.assertEqual((self.reader.read, self.asked, self.opened()), (["114年度年報"], [], []))
         self.crawl(pages, backlog=[("1", doc(114, "files/f114.pdf")), ("1", doc(114, "open/a114.pdf", "annual"))])
         self.assertEqual((self.reader.read, self.asked, self.opened()), (["114年度年報"], [], []))
+
+    def test_work_report_counts_too(self):
+        """工作報告也會讀數字：只有它、又不准的，一樣請人看；同一年有准的財報就讀財報。"""
+        pages = {SITE: page(("files/w114.pdf", "114年度工作報告")), SITE + "files/w114.pdf": PDF}
+        self.crawl(pages, targets=[("1", SITE)])
+        self.assertEqual((self.reader.read, self.asked), ([], [("1", SITE + "files/w114.pdf", "robots")]))
+        self.crawl(pages, rules="User-agent: *\nDisallow:\n", targets=[("1", SITE)])
+        self.assertEqual((self.reader.read, self.asked), (["114年度工作報告"], []))
+        self.crawl({SITE: page(("files/w114.pdf", "114年度工作報告"), ("open/f114.pdf", "114年度財務報告")), SITE + "open/f114.pdf": PDF},
+                   targets=[("1", SITE)])
+        self.assertEqual((self.reader.read, self.asked), (["114年度財務報告"], []))
 
     def test_same_year_all_off_limits_asks_for_every_file(self):
         self.crawl({}, backlog=[("1", doc(114, "files/f.pdf")), ("1", doc(114, "files/a.pdf", "annual"))])
