@@ -12,6 +12,16 @@ export function formatCompact(v: number): string {
   return v.toLocaleString("zh-TW");
 }
 
+/** 排行用的金額（LK-320）：30.2 億元、5,250 萬元，不足一萬寫全額。一億以上固定留一位小數，上下兩列才好比；
+ * 四捨五入後滿一億的寫 1.0 億元，不寫 10,000 萬元 */
+export function formatRankMoney(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  const wan = Math.round(value / 1e4);
+  if (wan >= 1e4) return `${(value / 1e8).toLocaleString("zh-TW", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} 億元`;
+  if (value >= 1e4) return `${money.format(wan)} 萬元`;
+  return formatMoney(value);
+}
+
 export function formatNumber(value: number): string {
   return money.format(value);
 }

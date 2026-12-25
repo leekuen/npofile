@@ -1,8 +1,9 @@
 import Link from "next/link";
 
-import { formatMoney, formatNumber, formatRocMonth } from "@/lib/format";
+import { formatNumber, formatRankMoney, formatRocMonth } from "@/lib/format";
 import { ApiUnavailableError, listDonors, type DonorQuery } from "@/lib/server-api";
 
+import { DonorCoverageLink } from "./donor-coverage-note";
 import { Swap } from "./motion";
 import { HeroSearch } from "./page-hero";
 import { EmptyState, ErrorBox, Skeleton, LoadingHint } from "./ui";
@@ -40,7 +41,7 @@ function readQuery(sp: Search): DonorQuery {
 export async function DonorSearchForm({ searchParams }: { searchParams: Promise<Search> }) {
   const query = readQuery(await searchParams);
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-2xl space-y-3 md:space-y-4">
       <form key={`${query.q}|${query.kind}|${query.policy}`} action="/donors" method="get" role="search">
         {query.kind && <input type="hidden" name="kind" value={query.kind} />}
         {query.policy && <input type="hidden" name="policy" value={query.policy} />}
@@ -65,12 +66,11 @@ export async function DonorSearchForm({ searchParams }: { searchParams: Promise<
           );
         })}
       </ul>
-      {/* LK-144：銀行依政策捐給信用保證基金的錢預設不算，打開才算進排行 */}
-      <PolicyToggle query={query} />
     </div>
   );
 }
 
+/** LK-144：銀行依政策捐給信用保證基金的錢預設不算，打開才算進排行。LK-320 從色帶移到排行標題旁 */
 function PolicyToggle({ query }: { query: DonorQuery }) {
   const on = query.policy === "1";
   return (
@@ -79,12 +79,12 @@ function PolicyToggle({ query }: { query: DonorQuery }) {
       role="switch"
       aria-checked={on}
       scroll={false}
-      className="inline-flex min-h-11 items-center gap-2 text-sm text-white/85 hover:text-white"
+      className="inline-flex min-h-11 items-center gap-2 text-sm text-ink-800 hover:text-brand-800"
     >
       <span
         aria-hidden
         className={`grid size-5 shrink-0 place-items-center rounded border text-xs font-bold ${
-          on ? "border-white bg-white text-brand-900" : "border-white/50"
+          on ? "border-brand-800 bg-brand-800 text-white" : "border-ink-500 bg-white"
         }`}
       >
         {on ? "✓" : ""}
@@ -114,32 +114,36 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
   const chips = [
     query.q && { label: `關鍵字：${query.q}`, clear: { q: "" } },
     query.kind && { label: KINDS.find((k) => k.value === query.kind)?.label ?? query.kind, clear: { kind: "" } },
-    query.policy && { label: "含政策性捐助", clear: { policy: "" } },
   ].filter(Boolean) as { label: string; clear: Partial<DonorQuery> }[];
 
   const current = Number(query.page) || 1;
   const lastPage = Math.max(1, Math.ceil(page.count / PAGE_SIZE));
   const rankBase = (current - 1) * PAGE_SIZE;
+  const top = Math.max(1, ...page.results.map((d) => d.total));
 
   return (
     <section className="space-y-4" aria-label="捐款企業列表">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-ink-700">
-          共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個，依捐款總額排序
-        </span>
-        {chips.map((c) => (
-          <Link
-            key={c.label}
-            href={href(query, { ...c.clear, page: "1" })}
-            className="inline-flex items-center gap-1 rounded-full border border-ink-300 bg-white px-3 py-1 text-ink-800 hover:bg-ink-100"
-            aria-label={`移除條件：${c.label}`}
-          >
-            {c.label}
-            <span aria-hidden className="text-ink-500">
-              ×
-            </span>
-          </Link>
-        ))}
+      <div className="md:flex md:items-center md:justify-between md:gap-6">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm max-md:gap-y-0">
+          <span className="text-ink-700">
+            共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個，依捐款總額排序
+          </span>
+          {chips.map((c) => (
+            <Link
+              key={c.label}
+              href={href(query, { ...c.clear, page: "1" })}
+              className="inline-flex items-center gap-1 rounded-full border border-ink-300 bg-white px-3 py-1 text-ink-800 hover:bg-ink-100"
+              aria-label={`移除條件：${c.label}`}
+            >
+              {c.label}
+              <span aria-hidden className="text-ink-500">
+                ×
+              </span>
+            </Link>
+          ))}
+          <DonorCoverageLink />
+        </div>
+        <PolicyToggle query={query} />
       </div>
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82） */}
@@ -150,7 +154,7 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
           <ol className="surface divide-y divide-dashed divide-ink-300 overflow-hidden">
             {page.results.map((d, i) => (
               <li key={d.id} className="reveal-row">
-                <Link href={`/donors/${d.id}`} className="group flex items-center gap-3 px-4 py-4 transition-colors hover:bg-brand-50/40 sm:gap-4 sm:px-6">
+                <Link href={`/donors/${d.id}`} className="group flex items-center gap-3 px-4 py-4 transition-colors hover:bg-brand-50/40 max-md:items-start md:gap-4 md:px-6">
                   <span
                     className={`grid size-8 shrink-0 place-items-center rounded-full font-num text-sm font-bold tabular-nums ${
                       rankBase + i < 3 ? "bg-brand-900 text-white" : "bg-ink-100 text-ink-600"
@@ -162,15 +166,15 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
                     <p className="font-display text-lg leading-snug font-bold break-words text-brand-900 underline-offset-2 group-hover:underline">{d.name}</p>
                     <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-ink-600">
                       <span className="rounded bg-ink-100 px-1.5 text-ink-700">{d.kind_label}</span>
-                      {d.ubn && <span className="tabular-nums">統編 {d.ubn}</span>}
+                      {d.ubn && <span className="tabular-nums max-md:hidden">統編 {d.ubn}</span>}
                       <span>捐給 {formatNumber(d.org_count)} 個組織</span>
                       {d.active_year_count > 0 && <span>支持 {d.active_year_count} 年</span>}
-                      {d.last_donated_on && <span className="tabular-nums">最近 {formatRocMonth(d.last_donated_on)}</span>}
+                      {d.last_donated_on && <span className="tabular-nums max-md:hidden">最近 {formatRocMonth(d.last_donated_on)}</span>}
                     </p>
                     {/* 手機：金額放到名稱下面，名稱才不會被擠成三四行 */}
-                    <p className="mt-1.5 font-num font-bold tabular-nums text-ink-900 sm:hidden">{formatMoney(d.total)}</p>
+                    <Amount total={d.total} top={top} className="mt-2 md:hidden" />
                   </div>
-                  <span className="hidden shrink-0 text-right font-num text-lg font-bold whitespace-nowrap tabular-nums text-ink-900 sm:block">{formatMoney(d.total)}</span>
+                  <Amount total={d.total} top={top} className="w-52 shrink-0 max-md:hidden" />
                 </Link>
               </li>
             ))}
@@ -200,6 +204,18 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
         </nav>
       )}
     </section>
+  );
+}
+
+/** 金額＋長條（LK-320）：長條是跟同一頁最多的那家比，只當輔助；完整金額在企業內頁 */
+function Amount({ total, top, className }: { total: number; top: number; className: string }) {
+  return (
+    <div className={className}>
+      <p className="font-num text-lg leading-tight font-bold whitespace-nowrap tabular-nums text-ink-900">{formatRankMoney(total)}</p>
+      <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-100">
+        <div className="h-full min-w-1 rounded-full bg-brand-400" style={{ width: `${((total / top) * 100).toFixed(1)}%` }} />
+      </div>
+    </div>
   );
 }
 
