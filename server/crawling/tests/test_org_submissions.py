@@ -216,6 +216,19 @@ class ReadTests(TestCase):
         self.assertEqual(sub.result, f"讀到 1 筆，1 筆進待審核；「{YEAR}年度財務報告」的數字沒採用（附設機構或據點的報告：某日照中心）")
         self.assertEqual(list(ReportReadAttempt.objects.values_list("ubn", "url", "result")), [(self.org.ubn, pdf, "partial")])
 
+    def test_pasted_drive_download_link_is_checked_on_the_share_page(self):
+        """LK-337：有金鑰時，貼來的 /uc 下載網址改從分享頁確認，不碰規則檔不准的下載網址。"""
+        file_id = "1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X"
+        share = f"https://drive.google.com/file/d/{file_id}/view"
+        sub = mock.Mock(url=f"https://drive.google.com/uc?export=download&id={file_id}", year=YEAR, kind="financial",
+                        organization=self.org, get_kind_display=lambda: "財務報告")
+        for key, opened in (("test-key", share), ("", sub.url)):
+            with mock.patch.dict("os.environ", {"GOOGLE_DRIVE_API_KEY": key}), \
+                    mock.patch("crawling.org_submissions.check_public"), \
+                    mock.patch("crawling.org_submissions.orgsite._final_url", return_value=share) as final:
+                org_submissions.read(sub, mock.Mock())
+            self.assertEqual(final.call_args.args[1], opened)
+
     def test_drive_file_not_available_now_says_so(self):
         """LK-337：雲端硬碟暫時下載不到：報告照樣送審，結果寫明數字還沒讀。"""
         url = "https://drive.google.com/file/d/1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X/view"

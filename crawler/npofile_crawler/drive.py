@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 KEY_ENV = "GOOGLE_DRIVE_API_KEY"
 API = "https://www.googleapis.com/drive/v3/files"
 QUOTA_WAITS = (5, 30)  # 額度以每分鐘計：等幾秒再試，都試過還是不行就停
-MAX_STRANGE = 3  # 連續幾份失敗得莫名其妙（連不上、認不得的拒絕）就當成服務不能用；一份怪檔不會擋住其他的
+MAX_STRANGE = 3  # 連續幾份連不上、或回的不是官方服務的錯誤格式（例：偵測到自動查詢的網頁），就當成服務不能用
 MAX_LIST_PAGES = 20  # 一個資料夾最多翻幾頁（每頁 1,000 個檔）
 GOOGLE_TYPES = "application/vnd.google-apps."  # Google 自己的格式（文件、試算表、資料夾、捷徑），沒有檔案內容可以下載
 SHORTCUT = GOOGLE_TYPES + "shortcut"
@@ -155,8 +155,12 @@ def _call(client: PoliteClient, file_id: str, url: str, **kwargs) -> httpx.Respo
                 u.refused += 1
                 u.strange = 0
                 log.info("drive: %s Google 不給下載（%s）", file_id, "、".join(sorted(why)))
+            elif why:
+                # 有寫原因、只是我們不認得：多半是那份檔的設定。不算進連續次數，免得同一個組織的幾份檔每晚擋住後面的
+                u.strange = 0
+                later(f"HTTP {status} {'、'.join(sorted(why))}")
             else:
-                strange(f"HTTP {status}" + (f" {'、'.join(sorted(why))}" if why else ""))
+                strange(f"HTTP {status}")
             return None
         except httpx.HTTPError as exc:  # 連不上、逾時
             strange(type(exc).__name__)

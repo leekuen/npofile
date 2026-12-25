@@ -72,6 +72,11 @@ class DownloadTests(DriveCase):
             self.assertEqual(orgsite.download_pdf(self.client, url), PDF)
         self.assertEqual(self.hosts(), {API_HOST})
 
+    def test_redirected_download_host_uses_the_service(self):
+        url = f"https://drive.usercontent.google.com/download?id={FILE}&export=download"
+        self.assertEqual(orgsite.download_pdf(self.client, url), PDF)
+        self.assertEqual(self.hosts(), {API_HOST})
+
     def test_other_sites_never_get_the_key(self):
         orgsite.download_pdf(self.client, "https://npo.example.org/114.pdf")
         self.assertNotIn("x-goog-api-key", self.requests[0].headers)
@@ -148,6 +153,14 @@ class DownloadTests(DriveCase):
             orgsite.download_pdf(self.client, f"https://drive.google.com/file/d/file{n}/view")
         self.assertTrue(self.usage().stopped)
         self.assertEqual(len(self.usage().later), drive.MAX_STRANGE)
+
+    def test_unknown_reasons_never_stop_the_rest(self):
+        """同一個組織的好幾份檔都回不認得的原因：每份下次再試，後面的照讀。"""
+        self.answer = lambda r: refuse(403, "somethingNew") if "/odd" in r.url.path else httpx.Response(200, content=PDF)
+        for n in range(drive.MAX_STRANGE + 2):
+            self.assertIsNone(orgsite.download_pdf(self.client, f"https://drive.google.com/file/d/odd{n}/view"))
+        self.assertEqual(orgsite.download_pdf(self.client, SHARE), PDF)
+        self.assertEqual(drive.note(self.client), "雲端硬碟：下載 1 份、下次再試 5（HTTP 403 somethingNew）")
 
     def test_connection_failure_is_later(self):
         def answer(request):

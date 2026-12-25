@@ -101,7 +101,8 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None, notes: list[s
     default_title = f"{sub.year}年度{label}"
     docs: list[orgsite.DocLink] = []
     if orgsite.is_document_url(sub.url):
-        final = orgsite._final_url(client, sub.url)
+        # 有雲端硬碟金鑰時從分享頁確認打不打得開：貼 /uc 下載網址的會轉到規則檔不准的下載主機（LK-337）
+        final = orgsite._final_url(client, orgsite.canonical_url(sub.url) if drive.api_key() else sub.url)
         if final is None:
             raise ValueError("檔案打不開")
         docs.append(orgsite.DocLink(sub.year, sub.kind, default_title, final, sub.url))
