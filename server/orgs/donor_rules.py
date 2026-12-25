@@ -2,7 +2,7 @@
 
 - 企業、團體：未隱藏就公開，有跨組織頁面。
 - 個人：姓名任何地方都不對外輸出（LK-281）——組織頁只給「個人捐款 N 人次、合計 X 元」，明細不列那幾筆；
-  資料庫照存、後台查得到。名稱裡夾著個人的企業或團體（「某公司+王某某先生」）也當個人，見 PERSON_IN_NAME。
+  資料庫照存、後台查得到。名稱裡夾著個人的企業或團體（「某公司+王某某先生」「某公司-王某某」）也當個人，見 PERSON_IN_NAME。
 - 名稱裡帶銀行帳號的（「不具名捐贈(某某銀行000/帳號)」，LK-286）：不公開捐款人頁、不進排行，逐筆明細寫「匿名」。
 - 被隱藏的捐款人：哪裡都不出現，金額併入匿名摘要。
 - 收據編號：不出現在任何公開輸出。
@@ -26,22 +26,88 @@ from .models import DisasterDonation, Donation, Donor, DonorListSummary, Organiz
 
 RANKING_SIZE = 20
 
-# 名稱裡夾著個人（LK-281）。這條式子資料庫（PostgreSQL、SQLite）與 Python 共用，只用兩邊都認得的寫法。
-# 一、帶稱謂：稱謂在結尾，或後面接空白、括號、分隔符號（「蔡棋清先生教育基金會」是基金會名稱，不算）
-# 二、用 / + & 串著一段人名（常見姓氏開頭的 2～3 個中文字）：「王某某/大明股份有限公司」
-_PERSON_PART = f"[{COMMON_SURNAMES}][一-鿿]{{1,2}}"
-PERSON_IN_NAME = (
-    r"(先生|小姐|女士|夫婦|伉儷)($|[ ()/+&、,])"
-    f"|^{_PERSON_PART} ?[/+&]"
-    f"|[/+&] ?{_PERSON_PART}($|[/+&(])"
-    # 三、人名後面直接括號寫銀行帳號：「王某某(某某銀行000/…)」
-    rf"|^{_PERSON_PART} ?\([^()]*銀行"
+# 名稱裡夾著個人（LK-281、LK-324）。式子由 PostgreSQL、SQLite 與 Python 共用，只用三邊都認得的寫法（不用前瞻、\b、\d）。
+# 認法：名稱裡有一段像完整姓名（常見姓氏開頭的三個字，可以是遮過的、可以多人連寫），左右都是邊界——
+# 開頭結尾、符號、空白、括號、組織或部門字樣、職稱。例子見 tests/test_person_names.py。
+# 式子越長，資料庫比對越慢，也每條連線都要重新編譯：姓名那一段（_PERSON）只放一次，改之前先用正式站資料量過。
+
+
+def _han_except(chars: str) -> str:
+    """「這些字以外的漢字」（U+4E00～U+9FFF）的字元範圍，放在 [ ] 裡用。"""
+    out, start = [], 0x4E00
+    for code in sorted({ord(c) for c in chars}):
+        if code > start:
+            out.append(f"{chr(start)}-{chr(code - 1)}")
+        start = code + 1
+    return "".join(out) + f"{chr(start)}-\u9fff"
+
+
+_MASK = "○〇◯●O*"  # 遮過的姓名也是姓名：「王○明」
+_RARE = "\u3400-\u4dbf\uf900-\ufaff\U00020000-\U0003ffff" + _MASK  # 罕用字與遮字
+_SIGNS = r"/+&_~|;•‧·・.,:、—–─\-"  # 名稱入庫前已轉半形（donors.normalize）；「-」要跳脫，不然會變成範圍
+_GAPS = _SIGNS + r" ()\[\]"
+# 比爬蟲的常見姓氏多認幾個；不加進 COMMON_SURNAMES，那會連分類一起改
+_SURNAMES = COMMON_SURNAMES + "黄桑司才商凌刁栗覃郝叢惲仝仇卞晏閻甄臧穆鈕岑"
+# 這些姓後面接這些字是別的詞，不是人名：高一、高雄、董事、金門、全家、商行、萬華…
+_NOT_A_NAME = {
+    "高向石": "一二三雄級日牌",
+    "麥康董夏馬金關顧管方花司才": "味當是乃事令拉門融廟懷係客問理委樂法案塊程蓮機儀藝能",
+    "全商": "家聯國民體校球省方年班員行號品店業務場標城",
+    "萬文華": "聖華山化教人",
+}
+# 姓名的最後一個字不會是這些：擋掉「金山店」「林口區」「高年級」「關聖帝」
+_NEVER_LAST = "店廠班團系社會路區部寺廟宮殿祠庵府爺神佛公帝歲箱局處所校組隊站館縣市街級號款費券戶案院課室司"
+# 姓名可以直接接在這些字樣後面：「範例公司王測試」「三年甲班王測試」「負責人王測試」
+_BEFORE = (
+    "[0-9]|公司|商號|[行社室所局會校班處部課組科院店廠隊堂長寺宮廟]|[企實]業|國[小中]|高中|[大小中]學|兒園|中心"
+    "|負責人|代表人|主任|宮主|住持|弟子|子女|信[徒女男士眾]|爐下|土地公|顧問|經理|總監|採購|導師|迴向"
+    "|[一二三四五六七八九][甲乙丙丁戊己庚辛]|[及暨和之即]"
 )
+# 姓名後面可以接這些稱呼：「範例事務所王測試律師」
+_TITLE = (
+    "副?(董事長|總經理|執行長|理事長|會長|校長|院長|社長|主任|經理|理事|委員)|老師|教授|[律醫牧藥]師|會計師|建築師"
+    "|[住主]持|大德|居士|師[兄姐姊]|[獅社]友|[姐姊]妹|弟兄|家屬|[全闔合]家(福|一同)?|老闆|還願"
+)
+_TITLE_LAST = "長理事任員師授持德士兄姐姊友妹屬家福同闆願"  # 上面每個稱呼的最後一個字
+_OTHER_SURNAMES = "".join(c for c in _SURNAMES if c not in "".join(_NOT_A_NAME))
+_PERSON = (
+    "("
+    + "|".join(
+        f"[{surnames}][{_han_except(words + '商')}{_RARE}]"
+        for surnames, words in ((_OTHER_SURNAMES, ""), *_NOT_A_NAME.items())
+    )
+    + f")[{_han_except(_NEVER_LAST)}{_RARE}]"
+)
+# 姓名後面的邊界；括號或空白後面是「(股)」「有限公司」的不算，那是公司名稱
+_AFTER = rf"[{_SIGNS})\]及暨與等]| ?[(\[]([^股有]|股[^)份]|有[^)限])| ([^ 有股(\[]|有[^限]|股[^份])"
+# 兩個字的姓名太像一般詞，只認下面第二條的三種寫法；真的有人名字最後一字是「區」「市」，也在這裡認
+_SHORT_PERSON = f"[{COMMON_SURNAMES}黄][一-鿿{_MASK}][區市]?"
+PERSON_IN_NAME = "|".join((
+    # 一、帶稱謂：稱謂在結尾，或後面接分隔（「蔡棋清先生教育基金會」是基金會名稱，不算）
+    rf"(先生|小姐|女士|夫婦|伉儷)($|[{_GAPS}])",
+    # 二、兩個字的姓名：用 / + & 串著，或後面直接括號寫銀行帳號
+    rf"^{_SHORT_PERSON} ?[/+&]",
+    rf"[/+&] ?{_SHORT_PERSON}($|[/+&(])",
+    rf"^{_SHORT_PERSON} ?\([^()]*銀行",
+    # 三、三個字的姓名，左右都是邊界
+    rf"(^|[{_GAPS}]|{_BEFORE})({_PERSON})+($|({_TITLE})?({_AFTER})|({_TITLE})($|[之和]))",
+))
+# 上面那條很貴，先用這條便宜的篩掉八成名稱；兩條都符合才算夾著個人。
+# 整串剛好三個字的也在這裡放行：分不出是人名還是品牌，由分類（donors.classify）決定。
+# 改上面任何一段都要確認這條仍然放得過，不然會漏。
+MAYBE_PERSON = rf"[{_GAPS}]|...[及暨與等]|...[^{_NEVER_LAST}]$|[{_TITLE_LAST}][之和]|帳[號戶]"
 _PERSON_IN_NAME_RE = re.compile(PERSON_IN_NAME)
+_MAYBE_PERSON_RE = re.compile(MAYBE_PERSON)
 
 
 def names_a_person(name: str) -> bool:
-    return bool(_PERSON_IN_NAME_RE.search(name or ""))
+    name = name or ""
+    return bool(_MAYBE_PERSON_RE.search(name) and _PERSON_IN_NAME_RE.search(name))
+
+
+def person_name_q(field: str) -> Q:
+    """名稱夾著個人的查詢條件，同 names_a_person；field 是名稱欄位（「name」「donor__name」）。"""
+    return Q(**{f"{field}__regex": MAYBE_PERSON}) & Q(**{f"{field}__regex": PERSON_IN_NAME})
 
 
 # 名稱裡帶銀行帳號（LK-286）：「銀行代碼 3 碼/帳號 10 碼以上」，或「帳號、帳戶」後面接 8 碼以上
@@ -53,20 +119,23 @@ def has_account_number(name: str) -> bool:
     return bool(_ACCOUNT_IN_NAME_RE.search(name or ""))
 
 
-# 名稱不能對外寫出來的：夾著個人，或帶銀行帳號
-HIDDEN_NAME = f"{PERSON_IN_NAME}|{ACCOUNT_IN_NAME}"
+def hidden_name_q(field: str) -> Q:
+    """名稱不能對外寫出來的：夾著個人，或帶銀行帳號。帳號的兩種寫法 MAYBE_PERSON 都放得過，一起先篩。"""
+    return Q(**{f"{field}__regex": MAYBE_PERSON}) & (
+        Q(**{f"{field}__regex": PERSON_IN_NAME}) | Q(**{f"{field}__regex": ACCOUNT_IN_NAME})
+    )
 
 
 def public_donations(qs: QuerySet[Donation]) -> QuerySet[Donation]:
     """可以寫出捐款人名稱的逐筆：企業與團體，且名稱裡沒有夾著個人（LK-281）、沒有銀行帳號（LK-286）。"""
-    return qs.filter(donor__kind__in=Donor.PUBLIC_KINDS).exclude(donor__name__regex=HIDDEN_NAME)
+    return qs.filter(donor__kind__in=Donor.PUBLIC_KINDS).exclude(hidden_name_q("donor__name"))
 
 
 def _person_donation_q() -> Q:
     """個人的捐款：捐款人是個人、名稱夾著個人，或管理員手動輸入、沒連到捐款人但有填名字的。"""
     return (
         Q(donor__kind=Donor.Kind.INDIVIDUAL)
-        | Q(donor__name__regex=PERSON_IN_NAME)
+        | person_name_q("donor__name")
         | (Q(donor__isnull=True) & ~Q(donor_name=""))
     )
 
@@ -222,7 +291,7 @@ def public_donors(include_policy: bool = False, with_pages: bool = False) -> Que
     policy = in_window & policy_funding.q("donations__")
     dated = counted & dated_q("donations__")
     yeared = counted & year_q("donations__")
-    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False).exclude(name__regex=HIDDEN_NAME).annotate(
+    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False).exclude(hidden_name_q("name")).annotate(
         total=Coalesce(Sum("donations__amount", filter=counted), 0),
         donation_count=Count("donations", filter=counted, distinct=True),
         org_count=Count("donations__organization", filter=counted, distinct=True),
@@ -354,8 +423,8 @@ PARTNER_LABEL = "AI 從組織公開資料整理"
 def visible_partners(qs: QuerySet[OrgPartner]) -> QuerySet[OrgPartner]:
     """企業與基金會夥伴前台看得到的（LK-115）：組織頁與捐款人頁都走這裡。"""
     return (qs.filter(hidden=False, kind__in=Donor.PUBLIC_KINDS).exclude(donor__hidden=True)
-            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(donor__name__regex=HIDDEN_NAME)
-            .exclude(name__regex=HIDDEN_NAME).exclude(display_name__regex=HIDDEN_NAME)
+            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(hidden_name_q("donor__name"))
+            .exclude(hidden_name_q("name")).exclude(hidden_name_q("display_name"))
             .filter(Q(year__isnull=True) | Q(year__gte=period.since_roc_year())))
 
 
