@@ -194,9 +194,10 @@ def signature(fid: str, year: int, direction: str, rows: list) -> str:
 
 def _read_financial(client: PoliteClient, ubn: str, fid: str, foundation: str, year: int,
                     files: dict[str, tuple[str, str]], extractor, since_roc: int | None,
-                    on_read: Callable[[str, str, str], None] | None, stats: dict | None) -> Item | None:
+                    on_read: Callable[..., None] | None, stats: dict | None) -> Item | None:
     """收支餘絀表＋資產負債表接成一份 PDF 讀數字；跟官網財報同一套規則（orgsite._read_doc）：
-    讀過沒讀出數字 → on_read(統編, 網址, "empty") 之後不再讀；下載失敗、讀取出錯、名額用完 → 下次再試。"""
+    讀過沒讀出數字 → on_read(統編, 網址, "empty")、不是整個基金會整年的 → on_read(統編, 網址, "partial", 原因)（LK-323），
+    之後不再讀；下載失敗、讀取出錯、名額用完 → 下次再試。"""
     doc_url = (files.get(ACTIVITY) or files[BALANCE])[1]
     parts = []
     for code in (ACTIVITY, BALANCE):
@@ -208,7 +209,7 @@ def _read_financial(client: PoliteClient, ubn: str, fid: str, foundation: str, y
                 return None
             parts.append(pdf)
     title = f"{foundation} {year} 年度收支餘絀表、資產負債表"
-    data = extractor(merge_pdfs(parts), year, title)
+    data = extractor(merge_pdfs(parts), year, title, foundation)
     result = financials.outcome(extractor, data)
     if result == financials.QUOTA:
         return None
@@ -217,6 +218,12 @@ def _read_financial(client: PoliteClient, ubn: str, fid: str, foundation: str, y
     if result == financials.ERROR:
         if stats is not None:
             stats["error"] += 1
+        return None
+    if result == financials.PARTIAL:
+        if stats is not None:
+            stats["partial"] += 1
+        if on_read is not None:
+            on_read(ubn, doc_url, financials.PARTIAL, financials.reason(extractor))
         return None
     read_year = (data or {}).pop("year", None) or year
     if not data or not (year - MAX_YEAR_LAG <= read_year <= year) or (since_roc is not None and read_year < since_roc):
@@ -243,14 +250,14 @@ def list_foundations(client: PoliteClient) -> list[dict]:
 
 def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None = None,
           orgs: Iterable[tuple[str, str]] = (), have: Iterable[str] = (), listed: list[int] | None = None,
-          extractor=None, on_read: Callable[[str, str, str], None] | None = None, read_stats: dict | None = None,
+          extractor=None, on_read: Callable[..., None] | None = None, read_stats: dict | None = None,
           empty_docs: Iterable[str] = (), skipped_docs: list[int] | None = None, have_hashes: Iterable[str] = (),
           today: date | None = None) -> Iterator[Item]:
     """每家基金會查一次明細：名冊每家都產出；對到組織的再收近 5 年（since_roc 起）的報告文件、清冊與財務數字。
 
     have：已收過的來源編號（清冊、財務數字），不再下載；報告文件與名冊不用下載檔，每次照樣產出（內容沒變不會重存）。
     extractor：讀報告數字的 financials.ClaudeExtractor／ClaudeCodeExtractor（沒設是 None：財務只留報告文件，
-    跳過的份數加在 skipped_docs[0]）。empty_docs：讀過沒讀出數字的網址，不再讀。limit 算的是下載的檔數（清冊＋財報）。
+    跳過的份數加在 skipped_docs[0]）。empty_docs：讀過不採用的網址（沒讀出數字、範圍或期間不合），不再讀。limit 算的是下載的檔數（清冊＋財報）。
     listed[0]：平台列了幾家（給 crawl 判斷網站改版）。
     have_hashes：已收過的清冊檔內容雜湊與內容指紋（signature）：平台上同一份檔重傳到別的年度、
     或同一份清冊傳了兩個版本的，不再收第二份。"""

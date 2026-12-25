@@ -7,12 +7,13 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
+from npofile_crawler import financials
 from rest_framework.test import APIClient
 
 from community.models import OrgSubmission
 from crawling import org_submissions
 from crawling.ingest import apply_records
-from crawling.models import CrawlerSource, CrawlRecord, CrawlRun
+from crawling.models import CrawlerSource, CrawlRecord, CrawlRun, ReportReadAttempt
 from orgs import period
 from orgs.models import OrgDocument, Organization
 
@@ -181,7 +182,7 @@ class ReadTests(TestCase):
                 f'<a href="/files/{YEAR}-work.pdf">{YEAR}年度工作報告</a></body></html>')
         calls = []
 
-        def extractor(pdf, year, title):
+        def extractor(pdf, year, title, org):
             calls.append(title)
             return {"year": year, "total_revenue": 24_372_487, "total_expenses": 32_122_819}
 
@@ -197,6 +198,23 @@ class ReadTests(TestCase):
             self.submit(page, kind="work")  # 再送一次：那份讀過了，不再花一次讀
             self.run_queue({page: ("text/html", html)})
             self.assertEqual(len(calls), 1)
+
+    def test_not_whole_report_keeps_document_and_says_why(self):
+        """LK-323：組織貼的是據點的報表：報告照樣送審，數字不帶，結果寫明原因；之後官網爬蟲也不再讀這份。"""
+        pdf = f"{SITE}/files/unit.pdf"
+
+        def extractor(content, year, title, org):
+            extractor.last_outcome, extractor.last_note = financials.PARTIAL, "附設機構或據點的報告：某日照中心"
+            return None
+        extractor.last_outcome = extractor.last_note = ""
+        sub = self.submit(pdf, kind="financial")
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4"):
+            self.run_queue({pdf: ("application/pdf", "")})
+        sub.refresh_from_db()
+        self.assertEqual(list(CrawlRecord.objects.values_list("kind", flat=True)), ["document"])
+        self.assertEqual(sub.result, f"讀到 1 筆，1 筆進待審核；「{YEAR}年度財務報告」的數字沒採用（附設機構或據點的報告：某日照中心）")
+        self.assertEqual(list(ReportReadAttempt.objects.values_list("ubn", "url", "result")), [(self.org.ubn, pdf, "partial")])
 
     def test_web_report_page_itself(self):
         page = f"{SITE}/{YEAR}-impact"

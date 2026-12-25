@@ -59,7 +59,8 @@ from orgs.models import (
 from orgs.signals import suspend_scoring
 
 from . import bank_targets, impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, partner_targets, progress
-from .checks import nothing_to_show, record_problems
+from .checks import METHOD_RANK, nothing_to_show
+from .financial_checks import batch_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
 
@@ -419,8 +420,7 @@ def hold_failed_checks(records: list[CrawlRecord]) -> list[CrawlRecord]:
     財報一個數字都沒讀到、但有報告檔連結：照常上架成「只有報告連結」的年度（LK-280）。
     LK-71 定了「有財報檔就算有公開」，讀不讀得出數字是本站的事，不能因此把組織公開的報告丟掉。"""
     ready, held = [], []
-    for r in records:
-        problems = record_problems(r.kind, r.payload)
+    for r, problems in zip(records, batch_problems(records)):
         if not problems or (nothing_to_show(problems) and r.kind == CrawlRecord.Kind.FINANCIAL
                             and (r.payload or {}).get("document_url")):
             ready.append(r)
@@ -1134,11 +1134,6 @@ FINANCIAL_FIELDS = (
     "personnel_expenses", "office_expenses", "activity_expenses",  # 按性質分類（LK-215）
     "surplus", "total_assets", "total_liabilities", "net_assets", "audited",
 )
-
-
-# 同一年有多個來源時誰的數字優先（LK-25）：政府公開決算 > 讀報告（AI／文字）> 影像辨識；
-# 沒有任何數字的（只有報告連結）不算數，誰都可以蓋過
-METHOD_RANK = {"official": 3, "ai": 2, "text": 2, "manual": 2, "ocr": 1}
 
 
 def _has_numbers(values) -> bool:

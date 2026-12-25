@@ -5,9 +5,10 @@ from unittest import mock
 
 from django.core.management import call_command
 from django.test import TestCase
+from npofile_crawler import financials
 
 from crawling import reread_skipped
-from crawling.models import CrawlerSource, CrawlRecord
+from crawling.models import CrawlerSource, CrawlRecord, ReportReadAttempt
 from orgs import period
 from orgs.models import FinancialYear, Organization
 
@@ -61,6 +62,20 @@ class RereadSkippedTests(TestCase):
         result = self.run_it(parsed=EMPTY, extractor=ai)
         self.assertEqual(result["ai"], 1)
         self.assertEqual(FinancialYear.objects.get(organization=self.org).method, "ai")
+
+    def test_not_whole_report_leaves_no_link_and_is_not_read_again(self):
+        """LK-323：不是整個組織整年的，連結也不留（留了那一年會算成有公開財報）；記下來之後不再挑。"""
+        skipped(self.src)
+
+        def ex(pdf, year, title, org):
+            ex.last_outcome, ex.last_note = financials.PARTIAL, "是預算，不是決算"
+            return None
+        ex.last_outcome = ex.last_note = ""
+        result = self.run_it(parsed=EMPTY, extractor=ex)
+        self.assertEqual((result["done"], result["partial"], result["link"], result["ai"]), (1, 1, 0, 0))
+        self.assertFalse(FinancialYear.objects.exists())
+        self.assertEqual(ReportReadAttempt.objects.get().note, "是預算，不是決算")
+        self.assertEqual(reread_skipped.targets(ai=True), [])
 
     def test_claude_answer_for_another_year_is_not_used(self):
         skipped(self.src)

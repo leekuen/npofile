@@ -209,7 +209,7 @@ class DiscoverAndFetchTests(unittest.TestCase):
     def test_fetch_with_extractor_reads_one_doc_per_year_and_skips_seen(self):
         calls = []
 
-        def extractor(pdf, year, title):
+        def extractor(pdf, year, title, org):
             calls.append((year, pdf))
             return {"year": year, "total_revenue": 1000 * year, "method": "ai"}
 
@@ -227,7 +227,7 @@ class DiscoverAndFetchTests(unittest.TestCase):
         """共用官網（LK-283）：兄弟組織的報告不收；看不出來的照收、帶 shared_site、不讀數字；自己的照舊讀。"""
         calls = []
 
-        def extractor(pdf, year, title):
+        def extractor(pdf, year, title, org):
             calls.append(year)
             return {"year": year, "total_revenue": 1, "method": "ai"}
 
@@ -264,7 +264,8 @@ class DiscoverAndFetchTests(unittest.TestCase):
 
 
 RAW = {
-    "has_statement": True, "fiscal_year_roc": 113, "audited": True,
+    "has_statement": True, "entity": "", "scope": "organization", "period_start": "2024-01-01", "period_end": "2024-12-31",
+    "is_budget": False, "first_year": False, "fiscal_year_roc": 113, "audited": True,
     "total_revenue": 36914991, "contributions": 15157996, "government_grants": 19717610,
     "program_service_revenue": 1496709, "investment_income": 518076, "other_revenue": 24600,
     "total_expenses": 34405607, "program_expenses": 30087354, "admin_expenses": 4289453,
@@ -1082,7 +1083,7 @@ class ReadOutcomeTests(unittest.TestCase):
     def test_empty_recorded_error_and_download_failure_not(self):
         outcomes = {"a": None, "b": "boom"}
 
-        def ex(pdf, year, title):
+        def ex(pdf, year, title, org):
             if b"boom" in pdf:
                 ex.last_outcome = financials.ERROR
                 return None
@@ -1094,11 +1095,11 @@ class ReadOutcomeTests(unittest.TestCase):
         items, stats, recorded = self.run_fetch(pages, backlog=backlog, extractor=ex)
         self.assertEqual(items, [])
         self.assertEqual(recorded, [("1", f"{SITE}files/a.pdf", "empty")])
-        self.assertEqual(stats, {"read": 2, "found": 0, "empty": 1, "error": 1, "download_failed": 1})
+        self.assertEqual(stats, {"read": 2, "found": 0, "empty": 1, "partial": 0, "error": 1, "download_failed": 1})
         self.assertTrue(outcomes)
 
     def test_old_year_counts_as_empty(self):
-        def ex(pdf, year, title):
+        def ex(pdf, year, title, org):
             return {"year": 105, "total_revenue": 1}
         items, stats, recorded = self.run_fetch({f"{SITE}files/a.pdf": b"%PDF-1"}, backlog=[("1", self.doc(114, "a"))],
                                                 extractor=ex)
@@ -1107,7 +1108,7 @@ class ReadOutcomeTests(unittest.TestCase):
     def test_found_item_uses_read_url(self):
         web = orgsite.DocLink(114, "annual", "2025 年度報告", SITE + "report/2025", SITE, file_url=SITE + "files/x.pdf")
 
-        def ex(pdf, year, title):
+        def ex(pdf, year, title, org):
             return {"year": year, "total_revenue": 5}
         items, stats, _ = self.run_fetch({SITE + "files/x.pdf": b"%PDF-1"}, backlog=[("1", web)], extractor=ex)
         self.assertEqual(items[0].data["document_url"], SITE + "files/x.pdf")
@@ -1121,7 +1122,7 @@ class ReadOutcomeTests(unittest.TestCase):
         pages = {SITE: page, **{f"{SITE}files/{n}.pdf": b"%PDF-1" for n in ("f114", "a114", "f113", "a113")}}
         read = []
 
-        def ex(pdf, year, title):
+        def ex(pdf, year, title, org):
             read.append(title)
             return {"year": year, "total_revenue": 1}
         self.run_fetch(pages, targets=[("1", SITE)], extractor=ex,
@@ -1133,7 +1134,7 @@ class ReadOutcomeTests(unittest.TestCase):
         page = '<html><a href="/files/f114.pdf">114年度財務報告</a></html>'
         read = []
 
-        def ex(pdf, year, title):
+        def ex(pdf, year, title, org):
             read.append(year)
             return {"year": year, "total_revenue": 1}
         self.run_fetch({SITE: page, SITE + "files/f114.pdf": b"%PDF-1"}, backlog=[("1", self.doc(114, "f114"))],
@@ -1143,7 +1144,7 @@ class ReadOutcomeTests(unittest.TestCase):
     def test_backlog_stops_after_many_download_failures(self):
         calls = []
 
-        def ex(pdf, year, title):
+        def ex(pdf, year, title, org):
             calls.append(year)
             return None
         backlog = [(str(i), self.doc(114, f"gone{i}")) for i in range(orgsite.MAX_BACKLOG_DOWNLOAD_FAILS + 5)]
@@ -1151,6 +1152,116 @@ class ReadOutcomeTests(unittest.TestCase):
         _, stats, _ = self.run_fetch({SITE + "files/ok.pdf": b"%PDF-1"}, backlog=backlog, extractor=ex)
         self.assertEqual(stats["download_failed"], orgsite.MAX_BACKLOG_DOWNLOAD_FAILS)
         self.assertEqual(calls, [])
+
+
+class ReadScopeTests(unittest.TestCase):
+    """LK-323：不是整個組織整年的財報記原因、不再讀；讀報告時帶組織名稱；同一年讀過的不重複讀。"""
+
+    doc, run_fetch = ReadOutcomeTests.doc, ReadOutcomeTests.run_fetch
+    PAGE = """<html><a href="/files/a-unit.pdf">114年度日照中心財務報表</a>
+        <a href="/files/b-whole.pdf">114年度基金會財務報表</a></html>"""
+
+    def crawl(self, **kw):
+        """爬一頁有兩份 114 年財報的官網（照網址排序，據點那份在前），回傳這次讀了哪幾份的標題。"""
+        read = []
+
+        def ex(pdf, year, title, org):
+            read.append(title)
+            return {"year": year, "total_revenue": 1}
+        pages = {SITE: self.PAGE, SITE + "files/a-unit.pdf": b"%PDF-1", SITE + "files/b-whole.pdf": b"%PDF-1"}
+        self.run_fetch(pages, targets=[("1", SITE)], extractor=ex, **kw)
+        return read
+
+    def test_partial_recorded_with_reason(self):
+        def ex(pdf, year, title, org):
+            ex.last_outcome, ex.last_note = financials.PARTIAL, "附設機構或據點的報告：某日照中心"
+            return None
+        ex.last_outcome = ex.last_note = ""
+        items, stats, recorded = self.run_fetch({f"{SITE}files/a.pdf": b"%PDF-1"}, backlog=[("1", self.doc(114, "a"))],
+                                                extractor=ex)
+        self.assertEqual(items, [])
+        self.assertEqual(recorded, [("1", f"{SITE}files/a.pdf", "partial", "附設機構或據點的報告：某日照中心")])
+        self.assertEqual((stats["read"], stats["partial"], stats["empty"], stats["found"]), (1, 1, 0, 0))
+
+    def test_org_name_passed_from_backlog_and_crawl(self):
+        got = []
+
+        def ex(pdf, year, title, org):
+            got.append((title, org))
+            return {"year": year, "total_revenue": 1}
+        page = '<html><a href="/files/f114.pdf">114年度財務報告</a></html>'
+        pages = {SITE: page, SITE + "files/f114.pdf": b"%PDF-1", SITE + "files/b.pdf": b"%PDF-1"}
+        self.run_fetch(pages, backlog=[("2", self.doc(113, "b"))], targets=[("1", SITE)], extractor=ex,
+                       org_name=lambda ubn: f"組織{ubn}")
+        self.assertEqual(got, [("113年度財務報告", "組織2"), ("114年度財務報告", "組織1")])
+
+    def test_first_found_is_read_without_history(self):
+        self.assertEqual(self.crawl(), ["114年度日照中心財務報表"])
+
+    def test_same_year_not_read_twice(self):
+        """第二份已經讀出 114 年：不再讀第一份（以前會讀，讀出來的直接蓋掉對的）。"""
+        whole = SITE + "files/b-whole.pdf"
+        self.assertEqual(self.crawl(seen_docs={whole}, read_years={"1": {whole: {114}}}), [])
+        # 別的組織讀過同一份檔，不影響這個組織挑哪一份
+        self.assertEqual(self.crawl(seen_docs={whole}, read_years={"2": {whole: {114}}}), ["114年度日照中心財務報表"])
+
+    def test_year_read_from_backlog_counts_in_the_same_run(self):
+        """同一晚：積壓的那份先讀出 114 年，接著爬到這一家，不再讀同一年的另一份。"""
+        whole = orgsite.DocLink(114, "financial", "114年度基金會財務報表", SITE + "files/b-whole.pdf", SITE)
+        self.assertEqual(self.crawl(backlog=[("1", whole)]), ["114年度基金會財務報表"])
+        self.assertEqual(self.crawl(backlog=[("2", whole)]), ["114年度基金會財務報表", "114年度日照中心財務報表"])
+
+    def test_not_accepted_file_makes_way_for_another(self):
+        unit = SITE + "files/a-unit.pdf"
+        self.assertEqual(self.crawl(read_years={"1": {unit: set()}}), ["114年度基金會財務報表"])
+
+    def test_settled_year_is_not_read(self):
+        self.assertEqual(self.crawl(settled={("1", 114)}), [])
+        self.assertEqual(self.crawl(settled={("1", 113), ("2", 114)}), ["114年度日照中心財務報表"])
+        skipped = [0]
+        list(orgsite.fetch(FakeClient({SITE: self.PAGE}), targets=[("1", SITE)], skipped_docs=skipped, settled={("1", 114)}))
+        self.assertEqual(skipped, [0])  # 沒設金鑰時，本來就不用讀的也不算「跳過未讀」
+
+
+class PickWithHistoryTests(unittest.TestCase):
+    """LK-323：pick_for_extraction 的 read_years。"""
+
+    def doc(self, n, year=114, kind="financial", title=None):
+        return orgsite.DocLink(year, kind, title or f"{year}年度財務報告", n if n.startswith("http") else f"{SITE}{n}.pdf", SITE)
+
+    def pick(self, docs, **read):
+        years = {(k if k.startswith("http") else f"{SITE}{k}.pdf"): v for k, v in read.pop("urls", read).items()}
+        return [d.url.removeprefix(SITE).removesuffix(".pdf") for d in orgsite.pick_for_extraction(docs, years)]
+
+    def test_already_read_wins_only_when_otherwise_equal(self):
+        a, b = self.doc("a"), self.doc("b")
+        self.assertEqual(self.pick([a, b]), ["a"])
+        self.assertEqual(self.pick([a, b], b={114}), ["b"])
+        annual = self.doc("y", kind="annual", title="114年度年報")
+        self.assertEqual(self.pick([annual, a], y={114}), ["a"])  # 較正式的財報照樣勝出
+
+    def test_income_statement_still_beats_a_read_balance_sheet(self):
+        """只讀過資產負債表的年度，後來出現收支表：照樣讀收支表（LK-214）。"""
+        balance = self.doc("bs", title="114年度資產負債表")
+        income = self.doc("ie", title="114年度收支決算表")
+        self.assertEqual(self.pick([balance, income], bs={114}), ["ie"])
+
+    def test_file_with_another_years_numbers_makes_way(self):
+        """網站標 114、讀出來是 113 年的檔：對 114 年沒用，改讀 114 年的別份；對 113 年還是算讀過。"""
+        wrong, right = self.doc("old"), self.doc("new")
+        self.assertEqual(self.pick([wrong, right], old={113}), ["new"])
+        self.assertEqual(self.pick([wrong], old={113}), [])
+        self.assertEqual(self.pick([self.doc("old", year=113), self.doc("z", year=113)][::-1], old={113}), ["old"])
+
+    def test_not_accepted_file_is_dropped(self):
+        self.assertEqual(self.pick([self.doc("a"), self.doc("b")], a=set()), ["b"])
+        self.assertEqual(self.pick([self.doc("a")], a=set()), [])
+
+    def test_drive_links_compared_in_one_form(self):
+        share = "https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345"
+        view = orgsite.canonical_url(share)
+        self.assertNotEqual(share, view)
+        self.assertEqual(self.pick([self.doc("a"), self.doc(share)], urls={view: {114}}), [share])
 
 
 class ExtractorOutcomeTests(unittest.TestCase):

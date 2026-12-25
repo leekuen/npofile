@@ -181,18 +181,27 @@ class CrawlRequest(models.Model):
 
 
 class ReportReadAttempt(models.Model):
-    """讀過、卻沒讀出數字的報告檔（LK-218）：同一個網址之後不再花額度重讀（網址換了算新檔）。
-    下載失敗、讀取出錯、名額用完不記，下次照常再試。"""
+    """讀過、不採用的報告檔（LK-218）：同一個網址之後不再花額度重讀（網址換了算新檔）。
+    下載失敗、讀取出錯、名額用完不記，下次照常再試。
 
-    url = models.CharField("檔案網址", max_length=1000, unique=True)
+    沒讀出數字的，全站都不再讀。範圍或期間不合的（LK-323：據點、單一勸募、期中、預算、別的單位的報表）
+    只對這個組織不採用：幾個組織共用一個官網時，同一份檔可能正好是另一個組織自己的財報。"""
+
+    class Result(models.TextChoices):
+        EMPTY = "empty", "讀過，沒讀出數字"
+        PARTIAL = "partial", "範圍或期間不合"
+
+    url = models.CharField("檔案網址", max_length=1000)
     ubn = models.CharField("統一編號", max_length=8, db_index=True)
-    result = models.CharField("結果", max_length=10, choices=[("empty", "讀過，沒讀出數字")], default="empty")
+    result = models.CharField("結果", max_length=10, choices=Result.choices, default=Result.EMPTY)
+    note = models.CharField("原因", max_length=300, blank=True)
     tried_at = models.DateTimeField("讀取時間", auto_now=True)
 
     class Meta:
-        verbose_name = "沒讀出數字的報告"
-        verbose_name_plural = "沒讀出數字的報告"
+        verbose_name = "未採用報告"
+        verbose_name_plural = "未採用報告"
         ordering = ["-tried_at"]
+        constraints = [models.UniqueConstraint(fields=["url", "ubn"], name="reportread_url_ubn_uniq")]
 
     def __str__(self):
         return f"{self.ubn} {self.url}"
