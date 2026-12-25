@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/client-api";
 import type { OrgMediaItem, OrgMediaListing } from "@/lib/types";
 
+import { BusyLabel, DoneTick } from "./button-feedback";
+
 /**
  * 組織管理頁的「標誌」「活動照片」（LK-70）：只在已核准的管理者看得到（LK-193 ClaimPanel 的 children）。
  * 上傳必勾兩個授權聲明；伺服器會檢查格式大小、去掉 EXIF（定位）。
@@ -145,7 +147,7 @@ function MediaRow({ item, onRemove }: { item: OrgMediaItem; onRemove: (item: Org
           }}
           className={LINK_BTN}
         >
-          {busy ? "刪除中…" : "刪除"}
+          {busy ? <BusyLabel>刪除中…</BusyLabel> : "刪除"}
         </button>
         {error && (
           <p role="alert" className="text-xs text-red-800">
@@ -255,7 +257,7 @@ function UploadForm({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-ink-500">勾選紀錄（帳號、時間、IP）只有本站管理員看得到</span>
         <button type="submit" disabled={!canSend} className={PRIMARY}>
-          {sending ? "上傳中…" : "上傳"}
+          {sending ? <BusyLabel>上傳中…</BusyLabel> : "上傳"}
         </button>
       </div>
       {error && (
@@ -265,6 +267,7 @@ function UploadForm({
       )}
       {done && (
         <p role="status" className="text-sm text-emerald-800">
+          <DoneTick />
           {done}
         </p>
       )}

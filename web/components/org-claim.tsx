@@ -6,6 +6,7 @@ import { api } from "@/lib/client-api";
 import type { OrgClaimState } from "@/lib/types";
 
 import { useAuth } from "./auth-provider";
+import { BusyLabel } from "./button-feedback";
 import { DisplayNameForm } from "./display-name-form";
 import { GoogleSignIn, LegalNotice } from "./google-sign-in";
 
@@ -206,7 +207,7 @@ function ApplyForm({
         <p className="text-xs text-ink-600">姓名與信箱只有你和本站管理員看得到，不會公開；撤回申請就刪除。</p>
         <div className="flex justify-end">
           <button type="submit" disabled={!canSend} className={PRIMARY}>
-            {sending ? "送出中…" : "送出申請"}
+            {sending ? <BusyLabel>送出中…</BusyLabel> : "送出申請"}
           </button>
         </div>
         {error && (
@@ -295,7 +296,7 @@ function CodeForm({
           />
         </label>
         <button type="submit" disabled={!canSend} className={PRIMARY}>
-          {busy ? "確認中…" : "確認"}
+          {busy ? <BusyLabel>確認中…</BusyLabel> : "確認"}
         </button>
       </form>
       {error && (

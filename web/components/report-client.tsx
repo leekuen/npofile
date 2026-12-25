@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { PopLabel } from "./button-feedback";
+
 /**
  * 年度報告頁（LK-306）的互動小元件。數字與文字都在伺服器端輸出，這裡只管：
  * 黏頂列、複製／分享、前 10 名展開。JS 沒跑起來時頁面內容一樣完整。
@@ -161,10 +163,10 @@ export function QuoteActions({ text, cite, url }: { text: string; cite: string; 
   return (
     <div className="mt-3 flex gap-2">
       <button type="button" className={btn} onClick={() => copy(`${text}（${cite}）`, "copied")}>
-        {done === "copied" ? "✓ 已複製" : done === "failed" ? "請長按文字複製" : "複製＋出處"}
+        <PopLabel pop={done === "copied"}>{done === "copied" ? "✓ 已複製" : done === "failed" ? "請長按文字複製" : "複製＋出處"}</PopLabel>
       </button>
       <button type="button" className={btn} onClick={share}>
-        {done === "linked" ? "✓ 已複製連結" : "分享"}
+        <PopLabel pop={done === "linked"}>{done === "linked" ? "✓ 已複製連結" : "分享"}</PopLabel>
       </button>
       <span role="status" className="sr-only">
         {done === "copied" ? "已複製這句與出處" : done === "linked" ? "已複製連結" : done === "failed" ? "瀏覽器不讓複製，請長按文字自己複製" : ""}
@@ -197,7 +199,7 @@ export function ShareReportBar({ title, url }: { title: string; url: string }) {
         onClick={share}
         className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-900 text-[0.9375rem] font-extrabold text-white shadow-lg"
       >
-        {copied ? "✓ 已複製報告連結" : "分享這份報告"}
+        <PopLabel pop={copied}>{copied ? "✓ 已複製報告連結" : "分享這份報告"}</PopLabel>
       </button>
     </div>
   );

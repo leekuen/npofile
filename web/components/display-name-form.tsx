@@ -6,6 +6,7 @@ import { ApiError, api } from "@/lib/client-api";
 import type { Me } from "@/lib/types";
 
 import { useAuth } from "./auth-provider";
+import { BusyLabel } from "./button-feedback";
 
 const MAX = 30;
 
@@ -63,7 +64,7 @@ export function DisplayNameForm({ onSaved }: { onSaved?: (user: Me) => void }) {
         disabled={!canSave}
         className="rounded-xl bg-brand-400 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-300 disabled:cursor-not-allowed disabled:bg-ink-300 disabled:text-ink-600"
       >
-        {busy ? "儲存中…" : "儲存"}
+        {busy ? <BusyLabel>儲存中…</BusyLabel> : "儲存"}
       </button>
     </form>
   );

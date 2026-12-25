@@ -11,6 +11,8 @@ import {
   type RecommendSloganKey,
 } from "@/lib/recommend-card";
 
+import { PopLabel } from "./button-feedback";
+
 function noopSubscribe() {
   return () => {};
 }
@@ -301,7 +303,7 @@ export function RecommendCardDialog({
             className="min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-medium text-ink-800 ring-1 ring-ink-200 transition-colors hover:bg-ink-50"
             aria-live="polite"
           >
-            {copied ? "✓ 已複製" : "複製連結"}
+            <PopLabel pop={copied}>{copied ? "✓ 已複製" : "複製連結"}</PopLabel>
           </button>
         </div>
       </div>
