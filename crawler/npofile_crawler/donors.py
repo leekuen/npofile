@@ -69,6 +69,15 @@ MASKED_RE = re.compile(
     rf"|(?![{CN_DIGITS}])[一-鿿]0(?![{CN_DIGITS}])[一-鿿]"
 )
 
+# 替別人收捐款的店家（「某某藥局 募款箱零錢捐」「某某公司暨全體消費群」）：錢是客人出的（LK-325）
+COLLECTED_RE = re.compile(
+    r"零錢[箱捐]|(?:募款|捐款|樂捐|愛心|功德|發票)箱(?!包)"  # 只認這幾種箱子：「木箱公司」「柚子65箱」不算
+    r"|顧客(?:消費)?(?:群|大德|一同)|(?:全體|[與及暨之])(?:顧客|客戶)|(?:訂購客戶|工作室客人)$"
+    r"|消費(?:顧客)?群|全體消費|消費者(?:一同|捐贈)"  # 「消費合作社」是合作社自己捐的，不算
+    r"|(?<!隱名)善士們?$|(?:眾等?|十方|善信|善心)大德|愛心民眾|群體大眾"  # 「隱名善士」是匿名的人
+    r"|代收.{0,12}捐款"
+)
+
 DEFAULT_INDIVIDUAL_THRESHOLD = 100_000
 
 
@@ -91,6 +100,11 @@ def is_masked(name: str) -> bool:
     """名稱是不是被遮住、認不出是誰（「華○工業有限公司」「甲OO乙股份有限公司」）。要列出捐款人的地方用這支（LK-322）。
     匯入清冊時另有各自的規則（annual_donors、relief、worldvision、corporate_gifts），那裡決定的是收不收、算不算匿名。"""
     return bool(MASKED_RE.search(MASK_UBN_TAIL_RE.sub("", normalize(name).translate(MASK_LOOKALIKE))))
+
+
+def is_collected(name: str) -> bool:
+    """名稱寫明是替顧客、民眾收的捐款，不是這家自己出的錢。員工、師生、信徒是自己捐的，不算（LK-325）。"""
+    return bool(COLLECTED_RE.search(normalize(name)))
 
 
 def classify(name: str) -> str:

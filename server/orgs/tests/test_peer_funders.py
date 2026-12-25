@@ -183,6 +183,33 @@ class PeerFunderTests(TestCase):
             self.give(self.donor(name, Donor.Kind.COMPANY), self.peers[0], 1000, year=roc_now())
         self.assertLessEqual(names, {f["name"] for f in self.groups()["private"]})
 
+    # 替別人收捐款的店家（LK-325；都是虛構的）。寫法的完整清單在爬蟲套件的 test_donors
+    COLLECTED = (
+        "測試藥局 募款箱零錢捐", "測試食品股份有限公司暨全體消費群", "測試商行之善士", "測試講堂有限公司代收捐款",
+    )
+
+    def test_collected_money_leaves_no_trace(self):
+        """LK-325：錢是客人出的，不是同類組織的捐款人；整份名單跟沒有這些捐款時一模一樣，直接問明細也沒有。"""
+        before = self.get()
+        collected = [self.donor(name, Donor.Kind.COMPANY) for name in self.COLLECTED]
+        for donor in collected:
+            for peer in self.peers:  # 資助最多家、金額最高：沒擋掉的話一定排第一
+                self.give(donor, peer, 9_000_000, year=roc_now())
+        cache.clear()  # 資料摘要會快取 5 分鐘，這裡要看到剛加的捐款
+        self.assertEqual(self.get(), before)
+        for donor in collected:
+            r = self.api.get(f"/api/orgs/{self.me.ubn}/peer-funders/records", {"funder": f"d{donor.pk}"})
+            self.assertEqual(r.status_code, 404, donor.name)
+
+    def test_same_company_in_its_own_name_is_listed(self):
+        """同一家公司用自己名字捐的照列，只有代收的那一位不列；執業人員與員工一起捐的也照列（LK-325）。"""
+        names = {"測試食品股份有限公司", "測試診所", "測試會計師事務所", "測試股份有限公司全體員工", "測試高中員生消費合作社"}
+        for name in (*names, "測試食品股份有限公司暨全體消費群"):
+            self.give(self.donor(name, Donor.Kind.COMPANY), self.peers[0], 1000, year=roc_now())
+        listed = {f["name"] for f in self.groups()["private"]}
+        self.assertLessEqual(names, listed)
+        self.assertNotIn("測試食品股份有限公司暨全體消費群", listed)
+
     def test_records_list_orgs_years_amounts_sources(self):
         y = roc_now()
         r = self.api.get(f"/api/orgs/{self.me.ubn}/peer-funders/records", {"funder": f"d{self.big.pk}"}).json()

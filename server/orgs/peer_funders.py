@@ -3,8 +3,8 @@
 - 同議題：跟這個組織同一個第二層領域（小類）的其他組織；有資助紀錄的其他組織不足 5 家就退到第一層（大類），
   還是不足 3 家就整段不出（回 None）。組織有好幾個小類時，挑有資助紀錄的其他組織最多的那個（非公益類排後面）。
 - 資助紀錄：近 5 年、沒被標重複（`period.donation_q`，LK-48）的企業／團體捐款，加上政府補助（`period.grant_q`，
-  跨來源重複照組織頁的 `distinct_grants` 只留一筆）。個人、匿名、被隱藏、名稱被遮（`donors.is_masked`，LK-322）的
-  一律不列不計。
+  跨來源重複照組織頁的 `distinct_grants` 只留一筆）。個人、匿名、被隱藏、名稱被遮（`donors.is_masked`，LK-322）、
+  替顧客或民眾收的捐款（`donors.is_collected`，LK-325）一律不列不計。
 - 彙整以領域為單位算一次放共用快取（資料庫快取，LK-56），key 跟著資料變動；組織頁另外打這支，不拖慢組織資料那一支。
 - 公開版／完整版（LK-255）：完整名單只給這個組織已核准的管理者與本站管理員（`community.claims.can_manage`）；
   其他人每組只看前 `PUBLIC_SHOWN` 名，第 4 名以後只回家數（`locked`），逐筆展開也只接受前 3 名的 key。
@@ -18,7 +18,7 @@ from statistics import median
 
 from django.core.cache import cache
 from django.db.models import Count, Max, Q, Sum
-from npofile_crawler.donors import identity_key, is_masked
+from npofile_crawler.donors import identity_key, is_collected, is_masked
 
 from . import donor_rules, period, taxonomy
 from .models import Donation, Donor, Grant, OrgCategory, Organization
@@ -28,7 +28,8 @@ MIN_PEERS = 3  # 少於這個數整段不顯示
 RECENT_YEARS = 3  # 「近 3 年有沒有」：今年往前 2 個民國年度
 CACHE_SECONDS = 24 * 3600
 STAMP_SECONDS = 300
-CACHE_VERSION = "v4"  # 名稱夾著個人（LK-281）、帶銀行帳號（LK-286）、連續遮字（LK-322）的不列，舊快取不能再拿出來用
+# 不列的規則一改就要升版，舊快取不能再拿出來用：夾著個人（LK-281）、銀行帳號（LK-286）、連續遮字（LK-322）、代收款（LK-325）
+CACHE_VERSION = "v6"  # v5 留給同時在做的 LK-324
 PUBLIC_SHOWN = 3  # 公開版每組列幾名（LK-255）
 
 PRIVATE, GOVERNMENT = "private", "government"
@@ -107,11 +108,11 @@ def _build(code: str) -> dict:
             "amount_note", "purpose", "source_name", "source_url",
         )
     )
-    masked: dict[int, bool] = {}  # 同一位常有好多筆，名稱只判一次
+    unlisted: dict[int, bool] = {}  # 同一位常有好多筆，名稱只判一次
     for donor_id, name, kind, org_id, year, project_year, amount, note, purpose, s_name, s_url in donations:
-        if donor_id not in masked:
-            masked[donor_id] = is_masked(name)
-        if masked[donor_id]:
+        if donor_id not in unlisted:
+            unlisted[donor_id] = is_masked(name) or is_collected(name)
+        if unlisted[donor_id]:
             continue
         key = f"d{donor_id}"
         if key not in funders:
