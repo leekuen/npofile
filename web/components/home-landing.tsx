@@ -8,7 +8,7 @@ import { pressDate } from "@/lib/press";
 import { formatPct, formatYi, reportAmount, purposeShare,
   reportPath, reportTitle, type YearReport } from "@/lib/report";
 import { REPORT_PHOTOS } from "@/lib/report-photos";
-import { ApiUnavailableError, getPressIndex, getStats, getTopics, getYearReport, listPoliticians } from "@/lib/server-api";
+import { ApiUnavailableError, getPressIndex, getStats, getYearReport, latestReportYear, listPoliticians } from "@/lib/server-api";
 import { SITE_INSTAGRAM_URL } from "@/lib/site";
 
 import { CountUp } from "./count-up";
@@ -502,20 +502,6 @@ export function LandingStatsSkeleton() {
 
 // LK-305：首頁導向本站自己整理的內容（年度報告、捐款指南、新聞室），不只是資料庫入口
 const READ_GUIDES = ["check-before-donating", "read-financial-reports", "donation-tax-deduction"] as const;
-
-/** 最近一個已經過完的年度（今年的報告數字還在變）；沒有就用最新一年；讀不到年份回 null，報告那一格不出現 */
-async function latestReportYear(): Promise<number | null> {
-  try {
-    const years = (await getTopics()).ranking_years.map((y) => y.year);
-    if (!years.length) return null;
-    const thisRocYear = new Date().getFullYear() - 1911;
-    const done = years.filter((y) => y < thisRocYear);
-    return Math.max(...(done.length ? done : years));
-  } catch (e) {
-    if (e instanceof ApiUnavailableError) return null;
-    throw e;
-  }
-}
 
 /** 讀報告資料；讀不到（後端沒回應、這年沒有）回 null，首頁改回只放一行連結 */
 async function latestReport(year: number | null): Promise<YearReport | null> {
