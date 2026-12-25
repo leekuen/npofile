@@ -28,7 +28,7 @@ MIN_PEERS = 3  # 少於這個數整段不顯示
 RECENT_YEARS = 3  # 「近 3 年有沒有」：今年往前 2 個民國年度
 CACHE_SECONDS = 24 * 3600
 STAMP_SECONDS = 300
-CACHE_VERSION = "v5"  # 名稱夾著個人（LK-281、LK-324）、帶銀行帳號（LK-286）、連續遮字（LK-322）的不列，舊快取不能再拿出來用
+CACHE_VERSION = "v7"  # 名稱夾著個人（LK-281、LK-324）、整串就是姓名（LK-330；v6 是 LK-325）、帶銀行帳號（LK-286）、連續遮字（LK-322）的不列，舊快取不能再拿出來用
 PUBLIC_SHOWN = 3  # 公開版每組列幾名（LK-255）
 
 PRIVATE, GOVERNMENT = "private", "government"
