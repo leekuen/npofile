@@ -1,6 +1,6 @@
 // 組織頁的 Markdown 版（LK-148）：給 AI 助理、研究者直接讀的純文字，網址 /orgs/<統編>/summary.md。
 // 內容只用組織頁上本來就公開的欄位，數字口徑同頁面（近 5 年、實募金額、直接顯示的裁罰）。純函式，方便測試。
-import { formatMoney, formatRocDate } from "./format.ts";
+import { formatCountAndTotal, formatMoney, formatRocDate } from "./format.ts";
 import { orgCitation, orgSummarySentence } from "./org-seo.ts";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS } from "./penalty-levels.ts";
 import { noPenaltyText, PENALTY_SOURCES_HREF } from "./sources.ts";
@@ -27,6 +27,7 @@ type MdOrg = { aliases?: string[] } & Pick<
   | "annual_records"
   | "financials"
   | "corporate_donors"
+  | "masked_donations"
   | "categories"
   | "since_roc_year"
   | "has_data"
@@ -122,6 +123,16 @@ export function orgMarkdown(org: MdOrg, pageUrl: string): string {
         ["捐款人", "類型", "金額", "筆數"],
         org.corporate_donors.slice(0, TOP).map((d) => [d.name, d.kind_label, formatMoney(d.total), d.count]),
       )}`,
+    );
+  }
+
+  // 名稱被清冊遮住的（LK-332）：接在上面那一節後面；整份名單都被遮住時自成一節
+  if (org.masked_donations) {
+    const rest = formatCountAndTotal(org.masked_donations);
+    out.push(
+      org.corporate_donors?.length
+        ? `另有名稱被遮住的企業與團體捐款 ${rest}。`
+        : `## 公開的企業與團體捐款人（近 5 年）\n\n清冊上的企業或團體名稱都被遮住：${rest}。`,
     );
   }
 

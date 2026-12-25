@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { jsonLdString, orgCitation, orgFaq, orgSummarySentence, orgTitle } from "@/lib/org-seo";
 import { orgPageJsonLd } from "@/lib/structured-data";
 import { absoluteUrl, PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
-import { formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
+import { formatCountAndTotal, formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { ApiUnavailableError, getOrg } from "@/lib/server-api";
 import { LEVEL_DISCLAIMER } from "@/lib/disclaimers";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS_HREF } from "@/lib/penalty-levels";
@@ -1036,7 +1036,9 @@ function DonorRankings({ org }: { org: OrgDetail }) {
   const summary = org.donor_summary;
   // 個人只給人次與金額，不列姓名（LK-281）
   const individual = org.individual_donations;
-  if (!org.corporate_donors.length && !individual && !summary) {
+  // 名稱被清冊遮住的不進排行，只交代筆數與合計（LK-332）
+  const masked = org.masked_donations;
+  if (!org.corporate_donors.length && !individual && !summary && !masked) {
     return (
       <section>
         <SectionTitle>捐款人</SectionTitle>
@@ -1051,7 +1053,11 @@ function DonorRankings({ org }: { org: OrgDetail }) {
       <section>
         <SectionTitle>企業與團體捐款人</SectionTitle>
         {org.corporate_donors.length === 0 ? (
-          <EmptyState title="清冊上沒有企業或團體捐款人" />
+          masked ? (
+            <EmptyState title="清冊上的企業或團體名稱都被遮住">{formatCountAndTotal(masked)}。</EmptyState>
+          ) : (
+            <EmptyState title="清冊上沒有企業或團體捐款人" />
+          )
         ) : (
           <Card className="p-0 sm:p-0">
             <ol className="divide-y divide-ink-100">
@@ -1081,6 +1087,11 @@ function DonorRankings({ org }: { org: OrgDetail }) {
                 </li>
               ))}
             </ol>
+            {masked && (
+              <p className="border-t border-ink-100 px-4 py-2.5 text-sm tabular-nums text-ink-600">
+                另有名稱被遮住的企業與團體捐款 {formatCountAndTotal(masked)}
+              </p>
+            )}
           </Card>
         )}
       </section>

@@ -7,7 +7,7 @@
   - 誰算同類，看它確實有在做（`_not_peers` 是不算的那些）：同上，但活動名稱有 2 個就算，不必過半。
   - 登記用途是公益類的組織，不跟宗教團體比（管理員指定是宗教的除外），小類的根據不夠時也不會掉到其他非公益類。
 - 資助紀錄：近 5 年、沒被標重複（`period.donation_q`，LK-48）的企業／團體捐款，加上政府補助（`period.grant_q`，
-  跨來源重複照組織頁的 `distinct_grants` 只留一筆）。個人、匿名、被隱藏、名稱被遮（`donors.is_masked`，LK-322）、
+  跨來源重複照組織頁的 `distinct_grants` 只留一筆）。個人、匿名、被隱藏、名稱被遮（`Donor.name_masked`，LK-322、LK-332）、
   替顧客或民眾收的捐款（`donors.is_collected`，LK-325）、政府機關（`donors.is_agency`，LK-328）一律不列不計；
   機關只出現在「政府補助」那一組。
 - 彙整以領域為單位算一次放共用快取（資料庫快取，LK-56），key 跟著資料變動；組織頁另外打這支，不拖慢組織資料那一支。
@@ -24,7 +24,7 @@ from statistics import median
 
 from django.core.cache import cache
 from django.db.models import Count, Max, Q, Sum
-from npofile_crawler.donors import identity_key, is_agency, is_collected, is_masked
+from npofile_crawler.donors import identity_key, is_agency, is_collected
 
 from . import donor_rules, period, taxonomy
 from .models import Donation, Donor, Grant, OrgCategory, Organization, Project
@@ -36,8 +36,8 @@ RECENT_YEARS = 3  # 「近 3 年有沒有」：今年往前 2 個民國年度
 CACHE_SECONDS = 24 * 3600
 STAMP_SECONDS = 300
 # 不列的規則、誰算同類一改就要升版，舊快取不能再拿出來用：夾著個人（LK-281、LK-324）、整串就是姓名（LK-330）、銀行帳號（LK-286）、
-# 連續遮字（LK-322）、代收款（LK-325）、政府機關與同類怎麼認（LK-328）
-CACHE_VERSION = "v9"
+# 連續遮字（LK-322）、代收款（LK-325）、政府機關與同類怎麼認（LK-328）、數字中間的 * 不算遮（LK-332）
+CACHE_VERSION = "v10"
 PUBLIC_SHOWN = 3  # 公開版每組列幾名（LK-255）
 
 PRIVATE, GOVERNMENT = "private", "government"
@@ -65,7 +65,7 @@ def donor_type(kind: str, name: str) -> str:
 
 
 def legal_donations():
-    """算進來的捐款：近 5 年、不重複、具名、沒被隱藏的企業與團體。個人與匿名在這裡就擋掉。"""
+    """算進來的捐款：近 5 年、不重複、具名、沒被隱藏的企業與團體。個人、匿名、名稱被遮的在這裡就擋掉。"""
     return donor_rules.ranked_donations(donor_rules.public_donations(Donation.objects.all()))
 
 
@@ -143,7 +143,7 @@ def _build(code: str) -> dict:
     unlisted: dict[int, bool] = {}  # 同一位常有好多筆，名稱只判一次
     for donor_id, name, kind, org_id, year, project_year, amount, note, purpose, s_name, s_url in donations:
         if donor_id not in unlisted:
-            unlisted[donor_id] = is_masked(name) or is_collected(name) or is_agency(name)
+            unlisted[donor_id] = is_collected(name) or is_agency(name)
         if unlisted[donor_id]:
             continue
         key = f"d{donor_id}"

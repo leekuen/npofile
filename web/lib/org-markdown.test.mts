@@ -44,6 +44,21 @@ test("Markdown 版有標題、摘要、各節表格與引用建議", () => {
   assert.match(md, /引用建議：「財團法人測試基金會，非營利檔案 NPOFile，資料截至民國 115\/11\/30，https:\/\/npofile.example\/orgs\/00969129」/);
 });
 
+test("名稱被遮住的只寫筆數與合計（LK-332），沒有就不出現", () => {
+  const url = "https://npofile.example/orgs/00969129";
+  const masked = { count: 1234, amount: 56000 };
+  assert.match(
+    orgMarkdown({ ...org, masked_donations: masked }, url),
+    /\| 甲公司 \| 企業 \| 900 元 \| 2 \|\n\n另有名稱被遮住的企業與團體捐款 1,234 筆，合計 56,000 元。\n/,
+  );
+  assert.match(
+    orgMarkdown({ ...org, corporate_donors: [], masked_donations: masked }, url),
+    /## 公開的企業與團體捐款人（近 5 年）\n\n清冊上的企業或團體名稱都被遮住：1,234 筆，合計 56,000 元。\n/,
+  );
+  assert.match(orgMarkdown({ ...org, masked_donations: { count: 2, amount: 0 } }, url), /捐款 2 筆。/, "金額是範圍的不寫合計");
+  for (const none of [null, undefined]) assert.doesNotMatch(orgMarkdown({ ...org, masked_donations: none }, url), /遮住/);
+});
+
 test("沒有裁罰時寫一句話", () => {
   const md = orgMarkdown({ ...org, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
   assert.match(md, /## 裁罰紀錄\n\n本站查的 7 個裁罰來源沒有近 5 年重大或一般紀錄（查了哪些來源見\[資料從哪來\]\(https:\/\/x\/about#sources\)）。/);
