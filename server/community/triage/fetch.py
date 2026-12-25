@@ -21,7 +21,7 @@ from npofile_crawler.http import PoliteClient
 
 from crawling import site_watch
 from crawling.org_submissions import UnsafeURL, check_public
-from crawling.orgsite_targets import ROBOTS_NOTE
+from crawling.orgsite_targets import robots_note
 from orgs import period
 
 from .validate import norm
@@ -143,7 +143,7 @@ class Collector:
         entry = self._entry(d.url, d.found_on, d.title, origin)
         entry["year_hint"] = d.year
         if not self.robots.file_allowed(d.read_url):
-            entry["error"] = ROBOTS_NOTE
+            entry["error"] = robots_note(self.robots, d.read_url)
         elif d.is_file:
             body = download_pdf(self.client, d.read_url)
             if body is None:
@@ -170,7 +170,7 @@ class Collector:
             self.robots.pasted.add(url)
         final = None
         if not self.robots.file_allowed(url):
-            entry["error"] = ROBOTS_NOTE
+            entry["error"] = robots_note(self.robots, url)
         elif orgsite.is_document_url(url):
             body = download_pdf(self.client, url)
             if body is None:

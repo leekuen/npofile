@@ -114,7 +114,8 @@ def _valid_url(url: str) -> bool:
 
 
 def check(term: str, a: Answer, org: Organization | None, client) -> list[dict]:
-    """逐項檢查；全部 ok 才可以直接生效。前面沒過就不去抓網頁。"""
+    """逐項檢查；全部 ok 才可以直接生效。前面沒過就不去抓網頁。
+    出處網頁的規則檔不准、或這次讀不到規則檔，就不打開（LK-338）：停在那一項，不列後面三項——沒看過那一頁，不能說上面沒有。"""
     url_ok = _valid_url(a.evidence_url)
     out = [
         ("組織在名冊裡，而且這次查過", org is not None and org.ubn in a.seen_ubns),
@@ -125,8 +126,12 @@ def check(term: str, a: Answer, org: Organization | None, client) -> list[dict]:
         ("出處在組織登記的官網", org is not None and url_ok and on_own_site(a.evidence_url, org) and not site_shared(org)),
         ("出處不是搜尋結果頁", url_ok and not echoes(a.evidence_url, term)),
     ]
+    ready = all(ok for _, ok in out)
+    may_open = ready and orgsite._RobotsByHost(client).allowed(a.evidence_url)
+    out.append(("出處網頁的規則檔准程式打開", may_open))
     found = (False, False, False)
-    if all(ok for _, ok in out):
+    if may_open:
         found = page_has(client, a.evidence_url, term, a.quote, org)
-    out += zip(("出處頁面上有這個字", "引用的原文在頁面上", "出處頁面上有組織全名或統編"), found)
+    if may_open or not ready:
+        out += zip(("出處頁面上有這個字", "引用的原文在頁面上", "出處頁面上有組織全名或統編"), found)
     return [{"label": label, "ok": bool(ok)} for label, ok in out]

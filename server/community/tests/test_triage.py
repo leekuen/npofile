@@ -14,12 +14,14 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from npofile_crawler.orgsite import ROBOTS_UNREAD
 
 from community.models import DataReport, OrgSubmission, SubmissionTriage
 from community.triage import apply as triage_apply
 from community.triage import claude, fetch, service, validate
 from crawling.models import CrawlerSource, CrawlRecord
 from crawling.orgsite_targets import ROBOTS_NOTE
+from crawling.tests.http_fakes import http_error
 from orgs import period
 from orgs.models import FinancialYear, OrgDocument, Organization
 
@@ -110,8 +112,10 @@ class FetchTests(Base):
             opened.append(url)
             url = (moved or {}).get(url, url)
             if url not in pages:
-                raise RuntimeError("404")
+                raise http_error(url)
             body = pages[url]
+            if isinstance(body, Exception):
+                raise body
             text = body if isinstance(body, str) else ""
             return SimpleNamespace(url=url, text=text, content=text.encode() or body, headers={"content-type": "text/html"})
 
@@ -127,6 +131,15 @@ class FetchTests(Base):
         for rules, error, opened in (("/files/", ROBOTS_NOTE, []), ("/private/", "", [url])):
             got = self.gather({url: b"%PDF-1"}, rules, report_message=f"見 {url}")
             self.assertEqual(got, ({url: error}, opened), rules)
+
+    def test_unread_rules_file_is_not_called_off_limits(self):
+        """LK-338：這次讀不到規則檔：訪客回報貼的檔、頁上找到的檔都不開，說明寫讀不到；組織送的那一個照開。"""
+        url, page = "https://org.example.tw/files/a.pdf", "https://org.example.tw/files/list"
+        down = {"https://org.example.tw/robots.txt": http_error("https://org.example.tw/robots.txt", 503)}
+        self.assertEqual(self.gather({**down, url: b"%PDF-1"}, report_message=f"見 {url}"), ({url: ROBOTS_UNREAD}, []))
+        files, opened = self.gather({**down, url: b"%PDF-1", page: f'<html><a href="{url}">{YEAR}年度財務報告</a></html>'},
+                                    submission_url=page)
+        self.assertEqual((files, set(opened)), ({page: "", url: ROBOTS_UNREAD}, {page}))
 
     def test_submitted_url_opens_but_files_found_from_it_follow_the_rules(self):
         """LK-329：組織送的那一個網址照開；從那頁、從登記官網找到的檔照規則檔走。"""

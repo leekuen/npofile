@@ -9,6 +9,8 @@ from PIL import Image
 
 from npofile_crawler import logo
 
+from http_fakes import http_error
+
 SITE = "https://npo.example.org/"
 
 
@@ -67,13 +69,13 @@ class FakeClient:
         self.requested.append(url)
         if url.endswith("/robots.txt"):
             if not self.robots:
-                raise RuntimeError("404")
+                raise http_error(url)
             return FakeResponse(url, text=self.robots, ctype="text/plain")
         if url in self.pages:
             return FakeResponse(url, text=self.pages[url])
         if url in self.files:
             return FakeResponse(url, content=self.files[url])
-        raise RuntimeError(f"404 {url}")
+        raise http_error(url)
 
 
 HOME = """<html><head>

@@ -136,7 +136,13 @@ BAD_CERT = "憑證有問題"
 
 def read_home(client: PoliteClient, website: str) -> Page:
     try:
-        if not _Robots(client, website).allowed(website):
+        robots = _Robots(client, website)
+        if isinstance(robots.error, httpx.HTTPStatusError):  # 伺服器出錯：有回應，網域是在的（LK-338）
+            resp = robots.error.response
+            return Page(resp.status_code, str(resp.url), error=UNREADABLE, note=f"規則檔讀不到（{resp.status_code}）")
+        if robots.error is not None:  # 連不上：網域不存在、憑證有問題照下面分
+            raise robots.error
+        if not robots.allowed(website):
             return Page(error=UNREADABLE, note="robots.txt 不允許")
         try:
             resp = client.get(website, max_bytes=MAX_HTML_BYTES)
