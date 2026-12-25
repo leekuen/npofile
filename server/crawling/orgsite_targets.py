@@ -129,8 +129,14 @@ def read_years(source: CrawlerSource) -> dict[str, dict[str, set[int]]]:
 
 
 def settled_years() -> set[tuple[str, int]]:
-    """（統編, 年度）已有政府公開決算的數字、或管理員鎖定的（LK-323）：官網的報告讀了也不會採用（ingest._apply_financial），不花額度讀。"""
-    rows = FinancialYear.objects.filter(Q(locked=True) | (Q(method=FinancialYear.Method.OFFICIAL) & HAS_NUMBERS))
+    """（統編, 年度）已有政府公開決算、或管理員鎖定的數字（LK-323）：官網的報告讀了也不會採用（ingest._apply_financial），不花額度讀。"""
+    rows = FinancialYear.objects.filter(HAS_NUMBERS & (Q(locked=True) | Q(method=FinancialYear.Method.OFFICIAL)))
+    return set(rows.values_list("organization__ubn", "year"))
+
+
+def blank_locked_years() -> set[tuple[str, int]]:
+    """（統編, 年度）管理員鎖定了、但沒有數字的（LK-329）：讀了一樣不會採用，規則檔不准的照樣請管理員看。"""
+    rows = FinancialYear.objects.filter(locked=True).exclude(HAS_NUMBERS)
     return set(rows.values_list("organization__ubn", "year"))
 
 
@@ -156,7 +162,8 @@ def backlog(seen: set[str], empty: set[str], only: list[str] | None = None, shar
     同一年有好幾份就都列、排在一起：哪一份能打開要看過規則檔才知道，由爬蟲再挑（LK-329）。
     只看近 5 年、組織官網與組織提供的報告。
     shared：共用官網的對照（LK-283），只讀看得出是這家自己的報告（兄弟組織的、看不出是誰的都不讀）。
-    read：read_years()，同一年讀過的優先、對這個組織不採用的先拿掉；settled：settled_years()，這些年度不讀（LK-323）。"""
+    read：read_years()，同一年讀過的優先、對這個組織不採用的先拿掉；settled：settled_years()，這些年度不讀（LK-323）。
+    鎖定了但沒有數字的年度照列，爬蟲看規則檔准不准、不會讀（LK-329）。"""
     docs = (OrgDocument.objects.filter(year__gte=period.since_roc_year(), kind__in=REPORT_KINDS)
             .select_related("organization").order_by("organization_id", "-year", "id"))
     if only:
@@ -208,7 +215,7 @@ def options(source: CrawlerSource, only: list[str] | None = None) -> dict:
             # 積壓的報告只在讀得了數字時才排（排序要查整張報告表）
             "backlog": backlog(seen, empty, only, shared, read, settled) if ex is not None else [],
             "on_read": record_read, "read_stats": orgsite.new_read_stats(), "empty_docs": empty,
-            "org_name": org_name, "read_years": read, "settled": settled}
+            "org_name": org_name, "read_years": read, "settled": settled, "blank": blank_locked_years()}
 
 
 def reports_to_read() -> QuerySet[ReportToRead]:

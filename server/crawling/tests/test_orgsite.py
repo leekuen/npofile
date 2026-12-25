@@ -471,9 +471,11 @@ class ReadBacklogTests(TestCase):
         fy(organization=self.a, year=self.y, total_revenue=5, method="official")
         fy(organization=self.a, year=self.y - 1, method="official", document_url="https://x.example.org/link.pdf")  # 只有連結：還是要讀
         fy(organization=self.a, year=self.y - 2, method="ai", total_revenue=5)
-        fy(organization=self.b, year=self.y, method="manual", locked=True)
+        fy(organization=self.b, year=self.y, method="manual", locked=True, total_revenue=5)
+        fy(organization=self.b, year=self.y - 1, locked=True)  # 鎖定了但沒有數字：爬蟲不讀，但要看規則檔准不准（LK-329）
         settled = orgsite_targets.settled_years()
         self.assertEqual(settled, {("11111111", self.y), ("22222222", self.y)})
+        self.assertEqual(orgsite_targets.blank_locked_years(), {("22222222", self.y - 1)})
         got = {(u, d.year) for u, d in orgsite_targets.backlog(set(), set(), settled=settled)}
         self.assertEqual(got, {("11111111", self.y - 1), ("11111111", self.y - 2), ("22222222", self.y - 1), ("22222222", self.y - 2)})
 

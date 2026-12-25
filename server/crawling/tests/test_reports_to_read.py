@@ -187,6 +187,17 @@ class CrawlTests(Base):
         self.assertTrue(FinancialYear.objects.filter(organization=self.org, year=LAST, total_revenue=1000).exists())
         self.assertEqual(self.listed(), [])
 
+    def test_locked_year_without_numbers_is_still_listed(self):
+        """管理員鎖定、但沒有數字的年度：准的程式不讀（讀了也不採用），不准的照樣列給管理員看。"""
+        for year in (LAST, LAST - 1):
+            FinancialYear.objects.create(organization=self.org, year=year, locked=True)
+        _, opened = self.night()
+        self.assertEqual((opened, self.listed()), ([], [("甲基金會", LAST, f"{LAST}年度財務報告")]))
+        ReportReadAttempt.objects.all().delete()
+        self.pages[SITE] = "<html>改版了</html>"  # 這次在官網上找不到：以前收錄的也要列
+        _, opened = self.night()
+        self.assertEqual((opened, self.listed()), ([], [("甲基金會", LAST, f"{LAST}年度財務報告")]))
+
     def test_other_sources_do_not_mention_it(self):
         self.add("a")
         run = run_source(CrawlerSource.objects.get(key="tpe_foundations"), items=[])

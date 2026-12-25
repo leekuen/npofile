@@ -122,6 +122,13 @@ class OffLimitsTests(unittest.TestCase):
         self.crawl(pages, targets=[("1", SITE)], settled={("1", 114)})  # 已有政府決算或管理員填的數字
         self.assertEqual(self.asked, [])
 
+    def test_locked_year_without_numbers(self):
+        """管理員鎖定了、但沒有數字的年度：准的不讀（讀了也不採用），不准的照樣請人看。"""
+        pages = {SITE: page(("files/f114.pdf", "114年度財務報告"), ("open/f113.pdf", "113年度財務報告")), SITE + "open/f113.pdf": PDF}
+        for kw in ({"targets": [("1", SITE)]}, {"backlog": [("1", doc(114, "files/f114.pdf")), ("1", doc(113, "open/f113.pdf"))]}):
+            self.crawl(pages, blank={("1", 114), ("1", 113)}, **kw)
+            self.assertEqual(([a[1] for a in self.asked], self.opened("/open/")), ([SITE + "files/f114.pdf"], []), kw)
+
     def test_read_once_the_site_allows_it(self):
         """規則檔每次都重看：網站改成准就會讀，之前請人看過也一樣。"""
         pages = {SITE: page(("files/f114.pdf", "114年度財務報告")), SITE + "files/f114.pdf": PDF}

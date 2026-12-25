@@ -1254,7 +1254,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
           read_stats: dict | None = None, empty_docs: frozenset[str] | set[str] = frozenset(),
           judge: Callable[[str, DocLink], tuple[str, str]] | None = None,
           org_name: Callable[[str], str] | None = None, read_years: Mapping[str, ReadYears] | None = None,
-          settled: Set[tuple[str, int]] = frozenset()) -> Iterator[Item]:
+          settled: Set[tuple[str, int]] = frozenset(), blank: Set[tuple[str, int]] = frozenset()) -> Iterator[Item]:
     """targets：（統編, 官網）依序爬；limit 算的是組織數。seen_docs：已經讀過數字（或讀過沒讀出數字）的檔案網址，不再讀。
 
     backlog：（統編, 報告）之前爬到、還沒讀過數字的報告，已排好先後（LK-218：沒有任何財務數字的組織先）；
@@ -1273,7 +1273,8 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     （伺服器留給管理員審核；說明空白就不帶），不讀數字也不讀清冊。
     org_name：統編 → 組織名稱（可附別名），讀報告時告訴模型這是哪個組織（LK-323）。
     read_years：{統編: {檔案網址: 讀出過的年度}}，見 pick_for_extraction；網址要先經過 canonical_url。
-    settled：（統編, 年度）已有政府決算或管理員鎖定的數字：讀了也不會採用，不讀（LK-323）。"""
+    settled：（統編, 年度）已有政府決算或管理員鎖定的數字：讀了也不會採用，不讀（LK-323）。
+    blank：（統編, 年度）管理員鎖定了、但沒有數字：一樣不讀，規則檔不准的照樣請管理員看（LK-329）。"""
     seen_docs = {canonical_url(u) for u in seen_docs}  # 舊紀錄的雲端網址寫法不同（LK-206）
     empty_docs = {canonical_url(u) for u in empty_docs}
     read_years = {ubn: dict(files) for ubn, files in (read_years or {}).items()}
@@ -1305,7 +1306,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             picked = pick_for_extraction(docs, read_years.get(ubn))
             ask_person(ubn, docs, picked)
             for d in picked:
-                if d.read_url in seen_docs:
+                if d.read_url in seen_docs or (ubn, d.year) in blank:
                     continue
                 seen_docs.add(d.read_url)  # 同一份檔不在這次爬到時又讀一次
                 before = (read_stats or {}).get("download_failed", 0)
@@ -1355,6 +1356,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
         readable = [d for d in docs if d.read_url not in empty_docs and id(d) not in unclear and (ubn, d.year) not in settled]
         picked = pick_for_extraction(readable, read_years.get(ubn))
         ask_person(ubn, readable, picked)
+        picked = [d for d in picked if (ubn, d.year) not in blank]
         if extractor is None:
             if skipped_docs is not None:
                 skipped_docs[0] += sum(1 for d in picked if d.read_url not in seen_docs)
