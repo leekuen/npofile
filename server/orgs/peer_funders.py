@@ -2,9 +2,14 @@
 
 - 同議題：跟這個組織同一個第二層領域（小類）的其他組織；有資助紀錄的其他組織不足 5 家就退到第一層（大類），
   還是不足 3 家就整段不出（回 None）。組織有好幾個小類時，挑有資助紀錄的其他組織最多的那個（非公益類排後面）。
+- 分類標籤只要一個活動名稱沾到就會掛上，不能直接拿來比（LK-328）：
+  - 拿哪一類來比，看這個組織主要在做什麼（`_main_codes`）：登記用途、管理員指定、組織名稱有寫，或過半數活動名稱有寫。
+  - 誰算同類，看它確實有在做（`_not_peers` 是不算的那些）：同上，但活動名稱有 2 個就算，不必過半。
+  - 登記用途是公益類的組織，不跟宗教團體比（管理員指定是宗教的除外），小類的根據不夠時也不會掉到其他非公益類。
 - 資助紀錄：近 5 年、沒被標重複（`period.donation_q`，LK-48）的企業／團體捐款，加上政府補助（`period.grant_q`，
   跨來源重複照組織頁的 `distinct_grants` 只留一筆）。個人、匿名、被隱藏、名稱被遮（`donors.is_masked`，LK-322）、
-  替顧客或民眾收的捐款（`donors.is_collected`，LK-325）一律不列不計。
+  替顧客或民眾收的捐款（`donors.is_collected`，LK-325）、政府機關（`donors.is_agency`，LK-328）一律不列不計；
+  機關只出現在「政府補助」那一組。
 - 彙整以領域為單位算一次放共用快取（資料庫快取，LK-56），key 跟著資料變動；組織頁另外打這支，不拖慢組織資料那一支。
 - 公開版／完整版（LK-255）：完整名單只給這個組織已核准的管理者與本站管理員（`community.claims.can_manage`）；
   其他人每組只看前 `PUBLIC_SHOWN` 名，第 4 名以後只回家數（`locked`），逐筆展開也只接受前 3 名的 key。
@@ -13,24 +18,26 @@
 from __future__ import annotations
 
 import hashlib
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from statistics import median
 
 from django.core.cache import cache
 from django.db.models import Count, Max, Q, Sum
-from npofile_crawler.donors import identity_key, is_collected, is_masked
+from npofile_crawler.donors import identity_key, is_agency, is_collected, is_masked
 
 from . import donor_rules, period, taxonomy
-from .models import Donation, Donor, Grant, OrgCategory, Organization
+from .models import Donation, Donor, Grant, OrgCategory, Organization, Project
 
 MIN_SUB_PEERS = 5  # 小類裡有資助紀錄的其他組織少於這個數就退到大類
 MIN_PEERS = 3  # 少於這個數整段不顯示
+MIN_PROJECTS = 2  # 分類只靠活動名稱推測的，至少要這麼多個活動名稱有寫才算數（LK-328）
 RECENT_YEARS = 3  # 「近 3 年有沒有」：今年往前 2 個民國年度
 CACHE_SECONDS = 24 * 3600
 STAMP_SECONDS = 300
-# 不列的規則一改就要升版，舊快取不能再拿出來用：夾著個人（LK-281、LK-324）、整串就是姓名（LK-330）、銀行帳號（LK-286）、
-# 連續遮字（LK-322）、代收款（LK-325）
-CACHE_VERSION = "v8"
+# 不列的規則、誰算同類一改就要升版，舊快取不能再拿出來用：夾著個人（LK-281、LK-324）、整串就是姓名（LK-330）、銀行帳號（LK-286）、
+# 連續遮字（LK-322）、代收款（LK-325）、政府機關與同類怎麼認（LK-328）
+CACHE_VERSION = "v9"
 PUBLIC_SHOWN = 3  # 公開版每組列幾名（LK-255）
 
 PRIVATE, GOVERNMENT = "private", "government"
@@ -77,18 +84,42 @@ def _stamp() -> str:
         )
         grant = Grant.objects.aggregate(n=Count("id"), last=Max("id"), total=Sum("amount"))
         cat = OrgCategory.objects.aggregate(n=Count("id"), last=Max("id"), excluded=Count("id", filter=Q(excluded=True)))
+        project = Project.objects.aggregate(n=Count("id"), last=Max("id"))  # 誰算同類要看活動名稱
         raw = ":".join(str(v) for v in (
-            period.today(), *don.values(), *donor.values(), *grant.values(), *cat.values(),
+            period.today(), *don.values(), *donor.values(), *grant.values(), *cat.values(), *project.values(),
         ))
         stamp = hashlib.sha1(raw.encode()).hexdigest()
         cache.set(key, stamp, STAMP_SECONDS)
     return stamp
 
 
+def _project_hits(names: Iterable[str]) -> Counter[str]:
+    """每個分類有幾個活動名稱寫著。"""
+    return Counter(c for name in names for c in taxonomy.infer_codes(["", name]))  # 第一格是組織名稱，留空
+
+
+def _not_peers(code: str) -> set[int]:
+    """掛著這個分類、但不當同類的組織：分類是推測的、組織名稱沒寫，近 5 年只有不到 MIN_PROJECTS 個活動名稱有寫。
+    近 5 年沒有活動的沒有東西可以核對，照現有分類。"""
+    projects: dict[tuple[int, str], list[str]] = defaultdict(list)
+    for org_id, org_name, name in Project.objects.filter(
+        period.project_q(), organization__categories__code=code, organization__categories__excluded=False,
+        organization__categories__source=OrgCategory.Source.INFERRED,
+    ).values_list("organization_id", "organization__name", "name"):
+        projects[org_id, org_name].append(name)
+    return {
+        org_id for (org_id, org_name), names in projects.items()
+        if code not in taxonomy.infer_codes([org_name]) and _project_hits(names)[code] < MIN_PROJECTS
+    }
+
+
 def _build(code: str) -> dict:
-    """一個領域（大類或小類）裡所有組織的法人資助紀錄。
-    rows：(資助者 key, 組織 id, 民國年度或 None, 金額, 金額原文, 用途, 來源編號)。"""
+    """一個領域（大類或小類）裡所有同類組織的法人資助紀錄。
+    rows：(資助者 key, 組織 id, 民國年度或 None, 金額, 金額原文, 用途, 來源編號)。
+    own：掛著這個分類、但不當同類的組織，各有哪些資助者（key）；只給它自己的頁面標「也資助過本會」，不列不計。"""
     org_ids = OrgCategory.objects.filter(code=code, excluded=False).values("organization_id")
+    not_peers = _not_peers(code)
+    own: dict[int, set[str]] = defaultdict(set)
     funders: dict[str, dict] = {}
     sources: list[tuple[str, str]] = []
     source_idx: dict[tuple[str, str], int] = {}
@@ -112,10 +143,13 @@ def _build(code: str) -> dict:
     unlisted: dict[int, bool] = {}  # 同一位常有好多筆，名稱只判一次
     for donor_id, name, kind, org_id, year, project_year, amount, note, purpose, s_name, s_url in donations:
         if donor_id not in unlisted:
-            unlisted[donor_id] = is_masked(name) or is_collected(name)
+            unlisted[donor_id] = is_masked(name) or is_collected(name) or is_agency(name)
         if unlisted[donor_id]:
             continue
         key = f"d{donor_id}"
+        if org_id in not_peers:
+            own[org_id].add(key)
+            continue
         if key not in funders:
             funders[key] = {"name": name, "type": donor_type(kind, name), "donor_id": donor_id, "group": PRIVATE}
         rows.append((key, org_id, year or project_year, amount, note, purpose, src(s_name, s_url)))
@@ -134,6 +168,9 @@ def _build(code: str) -> dict:
             if not agency:
                 continue
             key = f"g:{agency}"
+            if org_id in not_peers:
+                own[org_id].add(key)
+                continue
             if key not in funders:
                 funders[key] = {"name": agency, "type": "government", "donor_id": None, "group": GOVERNMENT}
             rows.append((key, org_id, g.year, g.amount, "", g.purpose, src(g.source_name, g.source_url)))
@@ -142,7 +179,7 @@ def _build(code: str) -> dict:
         pk: (ubn, name)
         for pk, ubn, name in Organization.objects.filter(pk__in={r[1] for r in rows}).values_list("pk", "ubn", "name")
     }
-    return {"funders": funders, "sources": sources, "rows": rows, "orgs": orgs}
+    return {"funders": funders, "sources": sources, "rows": rows, "orgs": orgs, "own": dict(own)}
 
 
 def field_data(code: str) -> dict:
@@ -173,25 +210,52 @@ def _peer_count(data: dict, org_id: int) -> int:
     return len(data["orgs"]) - (1 if org_id in data["orgs"] else 0)
 
 
-def pick_field(org: Organization) -> tuple[str, dict] | None:
-    """比哪個領域：小類夠 5 家就用小類，不夠退大類，再不夠 3 家就不比。"""
-    codes = set(org.categories.filter(excluded=False).values_list("code", flat=True))
-    order = {c: i for i, c in enumerate(all_codes())}
+def _civic(code: str) -> bool:
+    """公益類；宗教、公會、體育、社區是非公益類。"""
+    return not code.startswith("other")
 
-    def best(candidates: list[str], minimum: int) -> tuple[str, dict] | None:
+
+def _main_codes(org: Organization, sources: dict[str, str]) -> set[str]:
+    """這個組織主要在做的分類：登記用途、管理員指定、組織名稱有寫，或近 5 年過半數（至少 MIN_PROJECTS 個）活動名稱有寫。
+    近 5 年沒有活動的沒有東西可以核對，照現有分類。"""
+    projects = list(org.projects.filter(period.project_q()).values_list("name", flat=True))
+    if not projects:
+        return set(sources)
+    named, hits = taxonomy.infer_codes([org.name]), _project_hits(projects)
+    return {
+        c for c, source in sources.items()
+        if source != OrgCategory.Source.INFERRED or c in named
+        or (hits[c] >= MIN_PROJECTS and hits[c] * 2 > len(projects))
+    }
+
+
+def pick_field(org: Organization) -> tuple[str, dict] | None:
+    """比哪個領域：主要在做的小類夠 5 家就用，不夠退大類，再不夠 3 家就不比。"""
+    order = {c: i for i, c in enumerate(all_codes())}
+    sources = {c: s for c, s in org.categories.filter(excluded=False).values_list("code", "source") if c in order}
+    main = _main_codes(org, sources)
+    subs = {c for c in main if c in taxonomy.PARENT}
+    guessed = OrgCategory.Source.INFERRED
+    registered = any(s != guessed and _civic(c) for c, s in sources.items())  # 有登記公益用途
+    # 名稱看起來是宗教的（教會醫院、宮廟的慈善基金會），登記了公益用途就不跟宮廟、教會比（使用者 2026-12-25 決定）；
+    # 公益小類的根據不夠時，也不掉到社區、公會、體育。管理員指定的照他的；本來就跟體育團體比的體育會照舊
+    if registered and ("other.religion" in sources or any(c in taxonomy.PARENT and _civic(c) for c in sources)):
+        subs = {c for c in subs if _civic(c) or sources[c] != guessed}
+    solid = {taxonomy.PARENT.get(c, c) for c in main}  # 有根據的大類
+    above = {taxonomy.PARENT[c] for c in sources if c in taxonomy.PARENT}  # 原本小類的上一層
+
+    def best(candidates: set[str], minimum: int) -> tuple[str, dict] | None:
         found = None
         for code in sorted(candidates, key=order.__getitem__):
             data = field_data(code)
             n = _peer_count(data, org.pk)
-            # 非公益類（宗教、公會…）排後面：同時是「社會福利」又是「宗教」的，先跟社會福利比
-            rank = (not code.startswith("other"), n)
+            # 非公益類排最後。退到大類時，先看有根據的，再看是不是原本小類的上一層，最後才看家數
+            rank = (_civic(code), code in solid, code in above, n)
             if n >= minimum and (found is None or rank > found[0]):
                 found = (rank, code, data)
         return found and (found[1], found[2])
 
-    subs = [c for c in codes if c in taxonomy.PARENT]
-    tops = {c for c in codes if c in order and c not in taxonomy.PARENT} | {taxonomy.PARENT[c] for c in subs}
-    return best(subs, MIN_SUB_PEERS) or best(list(tops), MIN_PEERS)
+    return best(subs, MIN_SUB_PEERS) or best({taxonomy.PARENT.get(c, c) for c in sources}, MIN_PEERS)
 
 
 def _recent_since() -> int:
@@ -200,6 +264,7 @@ def _recent_since() -> int:
 
 def _summaries(data: dict, org_id: int) -> list[dict]:
     this_year, recent_since = period.today().year - 1911, _recent_since()
+    own = data["own"].get(org_id, ())
     acc: dict[str, dict] = {}
     for key, oid, year, amount, note, _purpose, _src in data["rows"]:
         a = acc.setdefault(key, {"orgs": set(), "amounts": [], "recent": False, "records": 0, "self": False})
@@ -222,7 +287,7 @@ def _summaries(data: dict, org_id: int) -> list[dict]:
             "key": key, "name": f["name"], "type": f["type"], "type_label": TYPE_LABELS[f["type"]],
             "group": f["group"], "donor_id": f["donor_id"], "org_count": len(a["orgs"]), "record_count": a["records"],
             "recent": a["recent"], "median_amount": int(median(a["amounts"])) if a["amounts"] else None,
-            "funded_self": a["self"],
+            "funded_self": a["self"] or key in own,
         })
     # 資助家數多的在前；同數看近 3 年有沒有、再看常見金額
     out.sort(key=lambda x: (-x["org_count"], not x["recent"], -(x["median_amount"] or 0), x["name"]))
