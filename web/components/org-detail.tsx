@@ -58,6 +58,9 @@ import {
   StatusBadges,
 } from "./org-overview";
 import { PeerFunders } from "./peer-funders";
+import { NextReads } from "./next-reads";
+import { Phrase } from "./phrase";
+import { RecentOrgRecorder } from "./recent-orgs";
 import { OrgCrumb } from "./list-origin";
 import { SimilarOrgs } from "./similar-orgs";
 import { SocialLinks } from "./org-updates";
@@ -143,6 +146,7 @@ export async function OrgDetailView({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdString(orgPageJsonLd(org, absoluteUrl(`/orgs/${org.ubn}`), orgTitle(org))) }}
       />
+      <RecentOrgRecorder ubn={org.ubn} name={org.name} />
       {/* 頁首捲出畫面後，頂部滑出固定列（LK-90） */}
       <OrgStickyBar
         watchId="org-header"
@@ -180,8 +184,8 @@ export async function OrgDetailView({
                   variant="header"
                 />
               </div>
-              <h1 className="font-display text-2xl font-extrabold text-balance break-words text-ink-900 sm:text-[2rem] sm:leading-tight">
-                {org.name}
+              <h1 className="font-display text-2xl font-extrabold text-balance break-words text-ink-900 max-md:break-keep sm:text-[2rem] sm:leading-tight">
+                <OrgNameTitle name={org.name} />
               </h1>
               <div className="col-span-2 sm:col-span-1 sm:col-start-2">
                 {/* 手機（LK-265）：層級大卡改成徽章列最前面的一顆膠囊 */}
@@ -258,6 +262,7 @@ export async function OrgDetailView({
       <OrgGive org={org} />
       {/* 看完不是死路（LK-205）：同領域的其他組織；沒有就整段不出 */}
       <SimilarOrgs ubn={org.ubn} />
+      <NextReads slugs={NEXT_READS} />
       <OrgFaq org={org} />
       <DataNotice ubn={org.ubn} report={sp.report === "image" ? "image" : sp.report === "wrong" ? "wrong" : undefined} />
       <Comments ubn={org.ubn} />
@@ -1743,14 +1748,31 @@ function AchievementRate({ rate }: { rate: number }) {
   );
 }
 
+/** 頁首的組織名稱（LK-318）：手機把法人別拆成上面一行小字，名稱只在詞與詞之間換行；h1 的文字仍是完整全名 */
+function OrgNameTitle({ name }: { name: string }) {
+  const prefix = name.match(/^(?:財團|社團)法人(?=.)/)?.[0] ?? "";
+  return (
+    <>
+      {prefix && <span className="max-md:block max-md:text-sm max-md:font-bold max-md:text-ink-600">{prefix}</span>}
+      <Phrase text={name.slice(prefix.length)} />
+    </>
+  );
+}
+
+/** 頁尾接的指南（LK-318）：勸募許可、財報、裁罰的說明已經在各分頁裡連過，這裡放沒連過的 */
+const NEXT_READS = ["check-before-donating", "foundation-vs-association", "donation-tax-deduction"];
+
 const OVERVIEW_METRICS = 3;
 const OVERVIEW_PROGRAMS = 2;
+// 電腦版數字卡依張數撐滿整列（LK-318）；只有一張時不拉成整列寬
+const METRIC_GRID = { 1: "md:grid-cols-[minmax(0,20rem)]", 2: "md:grid-cols-2", 3: "md:grid-cols-3" } as const;
 
 /** 做了什麼的預覽：前幾個成果數字與服務計畫（中性灰卡，整列寬） */
 function ImpactPreview({ org, index }: { org: OrgDetail; index: number }) {
   const metrics = org.impact?.metrics ?? [];
   const programs = org.impact?.programs ?? [];
   if (!metrics.length && !programs.length) return null;
+  const shown = metrics.slice(0, OVERVIEW_METRICS);
   return (
     <HighlightCard
       tone="plain"
@@ -1762,11 +1784,11 @@ function ImpactPreview({ org, index }: { org: OrgDetail; index: number }) {
       more={{ href: `/orgs/${org.ubn}?tab=impact`, label: "看所有成果與服務計畫" }}
     >
       <div className="space-y-4">
-        {metrics.length > 0 && (
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3">
-            {metrics.slice(0, OVERVIEW_METRICS).map((m) => (
-              <li key={m.label}>
-                <MetricCard m={m} />
+        {shown.length > 0 && (
+          <ul className={`max-md:divide-y max-md:divide-ink-200 md:grid md:gap-3 ${METRIC_GRID[shown.length as 1 | 2 | 3]}`}>
+            {shown.map((m) => (
+              <li key={m.label} className="max-md:py-2.5 max-md:first:pt-0">
+                <MetricCard m={m} row />
               </li>
             ))}
           </ul>
@@ -1812,15 +1834,17 @@ function OverviewTab({ org }: { org: OrgDetail }) {
   // 沒有募款資料：第一張有資料的卡升成主卡（整列寬）
   const promoted = hasMoney ? null : kinds[0];
   const small = kinds.filter((k) => k !== promoted);
+  // 四張排成 2×2，不讓第四張自己占一整列（LK-318）
+  const per = small.length === 4 ? 2 : 3;
   const rows: CardKind[][] = [];
-  for (let i = 0; i < small.length; i += 3) rows.push(small.slice(i, i + 3));
+  for (let i = 0; i < small.length; i += per) rows.push(small.slice(i, i + per));
   return (
     <div className="space-y-4">
       {hasMoney ? <MoneyCard org={org} index={0} /> : promoted && <KindCard kind={promoted} org={org} wide index={0} />}
       {rows.map((row, r) => (
         <div key={row.join()} className={`grid gap-4 ${SMALL_GRID[row.length as 1 | 2 | 3]}`}>
           {row.map((k, i) => (
-            <KindCard key={k} kind={k} org={org} wide={false} index={1 + r * 3 + i} />
+            <KindCard key={k} kind={k} org={org} wide={false} index={1 + r * per + i} />
           ))}
         </div>
       ))}

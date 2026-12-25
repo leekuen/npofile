@@ -17,6 +17,7 @@ import { HeroCarousel, type HeroSlide } from "./hero-carousel";
 import { InstagramIcon } from "./instagram-icon";
 import { order, Skeleton } from "./ui";
 import { ReportChips, shortOrgName } from "./year-report";
+import { RecentOrgs } from "./recent-orgs";
 
 /**
  * 首頁登陸頁（LK-123）：第一次進站的人先看到「這個站在做什麼」，再分流。
@@ -84,6 +85,7 @@ export function LandingHero() {
               </button>
             </div>
           </form>
+          <RecentOrgs />
           <MobileFieldPicker />
         </div>
         {/* LK-310：手機不出功能輪播，同樣的內容改到下面的「最新整理」「更多查法」 */}
@@ -453,7 +455,8 @@ const STATS = [
   { key: "diamond", label: "鑽石級組織", href: "/diamond" },
 ] as const;
 
-const statsBand = "bleed py-11 text-brand-900 [--bleed:var(--color-brand-400)] md:py-14";
+// 手機下緣留白較小：「鑽石級組織」連結的點擊區 44px 高，已經在數字下面撐出一段（LK-318）
+const statsBand = "bleed py-11 text-brand-900 [--bleed:var(--color-brand-400)] max-sm:pt-9 max-sm:pb-4 md:py-14";
 
 /** 數字帶：收錄規模三個數字（和查資料庫那一行同一份 /api/stats）。讀不到就整條不出現——它只是背景資訊 */
 export async function LandingStats() {
@@ -630,19 +633,17 @@ export async function LandingReads() {
   ];
   return (
     // LK-310：手機不出這一段，報告、指南、新聞室改列在「最新整理」「更多查法」
-    <section aria-labelledby="landing-reads" className="grid items-start gap-6 pt-14 max-md:hidden md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-12 md:pt-20">
+    // LK-318：文章清單放標題這一欄，兩欄一樣高；原本都疊在報告卡下面，左欄空了一大塊
+    <section
+      aria-labelledby="landing-reads"
+      className={`grid items-start gap-6 pt-14 max-md:hidden md:gap-12 md:pt-20 ${report ? "md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]" : ""}`}
+    >
       <div>
         <h2 id="landing-reads" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
           讀懂捐款
         </h2>
         <p className="mt-2.5 text-base leading-relaxed text-ink-600">我們把公開資料整理成年度報告與指南：錢流向哪些領域、捐款前查什麼、收據怎麼報稅。</p>
-        <Link href="/guides" className="mt-2 inline-flex min-h-11 items-center font-bold text-brand-800 underline underline-offset-4 hover:text-brand-950">
-          看全部捐款指南 →
-        </Link>
-      </div>
-      <div className="space-y-4">
-        {report && <ReportPreviewCard r={report} />}
-        <ul className="border-t border-ink-200">
+        <ul className="mt-6 border-t border-ink-200">
           {items.map((item) => (
             <li key={item.href} className="reveal-row border-b border-ink-200">
               <Link href={item.href} className="group block py-3 text-[0.9375rem] text-ink-900">
@@ -652,7 +653,11 @@ export async function LandingReads() {
             </li>
           ))}
         </ul>
+        <Link href="/guides" className="mt-3 inline-flex min-h-11 items-center font-bold text-brand-800 underline underline-offset-4 hover:text-brand-950">
+          看全部捐款指南 →
+        </Link>
       </div>
+      {report && <ReportPreviewCard r={report} />}
     </section>
   );
 }
