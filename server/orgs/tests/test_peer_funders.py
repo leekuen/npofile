@@ -147,6 +147,42 @@ class PeerFunderTests(TestCase):
         self.give(masked, self.peers[0], 1, year=roc_now())
         self.assertNotIn("華○", self.api.get(f"/api/orgs/{self.me.ubn}/peer-funders").content.decode())
 
+    # 名稱被遮住的各種寫法（LK-322；都是虛構的）。寫法的完整清單在爬蟲套件的 test_donors
+    MASKED = (
+        "甲OO乙股份有限公司", "OO投資有限公司", "中華民國OOOO測試協會", "OOOOOO", "測□試□局", "測0人壽保險股份有限公司",
+        "測試工業股份有限公O 12345678",
+    )
+
+    def test_masked_names_leave_no_trace(self):
+        """LK-322：加進遮住的名稱前後，整份名單（家數、排序、金額）一模一樣；拿編號直接問逐筆明細也沒有。"""
+        before = self.get()
+        masked = [self.donor(name, Donor.Kind.COMPANY) for name in self.MASKED]
+        for donor in masked:
+            for peer in self.peers:  # 資助最多家、金額最高：沒擋掉的話一定排第一
+                self.give(donor, peer, 9_000_000, year=roc_now())
+        cache.clear()  # 資料摘要會快取 5 分鐘，這裡要看到剛加的捐款
+        self.assertEqual(self.get(), before)
+        for donor in masked:
+            r = self.api.get(f"/api/orgs/{self.me.ubn}/peer-funders/records", {"funder": f"d{donor.pk}"})
+            self.assertEqual(r.status_code, 404, donor.name)
+
+    def test_org_whose_donors_are_all_masked_is_not_counted(self):
+        """捐款人名稱全被遮住的組織，不算「有資助紀錄的其他組織」（LK-322）。"""
+        alone = self.org("名稱全被遮住的協會", "welfare", "welfare.family")
+        for name in self.MASKED:
+            self.give(self.donor(name, Donor.Kind.COMPANY), alone, 1000, year=roc_now())
+        self.assertEqual(self.get()["peer_org_count"], 5)
+
+    def test_real_names_with_o_x_or_zero_are_listed(self):
+        """名稱裡本來就有 O、X、0 的真名稱照列（LK-322；都是虛構的）。"""
+        names = {
+            "TOMO測試股份有限公司", "測試O.K.商店有限公司", "甲商行X乙餐廳有限公司", "三六0度測試有限公司",
+            "測試工業股份有限公司O 12345678",
+        }
+        for name in names:
+            self.give(self.donor(name, Donor.Kind.COMPANY), self.peers[0], 1000, year=roc_now())
+        self.assertLessEqual(names, {f["name"] for f in self.groups()["private"]})
+
     def test_records_list_orgs_years_amounts_sources(self):
         y = roc_now()
         r = self.api.get(f"/api/orgs/{self.me.ubn}/peer-funders/records", {"funder": f"d{self.big.pk}"}).json()

@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from npofile_crawler import donors, gcis, mohw
+from npofile_crawler import annual_donors, corporate_gifts, donors, gcis, mohw, relief, worldvision
 
 FX = Path(__file__).parent / "fixtures"
 
@@ -90,6 +90,75 @@ class ClassifyTests(unittest.TestCase):
         result = donors.summarize(iter(rows), threshold=100_000)
         self.assertEqual(len(result["rows"]), 2)  # 合起來 11 萬 ≥ 門檻：兩筆都保留
         self.assertEqual(result["summary"]["small_individual_count"], 0)
+
+
+class MaskedNameTests(unittest.TestCase):
+    """名稱被遮住的要認得出來，名稱裡本來就有 O、X、0 的真名稱不能誤擋（LK-322）。例子都是虛構的。"""
+
+    def check(self, groups, expected):
+        for label, names in groups.items():
+            for name in names:
+                with self.subTest(label, name=name):
+                    self.assertIs(donors.is_masked(name), expected)
+
+    def test_masked(self):
+        self.check({
+            "中間夾一個": ("華○工業有限公司", "陳〇明", "甲◯乙商行", "王*明", "王＊明", "甲O乙有限公司", "甲Ｏ乙有限公司"),
+            "連續好幾個": ("甲OO乙股份有限公司", "甲ＯＯ乙股份有限公司", "中華民國OOOO測試協會", "甲XX乙商行", "甲＊＊＊乙商行"),
+            "開頭": ("OO投資有限公司", "O環保測試有限公司", "Ｏ環保測試有限公司", "測試 O天宮"),
+            "結尾": ("測試O", "甲OO", "測試工業股份有限公O 12345678", "測試工業股份有限公O編:12345678"),
+            "整串": ("OOO", "ＯＯＯ", "OOOOOOOO", "XXX", "□□□", "******公司", "o o o o有限公司"),
+            "只留第一個字，後面剛好跟統編一樣長": ("社OOOOOOOO", "社OOOOOOOOOOOO", "會ＯＯＯＯＯＯＯＯ"),
+            "用 □ 遮": ("測□試□局", "財□法□測□協□"),
+            "用 0 遮": ("測0人壽保險股份有限公司", "測試廣0有限公司"),
+            "小寫、長得一樣的俄文與希臘字母、乘號": ("甲o乙有限公司", "甲\u041e乙有限公司", "甲\u039f乙有限公司", "甲××乙商行"),
+            "公司名稱完整，但夾著被遮的個人": ("王O/測試生物科技有限公司", "王OO(測試會計事務所)"),
+            # 「一○一」可能是真名稱，也可能是清冊把第二個字換成 ○：分不出來，照舊當成遮名
+            "中文數字中間夾 ○": ("一○一測試商行",),
+        }, True)
+
+    def test_real_names_are_not_masked(self):
+        self.check({
+            "英文名": ("OSIM股份有限公司", "TOMO測試股份有限公司", "測試BOXO有限公司", "Foo測試工作室", "測試Studio美學館"),
+            "縮寫": ("測試O.K.商店", "A&O音響行", "A.O.熱水器行", "日商O-KEY測試有限公司", "T-O設計有限公司"),
+            "英文字母和數字連在一起": ("O2O平台有限公司", "H2O淨水行", "CO2減量測試協會", "測試高中OPEN志工社", "測試公司OB會"),
+            "名稱裡有 X": ("XO醬食品行", "OX設計有限公司", "測試X光器材有限公司", "甲商行X乙餐廳", "甲品牌×乙品牌"),
+            "中文數字裡的 0": ("三六０度測試有限公司", "一０一測試商行", "二0二五測試展", "五000宮", "一00八號測試行館"),
+            "一般數字": ("測試國小201、204班", "2050測試協會"),
+            "清冊多打了兩個 0": ("財00團法人測試基金會",),
+            "公司名稱完整，O 只落在空白或統編上": (
+                "測試工業股份有限公司O 12345678", "測試工業股份有限公司 1234O678", "測試工業股份有限公司 O編:12345678",
+                "測試工業股份有限公司 統O:12345678",
+            ),
+            "沒有名稱": ("", None),
+        }, False)
+
+    def test_covers_what_the_importers_call_masked(self):
+        """匯入用的四套各有自己的規則（LK-322 沒動）：它們當成遮名的寫法，這裡也要認得。"""
+        rules = (annual_donors.MASK_RE, relief.MASK_RE, worldvision.MASK_RE, corporate_gifts._MASKED_RE)
+        checked = 0
+        for mark in "○〇◯●◎□*＊OＯo":
+            for n in (1, 2, 4):
+                m = mark * n
+                names = [f"甲{m}乙有限公司", f"{m}測試有限公司", f"測試{m}", f"測{m}"]
+                for name in names + ([m] if n > 1 else []):
+                    if any(rule.search(name) for rule in rules):
+                        checked += 1
+                        with self.subTest(name=name):
+                            self.assertTrue(donors.is_masked(name))
+        self.assertGreater(checked, 100)  # 避免四套都沒認到、什麼都沒比就過
+
+    def test_differs_from_the_importers_on_purpose(self):
+        """跟匯入用的規則故意不同的三種：兩家聯名的 ×、公司名稱完整只有統編旁有 O、O 後面接數字（跟「O8大樓」分不開）。"""
+        cases = {
+            "甲品牌×乙品牌": annual_donors.MASK_RE,
+            "測試工業股份有限公司O 12345678": relief.MASK_RE,
+            "測O209測試協會": relief.MASK_RE,
+        }
+        for name, importer_rule in cases.items():
+            with self.subTest(name=name):
+                self.assertTrue(importer_rule.search(name))
+                self.assertFalse(donors.is_masked(name))
 
 
 class OdsTests(unittest.TestCase):

@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from django.core.cache import cache
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery, Sum
 from django.utils import timezone
+from npofile_crawler.donors import is_masked
 
 from news import services as news_services
 from news.models import NewsArticle
@@ -69,8 +70,6 @@ PENALTY_KINDS = (
     ("公開的資料不實", r"資料不實|內容不實"),
     ("沒有按時公開收支與成果", r"公開徵信|成果報告|期滿之翌日起"),
 )
-# 清冊上被遮住的名字（「米〇國際」「米O國際」）：同一家可能另外有完整名字，列出來像重複
-MASKED_NAME = re.compile(r"[一-鿿][O○〇Ｏ*＊][一-鿿]")
 
 
 def penalty_kind(penalty: Penalty) -> str:
@@ -117,7 +116,8 @@ def recent_company_gifts() -> list[dict]:
           .select_related("donor", "organization").order_by("-donated_on", "-amount", "id"))
     rows, seen = [], set()
     for d in qs.iterator(chunk_size=200):
-        if d.organization_id in seen or MASKED_NAME.search(d.donor.name):
+        # 名稱被遮住的不列：看不出是誰，同一家也可能另外有完整名稱、列出來像重複
+        if d.organization_id in seen or is_masked(d.donor.name):
             continue
         seen.add(d.organization_id)
         rows.append({
