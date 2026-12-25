@@ -35,9 +35,9 @@ MIN_PROJECTS = 2  # 分類只靠活動名稱推測的，至少要這麼多個活
 RECENT_YEARS = 3  # 「近 3 年有沒有」：今年往前 2 個民國年度
 CACHE_SECONDS = 24 * 3600
 STAMP_SECONDS = 300
-# 不列的規則、誰算同類一改就要升版，舊快取不能再拿出來用：夾著個人（LK-281）、銀行帳號（LK-286）、連續遮字（LK-322）、
-# 代收款（LK-325）、政府機關與同類怎麼認（LK-328）
-CACHE_VERSION = "v9"  # v5～v8 留給先上線的 LK-324、LK-325、LK-330
+# 不列的規則、誰算同類一改就要升版，舊快取不能再拿出來用：夾著個人（LK-281、LK-324）、整串就是姓名（LK-330）、銀行帳號（LK-286）、
+# 連續遮字（LK-322）、代收款（LK-325）、政府機關與同類怎麼認（LK-328）
+CACHE_VERSION = "v9"
 PUBLIC_SHOWN = 3  # 公開版每組列幾名（LK-255）
 
 PRIVATE, GOVERNMENT = "private", "government"
