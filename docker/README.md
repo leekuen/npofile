@@ -143,15 +143,18 @@ docker compose start backend web scheduler
   最多等 12 小時（`AUTO_UPDATE_MAX_WAIT`，秒），超過就照樣更新。急著上線又不在乎中斷：手動更新（見下）。
 - **只部署 CI 綠燈的版本**（LK-202）：
   - 伺服器上的程式檔（CI 會跑的那些路徑）跟要更新到的版本一模一樣（例如只改票、只改文件）→ 不問 GitHub，直接更新。
-  - 有差別 → 問 GitHub「程式檔跟新版本一模一樣的提交」有沒有 CI 結果（公開 repo 不用金鑰，最多問 4 次）：
-    先看 `prod` 主線（第一個上層）；主線都沒有，才看合進來的支線——合流方向反了（把 `prod` 合進別的提交再推成 `prod`）
-    時，CI 就掛在支線上（LK-327）。只有支線是綠燈時會多等一輪（5 分鐘），免得主線那版的 CI 只是還沒排上。
+  - 有差別 → 問 GitHub 這條分支（`prod`）最新一筆 CI 執行紀錄（公開 repo 不用金鑰，每輪問一次）。程式要進 `prod`
+    一定是某次推送帶進去的，那次 CI 就跑在 `prod` 上；之後只改票的推送不會再跑。所以最新一筆跑的如果是同一份程式，
+    就照它的結果；不是就不更新。合流方向反了（把 `prod` 合進別的提交再推成 `prod`）也一樣（LK-327）。
+    功能分支上的綠燈不算。
   - log 寫的話與處理方式：
     - 「CI 還沒跑完，等綠燈再更新」：等。
-    - 「CI 沒過，不更新」：修好推新版，或在 GitHub 重跑通過就會更新（ARM 抓不到套件這類偶發失敗用 `gh run rerun --failed`）。
-    - 「找不到這版程式的 CI 結果」：剛推的等下一輪；一直這樣是這版沒跑過 CI——在自己電腦
+    - 「CI 沒過，不更新」（取消的也算）：修好推新版，或在 GitHub 重跑通過就會更新（ARM 抓不到套件這類偶發失敗用
+      `gh run rerun --failed`）。
+    - 「找不到這版程式的 CI 結果」：剛推的等下一輪；一直這樣是這版程式沒在 `prod` 上跑過 CI——在自己電腦
       `gh workflow run docker.yml --ref prod`（或 GitHub 的 Actions → docker → Run workflow），或推一個有改到程式的版本。
     - 「查不到 GitHub 上的 CI 結果」：GitHub 不通，下次再試。
+  - 只看 `docker.yml` 這一支雲端檢查；以後加了別的、也要擋部署的，要一起併進判斷。
   - 急用或 GitHub 長時間不通時，`.env` 設 `AUTO_UPDATE_REQUIRE_CI=0` 再 `docker compose up -d updater` 暫時關掉。
 - **改了 `docker/auto-update.sh` 要重啟 updater 才生效**：腳本是掛載進去的檔案，自動更新會把磁碟上的換新，但已經在跑的
   行程用的還是舊的，而且它不重啟自己。等紀錄裡沒有正在更新時跑
