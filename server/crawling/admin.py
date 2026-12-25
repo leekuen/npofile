@@ -611,7 +611,7 @@ class ReportReadAttemptAdmin(admin.ModelAdmin):
 
 @admin.register(ReportToRead)
 class ReportToReadAdmin(admin.ModelAdmin):
-    """要人工看的報告（LK-329）：網站規則檔不准程式打開的財報、年報。管理員打開看過，去填那一年的數字，或標成沒有數字；
+    """要人工看的報告（LK-329）：網站規則檔不准程式打開的報告。管理員打開看過，去填那一年的數字，或標成沒有數字；
     處理完就不在清單上（列哪幾筆寫在 orgsite_targets.reports_to_read()）。
     標錯了：到〈未採用報告〉刪掉那一筆，下次爬到會再列。"""
 
