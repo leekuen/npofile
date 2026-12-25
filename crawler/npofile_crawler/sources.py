@@ -243,7 +243,7 @@ SOURCES = {
                "讀出的數字自動對帳後直接上架（LK-61）。「每次最多抓幾筆」算的是組織數",
                data_name=orgsite.SOURCE_NAME, options=("since_roc", "targets", "extractor", "seen_docs", "skipped_docs", "site_status",
                                                       "backlog", "on_read", "read_stats", "empty_docs", "org_name",
-                                                      "read_years", "settled")),
+                                                      "read_years", "settled", "judge")),
         Source("orgsite_mission", "組織官網（成立宗旨與一句話介紹）", "", False, mission.fetch,
                "組織自己官網「關於我們／宗旨／緣起」頁上的成立宗旨；只找教育部名冊沒有宗旨、管理員也沒改過的組織。"
                "設了 ANTHROPIC_API_KEY 才請 Claude 濃縮成 40 字內的一句話介紹（會產生 API 費用），沒設就取原文第一句；"

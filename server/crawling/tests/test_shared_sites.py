@@ -1,14 +1,17 @@
 """共用官網的報告是誰的（LK-283）：名稱識別字、已註銷的兄弟組織、看不出來的進審核佇列。"""
 
-from django.test import TestCase
-from npofile_crawler import orgsite
-from npofile_crawler.items import Item
+from unittest import mock
 
-from crawling import orgsite_targets
+from django.test import TestCase
+from npofile_crawler import financials, orgsite
+from npofile_crawler.items import Item
+from npofile_crawler.sources import SOURCES
+
+from crawling import impact_targets, logo_targets, mission_targets, orgsite_targets, partner_targets
 from crawling.ingest import run_source
 from crawling.models import CrawlerSource, CrawlRecord
 from crawling.shared_sites import OTHER, OWN, UNCLEAR, SharedSites, make_judge, name_marks, site_key
-from orgs.models import OrgDocument, Organization
+from orgs.models import FinancialYear, OrgDocument, Organization
 
 A, C = Organization.Status.ACTIVE, Organization.Status.CANCELLED
 HK = "https://www.huakuangfamily.org.tw/assets/upload/ckfinder_rwd/files/"
@@ -86,6 +89,49 @@ def doc_item(ubn, title, url, shared=""):
     if shared:
         data["shared_site"] = shared
     return Item("document", ubn, data, source_url="https://510.org.tw/", external_id=url[-20:])
+
+
+class NightlyCrawlTests(TestCase):
+    """LK-323：judge 寫好之後沒列在來源的參數裡，每晚的爬取從來沒用到，而且沒有任何錯誤訊息。"""
+
+    def test_everything_the_server_prepares_reaches_the_crawler(self):
+        prepared = {"orgsite": orgsite_targets.options, "orgsite_mission": mission_targets.options,
+                    "orgsite_impact": impact_targets.options, "orgsite_logo": logo_targets.options,
+                    "orgsite_partners": partner_targets.options, "tpe_foundations": lambda source: orgsite_targets.read_options()}
+        server_only = {"logo_count"}  # 跑完之後伺服器自己看的，不傳給爬蟲（LK-300）
+        for key, options in prepared.items():
+            with self.subTest(key):
+                values = options(CrawlerSource.objects.get(key=key))
+                self.assertEqual(set(values) - set(SOURCES[key].options) - server_only, set(), "來源的 options 沒列，爬蟲收不到")
+
+    def test_each_organization_gets_its_own_reports(self):
+        fund, kaohsiung, site = "31000011", "31000012", "https://shared.example.org/"
+        for ubn, name in ((fund, "財團法人春風文教基金會"), (kaohsiung, "社團法人高雄市春風關懷協會")):
+            Organization.objects.create(ubn=ubn, name=name, website=site)
+        page = """<html><a href="/f/a.pdf">春風基金會 114年度財務報告</a><a href="/f/b.pdf">高雄春風 113年度財務報告</a>
+            <a href="/f/c.pdf">112年度財務報告</a></html>"""
+        read = []
+
+        def get(url, **kwargs):
+            if url.endswith(".pdf"):
+                return mock.Mock(url=url, text="", content=b"%PDF-1", headers={"content-type": "application/pdf"})
+            if url.rstrip("/") == site.rstrip("/"):
+                return mock.Mock(url=url, text=page, content=b"", headers={"content-type": "text/html"})
+            raise RuntimeError("404")
+
+        def extractor(pdf, year, title, org):
+            read.append((org, year))
+            return {"year": year, "total_revenue": 100, "total_expenses": 90, "surplus": 10, "method": "ai"}
+        extractor.last_outcome = financials.OK
+        source = CrawlerSource.objects.get(key="orgsite")
+        with mock.patch.object(orgsite_targets, "extractor", return_value=extractor):
+            run_source(source, client=mock.Mock(get=mock.Mock(side_effect=get)))
+        self.assertEqual(set(OrgDocument.objects.values_list("organization__ubn", "year")), {(fund, 114), (kaohsiung, 113)})
+        self.assertEqual(set(FinancialYear.objects.values_list("organization__ubn", "year")), {(fund, 114), (kaohsiung, 113)})
+        self.assertEqual(set(read), {("財團法人春風文教基金會", 114), ("社團法人高雄市春風關懷協會", 113)})
+        held = CrawlRecord.objects.filter(status=CrawlRecord.Status.PENDING)  # 看不出是誰的：兩家各留一筆給管理員
+        self.assertEqual({(r.ubn, r.payload["year"]) for r in held}, {(fund, 112), (kaohsiung, 112)})
+        self.assertIn("看不出這份報告是哪一家的", held[0].review_note)
 
 
 class SharedSiteIngestTests(TestCase):
