@@ -310,6 +310,23 @@ class PeerFunderTests(TestCase):
         cache.clear()
         self.assertEqual(self.get()["peer_org_count"], 4)
 
+    def test_reclassifying_refreshes_the_cached_field(self):
+        """LK-336：分類規則改了、重新分類拿掉幾個組織之後，舊的快取不會再拿出來用，不必升 CACHE_VERSION。"""
+        cache.clear()
+        wrong = self.org("測試寵物安養協會", "welfare", "welfare.longterm")  # 舊規則留下的分類
+        care = [self.org(f"測試{i}老人養護中心", "welfare", "welfare.longterm") for i in range(5)]
+        pets = self.donor("測試寵物用品有限公司", Donor.Kind.COMPANY)
+        self.give(pets, wrong, 100, year=roc_now())
+        for o in care:
+            self.give(self.big, o, 100, year=roc_now())
+        key = f"d{pets.pk}"
+        self.assertIn(key, peer_funders.field_data("welfare.longterm")["funders"])
+        categorize()
+        cache.delete(f"peer_funders:stamp:{peer_funders.CACHE_VERSION}")  # 摘要每 5 分鐘重看一次；這裡直接讓它過期
+        data = peer_funders.field_data("welfare.longterm")
+        self.assertNotIn(key, data["funders"])
+        self.assertEqual(set(data["orgs"]), {o.pk for o in care})
+
     def test_cached_field_is_reused_and_refreshes_when_data_changes(self):
         self.get()
         with CaptureQueriesContext(connection) as ctx:
