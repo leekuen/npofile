@@ -8,6 +8,7 @@ import { formatRocDate } from "@/lib/format";
 import type { OrgApplicationRow } from "@/lib/types";
 
 import { useAuth } from "./auth-provider";
+import { BusyLabel } from "./button-feedback";
 import { DisplayNameForm } from "./display-name-form";
 import { GoogleSignIn, LegalNotice } from "./google-sign-in";
 import { EmptyState } from "./ui";
@@ -151,7 +152,7 @@ function ApplicationCard({ row, onChange }: { row: OrgApplicationRow; onChange: 
           <p className="text-sm text-ink-700">管理員會核對組織資料，約 5 個工作天。審完會寄信到 {row.applicant_email}。</p>
           {row.needs_verification && <VerifyEmail row={row} onVerified={() => onChange({ ...row, email_verified: true, needs_verification: false })} />}
           <button type="button" onClick={withdraw} disabled={busy} className={LINK_BTN}>
-            {busy ? "撤回中…" : "撤回申請"}
+            {busy ? <BusyLabel>撤回中…</BusyLabel> : "撤回申請"}
           </button>
         </>
       )}
@@ -249,7 +250,7 @@ function VerifyEmail({ row, onVerified }: { row: OrgApplicationRow; onVerified: 
           />
         </label>
         <button type="submit" disabled={!canSend} className={PRIMARY}>
-          {busy ? "確認中…" : "確認"}
+          {busy ? <BusyLabel>確認中…</BusyLabel> : "確認"}
         </button>
       </form>
       {error && (
