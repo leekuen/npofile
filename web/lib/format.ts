@@ -4,6 +4,11 @@ export function formatMoney(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : `${money.format(value)} 元`;
 }
 
+/** 「13 筆，合計 2,000 元」；只有範圍金額（LK-49）的加總是 0，不寫合計 */
+export function formatCountAndTotal({ count, amount }: { count: number; amount: number }): string {
+  return `${count.toLocaleString("zh-TW")} 筆${amount > 0 ? `，合計 ${formatMoney(amount)}` : ""}`;
+}
+
 /** 大金額的短寫法：1.2 億、3,691 萬（圖表軸、卡片摘要用；表格一律寫完整數字） */
 export function formatCompact(v: number): string {
   const abs = Math.abs(v);

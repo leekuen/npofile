@@ -13,7 +13,6 @@ from datetime import date, timedelta
 from django.core.cache import cache
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery, Sum
 from django.utils import timezone
-from npofile_crawler.donors import is_masked
 
 from news import services as news_services
 from news.models import NewsArticle
@@ -109,16 +108,15 @@ def latest_penalties() -> list[dict]:
 
 
 def recent_company_gifts() -> list[dict]:
-    qs = (Donation.objects.filter(donor__kind=Donor.Kind.COMPANY, donor__hidden=False, amount__gte=GIFT_MIN_AMOUNT,
-                                  donated_on__isnull=False, project__isnull=False)
+    # 政府機關（戶政、地政事務所會被分成企業）與名稱被遮住的都不列（public_donations）：看不出是誰，同一家也可能另外有完整名稱、列出來像重複
+    qs = (donor_rules.public_donations(Donation.objects.all())
+          .filter(donor__kind=Donor.Kind.COMPANY, donor__hidden=False, amount__gte=GIFT_MIN_AMOUNT,
+                  donated_on__isnull=False, project__isnull=False)
           .filter(period.donation_q())
-          .exclude(donor_rules.hidden_name_q("donor__name"))
-          .exclude(donor_rules.agency_q("donor__name_key"))  # 戶政、地政事務所會被分成企業
           .select_related("donor", "organization").order_by("-donated_on", "-amount", "id"))
     rows, seen = [], set()
     for d in qs.iterator(chunk_size=200):
-        # 名稱被遮住的不列：看不出是誰，同一家也可能另外有完整名稱、列出來像重複
-        if d.organization_id in seen or is_masked(d.donor.name):
+        if d.organization_id in seen:
             continue
         seen.add(d.organization_id)
         rows.append({

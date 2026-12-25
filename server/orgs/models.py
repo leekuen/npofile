@@ -119,6 +119,9 @@ class Donor(models.Model):
     name = models.CharField("名稱", max_length=200, unique=True)
     # 判斷是不是同一位用的寫法（npofile_crawler.donors.identity_key）：台／臺、空白、(股) 不同也算同一位（LK-16）
     name_key = models.CharField("比對用名稱", max_length=200, unique=True, editable=False)
+    # 名稱被遮住、認不出是誰（npofile_crawler.donors.is_masked；LK-332）：排行與搜尋是資料庫查詢，不能逐筆跑程式判斷，所以存起來。
+    # 存檔與匯入時寫入，每天的 recompute_scores 再核對一次。db_default：換版時舊程式可能還在匯入，它不知道這一欄
+    name_masked = models.BooleanField("名稱被遮", default=False, db_default=False, editable=False)
     kind = models.CharField("類型", max_length=12, choices=Kind.choices, db_index=True)
     kind_manual = models.BooleanField(
         "類型由管理員指定", default=False, help_text="管理員改過類型就會勾起；重新分類時不會改掉。"
@@ -144,8 +147,9 @@ class Donor(models.Model):
     def save(self, *args, **kwargs):
         self.name = donor_names.normalize(self.name)[:200]
         self.name_key = donor_names.identity_key(self.name)[:200]
+        self.name_masked = donor_names.is_masked(self.name)
         if kwargs.get("update_fields") and "name" in kwargs["update_fields"]:
-            kwargs["update_fields"] = {*kwargs["update_fields"], "name_key"}
+            kwargs["update_fields"] = {*kwargs["update_fields"], "name_key", "name_masked"}
         super().save(*args, **kwargs)
 
     def clean(self):
@@ -165,7 +169,8 @@ class Donor(models.Model):
         """名稱能不能對外寫出來。政府機關可以，只是沒有捐款人頁。"""
         from . import donor_rules  # donor_rules 會 import 這個模組，放這裡避免循環
 
-        return (self.kind in self.PUBLIC_KINDS and not self.hidden and not donor_rules.names_a_person(self.name)
+        return (self.kind in self.PUBLIC_KINDS and not self.hidden and not self.name_masked
+                and not donor_rules.names_a_person(self.name)
                 and not donor_rules.has_account_number(self.name))
 
 
@@ -241,7 +246,8 @@ class Donation(SourceMixin):
 
     @property
     def public_donor_name(self) -> str:
-        """前台與 API 一律走這裡：匿名、被隱藏、或沒填名字就是「匿名」；個人只寫「個人」，不寫姓名（LK-281）。"""
+        """前台與 API 一律走這裡：匿名、被隱藏、或沒填名字就是「匿名」；個人只寫「個人」，不寫姓名（LK-281）；
+        企業與團體的名稱被清冊遮住的寫「名稱被遮住」，不寫原文（LK-332）。"""
         if self.is_anonymous or (self.donor_id and self.donor.hidden):
             return "匿名"
         from . import donor_rules
@@ -249,7 +255,11 @@ class Donation(SourceMixin):
         name = (self.donor.name if self.donor_id else self.donor_name).strip()
         if not name or donor_rules.has_account_number(name):  # 帶銀行帳號的整個名稱不寫（LK-286）
             return "匿名"
-        return name if self.donor_id and self.donor.name_is_public else "個人"
+        if self.donor_id and self.donor.name_is_public:
+            return name
+        if self.donor_id and self.donor.name_masked and self.donor.kind in Donor.PUBLIC_KINDS and not donor_rules.names_a_person(name):
+            return "名稱被遮住"
+        return "個人"
 
 
 class DisasterDonation(SourceMixin):

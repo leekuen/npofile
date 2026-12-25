@@ -599,6 +599,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   individual_donations: { count: number; amount: number } | null;
   /** 政府機關給的錢（LK-335）：不算捐款人、不在 corporate_donors 裡，只給筆數與合計；沒有是 null */
   agency_donations: { count: number; amount: number } | null;
+  /** 名稱被清冊遮住的企業與團體（LK-332）：排行不列，只給筆數與合計；沒有是 null，舊後端沒有這欄 */
+  masked_donations?: { count: number; amount: number } | null;
   donor_summary: DonorSummary | null;
   /** 官網公開的年度捐贈名單清冊（LK-48），近 5 年 */
   annual_donor_lists: AnnualDonorListLink[];

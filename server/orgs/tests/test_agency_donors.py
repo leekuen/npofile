@@ -156,3 +156,16 @@ class AgenciesAreNotDonorsTests(TestCase):
             self.assertEqual(self.api.get(f"/api/donors/{self.donors[name].pk}").status_code, 200, name)
             self.assertEqual(self.api.get("/api/donors", {"q": name}).json()["count"], 1, name)
         self.assertLessEqual(set(LOOKALIKES), {d["name"] for d in self.detail()["corporate_donors"]})
+
+    def test_masked_agency_counts_once_as_agency(self):
+        """名稱被遮住的機關算機關，不再算進「名稱被遮住」那一行（LK-332）；明細寫「名稱被遮住」。"""
+        org = Organization.objects.create(ubn="10000009", name="財團法人遮名測試基金會")
+        every = ((COMPANY, 100), ("測○部測試署測試分署", 20), ("範○股份有限公司", 3))
+        for name, amount in every:
+            self.give(name, Donor.Kind.COMPANY, amount, organization=org)
+        page = self.detail(org)
+        self.assertEqual(page["agency_donations"], {"count": 1, "amount": 20})
+        self.assertEqual(page["masked_donations"], {"count": 1, "amount": 3})
+        self.assertEqual([(d["name"], d["total"]) for d in page["corporate_donors"]], [(COMPANY, 100)])
+        self.assertEqual({(d["donor_name"], d["amount"]) for d in page["donations"]},
+                         {(COMPANY, 100), ("名稱被遮住", 20), ("名稱被遮住", 3)})
