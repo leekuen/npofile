@@ -11,7 +11,8 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from orgs import peer_funders, period
-from orgs.models import Donation, Donor, Grant, OrgCategory, Organization
+from orgs.categorize import categorize
+from orgs.models import Donation, Donor, Grant, OrgCategory, Organization, Project
 
 
 def roc_now():
@@ -183,6 +184,60 @@ class PeerFunderTests(TestCase):
             self.give(self.donor(name, Donor.Kind.COMPANY), self.peers[0], 1000, year=roc_now())
         self.assertLessEqual(names, {f["name"] for f in self.groups()["private"]})
 
+    # 替別人收捐款的店家（LK-325；都是虛構的）。寫法的完整清單在爬蟲套件的 test_donors
+    COLLECTED = (
+        "測試藥局 募款箱零錢捐", "測試食品股份有限公司暨全體消費群", "測試商行之善士", "測試講堂有限公司代收捐款",
+    )
+
+    def test_collected_money_leaves_no_trace(self):
+        """LK-325：錢是客人出的，不是同類組織的捐款人；整份名單跟沒有這些捐款時一模一樣，直接問明細也沒有。"""
+        before = self.get()
+        collected = [self.donor(name, Donor.Kind.COMPANY) for name in self.COLLECTED]
+        for donor in collected:
+            for peer in self.peers:  # 資助最多家、金額最高：沒擋掉的話一定排第一
+                self.give(donor, peer, 9_000_000, year=roc_now())
+        cache.clear()  # 資料摘要會快取 5 分鐘，這裡要看到剛加的捐款
+        self.assertEqual(self.get(), before)
+        for donor in collected:
+            r = self.api.get(f"/api/orgs/{self.me.ubn}/peer-funders/records", {"funder": f"d{donor.pk}"})
+            self.assertEqual(r.status_code, 404, donor.name)
+
+    def test_same_company_in_its_own_name_is_listed(self):
+        """同一家公司用自己名字捐的照列，只有代收的那一位不列；執業人員與員工一起捐的也照列（LK-325）。"""
+        names = {"測試食品股份有限公司", "測試診所", "測試會計師事務所", "測試股份有限公司全體員工", "測試高中員生消費合作社"}
+        for name in (*names, "測試食品股份有限公司暨全體消費群"):
+            self.give(self.donor(name, Donor.Kind.COMPANY), self.peers[0], 1000, year=roc_now())
+        listed = {f["name"] for f in self.groups()["private"]}
+        self.assertLessEqual(names, listed)
+        self.assertNotIn("測試食品股份有限公司暨全體消費群", listed)
+
+    # 政府機關（LK-328；都是虛構的）。寫法的完整清單在爬蟲套件的 test_donors
+    AGENCIES = {
+        "測試市政府水利局": Donor.Kind.GROUP, "測試部測試署測試分署": Donor.Kind.GROUP, "測試縣議會": Donor.Kind.GROUP,
+        "測試市測試區公所": Donor.Kind.GROUP, "測試市測試地政事務所": Donor.Kind.COMPANY,  # 名稱有「事務所」，分類判成公司
+    }
+
+    def test_agencies_leave_no_trace(self):
+        """LK-328：政府機關不算捐款人，整份名單跟沒有這些捐款時一模一樣，直接問明細也沒有。「政府補助」那一組照列機關。"""
+        before = self.get()
+        agencies = [self.donor(name, kind) for name, kind in self.AGENCIES.items()]
+        for donor in agencies:
+            for peer in self.peers:  # 資助最多家、金額最高：沒擋掉的話一定排第一
+                self.give(donor, peer, 9_000_000, year=roc_now())
+        cache.clear()  # 資料摘要會快取 5 分鐘，這裡要看到剛加的捐款
+        self.assertEqual(self.get(), before)
+        self.assertIn("社會及家庭署", {f["name"] for f in self.groups()["government"]})
+        for donor in agencies:
+            r = self.api.get(f"/api/orgs/{self.me.ubn}/peer-funders/records", {"funder": f"d{donor.pk}"})
+            self.assertEqual(r.status_code, 404, donor.name)
+
+    def test_names_that_only_end_like_agencies_are_listed(self):
+        """名稱結尾剛好是「局、部、事務所」的店家與團體照列（LK-328）。"""
+        names = {"測試書局", "測試郵局", "測試藥局", "測試俱樂部", "測試小吃部", "測試供銷部", "測試地政士事務所"}
+        for name in names:
+            self.give(self.donor(name, Donor.Kind.GROUP), self.peers[0], 1000, year=roc_now())
+        self.assertLessEqual(names, {f["name"] for f in self.groups()["private"]})
+
     def test_records_list_orgs_years_amounts_sources(self):
         y = roc_now()
         r = self.api.get(f"/api/orgs/{self.me.ubn}/peer-funders/records", {"funder": f"d{self.big.pk}"}).json()
@@ -277,3 +332,156 @@ class PeerFunderTests(TestCase):
     def test_org_detail_response_unchanged(self):
         # 這一段另外一支 API，不塞進組織資料那一支（W1、W2）
         self.assertNotIn("peer_funders", self.api.get(f"/api/orgs/{self.me.ubn}").json())
+
+
+class WhoIsPeerTests(TestCase):
+    """LK-328：拿哪一類來比、誰算同類，看組織實際在做什麼，不是活動名稱沾到一個字就算。
+    分類照真的流程產生（組織名稱、登記的勸募用途、活動名稱）；組織與捐款人都是虛構的。"""
+
+    WELFARE = "社會福利事業/社會慈善事業"
+    OTHERS = ("服務計畫一", "服務計畫二", "服務計畫三")  # 看不出領域的活動名稱
+
+    def setUp(self):
+        cache.clear()
+        self.api = APIClient()
+        self.api.force_authenticate(get_user_model().objects.create_user("staff", "s@x.org", is_staff=True))
+        self.n = 0
+        # 名稱就寫著在做什麼的三群。家數故意不同，才看得出領域是照什麼挑的
+        self.book, self.kind, self.pious = (self.donor(n) for n in ("愛書股份有限公司", "熱心股份有限公司", "信眾股份有限公司"))
+        self.presses = self.many("出版協會", 6, self.book)
+        self.charities = self.many("慈善會", 7, self.kind)
+        self.temples = self.many("宮", 8, self.pious)
+
+    def donor(self, name):
+        return Donor.objects.create(name=name, kind=Donor.Kind.COMPANY)
+
+    def many(self, kind, count, donor):
+        return [self.org(f"測試{c}{kind}", donor=donor) for c in "甲乙丙丁戊己庚辛"[:count]]
+
+    def org(self, name, projects=(), purposes="", donor=None, agency=""):
+        self.n += 1
+        org = Organization.objects.create(ubn=f"{self.n:08d}", name=name, purposes=purposes)
+        for project in projects:
+            self.project(org, project)
+        if donor:
+            Donation.objects.create(organization=org, donor=donor, donor_name=donor.name, amount=100, year=roc_now(),
+                                    source_name="清冊", source_url="https://example.org/a.pdf")
+        if agency:
+            Grant.objects.create(organization=org, external_id=f"g{self.n}", year=roc_now(), agency=agency, amount=10,
+                                 recipient=name, purpose="補助計畫", source_name="補助表", source_url="https://example.org/g")
+        return org
+
+    def project(self, org, name):
+        Project.objects.create(organization=org, name=name, start_date=date(period.today().year, 1, 1))
+
+    def ready(self):
+        """照正式站的順序：先分類，再算名單。"""
+        categorize()
+        cache.clear()
+
+    def page(self, org):
+        return self.api.get(f"/api/orgs/{org.ubn}/peer-funders").json()["peer_funders"]
+
+    def field(self, org):
+        return self.page(org)["field"]["code"]
+
+    def rows(self, org):
+        return {f["name"]: f for g in self.page(org)["groups"] for f in g["funders"]}
+
+    def test_one_project_out_of_many_does_not_pick_the_field(self):
+        """14 個活動裡只有 1 個名稱有「出版」：不跟出版類比，看登記用途。"""
+        me = self.org("測試基金會", ["有聲書出版計畫", *(f"服務計畫{i}" for i in range(13))], self.WELFARE)
+        self.ready()
+        self.assertTrue(me.categories.filter(code="culture.literature").exists())  # 分類標籤照舊，只是不拿來比
+        self.assertEqual(self.field(me), "welfare")
+        self.assertEqual(set(self.rows(me)), {"熱心股份有限公司"})
+
+    def test_the_only_project_is_not_enough(self):
+        me = self.org("測試基金會", ["詩集出版計畫"], self.WELFARE)
+        self.ready()
+        self.assertEqual(self.field(me), "welfare")
+
+    def test_most_projects_pick_the_field(self):
+        most = self.org("測試基金會", ["詩集出版計畫", "小說出版計畫", self.OTHERS[0]], self.WELFARE)
+        half = self.org("測試協進會", ["詩集出版計畫", "小說出版計畫", *self.OTHERS[:2]], self.WELFARE)
+        self.ready()
+        self.assertEqual(self.field(most), "culture.literature")
+        self.assertEqual(self.field(half), "welfare")  # 剛好一半不算過半
+
+    def test_name_or_admin_choice_picks_the_field(self):
+        named = self.org("測試出版基金會", self.OTHERS, self.WELFARE)
+        chosen = self.org("測試基金會", self.OTHERS, self.WELFARE)
+        OrgCategory.objects.create(organization=chosen, code="culture.literature", source=OrgCategory.Source.ADMIN)
+        self.ready()
+        self.assertEqual(self.field(named), "culture.literature")
+        self.assertEqual(self.field(chosen), "culture.literature")
+
+    def test_org_touched_once_is_not_a_peer(self):
+        """只有 1 個活動沾到「出版」的，不當出版類的同類：捐款人、補助機關、家數都不算它的。2 個以上就算。"""
+        only_once = self.donor("只捐沾到一次的股份有限公司")
+        self.org("測試基金會", ["有聲書出版計畫", *self.OTHERS], self.WELFARE, only_once, "只補助沾到一次的署")
+        twice = self.donor("捐常常在做的股份有限公司")
+        self.org("測試協進會", ["詩集出版計畫", "小說出版計畫", *self.OTHERS], self.WELFARE, twice, "補助常常在做的署")
+        self.ready()
+        press = self.presses[0]
+        self.assertEqual(self.field(press), "culture.literature")
+        self.assertEqual(self.page(press)["peer_org_count"], 6)  # 另外 5 家出版協會，加上常常在做的那家
+        self.assertEqual(set(self.rows(press)), {"愛書股份有限公司", "捐常常在做的股份有限公司", "補助常常在做的署"})
+        for key, status in ((f"d{only_once.pk}", 404), ("g:只補助沾到一次的署", 404), (f"d{twice.pk}", 200)):
+            r = self.api.get(f"/api/orgs/{press.ubn}/peer-funders/records", {"funder": key})
+            self.assertEqual(r.status_code, status, key)
+
+    def test_org_that_is_no_peer_still_sees_who_funded_it(self):
+        """自己不夠格當同類，頁面上「也資助過本會」照樣要標出來。沒有登記用途，只剩推測的大類可以比。"""
+        me = self.org("測試基金會", ["詩集出版計畫"], donor=self.book, agency="測試補助署")
+        self.org("測試壬出版協會", donor=self.book, agency="測試補助署")
+        self.ready()
+        page = self.page(me)
+        self.assertEqual((page["field"]["code"], page["peer_org_count"]), ("culture", 7))
+        rows = self.rows(me)
+        self.assertEqual((rows["愛書股份有限公司"]["org_count"], rows["愛書股份有限公司"]["funded_self"]), (7, True))
+        self.assertEqual((rows["測試補助署"]["org_count"], rows["測試補助署"]["funded_self"]), (1, True))
+
+    def test_falls_back_to_the_parent_of_the_original_sub(self):
+        """登記了動物保護與社會福利、只有 1 個活動寫著流浪犬貓：退到動物保護，不是家數比較多的社會福利。"""
+        self.many("動物之友會", 3, self.donor("愛動物股份有限公司"))
+        me = self.org("測試基金會", ["流浪犬貓絕育計畫", *self.OTHERS], f"動物保護事業、{self.WELFARE}")
+        self.ready()
+        self.assertEqual(self.field(me), "animal")
+
+    def test_registered_charity_with_religious_background_is_not_compared_with_temples(self):
+        """有宗教背景、登記用途是社會福利的，跟社會福利比；沒有登記公益用途的宮廟、修會照舊跟宗教比。
+        管理員在後台指定是宗教的，照管理員的。"""
+        self.many("社區發展協會", 5, self.donor("鄰里股份有限公司"))
+        home = self.org("天主教測試之家", purposes=self.WELFARE)
+        community = self.org("測試基督教社區發展協會", purposes=self.WELFARE)
+        convent = self.org("天主教測試修女會")
+        chosen = self.org("測試聖母院", purposes=self.WELFARE)
+        OrgCategory.objects.create(organization=chosen, code="other.religion", source=OrgCategory.Source.ADMIN)
+        self.ready()
+        self.assertEqual(self.field(home), "welfare")
+        self.assertEqual(self.field(community), "welfare")  # 也不能改掉到「社區」
+        self.assertEqual(self.field(convent), "other.religion")
+        self.assertEqual(self.field(chosen), "other.religion")
+        self.assertEqual(self.field(self.temples[0]), "other.religion")
+
+    def test_registered_charity_does_not_drop_into_a_non_civic_field(self):
+        """登記用途是社會福利、小類的根據不夠的，退到社會福利；不因為名稱是校友會，就改跟社區發展協會比。
+        本來就跟體育團體比的體育會照舊，有沒有登記公益用途都一樣。"""
+        self.many("社區發展協會", 5, self.donor("鄰里股份有限公司"))
+        self.many("體育會", 5, self.donor("健將股份有限公司"))
+        alumni = self.org("測試高中校友會", ["心理健康講座計畫"], self.WELFARE)
+        sports = self.org("測試聽障體育會", self.OTHERS, self.WELFARE)
+        self.ready()
+        self.assertTrue(alumni.categories.filter(code="other.community").exists())
+        self.assertEqual(self.field(alumni), "welfare")
+        self.assertEqual(self.field(sports), "other.sports")
+
+    def test_new_project_refreshes_the_cached_field(self):
+        """誰算同類看活動名稱：活動增加了，名單要跟著重算，不能等捐款有變才更新。"""
+        me = self.org("測試基金會", ["詩集出版計畫", *self.OTHERS], self.WELFARE, self.donor("新同類的股份有限公司"))
+        self.ready()
+        self.assertNotIn("新同類的股份有限公司", self.rows(self.presses[0]))
+        self.project(me, "小說出版計畫")
+        cache.delete(f"peer_funders:stamp:{peer_funders.CACHE_VERSION}")  # 摘要每 5 分鐘重看一次；這裡直接讓它過期
+        self.assertIn("新同類的股份有限公司", self.rows(self.presses[0]))

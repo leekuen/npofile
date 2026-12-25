@@ -38,7 +38,8 @@ ANIMAL_CONTEXT = r"動物|犬|貓|狗|毛孩|寵物|浪浪|浪貓|浪犬"
 INTL_CONTEXT = r"國際|世界|全球|海外|跨國|亞洲|非洲"
 
 FIELDS: tuple[Category, ...] = (
-    Category("welfare", "社會福利", Rule(r"社會福利|社福|慈善|福利基金會|關懷協會|救助協會"), (
+    # 「弱勢族群」講的是服務對象：算社會福利，不算下面的族群文化（LK-328）
+    Category("welfare", "社會福利", Rule(r"社會福利|社福|慈善|福利基金會|關懷協會|救助協會|弱勢族群"), (
         Category("welfare.economic", "經濟扶助", Rule(r"扶貧|濟貧|脫貧|食物銀行|實物銀行|物資|助貧")),
         # 「家扶輪社」是扶輪社（綠家／客家／皇家／大航海家＋扶輪社），不是家扶（LK-139）
         Category("welfare.family", "家庭支持", Rule(r"家庭|家扶(?!輪)|親職|單親")),
@@ -57,7 +58,8 @@ FIELDS: tuple[Category, ...] = (
             r"學術|研究(院|中心|所)", unless=r"醫|癌|臨床|病|藥|命理|紫微|斗數|風水|易經|五術|姓名學|卜卦")),
     )),
     Category("culture", "文化藝術", Rule(r"文化|藝文|藝術|文史"), (
-        Category("culture.ethnic", "族群文化", Rule(r"原住民.*(文化|藝術|傳統|語言|歌舞|樂舞)|客家|族群|部落.*文化|族語|新住民文化")),
+        Category("culture.ethnic", "族群文化", Rule(
+            r"原住民.*(文化|藝術|傳統|語言|歌舞|樂舞)|客家|(?<!弱勢|特殊|障礙)族群|部落.*文化|族語|新住民文化")),
         Category("culture.heritage", "傳統文化與文資", Rule(r"文化資產|古蹟|文資|傳統|民俗|陣頭|宗祠")),
         Category("culture.local", "在地文史", Rule(r"文史|地方文化|社區營造|鄉土|地方學")),
         Category("culture.performing", "表演藝術", Rule(r"劇團|劇場|劇坊|舞團|舞蹈|音樂|合唱|樂團|國樂|管樂|弦樂|戲曲|布袋戲|歌仔戲|京劇|說唱")),

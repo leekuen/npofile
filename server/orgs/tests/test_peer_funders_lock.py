@@ -83,12 +83,12 @@ class PeerFunderLockTests(TestCase):
         self.assertNotIn(funder_name(3), body)
         self.assertNotIn("機關3署", body)
 
-    def test_masked_names_take_no_place(self):
-        """LK-322：遮住的名稱不佔訪客看到的前 3 名，也不算進「還有 N 家」；認領的管理者看完整名單同樣沒有。"""
-        masked = []
-        for name in ("甲OO乙股份有限公司", "OO投資有限公司", "測□試□局"):
+    def test_unlisted_names_take_no_place(self):
+        """遮住的名稱（LK-322）與代收款（LK-325）不佔訪客看到的前 3 名，也不算進「還有 N 家」；認領的管理者看完整名單同樣沒有。"""
+        unlisted = []
+        for name in ("甲OO乙股份有限公司", "OO投資有限公司", "測□試□局", "測試藥局 募款箱零錢捐", "測試有限公司暨全體消費群"):
             donor = Donor.objects.create(name=name, kind=Donor.Kind.COMPANY)
-            masked.append(donor)
+            unlisted.append(donor)
             for peer in Organization.objects.filter(name__startswith="同議題"):  # 六家都資助、金額最高：沒擋掉一定排第一
                 Donation.objects.create(organization=peer, donor=donor, donor_name=name, amount=9_000_000, year=roc_now(),
                                         source_name="清冊", source_url="https://example.org/a.pdf")
@@ -100,7 +100,7 @@ class PeerFunderLockTests(TestCase):
         _r, full = self.get(manager)
         self.assertEqual([f["name"] for g in full["groups"] if g["key"] == "private" for f in g["funders"]],
                          [funder_name(i) for i in range(5)])
-        for donor in masked:
+        for donor in unlisted:
             self.assertEqual(self.records(f"d{donor.pk}").status_code, 404)
             self.assertEqual(self.records(f"d{donor.pk}", manager).status_code, 404)
 
