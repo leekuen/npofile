@@ -382,7 +382,8 @@ function Findings({ findings, cite, url }: { findings: string[]; cite: string; u
           左右滑 →
         </span>
       </div>
-      <ul className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-4 px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 lg:grid-cols-3">
+      {/* relative 不能拿掉（LK-318）：卡片裡的 sr-only 是絕對定位，沒有它就不會被這排的 overflow 裁掉，手機整頁會被撐寬 */}
+      <ul className="relative -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-4 px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 lg:grid-cols-3">
         {findings.map((s, i) => (
           <li key={s} className="surface flex w-[86%] shrink-0 snap-start flex-col p-4 md:w-auto">
             <span aria-hidden className="grid size-6 place-items-center rounded-full bg-brand-100 font-num text-xs font-extrabold text-brand-800">

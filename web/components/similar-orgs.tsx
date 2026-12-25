@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { formatCompact, formatMoney } from "@/lib/format";
 import { getSimilarOrgs } from "@/lib/server-api";
 import type { OrgSummary } from "@/lib/types";
 
@@ -8,6 +9,7 @@ import { CategoryChip } from "./categories";
 import { BackToListLink, ListOriginChain } from "./list-origin";
 import { OrgAvatar } from "./org-avatar";
 import { revenueScale } from "./org-search";
+import { Phrase } from "./phrase";
 import { order, SectionHeading, Skeleton, TextLink } from "./ui";
 
 /** 查資料庫的領域篩選：小類代號是「大類.小類」 */
@@ -37,7 +39,7 @@ async function SimilarOrgsBody({ ubn }: { ubn: string }) {
 }
 
 /** 三張組織卡（LK-279）：後端只挑金級以上、沒有重大裁罰的，所以卡上不放層級徽章與裁罰（那是查資料庫列表的事）；
- * 放標誌、名稱、所在地、規模與分類。標誌在上（官網標誌多半是橫的）；手機一張一列、md 以上三欄。整張卡是連結。 */
+ * 放標誌、名稱、所在地、規模、近 5 年公開募款（LK-318：有數字才有點進去的理由，沒有就不出）與分類。標誌在上（官網標誌多半是橫的）；手機一張一列、md 以上三欄。整張卡是連結。 */
 function SimilarCards({ orgs }: { orgs: OrgSummary[] }) {
   return (
     <ul className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
@@ -53,10 +55,18 @@ function SimilarCards({ orgs }: { orgs: OrgSummary[] }) {
             >
               <OrgAvatar name={org.name} field={field} logoUrl={org.logo_url} variant="tile" />
               <div className="w-full min-w-0 space-y-1.5">
-                <p className="font-display text-base leading-snug font-bold text-brand-900 underline-offset-2 group-hover:underline md:text-lg">
-                  {org.name}
+                <p className="font-display text-base leading-snug font-bold break-keep break-words text-brand-900 underline-offset-2 group-hover:underline md:text-lg">
+                  <Phrase text={org.name} />
                 </p>
                 <p className="text-sm text-ink-700">{[org.city, scale].filter(Boolean).join("・")}</p>
+                {org.public_raised_5y > 0 && (
+                  <p className="text-sm text-ink-700">
+                    近 5 年公開募款{" "}
+                    <span className="font-num font-bold whitespace-nowrap text-ink-900 tabular-nums">
+                      {org.public_raised_5y >= 1e4 ? `${formatCompact(org.public_raised_5y)}元` : formatMoney(org.public_raised_5y)}
+                    </span>
+                  </p>
+                )}
                 {org.tags.length > 0 && (
                   <p className="flex flex-wrap gap-1.5 pt-1">
                     {org.tags.slice(0, 2).map((t) => (

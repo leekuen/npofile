@@ -127,16 +127,23 @@ function formatAsOf(asOf: string): string {
   return m ? `${Number(y) - 1911} 年 ${Number(m)} 月` : `${Number(y) - 1911} 年`;
 }
 
-export function MetricCard({ m }: { m: ImpactMetric }) {
+/** row：手機上排成一列（標籤在左、數字在右），不畫外框與折線；電腦版照舊是一張卡（LK-318） */
+export function MetricCard({ m, row = false }: { m: ImpactMetric; row?: boolean }) {
   return (
-    <Card className="flex h-full flex-col">
+    <Card
+      className={`flex h-full flex-col ${
+        row
+          ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-baseline max-md:gap-x-3 max-md:bg-transparent max-md:p-0! max-md:shadow-none"
+          : ""
+      }`}
+    >
       <p className="text-sm text-ink-700">{m.label}</p>
-      <p className="mt-1 text-ink-900">
-        <span className="font-num text-2xl font-bold whitespace-nowrap tabular-nums">{m.value_text}</span>
+      <p className={`mt-1 text-ink-900 ${row ? "max-md:mt-0" : ""}`}>
+        <span className={`font-num text-2xl font-bold whitespace-nowrap tabular-nums ${row ? "max-md:text-xl" : ""}`}>{m.value_text}</span>
         {m.unit && <span className="ml-1 text-sm font-medium text-ink-700">{m.unit}</span>}
       </p>
-      {m.series.length >= 2 && <Sparkline series={m.series} label={m.label} />}
-      <p className="mt-auto flex flex-wrap gap-x-2 pt-2 text-xs text-ink-600">
+      {m.series.length >= 2 && <Sparkline series={m.series} label={m.label} className={row ? "max-md:hidden" : ""} />}
+      <p className={`mt-auto flex flex-wrap gap-x-2 pt-2 text-xs text-ink-600 ${row ? "max-md:mt-0 max-md:pt-0" : ""}`}>
         {m.as_of && <span>{formatAsOf(m.as_of)}</span>}
         {m.source_url && <TextLink href={m.source_url}>出處</TextLink>}
       </p>
@@ -145,7 +152,7 @@ export function MetricCard({ m }: { m: ImpactMetric }) {
 }
 
 /** 同一指標兩個以上時間點的小折線（舊到新）；只看趨勢，數字寫在 aria-label 與滑過提示 */
-function Sparkline({ series, label }: { series: ImpactMetric["series"]; label: string }) {
+function Sparkline({ series, label, className = "" }: { series: ImpactMetric["series"]; label: string; className?: string }) {
   const w = 120;
   const h = 32;
   const values = series.map((s) => s.value);
@@ -159,7 +166,7 @@ function Sparkline({ series, label }: { series: ImpactMetric["series"]; label: s
   });
   const desc = series.map((s) => `${formatAsOf(s.as_of)} ${s.value_text}`).join("、");
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-8 w-32 text-brand-600" role="img" aria-label={`${label}：${desc}`}>
+    <svg viewBox={`0 0 ${w} ${h}`} className={`mt-2 h-8 w-32 text-brand-600 ${className}`} role="img" aria-label={`${label}：${desc}`}>
       <title>{desc}</title>
       <polyline
         points={pts.map(([x, y]) => `${x},${y}`).join(" ")}
