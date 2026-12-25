@@ -101,13 +101,14 @@ class FetchTests(Base):
         client.request.assert_not_called()
         self.assertTrue(all(f["error"].startswith("讀不到") for f in col.files))
 
-    def gather(self, pages, rules="/files/", **kw):
-        """假連線：網址 → 內容，沒列的當作 404。回傳（檔案清單 {網址: 說明}, 連過哪些檔）。"""
+    def gather(self, pages, rules="/files/", moved=None, **kw):
+        """假連線：網址 → 內容，沒列的當作 404；moved：轉到哪裡。回傳（檔案清單 {網址: 說明}, 連過哪些檔）。"""
         opened = []
         pages = {"https://org.example.tw/robots.txt": f"User-agent: *\n\nDisallow: {rules}\n", **pages}
 
         def get(url, **_):
             opened.append(url)
+            url = (moved or {}).get(url, url)
             if url not in pages:
                 raise RuntimeError("404")
             body = pages[url]
@@ -138,6 +139,10 @@ class FetchTests(Base):
         pdf = "https://org.example.tw/files/direct.pdf"
         files, opened = self.gather({pdf: b"%PDF-1"}, submission_url=pdf)
         self.assertEqual((files, opened), ({pdf: ""}, [pdf]))
+        short = "https://org.example.tw/r/1"  # 送來的網址轉到不准的那一頁：那一頁照開，頁上的檔照規則檔走
+        files, opened = self.gather(links, moved={short: page}, submission_url=short)
+        self.assertEqual(files, {short: "", on_page: ROBOTS_NOTE, on_site: ROBOTS_NOTE})
+        self.assertEqual(set(opened), {page})
 
     def test_identify(self):
         self.assertEqual(fetch.identify("x" * 120 + "統一編號：20094899", self.org)[0], "match")

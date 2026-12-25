@@ -652,7 +652,7 @@ class ReportToReadAdmin(admin.ModelAdmin):
 
     @admin.display(description="檔案")
     def file_link(self, obj):
-        return _ext_link(obj.url if obj.url.lower().startswith(("http://", "https://")) else "", "打開原始報告")
+        return _ext_link(obj.url, "打開原始報告")
 
     @admin.display(description="年度財務")
     def fill_link(self, obj):
