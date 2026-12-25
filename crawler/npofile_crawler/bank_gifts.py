@@ -39,7 +39,7 @@ from .corporate_gifts import _gift_item, gift_id, is_party, parse_amount, window
 from .grants import OrgMatcher, normalize
 from .http import PoliteClient
 from .items import Item
-from .orgsite import _Robots
+from .orgsite import ROBOTS_UNREAD, _Robots
 
 log = logging.getLogger(__name__)
 
@@ -418,6 +418,8 @@ def rows_from_claude(raw: list[dict], source_text: str, today: date) -> tuple[li
 # ---- 抓取 ----
 
 def _get(client: PoliteClient, robots: _Robots, url: str):
+    if robots.error is not None:
+        raise Blocked(ROBOTS_UNREAD)
     if not robots.allowed(url):
         raise Blocked("robots.txt 不允許")
     resp = client.get(url)

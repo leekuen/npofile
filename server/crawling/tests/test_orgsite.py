@@ -502,6 +502,9 @@ class ReadBacklogTests(TestCase):
         note = orgsite_targets.skipped_note({"read_stats": {"read": 5, "found": 2, "empty": 0, "partial": 3}})
         self.assertEqual(note, "讀報告數字 5 份：讀出 2、沒讀出數字 0、範圍或期間不合 3")
         self.assertEqual(orgsite_targets.skipped_note({"skipped_docs": [0], "read_stats": {"read": 0}}), "")
+        self.assertEqual(orgsite_targets.skipped_note({"read_stats": {"read": 0, "later": 4}}), "規則檔讀不到、先不打開 4 份")
+        note = orgsite_targets.skipped_note({"read_stats": {"read": 5, "found": 5, "empty": 0, "download_failed": 1, "later": 4}})
+        self.assertEqual(note, "讀報告數字 5 份：讀出 5、沒讀出數字 0、下載失敗 1、規則檔讀不到、先不打開 4 份")
 
     def test_document_file_url_saved_and_kept(self):
         source = CrawlerSource.objects.get(key="orgsite")

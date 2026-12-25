@@ -11,6 +11,7 @@ from crawling import impact_targets, logo_targets, mission_targets, orgsite_targ
 from crawling.ingest import run_source
 from crawling.models import CrawlerSource, CrawlRecord
 from crawling.shared_sites import OTHER, OWN, UNCLEAR, SharedSites, make_judge, name_marks, site_key
+from crawling.tests.http_fakes import http_error
 from orgs import period
 from orgs.models import FinancialYear, OrgDocument, Organization
 
@@ -119,7 +120,7 @@ class NightlyCrawlTests(TestCase):
                 return mock.Mock(url=url, text="", content=b"%PDF-1", headers={"content-type": "application/pdf"})
             if url.rstrip("/") == site.rstrip("/"):
                 return mock.Mock(url=url, text=page, content=b"", headers={"content-type": "text/html"})
-            raise RuntimeError("404")
+            raise http_error(url)
 
         def extractor(pdf, year, title, org):
             read.append((org, year))

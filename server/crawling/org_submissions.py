@@ -124,6 +124,10 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None, notes: list[s
         if target and CrawlRecord.objects.filter(kind=CrawlRecord.Kind.FINANCIAL, ubn=ubn,
                                                  payload__document_url=target.url).exists():
             target = None
+        if target and target.later:  # 報告照收，數字等上架後由每晚的爬蟲讀（LK-338）
+            if notes is not None:
+                notes.append(f"「{target.title}」的數字還沒讀（{orgsite.ROBOTS_UNREAD}）")
+            target = None
         pdf = orgsite.download_pdf(client, target.url) if target else None
         data = extractor(pdf, target.year, target.title, orgsite_targets.org_name(ubn)) if pdf else None
         if pdf and financials.outcome(extractor, data) == financials.PARTIAL:  # 不是整個組織整年的（LK-323）：報告照收，數字不帶

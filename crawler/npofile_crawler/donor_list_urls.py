@@ -158,7 +158,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             return
         ubn, url, reader = (tuple(entry) + ("",))[:3]
         if not robots.file_allowed(url):
-            log.info("donor_list_urls: robots.txt disallows %s %s", ubn, url)
+            log.info("donor_list_urls: robots.txt %s %s %s", "unreadable" if robots.error(url) else "disallows", ubn, url)
             continue
         try:
             docs = lists_at(client, url, reader or "", ubn)

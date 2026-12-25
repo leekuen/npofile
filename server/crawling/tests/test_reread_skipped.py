@@ -9,6 +9,7 @@ from npofile_crawler import financials
 
 from crawling import reread_skipped
 from crawling.models import CrawlerSource, CrawlRecord, ReportReadAttempt
+from crawling.tests.http_fakes import no_rules_client
 from orgs import period
 from orgs.models import FinancialYear, Organization
 
@@ -35,7 +36,7 @@ class RereadSkippedTests(TestCase):
     def run_it(self, parsed=OCR_OK, extractor=None, **kw):
         with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=b"%PDF-1.4"), \
                 mock.patch("crawling.reread_skipped.twnpos.parse_report", return_value=parsed):
-            return reread_skipped.reread(extractor=extractor, client=mock.MagicMock(), out=lambda *_: None, **kw)
+            return reread_skipped.reread(extractor=extractor, client=no_rules_client(), out=lambda *_: None, **kw)
 
     def test_new_rule_reads_the_numbers(self):
         skipped(self.src)
@@ -67,6 +68,25 @@ class RereadSkippedTests(TestCase):
         self.assertEqual((result["done"], result["link"]), (1, 1))
         fy = FinancialYear.objects.get(organization=self.org, year=YEAR)
         self.assertEqual((fy.document_url, fy.total_revenue), (url, None))
+
+    def test_unread_rules_file_is_tried_again_next_time(self):
+        """LK-338：這次讀不到規則檔：不標成處理過、不佔份數，後面的照讀，下次再來。"""
+        url = "https://npo.example.org/files/r.pdf"
+        skipped(self.src)
+        skipped(self.src, url=url, year=YEAR - 1, ext=f"F0366-{YEAR - 1}", hash_="h2")
+        client = mock.MagicMock()
+
+        def get(u, **_):
+            if "npo.example.org" in u:
+                raise OSError("連不上")
+            return mock.Mock(text="")
+        client.get.side_effect = get
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=b"%PDF-1.4") as download, \
+                mock.patch("crawling.reread_skipped.twnpos.parse_report", return_value=OCR_OK):
+            result = reread_skipped.reread(limit=1, client=client, out=lambda *_: None)
+        self.assertEqual((result["done"], result["ocr"], result["link"]), (1, 1, 0))
+        self.assertEqual([c.args[1] for c in download.call_args_list], [VIEW])
+        self.assertEqual([r.payload["document_url"] for r in reread_skipped.targets()], [url])
 
     def test_claude_reads_when_ocr_fails(self):
         skipped(self.src)

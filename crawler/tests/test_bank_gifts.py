@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 from npofile_crawler import bank_gifts as b
 
+from http_fakes import http_error
+
 TODAY = date(2026, 12, 1)
 ORGS = [("11111111", "財團法人勵馨社會福利事業基金會"), ("22222222", "財團法人伊甸社會福利基金會"),
         ("33333333", "社團法人中華民國荒野保護協會")]
@@ -154,7 +156,7 @@ class FakeClient:
         if url.endswith("/robots.txt"):
             return FakeResp(self.pages.get(url, ""))
         if url not in self.pages:
-            raise RuntimeError("404")
+            raise http_error(url)
         page = self.pages[url]
         return page if isinstance(page, FakeResp) else FakeResp(page)
 
