@@ -1,6 +1,7 @@
 """LK-236 臺北市社會局基金會平台：整條路走一次（假平台＋假讀數字），名冊、報告文件、財務數字、年度清冊都寫得進去；
 人工指定過組織的名冊不被改、管理員鎖定的財務年度與政府決算不被蓋、收過的不再下載。"""
 
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -75,6 +76,11 @@ class FakeExtractor:
 
 class TaipeiFoundationTests(TestCase):
     def setUp(self):
+        # 清冊測試檔固定是 113 年度，平台標的年度（self.year）跟著今天走；兩者差超過 2 年，程式就改用平台標的年度。
+        # 所以固定「近 5 年」用的今天（self.year 固定是 114），不然 2028 年起 test_full_run 會紅（LK-326）。
+        today = mock.patch.object(period, "today", return_value=date(2026, 12, 6))
+        today.start()
+        self.addCleanup(today.stop)
         self.source = CrawlerSource.objects.get(key="tpe_foundations")
         self.org = Organization.objects.create(ubn=UBN, name=NAME)
         self.year = period.since_roc_year() + 3

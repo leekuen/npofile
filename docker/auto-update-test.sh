@@ -35,7 +35,9 @@ exit 0
 EOF
 chmod +x "$work/bin/docker"
 export PATH="$work/bin:$PATH" FAKE_WORK="$work"
-export AUTO_UPDATE_BUSY_RECHECK=0 AUTO_UPDATE_STATE="$work/busy-since" AUTO_UPDATE_BRANCH=prod
+# REQUIRE_CI=0：這支測的是「有工作在跑就延後」。origin 是本機資料夾，查不到雲端檢查結果（LK-202）就一律不更新，
+# 查的時候還會拿本機路徑去連 GitHub（檔頭說不連網）。要測雲端檢查的情境，在該情境自己覆寫。
+export AUTO_UPDATE_BUSY_RECHECK=0 AUTO_UPDATE_STATE="$work/busy-since" AUTO_UPDATE_BRANCH=prod AUTO_UPDATE_REQUIRE_CI=0
 
 # ── origin（bare）有兩個提交；app 停在第一個 ──
 setup() {
