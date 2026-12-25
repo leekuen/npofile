@@ -113,6 +113,7 @@ def recent_company_gifts() -> list[dict]:
                                   donated_on__isnull=False, project__isnull=False)
           .filter(period.donation_q())
           .exclude(donor_rules.hidden_name_q("donor__name"))
+          .exclude(donor_rules.agency_q("donor__name_key"))  # 戶政、地政事務所會被分成企業
           .select_related("donor", "organization").order_by("-donated_on", "-amount", "id"))
     rows, seen = [], set()
     for d in qs.iterator(chunk_size=200):

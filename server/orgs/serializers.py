@@ -275,6 +275,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     donations = serializers.SerializerMethodField()
     corporate_donors = serializers.SerializerMethodField()
     individual_donations = serializers.SerializerMethodField()
+    # 政府機關給的錢（LK-335）：不算捐款人、不在 corporate_donors 裡，只給筆數與合計；沒有是 null
+    agency_donations = serializers.SerializerMethodField()
     donor_summary = serializers.SerializerMethodField()
     annual_donor_lists = serializers.SerializerMethodField()
     # 給搜尋引擎收錄嗎（LK-305）：False 時前台組織頁加 noindex；只有薄頁是 False（scoring.thin_org_q，同網站地圖）
@@ -315,7 +317,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "website", "donate_url", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
-            "corporate_donors", "individual_donations", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
+            "corporate_donors", "individual_donations", "agency_donations", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
             "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "aliases", "wikidata_qid", "updated_at", "has_data",
             "indexable",
         )
@@ -349,6 +351,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_individual_donations(self, obj):
         return donor_rules.individual_donations(obj, donor_rules.org_summary(obj))
+
+    def get_agency_donations(self, obj):
+        return donor_rules.agency_donations(obj)
 
     def get_donor_summary(self, obj):
         return donor_rules.org_summary(obj)

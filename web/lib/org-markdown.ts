@@ -1,5 +1,6 @@
 // 組織頁的 Markdown 版（LK-148）：給 AI 助理、研究者直接讀的純文字，網址 /orgs/<統編>/summary.md。
 // 內容只用組織頁上本來就公開的欄位，數字口徑同頁面（近 5 年、實募金額、直接顯示的裁罰）。純函式，方便測試。
+import { agencyNote } from "./agency-note.ts";
 import { formatMoney, formatRocDate } from "./format.ts";
 import { orgCitation, orgSummarySentence } from "./org-seo.ts";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS } from "./penalty-levels.ts";
@@ -30,7 +31,8 @@ type MdOrg = { aliases?: string[] } & Pick<
   | "categories"
   | "since_roc_year"
   | "has_data"
->;
+> &
+  Partial<Pick<OrgDetail, "agency_donations">>;
 
 const TOP = 10;
 
@@ -116,13 +118,16 @@ export function orgMarkdown(org: MdOrg, pageUrl: string): string {
     );
   }
 
+  const agencies = agencyNote(org.agency_donations);
   if (org.corporate_donors?.length) {
     out.push(
       `## 公開的企業與團體捐款人（近 5 年，前 ${Math.min(TOP, org.corporate_donors.length)} 名）\n\n${table(
         ["捐款人", "類型", "金額", "筆數"],
         org.corporate_donors.slice(0, TOP).map((d) => [d.name, d.kind_label, formatMoney(d.total), d.count]),
-      )}`,
+      )}${agencies ? `\n\n${agencies}` : ""}`,
     );
+  } else if (agencies) {
+    out.push(`## 公開的企業與團體捐款人（近 5 年）\n\n清冊上沒有企業或團體捐款人。${agencies}`);
   }
 
   const shown = (org.penalties ?? []).filter((p) => p.shown);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { agencyNote } from "@/lib/agency-note";
 import { jsonLdString, orgCitation, orgFaq, orgSummarySentence, orgTitle } from "@/lib/org-seo";
 import { orgPageJsonLd } from "@/lib/structured-data";
 import { absoluteUrl, PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
@@ -122,7 +123,8 @@ export async function OrgDetailView({
         fundedYears(org).length === 0 &&
         org.donations.length === 0 &&
         !org.corporate_donors.length &&
-        !org.individual_donations,
+        !org.individual_donations &&
+        !org.agency_donations,
     },
     impact: { count: null, dim: !org.impact?.metrics.length && !org.impact?.programs.length },
     finance: {
@@ -1036,7 +1038,9 @@ function DonorRankings({ org }: { org: OrgDetail }) {
   const summary = org.donor_summary;
   // 個人只給人次與金額，不列姓名（LK-281）
   const individual = org.individual_donations;
-  if (!org.corporate_donors.length && !individual && !summary) {
+  // 政府機關不算捐款人（LK-335）：不在排行裡，錢在排行下面交代一行
+  const agencies = agencyNote(org.agency_donations);
+  if (!org.corporate_donors.length && !individual && !summary && !agencies) {
     return (
       <section>
         <SectionTitle>捐款人</SectionTitle>
@@ -1083,6 +1087,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
             </ol>
           </Card>
         )}
+        {agencies && <p className="mt-2 text-sm text-ink-700">{agencies}</p>}
       </section>
 
       {summary ? (
