@@ -11,6 +11,7 @@ from crawling import impact_targets, logo_targets, mission_targets, orgsite_targ
 from crawling.ingest import run_source
 from crawling.models import CrawlerSource, CrawlRecord
 from crawling.shared_sites import OTHER, OWN, UNCLEAR, SharedSites, make_judge, name_marks, site_key
+from orgs import period
 from orgs.models import FinancialYear, OrgDocument, Organization
 
 A, C = Organization.Status.ACTIVE, Organization.Status.CANCELLED
@@ -106,10 +107,11 @@ class NightlyCrawlTests(TestCase):
 
     def test_each_organization_gets_its_own_reports(self):
         fund, kaohsiung, site = "31000011", "31000012", "https://shared.example.org/"
+        y = period.since_roc_year() + 3  # 三個年度都在近 5 年內，跨年也不會被濾掉
         for ubn, name in ((fund, "財團法人春風文教基金會"), (kaohsiung, "社團法人高雄市春風關懷協會")):
             Organization.objects.create(ubn=ubn, name=name, website=site)
-        page = """<html><a href="/f/a.pdf">春風基金會 114年度財務報告</a><a href="/f/b.pdf">高雄春風 113年度財務報告</a>
-            <a href="/f/c.pdf">112年度財務報告</a></html>"""
+        page = f"""<html><a href="/f/a.pdf">春風基金會 {y}年度財務報告</a><a href="/f/b.pdf">高雄春風 {y - 1}年度財務報告</a>
+            <a href="/f/c.pdf">{y - 2}年度財務報告</a></html>"""
         read = []
 
         def get(url, **kwargs):
@@ -126,11 +128,11 @@ class NightlyCrawlTests(TestCase):
         source = CrawlerSource.objects.get(key="orgsite")
         with mock.patch.object(orgsite_targets, "extractor", return_value=extractor):
             run_source(source, client=mock.Mock(get=mock.Mock(side_effect=get)))
-        self.assertEqual(set(OrgDocument.objects.values_list("organization__ubn", "year")), {(fund, 114), (kaohsiung, 113)})
-        self.assertEqual(set(FinancialYear.objects.values_list("organization__ubn", "year")), {(fund, 114), (kaohsiung, 113)})
-        self.assertEqual(set(read), {("財團法人春風文教基金會", 114), ("社團法人高雄市春風關懷協會", 113)})
+        self.assertEqual(set(OrgDocument.objects.values_list("organization__ubn", "year")), {(fund, y), (kaohsiung, y - 1)})
+        self.assertEqual(set(FinancialYear.objects.values_list("organization__ubn", "year")), {(fund, y), (kaohsiung, y - 1)})
+        self.assertEqual(set(read), {("財團法人春風文教基金會", y), ("社團法人高雄市春風關懷協會", y - 1)})
         held = CrawlRecord.objects.filter(status=CrawlRecord.Status.PENDING)  # 看不出是誰的：兩家各留一筆給管理員
-        self.assertEqual({(r.ubn, r.payload["year"]) for r in held}, {(fund, 112), (kaohsiung, 112)})
+        self.assertEqual({(r.ubn, r.payload["year"]) for r in held}, {(fund, y - 2), (kaohsiung, y - 2)})
         self.assertIn("看不出這份報告是哪一家的", held[0].review_note)
 
 
