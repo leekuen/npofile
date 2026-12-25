@@ -124,9 +124,6 @@ jobs:
           # updater 看到排程工作在跑會「先不更新」（正式站要的行為，由 docker/auto-update-test.sh 測）。
           # 這裡要測的是「抓新版、重建」，所以先停掉這台測試機的 scheduler：啟動時的背景工作和排程表都只在它裡面，
           # 只等它跑完不夠，之後建映像檔的時間仍可能撞上下一個排程（news 每小時 15 分、02:30 crawl all 等）（LK-333）
-          # 暫時驗證用（LK-333），下一個提交拿掉：放一個假的排程工作
-          docker compose exec -d -u app scheduler /app/deploy/run-job.sh news sleep 900
-          sleep 5; docker compose top scheduler | grep 'run-job.sh news'
           docker compose stop scheduler
           # 先備好 updater 的映像檔與腳本（上一個 commit 不一定有它們）
           docker compose --profile autoupdate build updater
