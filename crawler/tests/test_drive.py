@@ -153,6 +153,8 @@ class DownloadTests(DriveCase):
             orgsite.download_pdf(self.client, f"https://drive.google.com/file/d/file{n}/view")
         self.assertTrue(self.usage().stopped)
         self.assertEqual(len(self.usage().later), drive.MAX_STRANGE)
+        self.assertIn("Google 認為自動下載太多", drive.note(self.client))
+        self.assertEqual(self.hosts(), {API_HOST})  # 被擋也不改用舊網址
 
     def test_unknown_reasons_never_stop_the_rest(self):
         """同一個組織的好幾份檔都回不認得的原因：每份下次再試，後面的照讀。"""

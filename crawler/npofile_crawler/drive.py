@@ -102,6 +102,14 @@ def _reasons(resp: httpx.Response) -> set[str]:
         return set()
 
 
+def _too_automated(resp: httpx.Response) -> bool:
+    """Google 的「偵測到自動查詢」擋頁（2026-12-26 實測）：下載太密時整台電腦的下載都被擋，查資訊照常。"""
+    try:
+        return "automated queries" in resp.text
+    except Exception:
+        return False
+
+
 def _call(client: PoliteClient, file_id: str, url: str, **kwargs) -> httpx.Response | None:
     """呼叫官方服務。失敗回 None，種類記在 usage(client)。
 
@@ -160,7 +168,7 @@ def _call(client: PoliteClient, file_id: str, url: str, **kwargs) -> httpx.Respo
                 u.strange = 0
                 later(f"HTTP {status} {'、'.join(sorted(why))}")
             else:
-                strange(f"HTTP {status}")
+                strange("Google 認為自動下載太多，暫時不給下載" if _too_automated(exc.response) else f"HTTP {status}")
             return None
         except httpx.HTTPError as exc:  # 連不上、逾時
             strange(type(exc).__name__)
