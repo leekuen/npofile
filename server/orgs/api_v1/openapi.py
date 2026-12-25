@@ -437,12 +437,12 @@ PATHS = {
     ),
     "/api/v1/orgs/{ubn}/donors": _op(
         "getOrganizationDonors", "捐給組織的企業與團體",
-        "近 5 年具名捐款的企業與團體，依金額由多到少，每頁 20 筆。個人捐款人的姓名本站不公開，API 裡也沒有；名稱被清冊遮住的也不列。",
+        "近 5 年具名捐款的企業與團體，依金額由多到少，每頁 20 筆。政府機關不算捐款人，不在裡面。個人捐款人的姓名本站不公開，API 裡也沒有；名稱被清冊遮住的也不列。",
         "OrgDonorsResponse", [UBN, PAGE], not_found=True, donor=True,
     ),
     "/api/v1/donors": _op(
         "searchDonors", "搜尋捐款企業與團體",
-        "範圍同本站「捐款企業」排行：近 5 年有捐款的企業與團體（不含政策性捐助、名稱被清冊遮住的），依合計由多到少，每頁 20 筆。",
+        "範圍同本站「捐款企業」排行：近 5 年有捐款的企業與團體（不含政府機關、政策性捐助、名稱被清冊遮住的），依合計由多到少，每頁 20 筆。",
         "DonorListResponse",
         [
             _param("q", "名稱或統一編號", {"type": "string", "maxLength": 100}, example="台積電"),
@@ -454,7 +454,7 @@ PATHS = {
     "/api/v1/donors/{id}": _op(
         "getDonor", "捐款企業或團體",
         "基本資料、近 5 年合計、捐給哪些組織（只回前 10 個，total_orgs 是總數，完整名單看 organizations_url）。"
-        "已被合併的編號回 404，error.moved_to 是合併後的編號。",
+        "政府機關不算捐款人，編號回 404。已被合併的編號也回 404，error.moved_to 是合併後的編號。",
         "DonorDetailResponse",
         [_param("id", "捐款人編號（從 /api/v1/donors 或本站網址 /donors/<編號> 取得）", {"type": "integer"}, "path", True, 123)],
         not_found=True, donor=True,
@@ -479,7 +479,7 @@ def spec() -> dict:
                 "免申請、免金鑰，全部 GET、回 JSON（UTF-8）。限次：每個 IP 每分鐘 60 次、每天 5,000 次；"
                 "捐款類（/orgs/{ubn}/donors、/donors、/donors/{id}）另計每天 500 次。超過回 429 並帶 Retry-After。"
                 "不提供整批下載捐款資料；企業捐款明細請看各組織頁與捐款企業頁。v1 的欄位只加不刪；要刪會開 v2 並提前 3 個月在文件頁公告。"
-                "個人捐款人不在 API 裡。引用時請註明「資料來源：非營利檔案 NPOFile」與資料日期，並連回 meta.source_url。"
+                "個人捐款人與政府機關不在捐款人的 API 裡。引用時請註明「資料來源：非營利檔案 NPOFile」與資料日期，並連回 meta.source_url。"
             ),
             "license": {"name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/deed.zh-hant"},
         },

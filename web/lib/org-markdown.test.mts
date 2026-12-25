@@ -72,3 +72,25 @@ test("有簡稱時基本資料多一行「又稱」（LK-302），沒有就不�
   assert.match(orgMarkdown({ ...org, aliases: ["測試", "測試基金會"] }, url), /\n- 又稱：測試、測試基金會\n/);
   assert.doesNotMatch(orgMarkdown(org, url), /又稱/);
 });
+
+test("政府機關給的錢在捐款人表下面交代一行（LK-335），沒有就不出現", () => {
+  const url = "https://npofile.example/orgs/00969129";
+  const line = "另有政府機關 1,234 筆，合計 5,678 元，不算捐款人，所以不列在排行裡。";
+  const agency_donations = { count: 1234, amount: 5678 };
+  assert.ok(orgMarkdown({ ...org, agency_donations }, url).includes(`| 甲公司 | 企業 | 900 元 | 2 |\n\n${line}`));
+  assert.ok(orgMarkdown({ ...org, agency_donations, corporate_donors: [] as never }, url).includes(`清冊上沒有企業或團體捐款人。${line}`));
+  for (const none of [null, undefined]) {
+    assert.doesNotMatch(orgMarkdown({ ...org, agency_donations: none }, url), /政府機關/);
+  }
+});
+
+test("機關與遮名同時有（LK-332、LK-335）：兩句都在，標題只出現一次", () => {
+  const url = "https://npofile.example/orgs/00969129";
+  const both = { agency_donations: { count: 2, amount: 300 }, masked_donations: { count: 3, amount: 400 } };
+  for (const corporate_donors of [org.corporate_donors, [] as never]) {
+    const md = orgMarkdown({ ...org, ...both, corporate_donors }, url);
+    assert.equal(md.split("## 公開的企業與團體捐款人").length, 2);
+    assert.match(md, /另有政府機關 2 筆，合計 300 元/);
+    assert.match(md, /名稱(都)?被遮住.*3 筆，合計 400 元/);
+  }
+});

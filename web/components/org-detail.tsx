@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { agencyNote } from "@/lib/agency-note";
 import { jsonLdString, orgCitation, orgFaq, orgSummarySentence, orgTitle } from "@/lib/org-seo";
 import { orgPageJsonLd } from "@/lib/structured-data";
 import { absoluteUrl, PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
@@ -122,7 +123,9 @@ export async function OrgDetailView({
         fundedYears(org).length === 0 &&
         org.donations.length === 0 &&
         !org.corporate_donors.length &&
-        !org.individual_donations,
+        !org.individual_donations &&
+        !org.agency_donations &&
+        !org.masked_donations,
     },
     impact: { count: null, dim: !org.impact?.metrics.length && !org.impact?.programs.length },
     finance: {
@@ -1036,9 +1039,10 @@ function DonorRankings({ org }: { org: OrgDetail }) {
   const summary = org.donor_summary;
   // 個人只給人次與金額，不列姓名（LK-281）
   const individual = org.individual_donations;
-  // 名稱被清冊遮住的不進排行，只交代筆數與合計（LK-332）
+  // 政府機關不算捐款人（LK-335），名稱被清冊遮住的看不出是誰（LK-332）：都不進排行，只交代筆數與合計
+  const agencies = agencyNote(org.agency_donations);
   const masked = org.masked_donations;
-  if (!org.corporate_donors.length && !individual && !summary && !masked) {
+  if (!org.corporate_donors.length && !individual && !summary && !agencies && !masked) {
     return (
       <section>
         <SectionTitle>捐款人</SectionTitle>
@@ -1087,6 +1091,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
                 </li>
               ))}
             </ol>
+            {agencies && <p className="border-t border-ink-100 px-4 py-2.5 text-sm tabular-nums text-ink-600">{agencies}</p>}
             {masked && (
               <p className="border-t border-ink-100 px-4 py-2.5 text-sm tabular-nums text-ink-600">
                 另有名稱被遮住的企業與團體捐款 {formatCountAndTotal(masked)}
@@ -1094,6 +1099,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
             )}
           </Card>
         )}
+        {agencies && !org.corporate_donors.length && <p className="mt-2 text-sm text-ink-600">{agencies}</p>}
       </section>
 
       {summary ? (

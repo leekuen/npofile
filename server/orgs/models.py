@@ -161,6 +161,12 @@ class Donor(models.Model):
 
     @property
     def is_public(self) -> bool:
+        """有沒有捐款人頁（近 5 年有捐款的前提下）：名稱能寫出來，而且不是政府機關（LK-335）。"""
+        return self.name_is_public and not donor_names.is_agency(self.name)
+
+    @property
+    def name_is_public(self) -> bool:
+        """名稱能不能對外寫出來。政府機關可以，只是沒有捐款人頁。"""
         from . import donor_rules  # donor_rules 會 import 這個模組，放這裡避免循環
 
         return (self.kind in self.PUBLIC_KINDS and not self.hidden and not self.name_masked
@@ -249,7 +255,7 @@ class Donation(SourceMixin):
         name = (self.donor.name if self.donor_id else self.donor_name).strip()
         if not name or donor_rules.has_account_number(name):  # 帶銀行帳號的整個名稱不寫（LK-286）
             return "匿名"
-        if self.donor_id and self.donor.is_public:
+        if self.donor_id and self.donor.name_is_public:
             return name
         if self.donor_id and self.donor.name_masked and self.donor.kind in Donor.PUBLIC_KINDS and not donor_rules.names_a_person(name):
             return "名稱被遮住"

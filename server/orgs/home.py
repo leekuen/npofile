@@ -108,7 +108,7 @@ def latest_penalties() -> list[dict]:
 
 
 def recent_company_gifts() -> list[dict]:
-    # 名稱被遮住的不列（public_donations）：看不出是誰，同一家也可能另外有完整名稱、列出來像重複
+    # 政府機關（戶政、地政事務所會被分成企業）與名稱被遮住的都不列（public_donations）：看不出是誰，同一家也可能另外有完整名稱、列出來像重複
     qs = (donor_rules.public_donations(Donation.objects.all())
           .filter(donor__kind=Donor.Kind.COMPANY, donor__hidden=False, amount__gte=GIFT_MIN_AMOUNT,
                   donated_on__isnull=False, project__isnull=False)
