@@ -329,7 +329,7 @@ class FlipbookTests(unittest.TestCase):
         many = "".join(f'"https://heyzine.com/flip-book/b{i}.html",' for i in range(15))
         client = FakeClient({SITE: f"<html><script>[{many}]</script></html>"})
         orgsite.discover(client, SITE)
-        self.assertEqual(sum("heyzine" in u for u in client.requested), orgsite.MAX_FLIPBOOKS)
+        self.assertEqual(sum("/flip-book/" in u for u in client.requested), orgsite.MAX_FLIPBOOKS)
 
 
 JUNYI = "https://official.junyiacademy.org/"

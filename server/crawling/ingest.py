@@ -253,6 +253,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                 run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key in ("orgsite", "tpe_foundations") and (note := orgsite_targets.skipped_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if source.key == "orgsite" and (note := orgsite_targets.to_read_note()):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "einvoice_codes" and run.status == CrawlRun.Status.SUCCESS:
                 # 只在捐贈碼清單上、組織表沒有的統編補建組織（LK-248）；清單讀完了才補，讀到一半失敗的不補
                 stats, created = donation_code_orgs.add()

@@ -185,11 +185,15 @@ class ReportReadAttempt(models.Model):
     下載失敗、讀取出錯、名額用完不記，下次照常再試。
 
     沒讀出數字的，全站都不再讀。範圍或期間不合的（LK-323：據點、單一勸募、期中、預算、別的單位的報表）
-    只對這個組織不採用：幾個組織共用一個官網時，同一份檔可能正好是另一個組織自己的財報。"""
+    只對這個組織不採用：幾個組織共用一個官網時，同一份檔可能正好是另一個組織自己的財報。
+
+    規則檔不准的（LK-329）程式沒有打開過，記下來是要請管理員自己看（見 ReportToRead）；規則檔每次都重看，網站改成准就會讀。
+    管理員看過、沒有數字的改記成「讀過，沒讀出數字」，原因寫「人工看過」。"""
 
     class Result(models.TextChoices):
         EMPTY = "empty", "讀過，沒讀出數字"
         PARTIAL = "partial", "範圍或期間不合"
+        ROBOTS = "robots", "規則檔不准"
 
     url = models.CharField("檔案網址", max_length=1000)
     ubn = models.CharField("統一編號", max_length=8, db_index=True)
@@ -205,6 +209,16 @@ class ReportReadAttempt(models.Model):
 
     def __str__(self):
         return f"{self.ubn} {self.url}"
+
+
+class ReportToRead(ReportReadAttempt):
+    """後台〈要人工看的報告〉（LK-329）：規則檔不准程式打開、那一年還沒有數字的報告。
+    列哪幾筆寫在 orgsite_targets.reports_to_read()。"""
+
+    class Meta:
+        proxy = True
+        verbose_name = "要人工看的報告"
+        verbose_name_plural = "要人工看的報告"
 
 
 class OrgSiteWatch(models.Model):

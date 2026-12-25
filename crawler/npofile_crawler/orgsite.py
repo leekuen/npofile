@@ -2,6 +2,7 @@
 
 從官網首頁出發，跟著「財務、年報、資訊公開、徵信」這類連結最多走兩層、每個網站最多讀 MAX_PAGES 頁，
 只在同一個網站裡往下走；遵守 robots.txt。找到的 PDF／Google 雲端檔案依標題與網址判斷年度與種類。
+檔案所在網站的規則檔不准程式打開的（LK-329）：標題和連結照列，不下載、不讀數字，請管理員自己看。
 年報／工作報告做成網頁的也收（網址就是那個網頁，不下載、不讀數字）；報告連結是短網址的，追一次轉址再判斷（LK-89）。
 同組織的部落格子網域（blog.）也走；Blogger 網站讀公開的文章 feed；<iframe> 嵌入的雲端檔案也收，雲端網址統一寫法（LK-206）。
 給了 extractor（financials.ClaudeExtractor 走 API、ClaudeCodeExtractor 走訂閱帳號）才會下載報告、讀出年度財務數字。
@@ -23,15 +24,16 @@ import re
 from datetime import date
 from collections.abc import Callable, Iterable, Iterator, Mapping, Set
 from dataclasses import dataclass, replace
+from itertools import groupby
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
-from urllib.robotparser import RobotFileParser
 
 import httpx
 from bs4 import BeautifulSoup
 
 from . import annual_donors, financials
-from .http import USER_AGENT, PoliteClient
+from .http import PoliteClient
 from .items import Item
+from .robots import Rules
 from .website import DIRECTORY_HOSTS
 
 log = logging.getLogger(__name__)
@@ -180,6 +182,8 @@ class DocLink:
     file_url: str = ""
     # 下載網址連過去不是 PDF 時，看這段字決定要不要照舊列成網頁形式的報告（LK-273 前的標題算法；不進資料內容）
     probe_hint: str = ""
+    # 檔案所在網站的規則檔不准程式打開（LK-329）：只列標題和連結，不下載
+    off_limits: bool = False
 
     @property
     def is_file(self) -> bool:
@@ -785,15 +789,21 @@ def _url_shape(url: str) -> str | None:
     return re.sub(r"\d+", "N", f"{parts.netloc.lower()}{parts.path}")
 
 
-def probe_links(client: PoliteClient, docs: Iterable[DocLink]) -> list[DocLink]:
+def probe_links(client: PoliteClient, robots: _RobotsByHost, docs: Iterable[DocLink]) -> list[DocLink]:
     """不是 .pdf 結尾的下載網址（LK-218）：是 PDF → 報告檔（file_url＝網址）；不是 PDF、但連結字明講是年報／工作報告
-    → 照舊當網頁形式的報告（LK-89 的規則）；其他不收。每個網站最多連 MAX_PROBE 個，超過的照舊規則處理。"""
+    → 照舊當網頁形式的報告（LK-89 的規則）；其他不收。每個網站最多連 MAX_PROBE 個，超過的照舊規則處理。
+    規則檔不准的不連過去、也不佔 MAX_PROBE（LK-329）：連結字看得出年度和種類的照列，看不出的（只寫「點我」）不收。"""
     out: list[DocLink] = []
     tried = 0
     pdf_shapes: set[str] = set()
     for d in docs:
         if not d.probe:
             out.append(d)
+            continue
+        hint = d.probe_hint or d.title
+        if not robots.file_allowed(d.url):
+            if find_year(hint) is not None and classify(hint) is not None:
+                out.append(replace(d, probe=False, probe_hint="", off_limits=True))
             continue
         is_pdf = None
         shape = _url_shape(d.url)
@@ -806,8 +816,7 @@ def probe_links(client: PoliteClient, docs: Iterable[DocLink]) -> list[DocLink]:
                 pdf_shapes.add(shape)
         if is_pdf:
             out.append(replace(d, probe=False, probe_hint="", file_url=d.url))
-        elif (d.doc_kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(hint := d.probe_hint or d.title)
-              and find_year(hint) is not None):
+        elif d.doc_kind in WEB_REPORT_KINDS and WEB_REPORT_RE.search(hint) and find_year(hint) is not None:
             out.append(replace(d, probe=False, probe_hint=""))  # 跟以前一樣列成網頁形式的報告
     return out
 
@@ -902,34 +911,41 @@ def resolve_links(client: PoliteClient, docs: Iterable[DocLink]) -> list[DocLink
 
 
 class _Robots:
+    """一個網域的規則檔；怎麼看懂它見 robots.Rules（LK-329）。"""
+
     def __init__(self, client: PoliteClient, site: str):
-        self.parser: RobotFileParser | None = None
+        self.rules: Rules | None = None
         root = f"{urlparse(site).scheme}://{urlparse(site).netloc}/robots.txt"
         try:
-            resp = client.get(root)
-            parser = RobotFileParser()
-            parser.parse(resp.text.splitlines())
-            self.parser = parser
+            self.rules = Rules(client.get(root).text)
         except Exception:  # 沒有 robots.txt（404）或讀不到：照一般禮貌爬取
-            self.parser = None
+            pass
 
     def allowed(self, url: str) -> bool:
-        return self.parser is None or self.parser.can_fetch(USER_AGENT, url)
+        return self.rules is None or self.rules.allowed(url)
 
 
 class _RobotsByHost:
-    """每個網域各自的 robots.txt（LK-206：會走到同組織的部落格子網域），第一次碰到那個網域才讀。"""
+    """每個網域各自的 robots.txt（LK-206：會走到同組織的部落格子網域），第一次碰到那個網域才讀。
+    pasted：有人在工具包貼來請我們看的網址（LK-329），只有它本身照開；從它再找到的網址照規則檔走。"""
 
-    def __init__(self, client: PoliteClient):
+    def __init__(self, client: PoliteClient, pasted: Iterable[str] = ()):
         self.client = client
+        self.pasted = set(pasted)
         self.hosts: dict[str, _Robots] = {}
 
     def allowed(self, url: str) -> bool:
+        if url in self.pasted:
+            return True
         u = urlparse(url)
         key = f"{u.scheme}://{u.netloc}"
         if key not in self.hosts:
             self.hosts[key] = _Robots(self.client, url)
         return self.hosts[key].allowed(url)
+
+    def file_allowed(self, url: str) -> bool:
+        """准不准打開這份檔（LK-329）。雲端硬碟看的是組織公開的分享頁（/file/d/…/view），不是下載用的網址。"""
+        return url in self.pasted or self.allowed(canonical_url(url))
 
 
 def is_challenge(resp: httpx.Response) -> bool:
@@ -1034,12 +1050,14 @@ def _walk(client: PoliteClient, robots: _RobotsByHost, start: str, since_roc: in
 
 
 def discover(client: PoliteClient, website: str, since_roc: int | None = None, max_pages: int = MAX_PAGES,
-             status: dict | None = None) -> list[DocLink]:
+             status: dict | None = None, robots: _RobotsByHost | None = None) -> list[DocLink]:
     """走官網找報告；同一份檔案只留一筆。單頁讀不到就略過那一頁，不讓整個網站失敗。
 
     存的網址是深層頁時，先照舊從它走，再從同網域首頁另外走一輪（各自最多 max_pages 頁），原本找得到的照樣找得到（LK-146）。
-    status：給了就寫 status["unreadable"]——起點頁全都讀不到時是 BLOCKED／UNREACHABLE，有一頁讀到就是空字串。"""
-    robots = _RobotsByHost(client)
+    status：給了就寫 status["unreadable"]——起點頁全都讀不到時是 BLOCKED／UNREACHABLE，有一頁讀到就是空字串。
+    robots：好幾家一起爬時共用同一份，同一個網域的規則檔只抓一次。
+    回傳的報告檔與清冊，規則檔不准打開的已標 off_limits（LK-329）。"""
+    robots = robots or _RobotsByHost(client)
     seen: set[str] = set()
     found: dict[str, DocLink] = {}
     flipbooks: dict[str, str] = {}  # 電子書網址 → 在哪一頁看到
@@ -1052,15 +1070,20 @@ def discover(client: PoliteClient, website: str, since_roc: int | None = None, m
     if status is not None:
         status["unreadable"] = "" if "" in reasons else (
             BLOCKED if BLOCKED in reasons else UNREACHABLE if UNREACHABLE in reasons else "")
-    resolved = follow_web_reports(client, robots, probe_links(client, resolve_links(client, found.values())), seen)
+    resolved = follow_web_reports(client, robots, probe_links(client, robots, resolve_links(client, found.values())), seen)
     found = {}
     for d in resolved:
         found.setdefault(d.url, d)  # 短網址轉到的檔案跟直接連的同一份，只留一筆
     for fb, page_url in list(flipbooks.items())[:MAX_FLIPBOOKS]:
-        d = flipbook_doc(client, fb, page_url)
+        d = flipbook_doc(client, fb, page_url) if robots.allowed(fb) else None
         if d is not None and (since_roc is None or d.year >= since_roc):
             found.setdefault(d.url, d)
-    return sorted(found.values(), key=lambda d: (-d.year, d.doc_kind, d.url))
+
+    def mark(d: DocLink) -> DocLink:
+        opens = d.is_file or d.is_donor_list  # 之後會下載來讀的
+        return replace(d, off_limits=True) if opens and not robots.file_allowed(d.read_url) else d
+
+    return sorted(map(mark, found.values()), key=lambda d: (-d.year, d.doc_kind, d.url))
 
 
 def download_url(url: str) -> str:
@@ -1138,7 +1161,7 @@ ReadYears = Mapping[str, Set[int]]
 
 
 def pick_for_extraction(docs: Iterable[DocLink], read_years: ReadYears | None = None) -> list[DocLink]:
-    """每年挑一份來讀數字：財務報告優先，其次年報；工作／成果報告不挑（種類是年報或財報才挑）。
+    """每年挑一份來讀數字：財務報告優先，其次年報；工作／成果報告不挑（種類是年報或財報才挑）。規則檔不准打開的不挑（LK-329）。
     同種類有好幾份時，只有資產負債表這類（讀不到收支）的排最後，其餘照找到的順序（LK-214）。
 
     read_years：{檔案網址: 讀出過的年度}（LK-323），網址要先經過 canonical_url。其他條件一樣時，已經讀出這一年數字的優先——
@@ -1155,7 +1178,7 @@ def pick_for_extraction(docs: Iterable[DocLink], read_years: ReadYears | None = 
     for d in docs:
         if d.doc_kind not in KIND_PRIORITY:  # 工作／成果報告通常沒有完整報表；捐贈名單清冊另外讀
             continue
-        if not d.is_file:  # 網頁形式的年報（LK-89）不下載、不讀數字
+        if not d.is_file or d.off_limits:  # 網頁形式的年報（LK-89）不下載、不讀數字
             continue
         years = years_read(d)
         if years is not None and d.year not in years:
@@ -1170,6 +1193,8 @@ Extractor = Callable[[bytes, int, str, str], "dict | None"]  # (PDF, 網站標�
 
 # 共用官網的報告是誰的（LK-283，fetch 的 judge 回傳）
 DOC_OWN, DOC_OTHER, DOC_UNCLEAR = "own", "other", "unclear"
+# on_read 的結果：規則檔不准程式打開、那一年也沒有別份可以讀，請管理員自己看（LK-329）；其他結果見 financials
+ROBOTS = "robots"
 
 
 def new_read_stats() -> dict:
@@ -1233,9 +1258,11 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     """targets：（統編, 官網）依序爬；limit 算的是組織數。seen_docs：已經讀過數字（或讀過沒讀出數字）的檔案網址，不再讀。
 
     backlog：（統編, 報告）之前爬到、還沒讀過數字的報告，已排好先後（LK-218：沒有任何財務數字的組織先）；
+    同一家同一年有好幾份的要排在一起，這裡看過規則檔再挑一份（LK-329）。
     有 extractor 時一開始先讀，名額用完或連續下載失敗太多就停，剩下的名額才給這次爬到的新報告。
     on_read：讀過卻沒讀出數字時呼叫 (統編, 網址, "empty")，不是整個組織整年的財報時呼叫 (統編, 網址, "partial", 原因)
-    （LK-323）；伺服器記下來之後不再讀（LK-218）。
+    （LK-323）；伺服器記下來之後不再讀（LK-218）。規則檔不准打開、要請管理員自己看的呼叫 (統編, 網址, "robots")；
+    規則檔每次都重看，網站改成准就會讀（LK-329）。
     read_stats：new_read_stats() 的統計，寫進執行紀錄。
     empty_docs：讀過卻沒讀出數字的檔案網址（也在 seen_docs 裡）：挑每年要讀哪一份時先拿掉，同一年有別份就讀別份。
     skipped_docs：沒有 extractor（沒設讀取報告的金鑰）時，把「本來要讀數字、這次跳過」的報告份數加在 [0]（LK-53），
@@ -1250,6 +1277,18 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     seen_docs = {canonical_url(u) for u in seen_docs}  # 舊紀錄的雲端網址寫法不同（LK-206）
     empty_docs = {canonical_url(u) for u in empty_docs}
     read_years = {ubn: dict(files) for ubn, files in (read_years or {}).items()}
+    robots = _RobotsByHost(client)  # 整晚共用
+
+    def ask_person(ubn: str, docs: Iterable[DocLink], picked: Iterable[DocLink]) -> None:
+        """規則檔不准打開的財報、年報：那一年沒有別份可以讀、也沒讀出過數字的，請管理員自己看（LK-329）。"""
+        if on_read is None:
+            return
+        known = read_years.get(ubn, {})  # 以前讀過的檔（那時誤判成准的也算）
+        shut = [d for d in docs if d.off_limits and d.doc_kind in FOLLOW_KINDS]
+        done = {d.year for d in picked}.union(*(known.get(canonical_url(d.read_url), ()) for d in shut))
+        for d in shut:
+            if d.year not in done and canonical_url(d.read_url) not in known:
+                on_read(ubn, d.read_url, ROBOTS)
 
     def read_doc(ubn: str, d: DocLink) -> Item | None:
         item = _read_doc(client, ubn, d, extractor, since_roc, on_read, read_stats, org_name(ubn) if org_name is not None else "")
@@ -1259,18 +1298,22 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
 
     if extractor is not None:
         downloads_failed = 0
-        for ubn, d in backlog:
+        for (ubn, _), rows in groupby(backlog, key=lambda row: (row[0], row[1].year)):
             if financials.exhausted(extractor) or downloads_failed >= MAX_BACKLOG_DOWNLOAD_FAILS:
                 break
-            if d.read_url in seen_docs:
-                continue
-            seen_docs.add(d.read_url)  # 同一份檔不在這次爬到時又讀一次
-            before = (read_stats or {}).get("download_failed", 0)
-            item = read_doc(ubn, d)
-            if read_stats is not None and read_stats["download_failed"] > before:
-                downloads_failed += 1
-            if item is not None:
-                yield item
+            docs = [d if robots.file_allowed(d.read_url) else replace(d, off_limits=True) for _, d in rows]
+            picked = pick_for_extraction(docs, read_years.get(ubn))
+            ask_person(ubn, docs, picked)
+            for d in picked:
+                if d.read_url in seen_docs:
+                    continue
+                seen_docs.add(d.read_url)  # 同一份檔不在這次爬到時又讀一次
+                before = (read_stats or {}).get("download_failed", 0)
+                item = read_doc(ubn, d)
+                if read_stats is not None and read_stats["download_failed"] > before:
+                    downloads_failed += 1
+                if item is not None:
+                    yield item
     done = 0
     for ubn, website in targets:
         if limit is not None and done >= limit:
@@ -1280,7 +1323,7 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
         done += 1
         status: dict = {}
         try:
-            docs = discover(client, website, since_roc, status=status)
+            docs = discover(client, website, since_roc, status=status, robots=robots)
         except Exception as exc:  # 某個網站整個掛掉不影響其他組織
             log.warning("orgsite: %s %s failed: %s", ubn, website, exc)
             continue
@@ -1303,12 +1346,15 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
             if not d.is_donor_list:
                 yield d.item(ubn)
                 continue
+            if d.off_limits:  # 清冊不打開就沒有內容，不收（LK-329）
+                continue
             for item in download_list(client, d):
                 item.ubn = ubn
                 yield item
         # 讀過沒讀出數字的檔先拿掉再挑，同一年還有別份就讀別份；挑到已經讀出數字的就跳過（同一年不重複花錢）
         readable = [d for d in docs if d.read_url not in empty_docs and id(d) not in unclear and (ubn, d.year) not in settled]
         picked = pick_for_extraction(readable, read_years.get(ubn))
+        ask_person(ubn, readable, picked)
         if extractor is None:
             if skipped_docs is not None:
                 skipped_docs[0] += sum(1 for d in picked if d.read_url not in seen_docs)

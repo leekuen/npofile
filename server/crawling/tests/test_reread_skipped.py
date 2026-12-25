@@ -55,6 +55,19 @@ class RereadSkippedTests(TestCase):
         fy = FinancialYear.objects.get(organization=self.org, year=YEAR)
         self.assertEqual((fy.document_url, fy.total_revenue), (VIEW, None))
 
+    def test_off_limits_report_only_keeps_the_link(self):
+        """LK-329：網站規則檔不准程式打開的不下載，只留報告連結。"""
+        url = "https://npo.example.org/files/r.pdf"
+        skipped(self.src, url=url)
+        client = mock.MagicMock()
+        client.get.return_value.text = "User-agent: *\n\nDisallow: /files/\n"
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf") as download:
+            result = reread_skipped.reread(extractor=mock.Mock(), client=client, out=lambda *_: None)
+        download.assert_not_called()
+        self.assertEqual((result["done"], result["link"]), (1, 1))
+        fy = FinancialYear.objects.get(organization=self.org, year=YEAR)
+        self.assertEqual((fy.document_url, fy.total_revenue), (url, None))
+
     def test_claude_reads_when_ocr_fails(self):
         skipped(self.src)
         ai = mock.Mock(return_value={"year": YEAR, "contributions": 18_632_832, "total_revenue": 19_745_769,
