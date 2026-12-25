@@ -7,6 +7,7 @@
 - 讀出的數字照原來的來源進資料流程（自動對帳、對不上的留審核佇列）：Claude 讀的可信度不低於影像辨識，
   通過對帳就整列換成重讀的結果。
 - 一次最多讀 limit 份（照用量付費），沒讀的下次接著讀。
+- 網站規則檔不准程式打開的不讀、不算份數，印出來請人工看（LK-329）。
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ def reread(extractor, limit: int | None = None, ubns: list[str] | None = None, c
     read = found = 0
     own = client is None
     client = client or PoliteClient(min_interval=settings.CRAWLER_MIN_INTERVAL)
+    robots = orgsite._RobotsByHost(client)
     try:
         for fy in targets(ubns):
             if limit is not None and read >= limit:
@@ -69,11 +71,14 @@ def reread(extractor, limit: int | None = None, ubns: list[str] | None = None, c
             source = sources.get(fy.source_name)
             if source is None:
                 continue
+            label = f"{fy.organization.ubn} {fy.year} {fy.document_title}"
+            if not robots.file_allowed(fy.document_url):
+                out(f"{orgsite_targets.ROBOTS_NOTE}：{label}")
+                continue
             read += 1
             pdf = orgsite.download_pdf(client, fy.document_url)
             name = orgsite_targets.org_name(fy.organization.ubn)
             data = extractor(pdf, fy.year, fy.document_title, name) if pdf else None
-            label = f"{fy.organization.ubn} {fy.year} {fy.document_title}"
             if pdf and financials.outcome(extractor, data) == financials.PARTIAL:  # LK-323：站上這筆可能也是錯的，印出來讓人看
                 out(f"範圍或期間不合（{financials.reason(extractor)}），這次先不動：{label}")
                 continue

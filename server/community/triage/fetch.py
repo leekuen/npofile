@@ -2,6 +2,7 @@
 
 要讀的：回報內文裡的網址（最多 3 個；回報的 page_url 是本站頁面，不抓）、組織提交的網址、組織登記的官網（近 5 年、
 同站最多 5 頁，找本站還沒有的報告）。每個請求（含轉址）都經過 org_submissions.check_public，內網位址一律不發。
+先看網站的規則檔（LK-329）：組織送的那一個網址照開；回報貼的、從頁面再找到的，不准程式打開的就不開、寫明請人工看。
 每份檔記下「從哪一頁連過來」，伺服器驗證「掛報告文件」時要看它是不是從登記官網或送件網址那一頁連出去。
 身分檢查也在這裡做：檔有文字層就由伺服器找統編與登記名稱（validate.identity 用）。
 """
@@ -20,6 +21,7 @@ from npofile_crawler.http import PoliteClient
 
 from crawling import site_watch
 from crawling.org_submissions import UnsafeURL, check_public
+from crawling.orgsite_targets import ROBOTS_NOTE
 from orgs import period
 
 from .validate import norm
@@ -115,6 +117,7 @@ class Collector:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.org = org
         self.client = client
+        self.robots = orgsite._RobotsByHost(client)
         self.max_files = max_files
         self.known = known_urls  # 本站已有的文件網址：官網找到的不再列
         self.files: list[dict] = []
@@ -139,7 +142,9 @@ class Collector:
         self.seen.add(d.url)
         entry = self._entry(d.url, d.found_on, d.title, origin)
         entry["year_hint"] = d.year
-        if d.is_file:
+        if not self.robots.file_allowed(d.read_url):
+            entry["error"] = ROBOTS_NOTE
+        elif d.is_file:
             body = download_pdf(self.client, d.read_url)
             if body is None:
                 entry["error"] = "讀不到（下載失敗、不是 PDF 或超過 20 MB）"
@@ -161,8 +166,12 @@ class Collector:
             entry["error"] = f"讀不到：{exc}"
             self.files.append(entry)
             return None
+        if origin == "submission":  # 組織送來請我們看的那一個網址照開
+            self.robots.pasted.add(url)
         final = None
-        if orgsite.is_document_url(url):
+        if not self.robots.file_allowed(url):
+            entry["error"] = ROBOTS_NOTE
+        elif orgsite.is_document_url(url):
             body = download_pdf(self.client, url)
             if body is None:
                 entry["error"] = "讀不到（下載失敗、不是 PDF 或超過 20 MB）"
@@ -170,6 +179,8 @@ class Collector:
                 self._save(entry, body, "pdf", pdf_text(body))
         else:
             final = self._page(entry, url)
+        if final and origin == "submission":  # 轉址後的同一頁，找報告時還要再開一次
+            self.robots.pasted.add(final)
         self.files.append(entry)
         return final
 
@@ -213,7 +224,7 @@ def gather(folder: Path, org, client: PoliteClient, *, report_message: str | Non
         # 能不能一鍵套用由 validate 看來源鏈（chain_ok）決定
         if page:
             try:
-                docs = orgsite.discover(client, page, since, max_pages=MAX_PAGES)
+                docs = orgsite.discover(client, page, since, max_pages=MAX_PAGES, robots=col.robots)
             except Exception as exc:
                 col.problems.append(f"{url} 找報告失敗：{type(exc).__name__}")
                 docs = []
@@ -222,7 +233,7 @@ def gather(folder: Path, org, client: PoliteClient, *, report_message: str | Non
     if org.website and not col.full and not site_watch.is_held(org):  # 官網疑似換人的不去找報告（LK-317）
         try:
             check_public(org.website)
-            docs = orgsite.discover(client, org.website, since, max_pages=MAX_PAGES)
+            docs = orgsite.discover(client, org.website, since, max_pages=MAX_PAGES, robots=col.robots)
         except Exception as exc:
             col.problems.append(f"登記官網讀不到：{type(exc).__name__}")
             docs = []

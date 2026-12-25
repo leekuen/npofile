@@ -5,6 +5,7 @@
 - 網址是網頁：先用官網爬蟲的規則找清冊連結（連結字看得出接受／支付）；連結字只寫「補助及捐贈清冊」「捐贈名冊」
   這類看不出方向的，管理員已經確認這一頁是清冊頁，照樣下載，方向看檔案裡的標題，標題也看不出就不收
   （把接受清冊當支付清冊讀，會把捐款人記成受捐組織）。
+- 登記的那一頁、頁上的檔，網站規則檔不准程式打開的都不讀（LK-329）；已經收過的留著。
 - 已經收過的檔（同一個網址）不再下載；例外：有指定站別讀法、收過的那份記在別的組織名下（LK-124 修正）。讀檔、分類、個人門檻同 annual_donors（LK-48），
   所以清冊後段的個人獎助學金名單不會留下姓名或紀錄。
 """
@@ -151,10 +152,14 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
     才能把記錯組織的檔改記回來（LK-124：玉山文教的清冊 12-01 用通用讀法記在玉山志工名下，之後一直被當成收過）。"""
     done = set(have)
     owners = {k: set(v) for k, v in (have_ubns or {}).items()}
+    robots = orgsite._RobotsByHost(client)
     for n, entry in enumerate(list_urls):
         if limit is not None and n >= limit:
             return
         ubn, url, reader = (tuple(entry) + ("",))[:3]
+        if not robots.file_allowed(url):
+            log.info("donor_list_urls: robots.txt disallows %s %s", ubn, url)
+            continue
         try:
             docs = lists_at(client, url, reader or "", ubn)
         except Exception as exc:  # 某個網站掛掉不影響其他
@@ -165,6 +170,8 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
                 continue
             uid = orgsite.url_id(d.url)
             if uid in done and not (reader and uid in owners and ubn not in owners[uid]):
+                continue
+            if not robots.file_allowed(d.url):
                 continue
             done.add(uid)
             owners.setdefault(uid, set()).add(ubn)

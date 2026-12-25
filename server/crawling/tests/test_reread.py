@@ -8,7 +8,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase
 from npofile_crawler import financials
 
-from crawling import reread
+from crawling import orgsite_targets, reread
 from crawling.models import CrawlerSource, CrawlRecord
 from orgs import period
 from orgs.models import FinancialYear, Organization
@@ -81,6 +81,17 @@ class RereadTests(TestCase):
         self.assertIn("範圍或期間不合（單一專案或勸募活動的報告），這次先不動", printed[0])
         self.fy.refresh_from_db()
         self.assertEqual((self.fy.method, self.fy.contributions), ("ocr", 36_608_275))
+
+    def test_off_limits_file_is_not_opened(self):
+        """LK-329：網站規則檔不准程式打開的不下載、不算份數，印出來請人工看；准的照讀。"""
+        FinancialYear.objects.filter(pk=self.fy.pk).update(document_url="https://npo.example.org/files/r.pdf")
+        for rules, read, printed_note in (("/files/", 0, True), ("/private/", 1, False)):
+            client, printed = mock.MagicMock(), []
+            client.get.return_value.text = f"User-agent: *\n\nDisallow: {rules}\n"
+            with mock.patch("crawling.reread.orgsite.download_pdf", return_value=b"%PDF-1.4") as download:
+                result = reread.reread(read_ok, client=client, out=printed.append)
+            self.assertEqual((result["read"], download.call_count), (read, read), rules)
+            self.assertEqual(any(orgsite_targets.ROBOTS_NOTE in line for line in printed), printed_note, rules)
 
     def test_limit(self):
         self.assertEqual(self.run_reread(limit=0)["read"], 0)

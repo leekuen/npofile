@@ -4,6 +4,7 @@
 - 網址是網頁：從那頁出發照官網爬蟲（orgsite）的規則找報告（同站、最多 MAX_PAGES 頁）；
   沒找到組織說的那一份（同年度同種類），而且網頁標題或網址看得出是報告，就把網頁本身當成網頁形式的報告。
 - 組織說的那一年找得到財報／年報檔、主機設了讀報告的金鑰：順便讀出財務數字，一樣待審核（LK-214 起不限組織選的種類）。
+- 網站規則檔（LK-329）：貼上的那一個網址照開；從那頁再找到的檔不准程式打開的，只列標題和連結、不讀數字。
 - 只讀公開網路：網址（含轉址後）的主機解析到 localhost、私有網段等內部位址就不讀，免得被拿來探內網。
 
 來源「組織提供」不自動上架、也不進每晚的 crawl all；管理員在審核佇列核准才寫進組織資料。
@@ -106,7 +107,8 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None, notes: list[s
         docs.append(orgsite.DocLink(sub.year, sub.kind, default_title, final, sub.url))
     else:
         page_url, title = _page_title(client, sub.url)  # 先確定這頁打得開
-        found = [d for d in orgsite.discover(client, sub.url, period.since_roc_year(), max_pages=MAX_PAGES)
+        robots = orgsite._RobotsByHost(client, pasted={sub.url})
+        found = [d for d in orgsite.discover(client, sub.url, period.since_roc_year(), max_pages=MAX_PAGES, robots=robots)
                  if not d.is_donor_list]
         # 沒找到組織說的那一份，而且網頁標題或網址看得出是報告（年報做成網頁）：收網頁本身；首頁、列表頁不收
         looks_like_report = bool(orgsite.WEB_REPORT_RE.search(f"{title} {unquote(urlparse(page_url).path)}"))

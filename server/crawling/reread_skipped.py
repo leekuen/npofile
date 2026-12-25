@@ -5,7 +5,7 @@ LK-61 起，一個數字都沒讀到的財報整筆退回，連報告連結一�
 
 1. 自律聯盟（twnpos）的報告：重新下載，用影像辨識新規則（單字接回科目名稱）讀。
 2. 還是讀不到、而且給了 extractor（Claude）：交給 Claude 讀。
-3. 都讀不到：只留報告連結。
+3. 都讀不到，或網站規則檔不准程式打開（LK-329）：只留報告連結。
 4. Claude 讀到、但不是整個組織整年的財報（LK-323：據點、單一勸募、期中、預算）：連結也不留——留了那一年會被算成
    有公開財報。記進「未採用報告」，之後不再讀。
 
@@ -92,6 +92,7 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
     stats = {"total": len(todo), "done": 0, "ocr": 0, "ai": 0, "link": 0, "partial": 0}
     own = client is None
     client = client or PoliteClient(min_interval=settings.CRAWLER_MIN_INTERVAL)
+    robots = orgsite._RobotsByHost(client)
     try:
         for r in todo:
             if limit is not None and stats["done"] >= limit:
@@ -104,7 +105,7 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
             label = f"{r.ubn} {year} {payload.get('document_title', '')}"
             # 不是自律聯盟、也沒有 Claude 可讀的，下載了也讀不出東西：直接只留連結
             need = r.source.key == "twnpos" or extractor is not None
-            pdf = orgsite.download_pdf(client, url) if need else None
+            pdf = orgsite.download_pdf(client, url) if need and robots.file_allowed(url) else None
             data, how = None, "link"
             if pdf and r.source.key == "twnpos":
                 data = _ocr_values(pdf)

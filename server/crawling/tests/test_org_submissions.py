@@ -35,7 +35,7 @@ class FakeClient:
 
     def request(self, method, url, **kw):
         self.calls.append((method, url))
-        if url.endswith("/robots.txt") or url not in self.pages:
+        if url not in self.pages:
             raise RuntimeError("404")
         ctype, text = self.pages[url]
         return FakeResp(url=url, text=text, headers={"content-type": ctype})
@@ -215,6 +215,35 @@ class ReadTests(TestCase):
         self.assertEqual(list(CrawlRecord.objects.values_list("kind", flat=True)), ["document"])
         self.assertEqual(sub.result, f"讀到 1 筆，1 筆進待審核；「{YEAR}年度財務報告」的數字沒採用（附設機構或據點的報告：某日照中心）")
         self.assertEqual(list(ReportReadAttempt.objects.values_list("ubn", "url", "result")), [(self.org.ubn, pdf, "partial")])
+
+    def test_pasted_file_is_opened_whatever_the_rules_say(self):
+        """LK-329：貼上的那一個網址是請我們看的，照開、照讀數字。"""
+        pdf = f"{SITE}/files/fin.pdf"
+        sub = self.submit(pdf, kind="financial")
+        extractor = mock.Mock(return_value={"year": YEAR, "total_revenue": 5})
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4") as download:
+            self.run_queue({f"{SITE}/robots.txt": ("text/plain", "User-agent: *\n\nDisallow: /\n"), pdf: ("application/pdf", "")})
+        sub.refresh_from_db()
+        self.assertEqual((sub.status, sub.found), ("read", 2))
+        self.assertEqual([c.args[1] for c in download.call_args_list], [pdf])
+
+    def test_pasted_page_opens_but_files_on_it_follow_the_rules(self):
+        """LK-329：貼上的網頁照開；從那頁找到的檔，不准程式打開的只列標題和連結，同一年准的那份照讀。"""
+        page = f"{SITE}/files/disclosure"
+        html = (f'<html><head><title>資訊公開</title></head><body><a href="/files/fin.pdf">{YEAR}年度財務報告</a>'
+                f'<a href="/open/annual.pdf">{YEAR}年度年報</a></body></html>')
+        self.submit(page, kind="financial")
+        extractor = mock.Mock(return_value={"year": YEAR, "total_revenue": 5})
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4") as download:
+            fake = self.run_queue({f"{SITE}/robots.txt": ("text/plain", "User-agent: *\n\nDisallow: /files/\n"),
+                                   page: ("text/html", html)})
+        self.assertIn(("GET", page), fake.calls)
+        self.assertEqual(sorted(r.payload["url"] for r in CrawlRecord.objects.filter(kind="document")),
+                         [f"{SITE}/files/fin.pdf", f"{SITE}/open/annual.pdf"])
+        self.assertEqual([c.args[1] for c in download.call_args_list], [f"{SITE}/open/annual.pdf"])
+        self.assertEqual([u for _, u in fake.calls if u.endswith("fin.pdf")], [])
 
     def test_web_report_page_itself(self):
         page = f"{SITE}/{YEAR}-impact"

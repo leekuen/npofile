@@ -448,7 +448,19 @@ class ReadBacklogTests(TestCase):
         self.record("22222222", "https://x.example.org/read.pdf", self.y)
         seen, read = orgsite_targets.seen_docs(source), orgsite_targets.read_years(source)
         self.assertEqual(orgsite_targets.backlog(seen, set(), read=read), [])
-        self.assertEqual(len(orgsite_targets.backlog(seen, set())), 1)  # 不看讀過哪幾年（以前）：又讀一份、蓋掉
+        self.assertTrue(orgsite_targets.backlog(seen, set()))  # 不看讀過哪幾年（以前）：又讀一份、蓋掉
+
+    def test_same_year_reports_all_listed_together(self):
+        """LK-329：哪一份能打開要看過規則檔才知道，同一年的都排進去、排在一起；讀過沒數字的、不採用的還是先拿掉。"""
+        self.add(self.b, self.y, "ann", kind="annual")
+        self.add(self.a, self.y, "a1")
+        self.add(self.b, self.y - 1, "old")
+        self.add(self.b, self.y, "fin")
+        self.add(self.b, self.y, "empty")
+        self.add(self.b, self.y, "branch")
+        read = {"22222222": {"https://x.example.org/branch.pdf": set()}}
+        got = [(u, d.url.rsplit("/", 1)[1]) for u, d in orgsite_targets.backlog(set(), {"https://x.example.org/empty.pdf"}, read=read)]
+        self.assertEqual(got, [("22222222", "ann.pdf"), ("22222222", "fin.pdf"), ("22222222", "old.pdf"), ("11111111", "a1.pdf")])
 
     def test_settled_years_not_in_backlog(self):
         for org in (self.a, self.b):
@@ -459,9 +471,11 @@ class ReadBacklogTests(TestCase):
         fy(organization=self.a, year=self.y, total_revenue=5, method="official")
         fy(organization=self.a, year=self.y - 1, method="official", document_url="https://x.example.org/link.pdf")  # 只有連結：還是要讀
         fy(organization=self.a, year=self.y - 2, method="ai", total_revenue=5)
-        fy(organization=self.b, year=self.y, method="manual", locked=True)
+        fy(organization=self.b, year=self.y, method="manual", locked=True, total_revenue=5)
+        fy(organization=self.b, year=self.y - 1, locked=True)  # 鎖定了但沒有數字：爬蟲不讀，但要看規則檔准不准（LK-329）
         settled = orgsite_targets.settled_years()
         self.assertEqual(settled, {("11111111", self.y), ("22222222", self.y)})
+        self.assertEqual(orgsite_targets.blank_locked_years(), {("22222222", self.y - 1)})
         got = {(u, d.year) for u, d in orgsite_targets.backlog(set(), set(), settled=settled)}
         self.assertEqual(got, {("11111111", self.y - 1), ("11111111", self.y - 2), ("22222222", self.y - 1), ("22222222", self.y - 2)})
 

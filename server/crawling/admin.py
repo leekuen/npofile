@@ -1,5 +1,5 @@
 import json
-from urllib.parse import unquote
+from urllib.parse import unquote, urlencode
 
 from django.conf import settings
 from django import forms
@@ -14,10 +14,10 @@ from npofile_crawler.financials import AMOUNT_FIELDS, SCOPE_LABELS
 
 from orgs.models import ControlYuanCase, FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
 
-from . import progress, site_watch
+from . import orgsite_targets, progress, site_watch
 from .ingest import apply_records, recompute_ubns, run_source
 from .models import (ActivityProgress, BankDisclosurePage, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck, OrgPartnerCheck,
-                     OrgMissionCheck, OrgSiteCheck, OrgSiteWatch, ReportReadAttempt)
+                     OrgMissionCheck, OrgSiteCheck, OrgSiteWatch, ReportReadAttempt, ReportToRead)
 
 TRIAL_LIMIT = 5
 
@@ -607,6 +607,71 @@ class ReportReadAttemptAdmin(admin.ModelAdmin):
         """中文檔名編碼後的網址常有上百字，照原樣放會把原因擠出畫面：解碼、截短，點了打開原檔。"""
         return format_html('<div style="min-width:16em;overflow-wrap:anywhere">{}</div>',
                            _ext_link(obj.url, Truncator(unquote(obj.url)).chars(80)))
+
+
+@admin.register(ReportToRead)
+class ReportToReadAdmin(admin.ModelAdmin):
+    """要人工看的報告（LK-329）：網站規則檔不准程式打開的報告。管理員打開看過，去填那一年的數字，或標成沒有數字；
+    處理完就不在清單上（列哪幾筆寫在 orgsite_targets.reports_to_read()）。
+    標錯了：到〈未採用報告〉刪掉那一筆，下次爬到會再列。"""
+
+    list_display = ("org_link", "report_year", "report_title", "file_link", "fill_link")
+    list_display_links = None
+    list_per_page = 50
+    actions = ("mark_read",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_decide_permission(self, request):
+        return request.user.has_perm("crawling.change_reporttoread")
+
+    def get_queryset(self, request):
+        return orgsite_targets.reports_to_read()
+
+    def get_ordering(self, request):  # 欄位是查的時候算的，不能寫在 ordering
+        return ("org_name", "-year")
+
+    @admin.display(description="組織", ordering="org_name")
+    def org_link(self, obj):
+        return format_html("{}（{}）", _ext_link(reverse("admin:orgs_organization_change", args=[obj.org_id]), obj.org_name), obj.ubn)
+
+    @admin.display(description="年度（民國）", ordering="year")
+    def report_year(self, obj):
+        return obj.year
+
+    @admin.display(description="標題", ordering="title")
+    def report_title(self, obj):
+        return obj.title
+
+    @admin.display(description="檔案")
+    def file_link(self, obj):
+        return _ext_link(obj.url, "打開原始報告")
+
+    @admin.display(description="年度財務")
+    def fill_link(self, obj):
+        if obj.financial_id:  # 那一年已經建了、只是沒有數字：一個組織一年只有一筆，去改那一筆
+            return _ext_link(reverse("admin:orgs_financialyear_change", args=[obj.financial_id]), "去填數字")
+        filled = urlencode({"organization": obj.org_id, "year": obj.year, "document_url": obj.url, "document_title": obj.title})
+        return _ext_link(f"{reverse('admin:orgs_financialyear_add')}?{filled}", "去填數字")
+
+    @admin.action(description="看過，沒有數字", permissions=["decide"])
+    def mark_read(self, request, queryset):
+        rows = list(queryset)  # 標了就不在清單上，先取出來
+        for attempt in ReportReadAttempt.objects.filter(pk__in=[row.pk for row in rows]):
+            orgsite_targets.record_read(attempt.ubn, attempt.url, ReportReadAttempt.Result.EMPTY, "人工看過")
+            self.log_change(request, attempt, "看過，沒有數字")
+        self.message_user(request, f"{len(rows)} 份已標成看過，沒有數字", messages.SUCCESS)
+        left = {(row.ubn, row.year) for row in self.get_queryset(request)}
+        more = "、".join(f"{row.org_name} {row.year} 年度" for row in rows if (row.ubn, row.year) in left)
+        if more:
+            self.message_user(request, f"同一年還有另一份，已換上：{more}", messages.INFO)
 
 
 @admin.register(OrgMissionCheck)
