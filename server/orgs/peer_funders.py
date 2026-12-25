@@ -81,6 +81,7 @@ def _stamp() -> str:
         donor = Donor.objects.aggregate(
             n=Count("id"), last=Max("id"), hidden=Count("id", filter=Q(hidden=True)),
             public=Count("id", filter=Q(kind__in=Donor.PUBLIC_KINDS)),
+            masked=Count("id", filter=Q(name_masked=True)),  # 每天的重算會改這一欄（LK-332）
         )
         grant = Grant.objects.aggregate(n=Count("id"), last=Max("id"), total=Sum("amount"))
         cat = OrgCategory.objects.aggregate(n=Count("id"), last=Max("id"), excluded=Count("id", filter=Q(excluded=True)))

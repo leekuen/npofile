@@ -156,6 +156,16 @@ class MaskedNamesNeverPublicTests(TestCase):
     def test_funder_list_cached_before_this_ticket_is_not_reused(self):
         self.assertNotIn(peer_funders.CACHE_VERSION, {f"v{i}" for i in range(1, 10)})  # v9 是 LK-328
 
+    def test_funder_list_follows_the_daily_repair(self):
+        """欄位寫錯時先算好的同類名單（留一天的快取），每天重算修好欄位後不能再拿出來用。"""
+        self.donate("甲OO乙有限公司", 700)
+        Donor.objects.update(name_masked=False)
+        url = f"/api/orgs/{self.org.ubn}/peer-funders"
+        self.assertIn("甲OO乙", json.dumps(self.api.get(url).json(), ensure_ascii=False))
+        donor_rules.refresh_name_masked(Donor)
+        cache.delete(f"peer_funders:stamp:{peer_funders.CACHE_VERSION}")  # 資料摘要自己只留 5 分鐘
+        self.assertNotIn("甲OO乙", json.dumps(self.api.get(url).json(), ensure_ascii=False))
+
 
 class NameMaskedFieldTests(TestCase):
     """排行與搜尋靠資料庫欄位篩，所以每一條寫入名稱的路都要把欄位寫對。"""
