@@ -6,9 +6,9 @@ from npofile_crawler.items import Item
 
 from crawling import orgsite_targets
 from crawling.ingest import apply_records, run_source
-from crawling.models import CrawlerSource, CrawlRecord, OrgSiteCheck
+from crawling.models import CrawlerSource, CrawlRecord, OrgSiteCheck, ReportReadAttempt
 from orgs import period
-from orgs.models import FinancialYear, OrgDocument, Organization
+from orgs.models import FinancialYear, OrgAlias, OrgDocument, Organization
 
 UBN = "00968297"
 PDF = "https://npo.example.org/files/113fin.pdf"
@@ -396,6 +396,83 @@ class ReadBacklogTests(TestCase):
         self.assertEqual(orgsite_targets.empty_docs(), {"https://x.example.org/e.pdf"})
         self.assertIn("https://x.example.org/e.pdf", orgsite_targets.seen_docs(source))
 
+    def record(self, ubn, url, year, status="auto", note="", source="orgsite"):
+        return CrawlRecord.objects.create(source=CrawlerSource.objects.get(key=source), kind="financial", ubn=ubn, status=status,
+                                          review_note=note, content_hash=f"{ubn}{url}{year}{status}",
+                                          payload={"year": year, "document_url": url, "total_revenue": 1})
+
+    def test_not_whole_report_only_blocks_that_organization(self):
+        """LK-323：範圍或期間不合只對這個組織不採用；共用官網時，同一份檔可能是另一個組織自己的財報。"""
+        source, url = CrawlerSource.objects.get(key="orgsite"), "https://x.example.org/shared.pdf"
+        orgsite_targets.record_read("11111111", url, "partial", "別的單位的報告：乙")
+        self.assertEqual(orgsite_targets.empty_docs(), set())
+        self.assertNotIn(url, orgsite_targets.seen_docs(source))
+        self.assertEqual(orgsite_targets.read_years(source), {"11111111": {url: set()}})
+        self.assertEqual(orgsite_targets.read_options()["empty_docs"], {url})  # 社會局平台一份檔只屬於一家：不再下載
+        self.add(self.a, self.y, "shared")
+        self.add(self.b, self.y, "shared", url=url)
+        got = [u for u, _ in orgsite_targets.backlog(set(), set(), read=orgsite_targets.read_years(source))]
+        self.assertEqual(got, ["22222222"])
+        orgsite_targets.record_read("22222222", url, "partial", "不滿一年")
+        orgsite_targets.record_read("22222222", url, "partial", "單一專案或勸募活動的報告")  # 同組織同網址只留一筆
+        self.assertEqual(list(ReportReadAttempt.objects.order_by("ubn").values_list("ubn", "note")),
+                         [("11111111", "別的單位的報告：乙"), ("22222222", "單一專案或勸募活動的報告")])
+
+    def test_rejected_report_blocks_only_that_organization(self):
+        """管理員退回的：這個組織改讀同一年的別份（以前那一年會一直空著），別的組織照樣可以讀那份檔。"""
+        source, bad = CrawlerSource.objects.get(key="orgsite"), "https://x.example.org/bad.pdf"
+        self.record("22222222", bad, self.y, status="rejected", note="這是據點的報告")
+        self.assertNotIn(bad, orgsite_targets.seen_docs(source))
+        self.assertEqual(orgsite_targets.read_years(source)["22222222"], {bad: set()})
+        self.add(self.b, self.y, "bad")
+        self.add(self.b, self.y, "whole")
+        got = [d.url for _, d in orgsite_targets.backlog(orgsite_targets.seen_docs(source), set(), read=orgsite_targets.read_years(source))]
+        self.assertEqual(got, ["https://x.example.org/whole.pdf"])
+        # 退回過、後來又核准同一份：算讀過
+        self.record("22222222", bad, self.y, status="approved")
+        self.assertEqual(orgsite_targets.read_years(source)["22222222"], {bad: {self.y}})
+        self.assertIn(bad, orgsite_targets.seen_docs(source))
+
+    def test_other_source_reading_nothing_is_not_a_rejection(self):
+        """自律聯盟的影像辨識讀不到數字而自動略過：官網這邊還是可以請 Claude 讀同一份。"""
+        source, url = CrawlerSource.objects.get(key="orgsite"), "https://x.example.org/scan.pdf"
+        self.record("22222222", url, self.y, status="rejected", note="自動略過：報告裡沒有讀到任何數字", source="twnpos")
+        self.assertEqual(orgsite_targets.read_years(source), {})
+        self.record("22222222", url, self.y, status="rejected", note="自動略過：報告裡沒有讀到任何數字")
+        self.assertEqual(orgsite_targets.read_years(source), {"22222222": {url: set()}})
+
+    def test_same_year_already_read_is_not_in_backlog(self):
+        source = CrawlerSource.objects.get(key="orgsite")
+        self.add(self.b, self.y, "first")
+        self.add(self.b, self.y, "read")
+        self.record("22222222", "https://x.example.org/read.pdf", self.y)
+        seen, read = orgsite_targets.seen_docs(source), orgsite_targets.read_years(source)
+        self.assertEqual(orgsite_targets.backlog(seen, set(), read=read), [])
+        self.assertEqual(len(orgsite_targets.backlog(seen, set())), 1)  # 不看讀過哪幾年（以前）：又讀一份、蓋掉
+
+    def test_settled_years_not_in_backlog(self):
+        for org in (self.a, self.b):
+            for i in range(3):
+                self.add(org, self.y - i, f"{org.ubn}-{i}")
+        FinancialYear.objects.all().delete()
+        fy = FinancialYear.objects.create
+        fy(organization=self.a, year=self.y, total_revenue=5, method="official")
+        fy(organization=self.a, year=self.y - 1, method="official", document_url="https://x.example.org/link.pdf")  # 只有連結：還是要讀
+        fy(organization=self.a, year=self.y - 2, method="ai", total_revenue=5)
+        fy(organization=self.b, year=self.y, method="manual", locked=True)
+        settled = orgsite_targets.settled_years()
+        self.assertEqual(settled, {("11111111", self.y), ("22222222", self.y)})
+        got = {(u, d.year) for u, d in orgsite_targets.backlog(set(), set(), settled=settled)}
+        self.assertEqual(got, {("11111111", self.y - 1), ("11111111", self.y - 2), ("22222222", self.y - 1), ("22222222", self.y - 2)})
+
+    def test_org_name_with_aliases(self):
+        self.assertEqual(orgsite_targets.org_name("99999999"), "")
+        self.assertEqual(orgsite_targets.org_name("11111111"), "甲")
+        OrgAlias.objects.create(organization=self.a, name="某募款計畫", source="search_ai")  # AI 從搜尋字判讀的不帶
+        for i in range(7):
+            OrgAlias.objects.create(organization=self.a, name=f"舊名{i}", source="former_name")
+        self.assertEqual(orgsite_targets.org_name("11111111"), "甲（又稱：舊名0、舊名1、舊名2、舊名3、舊名4）")
+
     @override_settings(ANTHROPIC_API_KEY="", CLAUDE_CODE_OAUTH_TOKEN="")
     def test_options_without_extractor_has_empty_backlog(self):
         self.add(self.b, self.y, "b1")
@@ -408,6 +485,8 @@ class ReadBacklogTests(TestCase):
         note = orgsite_targets.skipped_note({"skipped_docs": [0], "read_stats": {
             "read": 12, "found": 9, "empty": 2, "error": 1, "download_failed": 3}})
         self.assertEqual(note, "讀報告數字 12 份：讀出 9、沒讀出數字 2、讀取失敗 1、下載失敗 3")
+        note = orgsite_targets.skipped_note({"read_stats": {"read": 5, "found": 2, "empty": 0, "partial": 3}})
+        self.assertEqual(note, "讀報告數字 5 份：讀出 2、沒讀出數字 0、範圍或期間不合 3")
         self.assertEqual(orgsite_targets.skipped_note({"skipped_docs": [0], "read_stats": {"read": 0}}), "")
 
     def test_document_file_url_saved_and_kept(self):
@@ -439,7 +518,7 @@ class ReadBacklogTests(TestCase):
             def close(self):
                 pass
 
-        def ex(pdf, year, title):
+        def ex(pdf, year, title, org):
             return None
         with mock.patch.object(orgsite_targets, "extractor", return_value=ex), \
                 mock.patch.object(orgsite_targets, "targets", return_value=iter(())):

@@ -15,13 +15,14 @@ import logging
 from collections import defaultdict
 
 from django.conf import settings
-from npofile_crawler import orgsite, twnpos
+from npofile_crawler import financials, orgsite, twnpos
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
 
 from orgs import period
 from orgs.models import FinancialYear
 
+from . import orgsite_targets
 from .ingest import record_source_name, run_source
 from .models import CrawlerSource, CrawlRecord
 
@@ -70,8 +71,12 @@ def reread(extractor, limit: int | None = None, ubns: list[str] | None = None, c
                 continue
             read += 1
             pdf = orgsite.download_pdf(client, fy.document_url)
-            data = extractor(pdf, fy.year, fy.document_title) if pdf else None
+            name = orgsite_targets.org_name(fy.organization.ubn)
+            data = extractor(pdf, fy.year, fy.document_title, name) if pdf else None
             label = f"{fy.organization.ubn} {fy.year} {fy.document_title}"
+            if pdf and financials.outcome(extractor, data) == financials.PARTIAL:  # LK-323：站上這筆可能也是錯的，印出來讓人看
+                out(f"範圍或期間不合（{financials.reason(extractor)}），這次先不動：{label}")
+                continue
             if not data or data.get("year") != fy.year:  # 讀不到、或讀到別的年度：這次先不動
                 out(f"讀不到：{label}")
                 continue

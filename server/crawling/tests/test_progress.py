@@ -142,6 +142,16 @@ class RunTests(TestCase):
     def test_short_time_limit_still_fetches_first_year(self):
         # 列完一年就先抓那一年：上限很短，也不會整段時間都花在翻列表。
         # 假網站：列表一頁 25 秒、其他 1 秒；上限 60 秒。先翻完 6 個年度（7 頁＝175 秒）再抓的話一個都抓不到。
+        # 爬蟲從「去年」開始列，假網站只有 114 年度有活動：爬蟲看到的「今天」固定在 2026 年。
+        # 不然元旦後先花時間翻空的 115 年度，上限內一個都抓不到（LK-326）。
+        class In2026(date):
+            @classmethod
+            def today(cls):
+                return date(2026, 12, 6)
+
+        crawler_today = mock.patch.object(mohw, "date", In2026)
+        crawler_today.start()
+        self.addCleanup(crawler_today.stop)
         self.source.max_minutes = 1
         self.source.save()
         site = FakeMohw()

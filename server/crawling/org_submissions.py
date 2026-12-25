@@ -19,7 +19,7 @@ from urllib.parse import unquote, urlparse
 from bs4 import BeautifulSoup
 from django.conf import settings
 from django.utils import timezone
-from npofile_crawler import orgsite
+from npofile_crawler import financials, orgsite
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
 
@@ -90,8 +90,9 @@ def _page_title(client: PoliteClient, url: str) -> tuple[str, str]:
     return str(resp.url), title
 
 
-def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]:
-    """讀組織送來的網址，回傳要進審核佇列的資料。網址本身讀不到會丟例外。"""
+def read(sub: OrgSubmission, client: PoliteClient, extractor=None, notes: list[str] | None = None) -> list[Item]:
+    """讀組織送來的網址，回傳要進審核佇列的資料。網址本身讀不到會丟例外。
+    notes：要讓管理員知道的事寫進這裡（例：財報是附設機構的，數字沒採用），由 process 接在讀取結果後面。"""
     check_public(sub.url)
     ubn = sub.organization.ubn
     label = orgsite.KIND_LABELS[sub.kind]
@@ -122,7 +123,12 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]
                                                  payload__document_url=target.url).exists():
             target = None
         pdf = orgsite.download_pdf(client, target.url) if target else None
-        data = extractor(pdf, target.year, target.title) if pdf else None
+        data = extractor(pdf, target.year, target.title, orgsite_targets.org_name(ubn)) if pdf else None
+        if pdf and financials.outcome(extractor, data) == financials.PARTIAL:  # 不是整個組織整年的（LK-323）：報告照收，數字不帶
+            why = financials.reason(extractor)
+            orgsite_targets.record_read(ubn, orgsite.canonical_url(target.read_url), financials.PARTIAL, why)
+            if notes is not None:
+                notes.append(f"「{target.title}」的數字沒採用（{why}）")
         if data:
             year = data.pop("year", None) or target.year
             items.append(Item("financial", ubn, {"year": year, **data, "document_url": target.url,
@@ -142,8 +148,9 @@ def _review_note(sub: OrgSubmission) -> str:
 
 
 def process(sub: OrgSubmission, client: PoliteClient, extractor=None) -> OrgSubmission:
+    notes: list[str] = []
     try:
-        items = read(sub, client, extractor)
+        items = read(sub, client, extractor, notes)
     except UnsafeURL as exc:
         sub.status, sub.result = OrgSubmission.Status.FAILED, str(exc)
     except Exception as exc:  # 網站掛了、404、逾時：記下來給管理員看
@@ -182,6 +189,7 @@ def process(sub: OrgSubmission, client: PoliteClient, extractor=None) -> OrgSubm
             sub.result = f"讀到 {len(items)} 筆{have_text}，沒有新的要審"
         else:
             sub.status, sub.result = OrgSubmission.Status.NOTHING, "沒找到報告"
+        sub.result = "；".join([sub.result, *notes])[:500]
     sub.read_at = timezone.now()
     sub.save(update_fields=["status", "result", "found", "read_at"])
     return sub
