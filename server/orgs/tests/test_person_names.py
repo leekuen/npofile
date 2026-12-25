@@ -1,4 +1,4 @@
-"""LK-281、LK-324：個人捐款人的姓名任何地方都不對外輸出；資料照存。名稱都是虛構的。"""
+"""LK-281、LK-324、LK-330：個人捐款人的姓名任何地方都不對外輸出；資料照存。名稱都是虛構的。"""
 
 import json
 import re
@@ -51,6 +51,32 @@ REAL_NAMES = (
     "範例宮/關聖帝君", "文範廟/關聖帝君", "範例宮 關聖帝君", "林範例工作室", "王測試診所", "花測試",
 )
 
+# LK-330：整串就是一個人的姓名，只因為帶了這些字而被分成團體
+WHOLE_PERSONS = (
+    "顏○堂", "顏*禪", "顏 O 堂", "黄●禪",  # 遮過的，結尾是「堂、禪」
+    "王宮測", "陳寺試", "林禪測", "王 宮測", "王宮○", "王林宮測",  # 「宮、寺、禪」在中間
+    "王測宮", "陳試寺", "王 測宮", "王林測宮", "王林測禪",  # 在結尾
+    "宮測", "宮測試", "宮○測", "宮 測試", "宮○測試",  # 姓宮
+    "王測局", "陳試部", "王 測局", "顏○局",  # 「局、部」在結尾
+    "顏國中", "顏中學", "高中測",
+    "宮本測試", "宮崎測試子", "寺井測", "二宮測試", "小寺測試", "南宮測", "南宮測試",  # 日本姓名、複姓
+    "釋測試", "釋○試", "釋測試法師",  # 單獨的法號
+)
+# 帶一樣的字、但不是人名，照列
+NOT_WHOLE_PERSONS = (
+    # 單位、店家
+    "書局", "郵局", "水利局", "小吃部", "俱樂部", "供銷部", "範例書局", "範例郵局", "範例水利局", "範例小吃部", "範例俱樂部", "範例供銷部",
+    "陳書局", "林藥局", "王分局", "林務局", "林業部", "陳餐部", "範例局", "範例部", "文測部", "管理部", "衛生局",
+    # 宮廟、佛堂、食堂；「姓＋宮廟常用字」跟登記的宮廟分不開
+    "範例宮", "範例寺", "範例堂", "龍測宮", "金測寺", "王爺宮", "李府宮", "林聖宮", "顏福宮", "顏氏佛堂", "顏家祠堂", "顏測食堂", "王林藥局",
+    "顏○宮", "辛○宮", "王爺廟", "關廟店", "關廟區", "白宮店",
+    "宮廟", "宮主", "宮古島", "宮本眼科", "宮測店", "宮測餐館", "小寺廟", "南宮廟",
+    # 學校
+    "範例國中", "範例中學", "高中", "高中部", "高中生", "高中四丁", "國中三乙",
+    # 法號不是單獨的（使用者 2026-12-25 決定照列）、其他「釋」開頭的
+    "範例寺釋測試", "範例寺 釋測試法師", "釋測試法師基金會", "釋測股份有限公司", "釋迦", "釋迦佛", "釋迦牟尼佛",
+)
+
 
 class PersonNameRuleTests(TestCase):
     def test_names_that_carry_a_person(self):
@@ -89,6 +115,16 @@ class PersonNameRuleTests(TestCase):
         for name in REAL_NAMES:
             self.assertFalse(donor_rules.names_a_person(name), name)
 
+    def test_whole_name_is_a_person(self):
+        for name in WHOLE_PERSONS:
+            self.assertTrue(donor_rules.names_a_person(name), name)
+            self.assertTrue(re.search(donor_rules.WHOLE_PERSON, name), name)
+            self.assertTrue(re.search(donor_rules.MAYBE_WHOLE, name), name)  # 便宜的篩選不能漏
+
+    def test_units_temples_and_shops_with_the_same_words_are_left_alone(self):
+        for name in NOT_WHOLE_PERSONS:
+            self.assertFalse(donor_rules.names_a_person(name), name)
+
     def test_cheap_filter_never_drops_a_person(self):
         """MAYBE_PERSON 只能篩掉不會中的：四個字以上、規則認得的，它都要放得過。"""
         for name in (*CARRIES_PERSON, *(f"範例股份有限公司{sign}王測試" for sign in SIGNS), MIXED, SLASH, "林小美小姐"):
@@ -98,7 +134,7 @@ class PersonNameRuleTests(TestCase):
     def test_database_agrees_with_python(self):
         """同一條式子，資料庫查出來的要跟 names_a_person 一樣（帶銀行帳號的只有 hidden_name_q 算）。"""
         account = "不具名捐贈(大明銀行000/0000000000000000)"
-        names = {*CARRIES_PERSON, *REAL_NAMES, MIXED, SLASH, FOUNDATION, COMPANY, account,
+        names = {*CARRIES_PERSON, *REAL_NAMES, *WHOLE_PERSONS, *NOT_WHOLE_PERSONS, MIXED, SLASH, FOUNDATION, COMPANY, account,
                  *(f"範例股份有限公司{sign}王測試" for sign in SIGNS), *(f"範例藥局{sign}林口店" for sign in SIGNS)}
         for name in sorted(names):
             Donor.objects.get_or_create(name_key=identity_key(name), defaults={"name": name, "kind": Donor.Kind.COMPANY})
@@ -106,7 +142,7 @@ class PersonNameRuleTests(TestCase):
         people = {n for n in stored if donor_rules.names_a_person(n)}
         found = Donor.objects.filter(donor_rules.person_name_q("name")).values_list("name", flat=True)
         self.assertEqual(set(found), people)
-        self.assertGreater(len(people), len(CARRIES_PERSON))
+        self.assertGreater(len(people), len(CARRIES_PERSON) + 25)  # 空白不同的寫法是同一位（name_key），不會每個都進來
         shown = Donor.objects.exclude(donor_rules.hidden_name_q("name")).values_list("name", flat=True)
         self.assertEqual(set(shown), stored - people - {account})
         self.assertEqual({d.name for d in Donor.objects.all() if d.is_public}, set(shown))
@@ -244,13 +280,32 @@ class PersonNamesNeverPublicTests(TestCase):
 
     def test_every_way_to_carry_a_person_is_hidden_everywhere(self):
         """LK-324：各種寫法逐一打公開網址；金額與人次改算進個人捐款，加起來不變。"""
-        ubn, before = self.org.ubn, self.api.get(f"/api/orgs/{self.org.ubn}").json()
         names = ["範例股份有限公司_王測試", "範例工作室~王測試", "範例商行•王測試", "範例診所.王測試", "範例行號-王測試", "範例藥局,王測試",
                  "範例書店:王測試", "範例食堂、王測試", "範例工廠/王測試", "範例影業 王測試", "範例出版(王測試)", "範例營造公司王測試",
                  "範例事務所王測試律師"]
+        self.assert_hidden_everywhere(names, Donor.Kind.COMPANY, ("王測試", "範例"))
+
+    def test_every_whole_name_is_hidden_everywhere(self):
+        """LK-330：整串就是姓名、被分成團體的，也逐一打公開網址。"""
+        names = ["顏○堂", "王宮測", "王測宮", "王林測禪", "宮測試", "王測局", "陳試部", "顏國中", "高中測", "宮本測試", "南宮測", "釋測試", "釋測試法師"]
+        self.assert_hidden_everywhere(names, Donor.Kind.GROUP, names)
+
+    def test_units_and_temples_are_still_public_everywhere(self):
+        """LK-330：帶一樣的字的真單位、宮廟照常有頁面、搜得到、列在明細。"""
+        names = ["範例書局", "範例郵局", "範例水利局", "範例小吃部", "範例俱樂部", "範例供銷部", "龍測宮", "範例寺釋測試"]
+        for name in names:
+            donor = Donor.objects.create(name=name, kind=Donor.Kind.GROUP)
+            Donation.objects.create(organization=self.org, donor=donor, donor_name=name, amount=50, donated_on=self.on)
+            self.assertEqual(self.api.get(f"/api/donors/{donor.pk}").status_code, 200, name)
+            self.assertEqual(self.api.get("/api/donors", {"q": name}).json()["count"], 1, name)
+        shown = {d["donor_name"] for d in self.api.get(f"/api/orgs/{self.org.ubn}").json()["donations"]}
+        self.assertLessEqual(set(names), shown)
+
+    def assert_hidden_everywhere(self, names, kind, words):
+        ubn, before = self.org.ubn, self.api.get(f"/api/orgs/{self.org.ubn}").json()
         pks = []
         for name in names:
-            donor = Donor.objects.create(name=name, kind=Donor.Kind.COMPANY)
+            donor = Donor.objects.create(name=name, kind=kind)
             pks.append(donor.pk)
             for org in (self.org, *self.peers):
                 Donation.objects.create(organization=org, donor=donor, donor_name=name, amount=2_000_000,
@@ -262,12 +317,12 @@ class PersonNamesNeverPublicTests(TestCase):
             f"/api/v1/orgs/{ubn}/donors", "/api/v1/donors", f"/api/donors/{self.donors[COMPANY].pk}",
         ):
             text = self.body(url)
-            for word in ("王測試", "範例"):
+            for word in words:
                 self.assertNotIn(word, text, url)
         for pk in pks:
             for url in (f"/api/donors/{pk}", f"/api/donors/{pk}/exists", f"/api/v1/donors/{pk}"):
                 self.assertEqual(self.api.get(url).status_code, 404, url)
-        for q in ("王測試", *names):
+        for q in (*words, *names):
             self.assertEqual(self.api.get("/api/donors", {"q": q}).json()["count"], 0, q)
         after = self.api.get(f"/api/orgs/{ubn}").json()
         self.assertEqual(after["donations"], before["donations"])
@@ -277,21 +332,26 @@ class PersonNamesNeverPublicTests(TestCase):
 
     def test_funder_list_cached_under_the_old_rule_is_not_reused(self):
         """規則改了要升 CACHE_VERSION：上線前算好、還留著姓名的名單，不能再拿出來用。"""
-        donor = Donor.objects.create(name="範例股份有限公司-王測試", kind=Donor.Kind.COMPANY)
-        for org in self.peers:
-            Donation.objects.create(organization=org, donor=donor, donor_name=donor.name, amount=2_000_000, donated_on=self.on)
+        names = {"範例股份有限公司-王測試": Donor.Kind.COMPANY, "王測宮": Donor.Kind.GROUP}
+        for name, kind in names.items():
+            donor = Donor.objects.create(name=name, kind=kind)
+            for org in self.peers:
+                Donation.objects.create(organization=org, donor=donor, donor_name=name, amount=2_000_000, donated_on=self.on)
         url = f"/api/orgs/{self.org.ubn}/peer-funders"
-        with (mock.patch.object(peer_funders, "CACHE_VERSION", "v4"),
-              mock.patch.object(donor_rules, "hidden_name_q", lambda field: Q(pk__in=[]))):
-            self.assertIn("王測試", self.body(url))  # 上線前的樣子
-        self.assertNotIn("王測試", self.body(url))
+        for version in ("v4", "v5", "v6"):  # v5 是 LK-324、v6 是 LK-325：先上線的那版也可能留著姓名
+            with (mock.patch.object(peer_funders, "CACHE_VERSION", version),
+                  mock.patch.object(donor_rules, "hidden_name_q", lambda field: Q(pk__in=[]))):
+                old = self.body(url)  # 上線前的樣子
+            for name in names:
+                self.assertIn(name, old)
+                self.assertNotIn(name, self.body(url))
 
     def test_rows_without_a_donor_are_not_dropped(self):
         """沒連到捐款人的列（donor 是空的）：匿名捐款、夥伴、新聞照列，只有名稱夾著個人的拿掉。"""
         Donation.objects.create(organization=self.org, amount=123_456, donated_on=self.on, is_anonymous=True)
         rows = self.api.get(f"/api/orgs/{self.org.ubn}").json()["donations"]
         self.assertIn(("匿名", 123_456), {(r["donor_name"], r["amount"]) for r in rows})
-        for i, name in enumerate(("範例股份有限公司", "範例股份有限公司-王測試")):
+        for i, name in enumerate(("範例股份有限公司", "範例股份有限公司-王測試", "王測宮")):
             OrgPartner.objects.create(organization=self.org, name=name, display_name=name, kind=Donor.Kind.COMPANY,
                                       source_url=f"https://example.org/p{i}")
             NewsGift.objects.create(organization=self.org, recipient_name=self.org.name, donor_name=name,
@@ -305,7 +365,9 @@ class PersonNamesNeverPublicTests(TestCase):
                                                last_seen=self.on)
         NewsGift.objects.create(organization=self.org, recipient_name=self.org.name, donor_name="範例縣長王測試",
                                 politician=politician, url="https://example.org/n", published_at=period.timezone.now())
-        self.assertEqual(news_gifts._visible().count(), 1)
+        NewsGift.objects.create(organization=self.org, recipient_name=self.org.name, donor_name="王測局",  # 整串就是姓名的也照列
+                                politician=politician, url="https://example.org/n2", published_at=period.timezone.now())
+        self.assertEqual(news_gifts._visible().count(), 2)
 
     def test_data_is_kept(self):
         self.assertEqual(Donor.objects.get(pk=self.donors[PERSON].pk).name, PERSON)

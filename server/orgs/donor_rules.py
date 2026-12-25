@@ -2,7 +2,8 @@
 
 - 企業、團體：未隱藏就公開，有跨組織頁面。
 - 個人：姓名任何地方都不對外輸出（LK-281）——組織頁只給「個人捐款 N 人次、合計 X 元」，明細不列那幾筆；
-  資料庫照存、後台查得到。名稱裡夾著個人的企業或團體（「某公司+王某某先生」「某公司-王某某」）也當個人，見 PERSON_IN_NAME。
+  資料庫照存、後台查得到。名稱裡夾著個人的企業或團體（「某公司+王某某先生」「某公司-王某某」）也當個人，見 PERSON_IN_NAME；
+  整串就是姓名、只因為帶了「宮、堂、局」這些字而被分成團體的，見 WHOLE_PERSON。
 - 名稱裡帶銀行帳號的（「不具名捐贈(某某銀行000/帳號)」，LK-286）：不公開捐款人頁、不進排行，逐筆明細寫「匿名」。
 - 被隱藏的捐款人：哪裡都不出現，金額併入匿名摘要。
 - 收據編號：不出現在任何公開輸出。
@@ -93,21 +94,74 @@ PERSON_IN_NAME = "|".join((
     rf"(^|[{_GAPS}]|{_BEFORE})({_PERSON})+($|({_TITLE})?({_AFTER})|({_TITLE})($|[之和]))",
 ))
 # 上面那條很貴，先用這條便宜的篩掉八成名稱；兩條都符合才算夾著個人。
-# 整串剛好三個字的也在這裡放行：分不出是人名還是品牌，由分類（donors.classify）決定。
+# 整串剛好三個字的也在這裡放行：分不出是人名還是品牌，由分類（donors.classify）與 WHOLE_PERSON 決定。
 # 改上面任何一段都要確認這條仍然放得過，不然會漏。
 MAYBE_PERSON = rf"[{_GAPS}]|...[及暨與等]|...[^{_NEVER_LAST}]$|[{_TITLE_LAST}][之和]|帳[號戶]"
+
+# 整串就是一個人的姓名（LK-330）：分類（donors.classify）看到「宮、寺、禪、堂、局、部、國中」就當成團體，
+# 名字裡剛好有這些字的人因此公開。只收「登記名冊上的宮廟與組織一家都不會中」的寫法，改之前要拿名冊重比；
+# 分不出是人名還是宮廟、店名的不寫規則，由管理員在後台把類型改成「個人」。例子見 tests/test_person_names.py。
+# 不在這裡改分類：那只管新匯入的，而且小額個人重新匯入後不再逐筆存。
+_PLACE_SURNAMES = (  # 也常拿來當宮廟、地名、單位名稱開頭的姓：「龍某宮」「文某部」不算人名
+    "古方石馬金白龍武文關萬華康雷安官成包全高藍田池伍甘花梅紀章史丁利樊管程孔辛辜陶段韋葛褚殷麥賀莫向丘裴房佘左鄞宮夏童毛于饒"
+)
+_FAMILY = "".join(c for c in COMMON_SURNAMES + "黄" if c not in _PLACE_SURNAMES)
+_TEMPLE_WORDS = (  # 登記的宮廟名稱「姓＋這個字＋宮、寺、廟」用過的字，加上「府、王、聖」這類神明用字
+    "三丹仁佛侯保元兌公剛功勝千南受台同吒和唐善嚴四城壽天奉威娘媽子孚安宏家寧寶山岩峯峰巖帝年府廣德忠恩惠慈慶應放文旨昌明星春林"
+    "正武殊母水池沙河泉法洋洲海淨湖潭澍澤濟熙營爺玄王珠田當皇盟碧碼磘礁祠福穩聖興英華蓮藏虎虛虹衡西覺角賢軍郡醫鎮鑾門陽隆隍隱"
+    "雄雲霄霖露靈青靜鞍音順香馬鳳鶴龍衣仙氏祖太將真"
+)
+_ANY = f"[{_han_except('')}{_RARE}]"
+_LAST = f"[{_han_except(_NEVER_LAST + '主燈保科館廳堂團隊麵餐飲屋坊家族人教')}{_RARE}]"  # 姓名的最後一個字
+_NOT_TEMPLE = f"[{_han_except(_TEMPLE_WORDS)}]"  # 遮過的不算：「顏○宮」看不出是人還是宮廟
+WHOLE_PERSON = "|".join((
+    # 遮過的姓名，結尾是「堂、禪」；沒遮的在分類時就當個人了（donors.PERSON_LIKE_TEMPLE_RE）
+    rf"^[{COMMON_SURNAMES}黄] ?[{_MASK}] ?[堂禪]$",
+    # 「宮、寺、禪」在中間，可以冠夫姓
+    rf"^[{_FAMILY}]{{1,2}} ?[宮寺禪] ?{_LAST}$",
+    # 「宮、寺、禪」在結尾
+    rf"^[{_FAMILY}]{{1,2}} ?{_NOT_TEMPLE} ?[宮寺]$",
+    rf"^[{_FAMILY}]{{2}}{_ANY}禪$",
+    # 姓宮的；「宮古」是地名
+    rf"^宮( ?[{_han_except('古廟主')}{_RARE}])? ?{_LAST}$",
+    rf"^宮[{_MASK}]{_ANY}{_LAST}$",
+    # 「局、部」在結尾；排除「書局、分局、業務部、小吃部」這類單位
+    rf"^[{_FAMILY}] ?[{_han_except('藥葯書郵分總支務業產政管警化門裝餐吃品香樂銷')}{_RARE}] ?[局部]$",
+    # 名字是「國中、中學」；姓高、名字「中○」
+    rf"^[{_FAMILY}](國中|中學)$",
+    rf"^高中[{_han_except(_NEVER_LAST + '一二三甲乙丙丁戊職組長生主燈保科館廳堂團隊麵餐飲屋坊家族人教')}]$",
+    # 日本姓名、複姓「南宮」
+    rf"^(宮[本崎川井城瀨齊]|寺[井園]|二宮|小寺){_ANY}{{0,2}}{_LAST}$",
+    rf"^南宮{_ANY}?{_LAST}$",
+    # 單獨的法號；「某某寺釋○○」照列（使用者 2026-12-25 決定）
+    rf"^釋[{_han_except('迦')}{_RARE}]{_ANY}(法師)?$",
+))
+# 上面那條單獨比全部名稱要 330 毫秒，先用這條篩過剩 46 毫秒（2026-12-25 正式站）；改 WHOLE_PERSON 要確認這條仍然放得過。
+MAYBE_WHOLE = "[宮寺禪]|[堂局部]$|國中$|中學$|^高中|^釋"
 _PERSON_IN_NAME_RE = re.compile(PERSON_IN_NAME)
 _MAYBE_PERSON_RE = re.compile(MAYBE_PERSON)
+_WHOLE_PERSON_RE = re.compile(WHOLE_PERSON)
+_MAYBE_WHOLE_RE = re.compile(MAYBE_WHOLE)
 
 
 def names_a_person(name: str) -> bool:
+    """名稱夾著個人，或整串就是個人姓名。"""
     name = name or ""
-    return bool(_MAYBE_PERSON_RE.search(name) and _PERSON_IN_NAME_RE.search(name))
+    return bool(
+        (_MAYBE_WHOLE_RE.search(name) and _WHOLE_PERSON_RE.search(name))
+        or (_MAYBE_PERSON_RE.search(name) and _PERSON_IN_NAME_RE.search(name))
+    )
+
+
+def _whole_name_q(field: str) -> Q:
+    return Q(**{f"{field}__regex": MAYBE_WHOLE}) & Q(**{f"{field}__regex": WHOLE_PERSON})
 
 
 def person_name_q(field: str) -> Q:
-    """名稱夾著個人的查詢條件，同 names_a_person；field 是名稱欄位（「name」「donor__name」）。"""
-    return Q(**{f"{field}__regex": MAYBE_PERSON}) & Q(**{f"{field}__regex": PERSON_IN_NAME})
+    """名稱夾著個人或整串就是姓名的查詢條件，同 names_a_person；field 是名稱欄位（「name」「donor__name」）。"""
+    return _whole_name_q(field) | (
+        Q(**{f"{field}__regex": MAYBE_PERSON}) & Q(**{f"{field}__regex": PERSON_IN_NAME})
+    )
 
 
 # 名稱裡帶銀行帳號（LK-286）：「銀行代碼 3 碼/帳號 10 碼以上」，或「帳號、帳戶」後面接 8 碼以上
@@ -120,9 +174,10 @@ def has_account_number(name: str) -> bool:
 
 
 def hidden_name_q(field: str) -> Q:
-    """名稱不能對外寫出來的：夾著個人，或帶銀行帳號。帳號的兩種寫法 MAYBE_PERSON 都放得過，一起先篩。"""
-    return Q(**{f"{field}__regex": MAYBE_PERSON}) & (
-        Q(**{f"{field}__regex": PERSON_IN_NAME}) | Q(**{f"{field}__regex": ACCOUNT_IN_NAME})
+    """名稱不能對外寫出來的：夾著個人、整串就是姓名，或帶銀行帳號。帳號的兩種寫法 MAYBE_PERSON 都放得過，一起先篩。"""
+    return _whole_name_q(field) | (
+        Q(**{f"{field}__regex": MAYBE_PERSON})
+        & (Q(**{f"{field}__regex": PERSON_IN_NAME}) | Q(**{f"{field}__regex": ACCOUNT_IN_NAME}))
     )
 
 
