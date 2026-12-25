@@ -5,6 +5,7 @@
 
 from io import StringIO
 from unittest import mock
+from urllib.parse import quote
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -231,3 +232,13 @@ class AdminTests(TestCase):
         only = self.client.get(url + "?result__exact=partial").content.decode()
         self.assertIn("unit.pdf", only)
         self.assertNotIn("photo.pdf", only)
+
+    def test_long_urls_do_not_push_the_reason_off_screen(self):
+        """中文檔名編碼後上百字，照原樣放會把原因擠出畫面：清單上解碼、截短，連結仍是完整的，點了打開原檔。"""
+        url = SITE + quote("114年度財務報告" * 10) + ".pdf"
+        orgsite_targets.record_read(UBN, url, "partial", "不滿一年")
+        html = self.client.get(reverse("admin:crawling_reportreadattempt_changelist")).content.decode()
+        self.assertIn(f'<a href="{url}"', html)
+        self.assertIn("114年度財務報告114年度財務報告", html)
+        self.assertNotIn(f"{url}<", html)
+        self.assertNotIn("114年度財務報告" * 10, html)

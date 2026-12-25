@@ -1,4 +1,5 @@
 import json
+from urllib.parse import unquote
 
 from django.conf import settings
 from django import forms
@@ -8,6 +9,7 @@ from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
+from django.utils.text import Truncator
 from npofile_crawler.financials import AMOUNT_FIELDS, SCOPE_LABELS
 
 from orgs.models import ControlYuanCase, FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
@@ -592,13 +594,19 @@ class OrgSiteCheckAdmin(admin.ModelAdmin):
 class ReportReadAttemptAdmin(admin.ModelAdmin):
     """未採用報告（LK-218、LK-323）：刪掉一筆，下次爬取會再讀那份檔。"""
 
-    list_display = ("ubn", "url", "result", "note", "tried_at")
+    list_display = ("ubn", "file", "result", "note", "tried_at")
     list_filter = ("result",)
     search_fields = ("ubn", "url")
     readonly_fields = ("ubn", "url", "result", "note", "tried_at")
 
     def has_add_permission(self, request):
         return False
+
+    @admin.display(description="檔案網址", ordering="url")
+    def file(self, obj):
+        """中文檔名編碼後的網址常有上百字，照原樣放會把原因擠出畫面：解碼、截短，點了打開原檔。"""
+        return format_html('<div style="min-width:16em;overflow-wrap:anywhere">{}</div>',
+                           _ext_link(obj.url, Truncator(unquote(obj.url)).chars(80)))
 
 
 @admin.register(OrgMissionCheck)
