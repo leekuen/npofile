@@ -70,6 +70,17 @@ class RuleTests(SimpleTestCase):
         for project in ("身障者就業培力計畫", "逆境青少年自立培力服務計畫", "庇護工場營運", "職業重建服務"):
             self.assertIn("welfare.employment", codes("某某協會", projects=[project]), project)
 
+    def test_disadvantaged_groups_are_not_ethnic_culture(self):
+        """LK-328：「弱勢族群」「障礙族群」講的是服務對象，不是族群文化；「弱勢族群」算社會福利。"""
+        for project in ("弱勢族群關懷計畫", "無力殮葬、弱勢族群善款勸募"):
+            got = codes("某某協會", projects=[project])
+            self.assertIn("welfare", got, project)
+            self.assertFalse({"culture", "culture.ethnic"} & got, project)
+        for project in ("隱性障礙族群家長志工培訓計畫", "特殊族群口腔照護計畫"):
+            self.assertNotIn("culture.ethnic", codes("某某協會", projects=[project]), project)
+        for name in ("測試縣原住民族群發展協會", "測試族群平等協會", "測試客家協會"):
+            self.assertIn("culture.ethnic", codes(name), name)
+
     def test_project_names_are_used(self):
         self.assertIn("target.children", codes("某某協會", projects=["115年偏鄉兒童課輔計畫"]))
 
