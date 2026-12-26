@@ -507,6 +507,32 @@ export interface OrgFundGift extends FundGiftBase {
   party?: string;
 }
 
+/** 年是民國年 */
+export interface AgencyMonth {
+  year: number;
+  month: number;
+}
+
+/** 有讀到金額的月份相加；months＝幾個月有資料 */
+export interface AgencyTotal {
+  amount: number;
+  months: number;
+}
+
+/** 一起夢想代募款的月報（LK-271）；金額讀不出來是 null，不是 0 */
+export interface AgencyReports {
+  source_name: string;
+  recent: { reports: number; since: AgencyMonth; until: AgencyMonth; raised: AgencyTotal; topped_up: AgencyTotal; spent: AgencyTotal };
+  months: (AgencyMonth & {
+    raised: number | null;
+    topped_up: number | null;
+    spent: number | null;
+    balance: number | null;
+    total_balance: number | null;
+    url: string;
+  })[];
+}
+
 /** 政治人物列表（LK-229）：只有筆數、沒有金額 */
 export interface PoliticianListRow extends PoliticianRef {
   news_count: number;
@@ -616,6 +642,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   news_gifts?: OrgNewsGift[];
   /** 政治人物以政治獻金捐贈（LK-226）：新到舊最多 20 筆 */
   fund_gifts?: OrgFundGift[];
+  /** 經一起夢想募得（LK-271）：近 5 年的月報，新到舊；沒有是 null。不算進公開募款 */
+  agency_reports?: AgencyReports | null;
   /** 近期動態（LK-69）：官網上的社群帳號與文章標題；都沒有是 null */
   updates: OrgUpdates | null;
   /** 標誌（LK-68）；沒有、下架、不再抓取是 null */

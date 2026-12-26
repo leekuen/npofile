@@ -228,7 +228,14 @@ export function StatBand({ org }: { org: OrgDetail }) {
   const cells = statCells(org);
   if (!cells.length) {
     return (
-      <p className="rounded-2xl bg-ink-100 px-4 py-3 text-sm text-ink-700">這個組織還沒有公開募款、財報或服務成果。</p>
+      <p className="rounded-2xl bg-ink-100 px-4 py-3 text-sm text-ink-700">
+        這個組織還沒有公開募款、財報或服務成果。
+        {org.agency_reports && (
+          <TextLink href={tabHref(org.ubn, "donations")} scroll={false}>
+            看一起夢想代為募款的月報
+          </TextLink>
+        )}
+      </p>
     );
   }
   const cols = { 1: "md:grid-cols-1", 2: "md:grid-cols-[1.5fr_1fr]", 3: "md:grid-cols-[1.5fr_1fr_1fr]", 4: "md:grid-cols-[1.4fr_1fr_1fr_1fr]" }[cells.length];

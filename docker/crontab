@@ -22,6 +22,9 @@
 # 每週一 08:00 請 Claude 判讀近 30 天「搜不到的字」是哪個組織（LK-316；專用金鑰，沒設就馬上結束；判過的字不重判；
 # 通過所有檢查的才設成別名，其他列在後台「搜不到的字判讀」）
 0 8 * * 1 /app/deploy/run-job.sh searchterms python manage.py review_search_terms
+# 每天 08:20 讀一起夢想代募款的微型社福月報（LK-271；約一萬份、每秒 1 份，每次最多 50 分鐘，新的月份先，約 5 天補完；
+# 補完後每天只看最近幾個月的列表，約 30 頁。排在夜間爬取與新聞之後、11:30 找標誌之前）
+20 8 * * * /app/deploy/run-job.sh agencyreports python manage.py crawl 510_reports
 # 每週一 09:30 看有沒有資料來源連續失敗（LK-342；每晚跑的連續 3 晚、每週或每月跑的連續 2 次、跑過但從沒成功過的），
 # 有才寄一封信到 REPORT_NOTIFY_EMAIL，沒有就不寄；同樣的判斷在後台〈爬蟲來源設定〉列表
 30 9 * * 1 /app/deploy/run-job.sh sourcehealth python manage.py notify_failing_sources

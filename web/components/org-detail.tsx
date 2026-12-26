@@ -38,6 +38,7 @@ import { FinancialSourceLine } from "./source-line";
 import { IncomeSources, latestIncomeYear } from "./income-sources";
 import { HashHighlight } from "./hash-highlight";
 import { ImpactTab, MetricCard } from "./impact-tab";
+import { AgencyReportsCard } from "./agency-reports";
 import { OrgFundGifts } from "./fund-gifts";
 import { OrgNewsGifts } from "./news-gifts";
 import { OrgNews } from "./org-news";
@@ -125,7 +126,8 @@ export async function OrgDetailView({
         !org.corporate_donors.length &&
         !org.individual_donations &&
         !org.agency_donations &&
-        !org.masked_donations,
+        !org.masked_donations &&
+        !org.agency_reports,
     },
     impact: { count: null, dim: !org.impact?.metrics.length && !org.impact?.programs.length },
     finance: {
@@ -863,6 +865,12 @@ function DonationsTab({ org }: { org: OrgDetail }) {
               <p className="mt-3 text-xs text-ink-600">當年度已申報勸募的，不再加計同年度的群眾集資，避免同一筆捐款算兩次。</p>
             )}
           </Card>
+        </section>
+      )}
+      {org.agency_reports && (
+        <section>
+          <SectionTitle>經一起夢想募得</SectionTitle>
+          <AgencyReportsCard reports={org.agency_reports} />
         </section>
       )}
       <section>
