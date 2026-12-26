@@ -25,6 +25,8 @@ from .triage import service as triage_service
 
 # 後台登入加失敗鎖定（LK-150）
 admin.site.login_form = LockingAdminAuthenticationForm
+# 後台首頁換成「等你決定」＋儀表板（LK-345）
+admin.site.index_template = "admin/home.html"
 
 
 class CommentStatusFilter(admin.SimpleListFilter):
