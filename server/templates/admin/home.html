@@ -1,0 +1,103 @@
+{% extends "admin/index.html" %}
+{% load admin_home humanize %}
+{% comment %}
+LK-345 後台首頁：上面「等你決定」、中間「儀表板」、下面是原本的功能清單。
+只掛在首頁（admin.site.index_template）；各 app 的清單頁沿用 Django 原本的範本。
+{% endcomment %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .dashboard #content { width: auto; max-width: 1100px; }
+  .dashboard #content-related { float: none; width: auto; margin: 24px 0 0; }
+  .home h2.home-h { font-size: 18px; font-weight: 700; margin: 0 0 12px; color: var(--body-fg); }
+  .home h3 { font-size: 13px; color: var(--body-quiet-color); margin: 0 0 8px; }
+  .home-section { margin-bottom: 32px; }
+  .home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .home-card { display: block; border: 1px solid var(--hairline-color); border-radius: 10px; padding: 14px 16px; background: var(--body-bg); color: var(--body-fg); }
+  a.home-card, a.home-card:link, a.home-card:visited { color: var(--body-fg); text-decoration: none !important; }
+  a.home-card:hover, a.home-card:focus-visible { border-color: var(--link-fg); color: var(--body-fg); }
+  .home-card b { display: block; font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--link-fg); }
+  .home-card strong { display: block; font-size: 14px; }
+  .home-card span { display: block; font-size: 13px; color: var(--body-quiet-color); margin-top: 2px; line-height: 1.5; }
+  .home-ok { border: 1px solid var(--hairline-color); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
+  .home-quiet { color: var(--body-quiet-color); font-size: 13px; line-height: 1.6; }
+  .home-box { border: 1px solid var(--hairline-color); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  .home-chart { display: flex; align-items: flex-end; gap: 2px; height: 140px; }
+  .home-chart i { flex: 1; background: var(--primary); border-radius: 3px 3px 0 0; min-height: 2px; }
+  .home-chart i:not(.zero) { background: #56c2b0; }
+  .home-chart i.zero { background: var(--hairline-color); }
+  .home-axis { display: flex; justify-content: space-between; color: var(--body-quiet-color); font-size: 12px; margin: 6px 0; }
+  .home-list { margin: 0; padding: 0; }
+  .home-list li { list-style: none; padding: 8px 0; border-bottom: 1px solid var(--hairline-color); line-height: 1.5; }
+  .home-list li:last-child { border-bottom: 0; }
+</style>
+{% endblock %}
+
+{% block coltype %}colM{% endblock %}
+
+{% block content %}
+<div class="home">
+  {% admin_decisions as todo %}
+  {% if todo.checked %}
+  <section class="home-section" id="home-decisions">
+    <h2 class="home-h">等你決定{% if todo.total %}（{{ todo.total|intcomma }} 件）{% endif %}</h2>
+    {% for group in todo.groups %}
+      <h3>{{ group.title }}</h3>
+      <div class="home-grid">
+        {% for item in group.items %}
+          <a class="home-card" href="{{ item.url }}">
+            <b>{{ item.count|intcomma }}</b>
+            <strong>{{ item.name }}</strong>
+            <span>{{ item.action }}</span>
+            {% if item.waited %}<span>{{ item.waited }}</span>{% endif %}
+          </a>
+        {% endfor %}
+      </div>
+    {% empty %}
+      <p class="home-ok">✓ 目前沒有要你決定的事。</p>
+    {% endfor %}
+    {% if todo.clear %}<p class="home-quiet">目前沒有待辦：{{ todo.clear|join:"、" }}</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% admin_dashboard as board %}
+  {% if board.cards or board.sources %}
+  <section class="home-section" id="home-dashboard">
+    <h2 class="home-h">儀表板</h2>
+    <div class="home-grid">
+      {% for card in board.cards %}
+        <div class="home-card"><strong>{{ card.label }}</strong><b>{{ card.value|intcomma }}</b><span>{{ card.note }}</span></div>
+      {% endfor %}
+    </div>
+    {% with t=board.traffic %}{% if t %}
+      <div class="home-box">
+        <h3>最近 30 天每日瀏覽頁數</h3>
+        <div class="home-chart">
+          {% for d in t.daily %}<i class="{% if not d.views %}zero{% endif %}" style="height:{{ d.pct }}%" title="{{ d.day|date:'n/j' }}：{{ d.views|intcomma }} 頁"></i>{% endfor %}
+        </div>
+        <div class="home-axis"><span>{{ t.start|date:"n/j" }}</span><span>今天 {{ t.today|date:"n/j" }}</span></div>
+        <a href="{{ t.url }}">看完整流量統計</a>
+      </div>
+    {% endif %}{% endwith %}
+    {% with s=board.sources %}{% if s %}
+      <div class="home-box">
+        <h3>資料抓取狀況</h3>
+        {% if s.items %}
+          <ul class="home-list">
+            {% for item in s.items %}
+              <li><a href="{{ item.url }}">{{ item.name }}</a><br>⚠ {{ item.reason }}<br><span class="home-quiet">{{ item.streak }}</span></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>✓ 沒有連續抓不成功的來源。</p>
+        {% endif %}
+        <a href="{{ s.url }}">看全部資料來源</a>
+      </div>
+    {% endif %}{% endwith %}
+  </section>
+  {% endif %}
+
+  <h2 class="home-h">全部功能</h2>
+</div>
+{{ block.super }}
+{% endblock %}
