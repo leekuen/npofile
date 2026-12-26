@@ -1,4 +1,5 @@
-"""一起夢想機構頁來源（510_agencies，LK-270）的參數：站上哪些組織缺團體類型、缺介紹。"""
+"""一起夢想兩個來源的參數：機構頁（510_agencies，LK-270）要知道站上哪些組織缺團體類型、缺介紹；
+月報（510_reports，LK-271）要知道站上有哪些組織。"""
 
 from __future__ import annotations
 
@@ -23,3 +24,8 @@ def agency_orgs() -> dict[str, dict]:
 def options(source: CrawlerSource) -> dict:
     return {"agency_orgs": agency_orgs(), "summarizer": mission_targets.summarizer(),
             "mission_seen": mission_targets.seen(source, with_claude=True), "unmatched": []}
+
+
+def report_options() -> dict:
+    """月報（LK-271）：站上全部組織的名稱（沒帶統編的機構用名稱對）；since_date、have、listed 由 ingest 給。"""
+    return {"report_orgs": dict(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000)), "unmatched": []}
