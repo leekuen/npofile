@@ -191,6 +191,9 @@ docker compose up -d --build
 
 資料回報通知（LK-99）：`.env` 設 `REPORT_NOTIFY_EMAIL`（收件人）與 `EMAIL_HOST`／`EMAIL_HOST_USER`／`EMAIL_HOST_PASSWORD`（Gmail 用 smtp.gmail.com＋應用程式密碼），改完 `docker compose up -d`。沒設就只存後台「資料回報」。
 
+資料來源連續失敗的提醒（LK-342）：每週一 09:30 檢查，有來源連續失敗（每晚跑的 3 晚、每週或每月跑的 2 次、跑過但從沒成功過）才寄一封信到 `REPORT_NOTIFY_EMAIL`；同樣的狀況隨時可以在後台〈爬蟲來源設定〉最上面看到。只看內容、不寄：
+`docker compose exec -u app scheduler python manage.py notify_failing_sources --dry-run`。紀錄在 `sourcehealth.log`。
+
 Google 雲端硬碟的報告（LK-337）：雲端硬碟的規則檔不准程式用一般的下載網址，所以改走 Google 官方服務，要一把 API 金鑰（不用付費、不用綁付款方式）。
 
 1. Google Cloud 後台（https://console.cloud.google.com/）選一個專案，到〈API 和服務〉→〈程式庫〉啟用 **Google Drive API**。

@@ -4,6 +4,7 @@ from urllib.parse import unquote, urlencode
 from django.conf import settings
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.views.main import ORDER_VAR, ChangeList
 from django.db.models import Exists, OuterRef
 from django.http import HttpResponseRedirect
 from django.urls import reverse
@@ -14,7 +15,7 @@ from npofile_crawler.financials import AMOUNT_FIELDS, SCOPE_LABELS
 
 from orgs.models import ControlYuanCase, FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
 
-from . import orgsite_targets, progress, site_watch
+from . import health, orgsite_targets, progress, site_watch
 from .ingest import apply_records, recompute_ubns, run_source
 from .models import (ActivityProgress, BankDisclosurePage, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck, OrgPartnerCheck,
                      OrgMissionCheck, OrgSiteCheck, OrgSiteWatch, ReportReadAttempt, ReportToRead)
@@ -22,9 +23,20 @@ from .models import (ActivityProgress, BankDisclosurePage, CrawlerSource, CrawlR
 TRIAL_LIMIT = 5
 
 
+class SourceChangeList(ChangeList):
+    """沒有點欄位排序時，需要注意的來源排最上面（LK-342）。
+    不寫在 ModelAdmin.get_ordering：審核頁的「來源」篩選與下拉選單也會拿那個排序去排，那裡沒有 needs_attention 這一欄。"""
+
+    def get_ordering(self, request, queryset):
+        if ORDER_VAR in self.params:
+            return super().get_ordering(request, queryset)
+        return ["-needs_attention", "key"]
+
+
 @admin.register(CrawlerSource)
 class CrawlerSourceAdmin(admin.ModelAdmin):
-    list_display = ("name", "key", "enabled", "auto_approve", "max_items", "max_minutes", "last_run_at")
+    list_display = ("name", "key", "enabled", "auto_approve", "max_items", "max_minutes", "last_run_at",
+                    "last_success", "failing")
     list_editable = ("enabled", "auto_approve", "max_items", "max_minutes")
     readonly_fields = ("key", "last_run_at", "activity_progress")
     actions = ["queue_full_crawl", "trial_run"]
@@ -32,6 +44,30 @@ class CrawlerSourceAdmin(admin.ModelAdmin):
     @admin.display(description="抓取進度")
     def activity_progress(self, obj):
         return progress.summary_text() if obj.key == "mohw_activities" else "—"
+
+    def get_queryset(self, request):
+        return health.with_health(super().get_queryset(request))
+
+    def get_changelist(self, request, **kwargs):
+        return SourceChangeList
+
+    @admin.display(description="最後一次成功", ordering="last_success_at")
+    def last_success(self, obj):
+        if obj.last_success_at:
+            return timezone.localtime(obj.last_success_at).strftime("%Y-%m-%d")
+        return "從來沒有" if obj.fail_streak else "—"
+
+    @admin.display(description="連續失敗", ordering="fail_streak")
+    def failing(self, obj):
+        if not obj.fail_streak:
+            return ""
+        text = f"連續 {obj.fail_streak} 次（{timezone.localtime(obj.fail_since):%m-%d} 起）"
+        if not obj.needs_attention:
+            return text
+        # 顏色用後台自己的錯誤色，深色模式也看得清楚
+        # 給最小寬度：列表欄位多，窄螢幕會把這欄擠到一行只剩兩三個字
+        return format_html('<div style="min-width: 13em"><strong style="color: var(--error-fg)">{}</strong><br>{}</div>',
+                           text, health.plain_reason(obj.last_error))
 
     def has_add_permission(self, request):
         return False
