@@ -1187,7 +1187,7 @@ function FinYearCell({ f }: { f: Financial }) {
   );
 }
 
-/** 財務與年報（LK-17）：組織官網公開的報告；數字由程式或 AI 讀出、自動對帳後直接上架（LK-61） */
+/** 財務與年報（LK-17）：組織在官網、主管機關或募款平台（LK-270）公開的報告；數字由程式或 AI 讀出、自動對帳後直接上架（LK-61） */
 function FinanceTab({ org }: { org: OrgDetail }) {
   const years = [...org.financials].sort((a, b) => b.year - a.year);
   const lists = org.annual_donor_lists ?? [];
@@ -1198,7 +1198,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
 
   if (years.length === 0 && !hasDocs && spending.length === 0) {
     return (
-      <EmptyState title="還沒有收錄到這個組織官網公開的財務報告">
+      <EmptyState title="還沒有收錄到這個組織公開的財務報告">
         {org.website ? "我們會定期到組織官網找年報與財務報告。" : "目前沒有可以自動收錄的官網。"}
       </EmptyState>
     );
@@ -1301,7 +1301,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
 
       {hasDocs && (
         <section>
-          <SectionTitle>官網公開的報告</SectionTitle>
+          <SectionTitle>公開的報告</SectionTitle>
           <Card className="p-0 sm:p-0">
             <ul className="divide-y divide-ink-100">
               {docYears.map((y) => (

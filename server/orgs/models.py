@@ -837,10 +837,11 @@ class OrgMission(models.Model):
         MANUAL = "manual", "管理員填寫"
 
     class Origin(models.TextChoices):
-        """原文從哪來（LK-65）；同一個組織，前面的有了就不被後面的蓋掉：名冊 > 會員頁 > 官網。"""
+        """原文從哪來（LK-65）；同一個組織，前面的有了就不被後面的蓋掉：名冊 > 會員頁 > 官網 > 一起夢想機構頁。"""
         REGISTRY = "registry", "主管機關名冊"
         TWNPOS = "twnpos", "台灣公益資訊中心會員頁"
         WEBSITE = "website", "組織官網"
+        FIVE_TEN = "five_ten", "台灣一起夢想公益協會機構頁"  # LK-270
 
     organization = models.OneToOneField(
         Organization, on_delete=models.CASCADE, related_name="mission", verbose_name="組織"

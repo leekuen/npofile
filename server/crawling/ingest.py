@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
-from npofile_crawler import child_welfare, control_yuan, drive, judicial, labor, orgsite
+from npofile_crawler import child_welfare, control_yuan, drive, five_ten, judicial, labor, orgsite
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -25,6 +25,7 @@ from npofile_crawler.website import clean as clean_website
 
 from orgs import annual_lists, donation_code_orgs, period, scoring
 from orgs import logo as org_logo
+from orgs import mission as org_mission
 from orgs import aliases as org_aliases
 from orgs.categorize import categorize
 from community.models import OrgApplication
@@ -58,7 +59,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import bank_targets, impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, partner_targets, progress
+from . import bank_targets, five_ten_targets, impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, partner_targets, progress
 from .checks import METHOD_RANK, nothing_to_show
 from .financial_checks import batch_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
@@ -93,11 +94,12 @@ def record_source_name(source: CrawlerSource) -> str:
 # orgsite_impact：每週日一次，每次 90 分鐘，接著上次最久沒找的組織（LK-59）
 # org_websites：每週一次，下載幾份公開名冊、逐一連上候選官網驗證（LK-121）
 # tpe_foundations：每週一次，兩百多家明細＋少量下載與讀財報，30 分鐘封頂（LK-236）
+# 510_agencies：每 30 天一次，約 300 頁＋整理介紹（LK-270）
 # orgsite_partners：每週日 13:30 一次，每次 90 分鐘，接著上次最久沒找的組織（LK-115；排在理念 07:00、成果 11:00 之後）
 # orgsite_logo：每週六一次，每次 180 分鐘（約兩千家、每家三到五個請求、每秒一個），沒跑完的下週接著（LK-68）
 DEFAULT_MINUTES = {"mohw_activities": 120, "moe_donor_lists": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
                    "orgsite_impact": 90, "orgsite_logo": 180, "orgsite_partners": 90,
-                   "org_websites": 60, "tpe_foundations": 30}
+                   "org_websites": 60, "tpe_foundations": 30, "510_agencies": 60}
 
 
 def ensure_sources() -> None:
@@ -207,6 +209,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values.update(orgsite_targets.read_options())
                     if source.key == "orgsite_mission":
                         values.update(mission_targets.options(source, only_ubns))
+                    if source.key == "510_agencies":
+                        values.update(five_ten_targets.options(source))
                     if source.key == "orgsite_impact":
                         values.update(impact_targets.options(source, only_ubns))
                     if source.key == "orgsite_logo":
@@ -249,6 +253,9 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                 run.note = "；".join(x for x in (run.note, f"跳過 {skipped} 筆（提案者不是收錄的組織）") if x)[:300]
             if values.get("stats") is not None:
                 run.note = "；".join(x for x in (run.note, values["stats"].note()) if x)[:300]
+            if values.get("unmatched"):  # 一起夢想的機構站上沒有這個統編（LK-270），給管理員看
+                run.note = "；".join(x for x in (run.note, f"站上沒有 {len(values['unmatched'])} 家："
+                                    + "、".join(values["unmatched"])) if x)[:300]
             if values.get("skipped"):
                 run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key in ("orgsite", "tpe_foundations") and (note := orgsite_targets.skipped_note(values)):
@@ -872,7 +879,8 @@ def _apply_relief(rec: CrawlRecord, source_name: str) -> None:
     )
 
 
-MISSION_RANK = {OrgMission.Origin.REGISTRY: 3, OrgMission.Origin.TWNPOS: 2, OrgMission.Origin.WEBSITE: 1}
+MISSION_RANK = {OrgMission.Origin.REGISTRY: 3, OrgMission.Origin.TWNPOS: 2, OrgMission.Origin.WEBSITE: 1,
+                OrgMission.Origin.FIVE_TEN: 0}
 
 
 def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> None:
@@ -894,7 +902,9 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
     if existing and existing.locked:
         rec.review_note = "、".join(notes + ["這個組織的理念管理員改過，沒有覆蓋"])
         return
-    if existing and MISSION_RANK.get(existing.origin, 0) > MISSION_RANK[origin]:
+    # 一起夢想的介紹（LK-270）只補前台還沒有介紹的：前面來源只取了原文第一句、沒顯示的，讓它先補上；之後整理過照樣蓋回來
+    fills_blank = origin == OrgMission.Origin.FIVE_TEN and not org_mission.shown(existing)
+    if existing and not fills_blank and MISSION_RANK.get(existing.origin, 0) > MISSION_RANK[origin]:
         rec.review_note = "、".join(notes + [f"已有{existing.get_origin_display()}的介紹，沒有覆蓋"])
         return
     method = d.get("summary_method")
@@ -1158,6 +1168,9 @@ def _apply_financial(rec: CrawlRecord, org: Organization, source_name: str) -> N
         if new < have:
             rec.review_note = f"這一年已有{existing.get_method_display()}的數字（{existing.source_name}），沒有覆蓋"
             return
+    # 官網來源每晚會順便讀別處收到的報告檔；一起夢想機構頁的（LK-270），出處照那份文件，不寫成組織官網
+    if OrgDocument.objects.filter(organization=org, url=(d.get("document_url") or "")[:1000], source_name=five_ten.SOURCE_NAME).exists():
+        source_name = five_ten.SOURCE_NAME
     values = {f: d.get(f) for f in FINANCIAL_FIELDS}
     values.update(
         document_url=(d.get("document_url") or "")[:1000], document_title=(d.get("document_title") or "")[:200],
