@@ -53,6 +53,12 @@ class ClassifyTests(unittest.TestCase):
             "慈悟寺": donors.GROUP,
             "天傳佛堂": donors.GROUP,
             "台北元貞宮": donors.GROUP,
+            # LK-339：名稱寫明是法人的就是團體，不看後面是什麼機構；有公司字樣的照舊算企業
+            "財團法人範例工業研究中心": donors.GROUP,
+            "社團法人範例聯盟": donors.GROUP,
+            "範例法人顧問股份有限公司": donors.COMPANY,
+            "財團法人範例便利商店": donors.ANONYMOUS,  # 平台彙總的判斷在前面，不受影響
+            "範例研究中心": donors.INDIVIDUAL,  # 沒寫法人的照舊認不出來
         }
         for name, kind in cases.items():
             with self.subTest(name=name):
