@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, unquote, urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from .http import PoliteClient
-from .orgsite import _clean, _host, _Robots, is_crawlable_site
+from .orgsite import _clean, _host, _Robots, is_crawlable_site, same_site
 
 log = logging.getLogger(__name__)
 
@@ -220,7 +220,7 @@ def _text(node) -> str:
 
 
 def _same_site(url: str, page_url: str) -> bool:
-    return _host(url) == _host(page_url)
+    return same_site(url, page_url)  # Google Sites 要同一個網站路徑（LK-297）
 
 
 def _link_url(a, page_url: str) -> str | None:

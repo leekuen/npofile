@@ -46,7 +46,7 @@ cp .env.example .env
 | `GA_MEASUREMENT_ID` | 選填：Google Analytics 4 評估 ID（LK-208，公開值，例 `G-ABC123XYZ`）。前台在 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝不載入 GA4。GA4 後台設定見下方〈Google Analytics 4〉 |
 | `ADSENSE_CLIENT` | 選填：Google AdSense 發布商 ID（LK-289，公開值，例 `ca-pub-1234567890123456`）。前台 build 時寫進去，改了要 `docker compose up -d --build web`。設了才會產生 `/ads.txt`、CSP 才放寬給廣告。不設＝不載入任何廣告程式 |
 | `ADSENSE_SLOT_SEARCH` | 選填：搜尋／組織列表結果最下方那一格的廣告單元 ID（純數字，AdSense 後台「廣告 → 依廣告單元」建一個「多媒體廣告」）。`ADSENSE_CLIENT` 也要有才會出現。**不要開自動廣告**。後台記得封鎖「政治」「賭博」「約會」類別；「公益與慈善募款」**不擋**（版位上已有「捐款前先查詢」提醒） |
-| `SUPPORT_URL` | 選填：頁尾「支持 NPOFile」按鈕的連結（LK-289，只收 `https://`）。前台 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝不出現按鈕 |
+| `PORTALY_API_KEY`／`PORTALY_CALLBACK_SECRET` | 選填，**LK-312 起正式機不設**：贊助頁改導到 Portaly 傳送門贊助頁，這兩個只給 LK-295 的網站結帳用（要 Portaly 頂級會員才能用 Payment 串接）。在 Portaly 後台 https://portaly.cc/admin/creator-subscription 建金鑰（測試金鑰開頭 `pcs_test_`、正式 `pcs_live_`），兩個都設才開放贊助，換成正式金鑰程式不用改。**秘密值**：只放在這台的 `.env`，不要貼進對話或 log。改了要 `docker compose up -d backend`。不設＝網站結帳與付款通知關閉，贊助頁不受影響（按鈕連外部傳送門頁） |
 | `GOOGLE_LOGIN_REDIRECT` | 選填：設 `1`＝手機一般瀏覽器改用 Google 登入的 redirect 模式（LK-210；電腦版照樣是彈出視窗）。**設之前**要先在 Google Cloud Console 的 OAuth 用戶端「已授權的重新導向 URI」加 `https://<DOMAIN>/api/auth/google/redirect`，否則手機按了會被 Google 擋。前台 build 時寫進去，改了要 `docker compose up -d --build web`。不設＝手機也用彈出視窗 |
 | `PG_DATA_DIR` | PostgreSQL 資料夾，例 `/Volumes/外接硬碟/npofile/postgres` |
 | `BACKUP_DIR_HOST` | 每天備份放哪，例 `/Volumes/外接硬碟/npofile/backups` |
@@ -120,13 +120,8 @@ Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」�
 
 ## 匯入既有資料（從舊主機的備份）
 
-舊主機每天的備份是 `pg_dump --format=custom` 的檔案（`npofile-日期.dump`）。第一次啟動後：
-
-```bash
-docker compose stop backend web scheduler
-docker compose exec -T db pg_restore -U npofile -d npofile --clean --if-exists --no-owner < npofile-日期.dump
-docker compose start backend web scheduler
-```
+舊主機每天的備份是 `pg_dump --format=custom` 的檔案（`npofile-日期.dump`）。放進 `BACKUP_DIR_HOST`，
+確認容器裡的 app 帳號（uid 1000）讀得到，再照下面〈從備份還原〉做。
 
 ## 自動更新
 
@@ -141,13 +136,25 @@ docker compose start backend web scheduler
   或 `manage.py crawl`、`run_crawl_requests` 在跑時，重建會把它砍掉，所以延後到下一輪再看，log 寫
   「有新版，但排程工作還在跑，先不更新」。每晚的爬蟲常跑到早上，這段時間推的 `prod` 會等它跑完才上線。
   最多等 12 小時（`AUTO_UPDATE_MAX_WAIT`，秒），超過就照樣更新。急著上線又不在乎中斷：手動更新（見下）。
-- **只部署 CI 綠燈的版本**（LK-202）：有新版時先問 GitHub 那個 commit 的 CI（公開 repo 不用金鑰）。
-  還在跑 → log「CI 還沒跑完，等綠燈再更新」；沒過 → 「CI 沒過，不更新」（修好推新版、或在 GitHub 重跑通過就會更新；
-  ARM 抓不到套件這類偶發失敗用 `gh run rerun --failed`）；GitHub 不通 → 先不更新、下次再試。
-  這段新提交都沒動到 CI 會跑的路徑（例如只改票）就不用等 CI。急用或 GitHub 長時間不通時，
-  `.env` 設 `AUTO_UPDATE_REQUIRE_CI=0` 再 `docker compose up -d updater` 暫時關掉。
-  改了 `docker/auto-update.sh` 或 `updater.Dockerfile` 後，updater 不會重建自己：要手動
-  `docker compose --profile autoupdate up -d --build updater` 才生效。
+- **只部署 CI 綠燈的版本**（LK-202）：
+  - 伺服器上的程式檔（CI 會跑的那些路徑）跟要更新到的版本一模一樣（例如只改票、只改文件）→ 不問 GitHub，直接更新。
+  - 有差別 → 問 GitHub 這條分支（`prod`）最新一筆 CI 執行紀錄（公開 repo 不用金鑰，每輪問一次）。程式要進 `prod`
+    一定是某次推送帶進去的，那次 CI 就跑在 `prod` 上；之後只改票的推送不會再跑。所以最新一筆跑的如果是同一份程式，
+    就照它的結果；不是就不更新。合流方向反了（把 `prod` 合進別的提交再推成 `prod`）也一樣（LK-327）。
+    功能分支上的綠燈不算。
+  - log 寫的話與處理方式：
+    - 「CI 還沒跑完，等綠燈再更新」：等。
+    - 「CI 沒過，不更新」（取消的也算）：修好推新版，或在 GitHub 重跑通過就會更新（ARM 抓不到套件這類偶發失敗用
+      `gh run rerun --failed`）。
+    - 「找不到這版程式的 CI 結果」：剛推的等下一輪；一直這樣是這版程式沒在 `prod` 上跑過 CI——在自己電腦
+      `gh workflow run docker.yml --ref prod`（或 GitHub 的 Actions → docker → Run workflow），或推一個有改到程式的版本。
+    - 「查不到 GitHub 上的 CI 結果」：GitHub 不通，下次再試。
+  - 只看 `docker.yml` 這一支雲端檢查；以後加了別的、也要擋部署的，要一起併進判斷。
+  - 急用或 GitHub 長時間不通時，`.env` 設 `AUTO_UPDATE_REQUIRE_CI=0` 再 `docker compose up -d updater` 暫時關掉。
+- **改了 `docker/auto-update.sh` 要重啟 updater 才生效**：腳本是掛載進去的檔案，自動更新會把磁碟上的換新，但已經在跑的
+  行程用的還是舊的，而且它不重啟自己。等紀錄裡沒有正在更新時跑
+  `docker compose --profile autoupdate restart updater`（改了 `updater.Dockerfile` 或 compose 的 updater 設定則用
+  `docker compose --profile autoupdate up -d --build updater`；只改腳本時映像檔內容沒變，這個指令不保證換掉容器）。
 - 看它在做什麼：`docker compose logs -f updater`。
 - **不要在這台上直接改程式檔**（`.env` 與資料夾不算）：本機有改過的檔案或跟 `prod` 分岔時，它會停下來不更新、在 log 裡說原因。
   要還原成 GitHub 上的版本：`git fetch origin && git reset --hard origin/prod`。
@@ -179,6 +186,17 @@ docker compose up -d --build
 
 資料回報通知（LK-99）：`.env` 設 `REPORT_NOTIFY_EMAIL`（收件人）與 `EMAIL_HOST`／`EMAIL_HOST_USER`／`EMAIL_HOST_PASSWORD`（Gmail 用 smtp.gmail.com＋應用程式密碼），改完 `docker compose up -d`。沒設就只存後台「資料回報」。
 
+資料來源連續失敗的提醒（LK-342）：每週一 09:30 檢查，有來源連續失敗（每晚跑的 3 晚、每週或每月跑的 2 次、跑過但從沒成功過）才寄一封信到 `REPORT_NOTIFY_EMAIL`；同樣的狀況隨時可以在後台〈爬蟲來源設定〉最上面看到。只看內容、不寄：
+`docker compose exec -u app scheduler python manage.py notify_failing_sources --dry-run`。紀錄在 `sourcehealth.log`。
+
+Google 雲端硬碟的報告（LK-337）：雲端硬碟的規則檔不准程式用一般的下載網址，所以改走 Google 官方服務，要一把 API 金鑰（不用付費、不用綁付款方式）。
+
+1. Google Cloud 後台（https://console.cloud.google.com/）選一個專案，到〈API 和服務〉→〈程式庫〉啟用 **Google Drive API**。
+2. 〈憑證〉→〈建立憑證〉→〈API 金鑰〉，「API 限制」只勾 **Google Drive API**。不設來源 IP 限制，主機對外 IP 一變就會整批失敗。
+3. 主機 `.env` 設 `GOOGLE_DRIVE_API_KEY`，再 `docker compose up -d`。
+4. 隔天到後台〈爬蟲執行紀錄〉看「雲端硬碟：下載 N 份」。沒設金鑰會寫「沒設金鑰，用舊方式讀 N 次」；
+   金鑰無效或額度用完會寫「下次再試 N（原因）」，那些檔這次不下載、也不改用舊方式，修好後自動再讀。
+
 環境部裁處（`moenv_penalties`）：`.env` 設 `MOENV_API_KEY`（到 data.moenv.gov.tw 免費申請），改完 `docker compose up -d` 讓容器吃到。
 
 AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞捐贈、銀行捐贈頁；LK-160）：用 **Anthropic API 金鑰**，照用量付費。
@@ -193,6 +211,16 @@ AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞�
    **同時把 `CLAUDE_CODE_OAUTH_TOKEN=` 那一行刪掉或清空**，然後 `docker compose up -d`。
 5. 確認通了：`docker compose exec -u app scheduler claude -p "回答 OK" --tools ""`（印出 OK 就通了）；
    `docker compose exec -u app scheduler claude auth status` 應顯示用 API key。隔天到 Console 的 Usage 看得到 `npofile` 的用量。
+
+每週判讀「搜不到的字」（LK-316）用**另一把**金鑰，設了不影響上面任何 AI 步驟（那些照原本的登入方式）：
+在 Console 另開 workspace（例：`npofile-search`）、設每月上限、建金鑰，貼到主機 `.env` 的 `SEARCH_REVIEW_ANTHROPIC_API_KEY`，
+再 `docker compose up -d`。每週一 08:00 跑；沒設金鑰就馬上結束。手動跑（在 scheduler 裡）：
+`python manage.py review_search_terms --limit 20`（`--dry-run` 只印不寫，照樣花錢；`--limit 0` 不限個數）。
+**放金鑰前**：隱私頁要先寫明搜尋字會交給 Claude；而且金鑰一放，下個週一就會自動跑最多 60 個字，要先試跑量單價的話，
+同時設 `SEARCH_REVIEW_MAX_PER_RUN=1`（不要設 0，0 是不限），同意費用後再拿掉。
+只查 30 天內搜過 2 次以上、不是數字或文號的字；要連冷門字一起補，設 `SEARCH_REVIEW_MIN_SEARCHES=1`。
+每個字約 0.05 美元（Sonnet 5.6，2026-12-24 實測；Opus 5.6 約 0.10，換模型設 `SEARCH_REVIEW_MODEL`）。
+結果在後台〈搜不到的字判讀〉。`SEARCH_REVIEW_AUTO_APPLY=true` 才會把通過所有檢查的直接設成別名，預設全部等管理員同意。
 
 費用上限靠兩層：Console 的每月上限，以及每次最多處理幾筆（`FINANCIAL_EXTRACT_MAX_PER_RUN` 預設 50 份財報（LK-218）、
 `MISSION_SUMMARY_MAX_PER_RUN`、`IMPACT_EXTRACT_MAX_PER_RUN`、`PARTNER_EXTRACT_MAX_PER_RUN`、`NEWS_GIFTS_MAX_PER_RUN`）。
@@ -255,23 +283,42 @@ docker compose logs -f cloudflared
 ```bash
 docker compose exec -u app scheduler /app/deploy/backup-db.sh list                         # 雲端有哪幾天
 docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /backups/restore  # 或指定檔名 npofile-2026-12-02.dump
-# 檔案在 $BACKUP_DIR_HOST/restore/ 底下，已解密並確認讀得出組織資料；接著照下面〈從備份還原〉
+# 檔案在 $BACKUP_DIR_HOST/restore/ 底下（容器裡是 /backups/restore/），已解密並確認讀得出組織資料；接著照下面〈從備份還原〉
 ```
 
 **整台機器沒了**：在新機器照本文件裝好 repo，`.env` 填回密碼管理器裡的 R2 三個值與兩段密碼，然後
-`docker compose up -d db`、`docker compose run --rm --no-deps -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh fetch latest /backups/restore`，
-再照〈從備份還原〉把那份還原進去。
+（備份檔在手上的話，放進 `BACKUP_DIR_HOST` 就好，不用 `fetch`）：
+
+```bash
+docker compose up -d --wait db
+docker compose build backend      # scheduler 用的是同一個映像檔，新機器要先建
+docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh fetch latest /backups/restore
+docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore /backups/restore/npofile-日期.dump npofile   # 新機器的 npofile 還是空的，直接還原進去
+docker compose up -d --build
+```
+
+最後一行之前不要啟動 `backend`：它一啟動就會在 `npofile` 建資料表，之後就不是空的了（已經啟動過就照〈從備份還原〉換名）。
 
 ### 還原演練（每季一次，還原到另一個空資料庫，不碰正式的）
 
 ```bash
-docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /backups/restore
-docker compose exec db createdb -U npofile npofile_restore_test
-docker compose exec -T db pg_restore -U npofile -d npofile_restore_test --no-owner --no-privileges < "$BACKUP_DIR_HOST"/restore/npofile-*.dump
-docker compose exec db psql -U npofile -d npofile_restore_test -tAc "select count(*) from orgs_organization"   # 跟正式站比
-docker compose exec db psql -U npofile -d npofile -tAc "select count(*) from orgs_organization"
-docker compose exec db dropdb -U npofile npofile_restore_test && rm -rf "$BACKUP_DIR_HOST"/restore
+docker compose exec -T scheduler ls -lh /backups                 # 挑一份，下面的「日期」換掉
+docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore /backups/npofile-日期.dump npofile_restore_test
+docker compose exec -T db dropdb -U npofile npofile_restore_test   # 看完就刪，不然一直佔磁碟
 ```
+
+- 第二行會自己建資料庫、還原、逐表核對筆數，最後印「跟備份檔完全相同」才算過。筆數是跟**備份檔**比，
+  不是跟正式站現在比：備份之後正式站還在增減，本來就會不一樣。
+- 磁碟要多留一份資料庫的空間（2026-12-26 正式站約 1.4GB）。避開 02:00 備份與 02:30 爬蟲。
+- 有設機器外備份時，也要演練從機器外拿回來的那份：先照上面 `fetch latest /backups/restore`，
+  檔案路徑改成 `/backups/restore/npofile-日期.dump`，做完再 `docker compose exec -T -u app scheduler rm -r /backups/restore`。
+- 每次推送 GitHub 也會用真的容器把這裡與〈從備份還原〉的指令跑一遍（`.github/workflows/docker.yml`）。
+
+2026-12-26 演練紀錄（LK-341，本機 PostgreSQL 16.16＋17.12 版工具）：正式站當天 02:00 的備份（358MB，下載後雜湊值相同）
+用 `backup-db.sh restore` 還原到新資料庫，**83 張表、2,130,758 筆，逐表跟備份檔完全相同**，在 Windows 開發機花 6 分 24 秒。
+其中組織 102,385、捐款紀錄 758,077、捐款人 55,667、審核佇列 312,598、帳號 28。接著套用備份之後才上線的 2 個資料庫更新，
+後端 `/api/stats` 正常回應；索引與限制都有效、捐款紀錄的流水號接得上。備份檔與演練資料庫已刪除。
+文件裡的 `docker compose` 指令（含停服務換名字）是在 GitHub 的 x86 與 ARM64 機器上用測試資料跑過，沒有在正式站跑。
 
 2026-12-02 演練紀錄（LK-161，本機）：43MB 的備份加密上傳到假的雲端位置（rclone local）→ 刪掉本機那份 →
 `fetch latest` 下載解密 → 還原到新資料庫，組織 102,079、捐款紀錄 7,750、捐款人 1,894、審核佇列 216,739、帳號 3，
@@ -279,8 +326,29 @@ docker compose exec db dropdb -U npofile npofile_restore_test && rm -rf "$BACKUP
 
 ## 從備份還原
 
+先還原到新的資料庫、核對過筆數，再跟正式的換名字。還原失敗時正式的完全沒被動到；換上去才發現不對，也能換回來。
+
 ```bash
+# 1. 還原到 npofile_restore（網站照常開著）。最後要看到「跟備份檔完全相同」，沒看到就停在這裡；
+#    失敗要重來，先 docker compose exec -T db dropdb -U npofile npofile_restore
+docker compose exec -T scheduler ls -lh /backups
+docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore /backups/npofile-日期.dump npofile_restore
+
+# 2. 停掉會連資料庫的服務，換名字
 docker compose stop backend web scheduler
-docker compose exec -T db pg_restore -U npofile -d npofile --clean --if-exists --no-owner < "$BACKUP_DIR_HOST/npofile-日期.dump"
-docker compose start backend web scheduler
+docker compose exec -T db psql -U npofile -d postgres -v ON_ERROR_STOP=1 --single-transaction \
+  -c "alter database npofile rename to npofile_before_restore" \
+  -c "alter database npofile_restore rename to npofile"
+docker compose up -d --wait backend web scheduler
+
+# 3. 網站看過沒問題，隔幾天再刪掉換下來的那份
+docker compose exec -T db dropdb -U npofile npofile_before_restore
 ```
+
+- 備份那一刻之後的資料（新抓的、留言、審核結果）不在還原後的資料庫裡，都還在 `npofile_before_restore`，要撈就在第 3 步之前撈。
+- 換名字時說「is being accessed by other users」：還有東西連著（例如自動更新剛好把服務拉起來），再 `stop` 一次重跑那行。
+  兩個改名是同一次交易，不會只換一半。
+- 要換回來：一樣先 `stop`，把 `npofile` 改名成別的、`npofile_before_restore` 改回 `npofile`，再 `up`。
+- **不要在 `db` 容器裡用 `pg_restore`**：備份是 `scheduler` 的 17 版匯出的，`db` 的 16 版讀不了，會說
+  `unsupported version (1.16) in file header`。17 版的 `pg_restore` 直接還原到 16 版也會報一個錯（16 版不認得
+  `transaction_timeout`），`backup-db.sh restore` 已經處理掉（LK-341）。

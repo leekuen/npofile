@@ -4,6 +4,7 @@
 - 網址是網頁：從那頁出發照官網爬蟲（orgsite）的規則找報告（同站、最多 MAX_PAGES 頁）；
   沒找到組織說的那一份（同年度同種類），而且網頁標題或網址看得出是報告，就把網頁本身當成網頁形式的報告。
 - 組織說的那一年找得到財報／年報檔、主機設了讀報告的金鑰：順便讀出財務數字，一樣待審核（LK-214 起不限組織選的種類）。
+- 網站規則檔（LK-329）：貼上的那一個網址照開；從那頁再找到的檔不准程式打開的，只列標題和連結、不讀數字。
 - 只讀公開網路：網址（含轉址後）的主機解析到 localhost、私有網段等內部位址就不讀，免得被拿來探內網。
 
 來源「組織提供」不自動上架、也不進每晚的 crawl all；管理員在審核佇列核准才寫進組織資料。
@@ -19,7 +20,7 @@ from urllib.parse import unquote, urlparse
 from bs4 import BeautifulSoup
 from django.conf import settings
 from django.utils import timezone
-from npofile_crawler import orgsite
+from npofile_crawler import drive, financials, orgsite
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
 
@@ -90,8 +91,9 @@ def _page_title(client: PoliteClient, url: str) -> tuple[str, str]:
     return str(resp.url), title
 
 
-def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]:
-    """讀組織送來的網址，回傳要進審核佇列的資料。網址本身讀不到會丟例外。"""
+def read(sub: OrgSubmission, client: PoliteClient, extractor=None, notes: list[str] | None = None) -> list[Item]:
+    """讀組織送來的網址，回傳要進審核佇列的資料。網址本身讀不到會丟例外。
+    notes：要讓管理員知道的事寫進這裡（例：財報是附設機構的，數字沒採用），由 process 接在讀取結果後面。"""
     check_public(sub.url)
     ubn = sub.organization.ubn
     label = orgsite.KIND_LABELS[sub.kind]
@@ -99,13 +101,15 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]
     default_title = f"{sub.year}年度{label}"
     docs: list[orgsite.DocLink] = []
     if orgsite.is_document_url(sub.url):
-        final = orgsite._final_url(client, sub.url)
+        # 有雲端硬碟金鑰時從分享頁確認打不打得開：貼 /uc 下載網址的會轉到規則檔不准的下載主機（LK-337）
+        final = orgsite._final_url(client, orgsite.canonical_url(sub.url) if drive.api_key() else sub.url)
         if final is None:
             raise ValueError("檔案打不開")
         docs.append(orgsite.DocLink(sub.year, sub.kind, default_title, final, sub.url))
     else:
         page_url, title = _page_title(client, sub.url)  # 先確定這頁打得開
-        found = [d for d in orgsite.discover(client, sub.url, period.since_roc_year(), max_pages=MAX_PAGES)
+        robots = orgsite._RobotsByHost(client, pasted={sub.url})
+        found = [d for d in orgsite.discover(client, sub.url, period.since_roc_year(), max_pages=MAX_PAGES, robots=robots)
                  if not d.is_donor_list]
         # 沒找到組織說的那一份，而且網頁標題或網址看得出是報告（年報做成網頁）：收網頁本身；首頁、列表頁不收
         looks_like_report = bool(orgsite.WEB_REPORT_RE.search(f"{title} {unquote(urlparse(page_url).path)}"))
@@ -121,8 +125,19 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None) -> list[Item]
         if target and CrawlRecord.objects.filter(kind=CrawlRecord.Kind.FINANCIAL, ubn=ubn,
                                                  payload__document_url=target.url).exists():
             target = None
+        if target and target.later:  # 報告照收，數字等上架後由每晚的爬蟲讀（LK-338）
+            if notes is not None:
+                notes.append(f"「{target.title}」的數字還沒讀（{orgsite.ROBOTS_UNREAD}）")
+            target = None
         pdf = orgsite.download_pdf(client, target.url) if target else None
-        data = extractor(pdf, target.year, target.title) if pdf else None
+        if pdf is None and target and notes is not None and drive.is_later(client, orgsite.drive_id(target.url)):
+            notes.append(f"「{target.title}」在雲端硬碟，暫時下載不到，還沒讀數字")
+        data = extractor(pdf, target.year, target.title, orgsite_targets.org_name(ubn)) if pdf else None
+        if pdf and financials.outcome(extractor, data) == financials.PARTIAL:  # 不是整個組織整年的（LK-323）：報告照收，數字不帶
+            why = financials.reason(extractor)
+            orgsite_targets.record_read(ubn, orgsite.canonical_url(target.read_url), financials.PARTIAL, why)
+            if notes is not None:
+                notes.append(f"「{target.title}」的數字沒採用（{why}）")
         if data:
             year = data.pop("year", None) or target.year
             items.append(Item("financial", ubn, {"year": year, **data, "document_url": target.url,
@@ -142,8 +157,9 @@ def _review_note(sub: OrgSubmission) -> str:
 
 
 def process(sub: OrgSubmission, client: PoliteClient, extractor=None) -> OrgSubmission:
+    notes: list[str] = []
     try:
-        items = read(sub, client, extractor)
+        items = read(sub, client, extractor, notes)
     except UnsafeURL as exc:
         sub.status, sub.result = OrgSubmission.Status.FAILED, str(exc)
     except Exception as exc:  # 網站掛了、404、逾時：記下來給管理員看
@@ -182,6 +198,7 @@ def process(sub: OrgSubmission, client: PoliteClient, extractor=None) -> OrgSubm
             sub.result = f"讀到 {len(items)} 筆{have_text}，沒有新的要審"
         else:
             sub.status, sub.result = OrgSubmission.Status.NOTHING, "沒找到報告"
+        sub.result = "；".join([sub.result, *notes])[:500]
     sub.read_at = timezone.now()
     sub.save(update_fields=["status", "result", "found", "read_at"])
     return sub

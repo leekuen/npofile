@@ -129,11 +129,12 @@ def read_limited(resp: httpx.Response, max_bytes: int | None) -> bytes:
 class PoliteClient:
     """每個請求之間至少間隔 min_interval 秒；網路錯誤或 5xx 最多重試 retries 次。
 
-    public_only：只連公開網路（預設開，LK-155）；max_bytes：每個回應最多讀多少（單次可用 max_bytes= 覆寫）。"""
+    public_only：只連公開網路（預設開，LK-155）；max_bytes：每個回應最多讀多少（單次可用 max_bytes= 覆寫）；
+    verify_tls=False：憑證有問題也讀，只給「這個網站現在是誰的」這種不採用內容的判斷用（LK-317）。"""
 
     def __init__(self, min_interval: float = 1.0, retries: int = 2, timeout: float = 30.0,
                  public_only: bool = True, max_bytes: int | None = DEFAULT_MAX_BYTES,
-                 resolver: Resolver | None = None):
+                 resolver: Resolver | None = None, verify_tls: bool = True):
         self.min_interval = min_interval
         self.retries = retries
         self.max_bytes = max_bytes
@@ -141,7 +142,7 @@ class PoliteClient:
         self._timeout = timeout
         self._public_only = public_only
         self._resolver = resolver
-        self._client = self._new_client(True)
+        self._client = self._new_client(verify_tls)
         self._legacy_client: httpx.Client | None = None
 
     def _new_client(self, verify: ssl.SSLContext | bool) -> httpx.Client:

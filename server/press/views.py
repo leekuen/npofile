@@ -1,8 +1,9 @@
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import PressKit, PressRelease
+from . import org_cards
+from .models import PressImage, PressKit, PressRelease
 
 # 後台「標準簡介」空白時用這段（LK-189）
 DEFAULT_ABOUT = (
@@ -30,6 +31,17 @@ def _row(r: PressRelease) -> dict:
     }
 
 
+def _image(slug: str, m: PressImage) -> dict:
+    return {
+        "number": m.number,
+        "url": f"/api/press/{slug}/images/{m.number}?v={m.sha256[:12]}",
+        "width": m.width,
+        "height": m.height,
+        "alt": m.alt,
+        "caption": m.caption,
+    }
+
+
 @api_view(["GET"])
 def press_index(request):
     """新聞室（LK-189）：已發布的新聞稿（新的在上）＋媒體素材文字。草稿不出現。"""
@@ -43,4 +55,23 @@ def press_detail(request, slug):
     r = PressRelease.objects.published().filter(slug=slug).first()
     if r is None:
         raise Http404
-    return Response({**_row(r), "body": r.body, "kit": _kit()})
+    images = [_image(r.slug, m) for m in r.images.defer("image")]
+    return Response({**_row(r), "body": r.body, "images": images, "orgs": org_cards.orgs(r.body), "kit": _kit()})
+
+
+def press_image(request, slug, number):
+    """新聞稿內文的圖（LK-314）：新聞稿沒公開就 404。瀏覽器每次都回來問，撤回後才不會繼續顯示存著的圖。"""
+    m = PressImage.objects.filter(
+        release__in=PressRelease.objects.published().filter(slug=slug), number=number
+    ).first()
+    if m is None:
+        raise Http404
+    etag = f'"{m.sha256[:32]}"'
+    if request.headers.get("If-None-Match") == etag:
+        resp = HttpResponse(status=304)
+    else:
+        resp = HttpResponse(bytes(m.image), content_type="image/webp")
+    resp["ETag"] = etag
+    resp["Cache-Control"] = "no-cache"
+    resp["X-Content-Type-Options"] = "nosniff"
+    return resp

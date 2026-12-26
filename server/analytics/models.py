@@ -73,6 +73,59 @@ class SearchQuery(models.Model):
         return f"{self.day} {self.query}（{self.result_count}）"
 
 
+class SearchTermReview(models.Model):
+    """每週 AI 判讀一個「搜不到的字」的結果（LK-316）。一個字（比對寫法）一筆，判過就不再判；只有管理員在後台看得到。"""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "等你看"
+        AUTO = "auto", "已自動生效"
+        APPROVED = "approved", "已同意"
+        REJECTED = "rejected", "已退回"
+        UNDONE = "undone", "已撤回"
+        NOT_FOUND = "not_found", "查不到"
+        NOT_ORG = "not_org", "不是組織"
+        FAILED = "failed", "失敗"
+
+    class Relation(models.TextChoices):
+        NAME = "name", "組織本名"
+        ABBREVIATION = "abbreviation", "簡稱"
+        OWN_BRAND = "own_brand", "自有品牌或計畫"
+        MENTIONED = "mentioned", "合作或只是提到"
+        NOT_ORG = "not_org", "不是組織"
+        PERSON = "person", "人名"
+        NOT_FOUND = "not_found", "查不到"
+
+    key = models.CharField("比對寫法", max_length=100, unique=True)
+    query = models.CharField("關鍵字", max_length=100)
+    searches = models.PositiveIntegerField("搜尋次數", default=0)
+    status = models.CharField("狀態", max_length=10, choices=Status.choices, db_index=True)
+    organization = models.ForeignKey("orgs.Organization", on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name="+", verbose_name="組織")
+    # 名冊裡沒有這個組織時，記下查到的名稱
+    org_name = models.CharField("查到的名稱", max_length=200, blank=True)
+    relation = models.CharField("關係", max_length=12, choices=Relation.choices, blank=True)
+    reason = models.CharField("理由", max_length=500, blank=True)
+    evidence_url = models.CharField("出處網址", max_length=500, blank=True)
+    quote = models.CharField("原文", max_length=500, blank=True)
+    checks = models.JSONField("各項檢查", default=list, blank=True)
+    checks_ok = models.BooleanField("檢查全部通過", default=False)
+    alias = models.ForeignKey("orgs.OrgAlias", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+                              verbose_name="建立的別名")
+    attempts = models.PositiveSmallIntegerField("判讀次數", default=0)
+    error = models.CharField("失敗原因", max_length=300, blank=True)
+    usage = models.JSONField("用量", default=dict, blank=True)
+    judged_at = models.DateTimeField("判讀時間")
+    decided_at = models.DateTimeField("管理員處理時間", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "搜不到的字判讀"
+        verbose_name_plural = "搜不到的字判讀"
+        ordering = ["-judged_at", "-id"]
+
+    def __str__(self):
+        return f"{self.query}（{self.get_status_display()}）"
+
+
 class CspReport(models.Model):
     """瀏覽器回報的 CSP 違規（LK-202），拿來判斷 Report-Only 能不能改成正式擋（LK-153 驗收第 3 條）。
 

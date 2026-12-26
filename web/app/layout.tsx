@@ -16,8 +16,7 @@ import { SITE_DESCRIPTION, SITE_EMAIL, SITE_INSTAGRAM_URL, SITE_NAME, SITE_OG_IM
 import { InstagramIcon } from "@/components/instagram-icon";
 import { MailIcon } from "@/components/mail-icon";
 import { HeartIcon } from "@/components/heart-icon";
-import { SUPPORT_URL } from "@/lib/ads";
-import { GRANT_AGENCIES } from "@/lib/sources";
+import { ADSENSE_CLIENT } from "@/lib/ads";
 
 import "./globals.css";
 
@@ -73,6 +72,8 @@ export const metadata: Metadata = {
     images: [SITE_OG_IMAGE],
   },
   twitter: { card: "summary_large_image", title: SITE_NAME, description: SITE_DESCRIPTION, images: [SITE_OG_IMAGE] },
+  // LK-301：AdSense 網站審核用的帳號標記（Google 接受 meta 標記驗證）；沒設發布商 ID 就不輸出
+  ...(ADSENSE_CLIENT ? { other: { "google-adsense-account": ADSENSE_CLIENT } } : {}),
 };
 
 /** 品牌字標（LK-85）：NPOFile 是轉外框的 SVG，不靠字體載入；寬高比 3174:813 */
@@ -119,6 +120,18 @@ const SITE_JSON_LD = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="zh-Hant-TW" className={`h-full antialiased ${notoSansTC.variable} ${goRound.variable} ${inter.variable}`}>
+      {ADSENSE_CLIENT && (
+        <head>
+          {/* LK-301：AdSense 審核要求全站 <head> 放這段程式碼。只載入 Google 的程式，不會自己出廣告（後台沒開自動廣告）；
+              id 跟 components/ad-slot.tsx 一樣，版位元件看到已載入就不重複插入 */}
+          <script
+            id="adsbygoogle-js"
+            async
+            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
+            crossOrigin="anonymous"
+          />
+        </head>
+      )}
       <body className="flex min-h-full flex-col font-sans">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(SITE_JSON_LD) }} />
         <AuthProvider>
@@ -194,22 +207,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                       寫信給我們
                       <span className="text-ink-500">{SITE_EMAIL}</span>
                     </a>
-                    {/* LK-289：小額支持；沒設 SUPPORT_URL 就不出現 */}
-                    {SUPPORT_URL && (
-                      <a
-                        href={SUPPORT_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-track="support_click"
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-brand-300 bg-brand-50 px-3.5 text-sm font-medium text-brand-800 hover:border-brand-500 md:min-h-9"
-                      >
-                        <HeartIcon className="size-4" />
-                        支持 NPOFile
-                      </a>
-                    )}
+                    {/* LK-289 小額支持 → LK-295 改連站內贊助頁（Portaly 金流） */}
+                    <Link
+                      href="/support"
+                      data-track="support_click"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-brand-300 bg-brand-50 px-3.5 text-sm font-medium text-brand-800 hover:border-brand-500 md:min-h-9"
+                    >
+                      <HeartIcon className="size-4" />
+                      支持 NPOFile
+                    </Link>
                   </div>
                 </div>
-                <nav aria-label="頁尾" className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:gap-x-14">
+                {/* 三組並排（LK-318）：手機兩欄時第三組單獨一列、右半全空，每頁多出兩百多 px */}
+                <nav aria-label="頁尾" className="grid grid-cols-3 gap-x-4 gap-y-6 sm:gap-x-6 md:gap-x-14">
                   {FOOTER_GROUPS.map((group) => (
                     <div key={group.title}>
                       <h2 className="text-xs font-semibold tracking-wider text-ink-500">{group.title}</h2>
@@ -233,7 +243,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <span aria-hidden className="mx-1.5 text-ink-300">
                     |
                   </span>
-                  衛生福利部公益勸募管理系統（含捐贈人清冊）、{GRANT_AGENCIES}的補(捐)助季報、臺北市政府勞動局違反勞動基準法事業單位公布總表、勞動部違反勞動法令事業單位查詢系統、環境部列管事業污染源裁處資料、行政院公共工程委員會拒絕往來廠商公告、衛生福利部社福人員勞動申訴及溝通平臺違規停止補助名單、財政部非營利事業機關團體資料集與全國營業(稅籍)登記資料集、經濟部商工登記公示資料、證交所與櫃買中心企業 ESG 資訊揭露彙總資料（依政府資料開放授權條款－第 1 版利用）；公開資訊觀測站重大訊息、保險業公開資訊觀測站捐贈情形表、衛生福利部社會及家庭署兒少法裁罰專區；挖貝 WaBay 群眾集資專案頁。資料以各來源公告為準。
+                  {/* LK-305：原本二十多個來源整段列在每頁版尾，全站重複的長段落會被當成空洞內容（AdSense 退件）；
+                      改成一行，授權條款標示照留，完整清單在 /data。 */}
+                  衛福部、勞動部、教育部、環境部、財政部、經濟部等政府公開資料（依政府資料開放授權條款－第 1 版利用），以及公開資訊觀測站等公開資訊；完整清單見
+                  <Link href="/data" className="mx-0.5 text-ink-700 underline underline-offset-2 hover:text-brand-800">
+                    資料說明
+                  </Link>
+                  。資料以各來源公告為準。
                 </p>
               </div>
             </div>

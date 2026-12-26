@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { jsonLdString, orgCitation, orgFaq, orgJsonLd, orgMetaDescription, orgSummarySentence } from "./org-seo.ts";
+import { jsonLdString, orgCitation, orgFaq, orgJsonLd, orgMetaDescription, orgSummarySentence, orgTitle } from "./org-seo.ts";
 
 const base = {
   ubn: "00969129",
@@ -173,4 +173,48 @@ test("摘要跟後端 API v1 同一套寫法（共用案例檔）", () => {
   const cases = JSON.parse(readFileSync(file, "utf-8")) as { name: string; org: never; expected: string }[];
   assert.ok(cases.length >= 5);
   for (const c of cases) assert.equal(orgSummarySentence(c.org), c.expected, c.name);
+});
+
+// ── 常用簡稱與最近裁罰（LK-302）──────────────────────────────────────
+test("有簡稱：標題、問句、統編答案、description、JSON-LD alternateName 都帶上；沒簡稱完全不變", () => {
+  const withAlias = { ...faqBase, aliases: ["測試", "測試基金會", "測基", "第四個"] };
+  assert.equal(orgTitle(withAlias), "財團法人測試基金會（測試，00969129）募款、捐款與裁罰紀錄");
+  assert.equal(orgTitle(faqBase), "財團法人測試基金會（00969129）募款、捐款與裁罰紀錄");
+  const faq = orgFaq(withAlias);
+  assert.equal(faq[0].q, "財團法人測試基金會（測試）有被裁罰過嗎？");
+  assert.equal(faq[1].q, "財團法人測試基金會（測試）近 5 年募了多少錢？");
+  assert.equal(faq[2].q, "財團法人測試基金會的揭露層級是幾級？");
+  assert.equal(faq[3].a, "財團法人測試基金會（又稱測試、測試基金會、測基）的統一編號是 00969129，屬於財團法人、位在臺北市。");
+  assert.match(orgMetaDescription(withAlias), /^測試、測試基金會：財團法人測試基金會（統一編號/);
+  assert.deepEqual(orgJsonLd(withAlias, "https://npofile.com/orgs/00969129").alternateName, ["測試", "測試基金會", "測基", "第四個"]);
+  // 空陣列＝沒有簡稱
+  assert.deepEqual(orgFaq({ ...faqBase, aliases: [] }), orgFaq(faqBase));
+  assert.equal(orgJsonLd({ ...base, aliases: [] }, "https://npofile.com/orgs/00969129").alternateName, undefined);
+  // 摘要句不帶簡稱（跟後端 API v1 同一套寫法）
+  assert.equal(orgSummarySentence(withAlias), orgSummarySentence(base));
+});
+
+test("有被裁罰過嗎：列最近 2 筆的日期、機關、事由，其餘筆數指回本頁；不完整的紀錄不列", () => {
+  const p = (decided_on: string | null, authority: string, content: string, shown = true) => ({
+    category: "labor",
+    shown,
+    decided_on,
+    authority,
+    content,
+    level_note: "",
+  });
+  const penalties = [
+    p("2024-03-01", "臺北市政府勞動局", "勞動基準法第24條；延長工時未依法給付加班費"),
+    p("2025-06-10", "新北市政府勞工局", "勞動基準法第32條；延長工時超過上限"),
+    p("2023-01-05", "臺中市政府勞工局", "勞動基準法第30條；未置備出勤紀錄"),
+    p("2010-01-05", "臺中市政府勞工局", "很久以前的一般紀錄", false),
+    p(null, "某機關", "沒有日期"),
+  ];
+  const [a] = answers({ ...faqBase, penalty_count_5y: 4, penalties: penalties as never });
+  assert.equal(
+    a,
+    "有，近 5 年裁罰紀錄一般 4 筆（勞動法令）。最近 2 筆：民國 114/06/10 新北市政府勞工局（延長工時超過上限）；民國 113/03/01 臺北市政府勞動局（延長工時未依法給付加班費）。其餘 2 筆與處分內容列在本頁「受裁罰紀錄」。",
+  );
+  const [one] = answers({ ...faqBase, penalty_count_5y: 1, penalties: [penalties[0]] as never });
+  assert.equal(one, "有，近 5 年裁罰紀錄一般 1 筆（勞動法令）。最近一筆：民國 113/03/01 臺北市政府勞動局（延長工時未依法給付加班費）。處分內容列在本頁「受裁罰紀錄」。");
 });

@@ -175,7 +175,7 @@ def check_code(claim: OrgClaim, code: str) -> None:
 ADMIN_NOTIFY_PER_DAY = 20
 
 
-def _admin_notify_quota(prefix: str = "claim-admin-notify") -> bool:
+def _admin_notify_quota(prefix: str = "claim-admin-notify", limit: int | None = None) -> bool:
     """今天還能不能寄管理員通知（計數放限次專用快取，隔天自動歸零）。prefix 分開計數（LK-221 申請收錄另一組）。"""
     cache = caches["ratelimit"]
     key = f"{prefix}:{timezone.localdate():%Y%m%d}"
@@ -185,7 +185,7 @@ def _admin_notify_quota(prefix: str = "claim-admin-notify") -> bool:
     except ValueError:  # 剛好過期被清掉
         cache.set(key, 1, timeout=2 * 24 * 3600)
         sent = 1
-    return sent <= ADMIN_NOTIFY_PER_DAY
+    return sent <= (ADMIN_NOTIFY_PER_DAY if limit is None else limit)
 
 
 def notify_admin(claim: OrgClaim) -> bool:

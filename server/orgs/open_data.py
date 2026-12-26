@@ -117,8 +117,11 @@ def _target_labels() -> dict[int, str]:
 
 
 def organizations_rows() -> Iterator[dict]:
+    from crawling import site_watch  # crawling 依賴 orgs，這裡晚一點才載入
+
     primary, targets = _primary_fields(), _target_labels()
     status = dict(Organization.Status.choices)
+    held = set(site_watch.held_ids().values_list("organization_id", flat=True))  # 官網疑似換人的先留空（LK-317）
     qs = Organization.objects.order_by("ubn").values_list(
         "id", "ubn", "name", "org_type", "city", "status", "disclosure_level", "website", "updated_at"
     )
@@ -128,7 +131,7 @@ def organizations_rows() -> Iterator[dict]:
             "ubn": ubn, "name": name, "org_type": org_type, "city": city, "status": status.get(st, st),
             "primary_field_code": code, "primary_field": label, "service_targets": targets.get(oid, ""),
             "disclosure_level": level, "disclosure_level_name": scoring.LEVEL_NAMES.get(level, ""),
-            "website": website, "url": _site(f"/orgs/{ubn}"), "updated_on": _iso(updated),
+            "website": "" if oid in held else website, "url": _site(f"/orgs/{ubn}"), "updated_on": _iso(updated),
         }
 
 

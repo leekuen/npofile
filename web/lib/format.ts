@@ -4,12 +4,27 @@ export function formatMoney(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : `${money.format(value)} 元`;
 }
 
+/** 「13 筆，合計 2,000 元」；只有範圍金額（LK-49）的加總是 0，不寫合計 */
+export function formatCountAndTotal({ count, amount }: { count: number; amount: number }): string {
+  return `${count.toLocaleString("zh-TW")} 筆${amount > 0 ? `，合計 ${formatMoney(amount)}` : ""}`;
+}
+
 /** 大金額的短寫法：1.2 億、3,691 萬（圖表軸、卡片摘要用；表格一律寫完整數字） */
 export function formatCompact(v: number): string {
   const abs = Math.abs(v);
   if (abs >= 1e8) return `${(v / 1e8).toFixed(abs >= 1e9 ? 0 : 1)} 億`;
   if (abs >= 1e4) return `${Math.round(v / 1e4).toLocaleString("zh-TW")} 萬`;
   return v.toLocaleString("zh-TW");
+}
+
+/** 排行用的金額（LK-320）：30.2 億元、5,250 萬元，不足一萬寫全額。一億以上固定留一位小數，上下兩列才好比；
+ * 四捨五入後滿一億的寫 1.0 億元，不寫 10,000 萬元 */
+export function formatRankMoney(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  const wan = Math.round(value / 1e4);
+  if (wan >= 1e4) return `${(value / 1e8).toLocaleString("zh-TW", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} 億元`;
+  if (value >= 1e4) return `${money.format(wan)} 萬元`;
+  return formatMoney(value);
 }
 
 export function formatNumber(value: number): string {

@@ -9,6 +9,8 @@ from PIL import Image
 
 from npofile_crawler import logo
 
+from http_fakes import http_error
+
 SITE = "https://npo.example.org/"
 
 
@@ -67,13 +69,13 @@ class FakeClient:
         self.requested.append(url)
         if url.endswith("/robots.txt"):
             if not self.robots:
-                raise RuntimeError("404")
+                raise http_error(url)
             return FakeResponse(url, text=self.robots, ctype="text/plain")
         if url in self.pages:
             return FakeResponse(url, text=self.pages[url])
         if url in self.files:
             return FakeResponse(url, content=self.files[url])
-        raise RuntimeError(f"404 {url}")
+        raise http_error(url)
 
 
 HOME = """<html><head>
@@ -290,6 +292,19 @@ class PickTests(unittest.TestCase):
         client = FakeClient(pages={SITE: HOME}, files={"https://npo.example.org/img/site-logo.png": png(300, 300)})
         targets = [("11111111", "掛掉", "https://down.example.org/"), ("22222222", "好的", SITE)]
         self.assertEqual([i.ubn for i in logo.fetch(client, logo_targets=targets)], ["22222222"])
+
+
+class SocialIconTests(unittest.TestCase):
+    """LK-317：社群圖示不是標誌；只看檔名，短字要有 icon 之類的字才算。"""
+
+    def test_social_icons(self):
+        for f in ("icon_threads.svg", "threads.png", "twitter-logo.svg", "logo-tiktok.png", "icon-x.svg", "btn_mail.png", "ig-icon.png"):
+            self.assertTrue(logo.is_social_icon(SITE + "img/" + f), f)
+
+    def test_normal_logos(self):
+        for f in ("logo.svg", "logo-x2.png", "twlogo.png", "mailogo.png", "logo_icon.png", "telephone-hope-logo.png", "ytlogo.png",
+                  "logo.png?share=twitter", "twitter/logo.png", "phoenix-logo.png"):
+            self.assertFalse(logo.is_social_icon(SITE + "img/" + f), f)
 
 
 if __name__ == "__main__":

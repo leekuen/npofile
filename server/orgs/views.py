@@ -146,6 +146,7 @@ def organization_detail(request, ubn):
             Prefetch("care_evaluations", queryset=CareEvaluation.objects.order_by("-year", "seq")),
             "categories",
             "registry_entries",
+            "aliases",  # LK-302
         ).select_related("mission")
     )
     org = get_object_or_404(qs, ubn=ubn)
@@ -199,7 +200,7 @@ def organization_peer_funders(request, ubn):
     資料不足（同領域有資助紀錄的其他組織少於 3 家、或組織沒有分類）回 {"peer_funders": null}。"""
     from community.claims import can_manage
 
-    org = get_object_or_404(Organization.objects.only("id", "ubn"), ubn=ubn)
+    org = get_object_or_404(Organization.objects.only("id", "ubn", "name"), ubn=ubn)
     resp = Response({"peer_funders": peer_funders.for_org(org, full=can_manage(request.user, org))})
     _private(resp)
     return resp
@@ -218,7 +219,7 @@ def organization_peer_funder_records(request, ubn):
     """展開一個資助者的逐筆（哪家、哪年、多少、出處）。funder 是上一支回的 key；不認得回 404。"""
     from community.claims import can_manage
 
-    org = get_object_or_404(Organization.objects.only("id", "ubn"), ubn=ubn)
+    org = get_object_or_404(Organization.objects.only("id", "ubn", "name"), ubn=ubn)
     funder = request.query_params.get("funder", "").strip()
     data = peer_funders.records_for(org, funder)
     if data is None:
@@ -280,16 +281,18 @@ def organization_logo(request, ubn):
     return resp
 
 
-# 一個 sitemap 檔最多 5 萬個網址（sitemaps.org 規範）
-SITEMAP_MAX_ORGS = 50_000
+# LK-304：前台把清單切成每檔 4 萬個的子檔（單檔上限 5 萬是 sitemaps.org 規範），這裡只是防呆上限，
+# 不再等於單檔上限——原本的 5 萬會讓捐款企業頁超過時被默默截掉。
+SITEMAP_MAX_ORGS = 200_000
 
 
 @api_view(["GET"])
 def sitemap_orgs(request):
     """前台 sitemap.xml 用（LK-79）：組織頁上有任一種紀錄的組織，統編＋最後更新時間。
-    只有名冊一行字的組織不列，免得搜尋引擎把整站當成大量空頁；這些頁面照樣開放爬取。"""
+    只有名冊一行字的組織不列，免得搜尋引擎把整站當成大量空頁；這些頁面照樣開放爬取。
+    LK-305：再排除不收錄的薄頁（口徑見 scoring.thin_org_q，組織頁的 noindex 同一套）。"""
     rows = (
-        Organization.objects.filter(has_data=True)
+        Organization.objects.filter(has_data=True).exclude(scoring.thin_org_q())
         .order_by("ubn")
         .values_list("ubn", "updated_at")[:SITEMAP_MAX_ORGS]
     )
@@ -299,8 +302,9 @@ def sitemap_orgs(request):
 @api_view(["GET"])
 def sitemap_donors(request):
     """前台 sitemap.xml 用（LK-148）：公開的捐款企業與團體頁（同 /donors 排行的範圍：近 5 年有捐款、沒隱藏），
-    編號＋最近一筆有日期的捐款日（當作頁面最後變動）。"""
-    rows = donor_rules.public_donors().order_by("pk").values_list("pk", "last_donated_on")[:SITEMAP_MAX_ORGS]
+    編號＋最近一筆有日期的捐款日（當作頁面最後變動）。
+    LK-305：只列近 5 年總額滿門檻的（donor_rules.indexable_q，捐款企業頁的 noindex 同一套）。"""
+    rows = donor_rules.public_donors().filter(donor_rules.indexable_q()).order_by("pk").values_list("pk", "last_donated_on")[:SITEMAP_MAX_ORGS]
     return Response({"results": [{"id": pk, "last_donated_on": last.isoformat() if last else None} for pk, last in rows]})
 
 

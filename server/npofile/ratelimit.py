@@ -112,6 +112,18 @@ class ReportCreateThrottle(IPRateThrottle):
     scope = "report_create"
 
 
+class SponsorCheckoutThrottle(IPRateThrottle):
+    """贊助建結帳（LK-295）：同一真實 IP 每小時 10 次。"""
+
+    scope = "sponsor_checkout"
+
+
+class SponsorManageThrottle(IPRateThrottle):
+    """每月贊助管理連結（LK-295）：同一真實 IP 每小時 5 次。"""
+
+    scope = "sponsor_manage"
+
+
 class PageViewThrottle(IPRateThrottle):
     scope = "pv"
 

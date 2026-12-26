@@ -11,7 +11,7 @@ JOB=/home/npofile/app/deploy/run-job.sh
 # 每天 02:30 跑所有啟用中的爬蟲來源（每次抓幾筆、最多跑幾分鐘照管理後台的設定；勸募活動預設 120 分鐘、接著上次進度）
 30 2 * * * $JOB crawl bash -c "cd $APP && .venv/bin/python manage.py crawl all"
 # 每天 05:30 清掉近 5 年以外的資料與 400 天前的瀏覽紀錄（LK-94）、退回或撤回超過 180 天的收錄申請（LK-221）、重算揭露指數（「近五年」隨日期移動）；重新對上市櫃公司 ESG 到企業捐款人（LK-39）
-30 5 * * * $JOB scores bash -c "cd $APP && .venv/bin/python manage.py prune_old_records && .venv/bin/python manage.py prune_pageviews && .venv/bin/python manage.py prune_org_applications && .venv/bin/python manage.py add_recipient_orgs && .venv/bin/python manage.py recompute_scores && .venv/bin/python manage.py match_court_registrations && .venv/bin/python manage.py sync_esg --link-only && .venv/bin/python manage.py warm_peer_funders"
+30 5 * * * $JOB scores bash -c "cd $APP && .venv/bin/python manage.py prune_old_records && .venv/bin/python manage.py prune_pageviews && .venv/bin/python manage.py prune_sponsors && .venv/bin/python manage.py prune_org_applications && .venv/bin/python manage.py add_recipient_orgs && .venv/bin/python manage.py recompute_scores && .venv/bin/python manage.py match_court_registrations && .venv/bin/python manage.py sync_esg --link-only && .venv/bin/python manage.py warm_peer_funders"
 # 每天 06:45 產生開放資料下載檔（LK-175；放在 server/open_data，/data 頁提供下載；排在 05:30 重算之後，全部成功才換上、失敗時舊檔照舊）
 45 6 * * * $JOB opendata bash -c "cd $APP && .venv/bin/python manage.py export_open_data"
 # 每天 09:15 用 IndexNow 通知 Bing 等搜尋引擎最近 26 小時更新過的組織頁（LK-148；ChatGPT 搜尋用 Bing 的索引；排在夜間爬取與 05:30 重算之後，不是正式網址就自動略過）
@@ -20,6 +20,15 @@ JOB=/home/npofile/app/deploy/run-job.sh
 30 6 * * 0 $JOB esg bash -c "cd $APP && .venv/bin/python manage.py sync_esg"
 # 每週一 06:00 同步政治人物名冊（LK-227）
 0 6 * * 1 $JOB politicians bash -c "cd $APP && .venv/bin/python manage.py sync_politicians"
+# 每週五 13:00 檢查組織官網有沒有被別人拿去用（LK-317；每個官網只讀首頁、約 15 分鐘；疑似的先停止顯示與抓取，
+# 列在後台「官網疑似換人」。第一輪手動跑過才會開始。排在週六的近期動態、週日的介紹與成果之前）
+0 13 * * 5 $JOB sitewatch bash -c "cd $APP && .venv/bin/python manage.py check_org_sites --scheduled"
+# 每週一 08:00 請 Claude 判讀近 30 天「搜不到的字」是哪個組織（LK-316；專用金鑰，沒設就馬上結束；判過的字不重判；
+# 通過所有檢查的才設成別名，其他列在後台「搜不到的字判讀」）
+0 8 * * 1 $JOB searchterms bash -c "cd $APP && .venv/bin/python manage.py review_search_terms"
+# 每週一 09:30 看有沒有資料來源連續失敗（LK-342；每晚跑的連續 3 晚、每週或每月跑的連續 2 次、跑過但從沒成功過的），
+# 有才寄一封信到 REPORT_NOTIFY_EMAIL，沒有就不寄；同樣的判斷在後台〈爬蟲來源設定〉列表
+30 9 * * 1 $JOB sourcehealth bash -c "cd $APP && .venv/bin/python manage.py notify_failing_sources"
 # 每週三 04:30 從 Wikidata 公開查詢更新「統編 → Wikidata 項目」對照，給組織頁 JSON-LD 的 sameAs（LK-238；只讀不寫 Wikidata；查不到時既有對照不動）
 30 4 * * 3 $JOB wikidata bash -c "cd $APP && .venv/bin/python manage.py sync_wikidata"
 # 每月 1 日 07:00 掃 data.gov.tw 目錄，新的或更新過的監察院賸餘政治獻金會計報告書才下載（LK-226；只打目錄上的網址）

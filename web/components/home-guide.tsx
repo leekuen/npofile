@@ -11,7 +11,7 @@ import { Suspense } from "react";
 import { LevelPenaltyNote } from "./disclaimer-note";
 import { FieldIcon } from "./field-icon";
 import { FieldPhoto } from "./field-photo";
-import { LandingEntries, LandingForOrgs, LandingHero, LandingInstagram, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
+import { LandingEntries, LandingForOrgs, LandingHero, LandingInstagram, LandingLatestMobile, LandingMoreMobile, LandingReads, LandingSources, LandingStats, LandingStatsSkeleton, LandingWhat } from "./home-landing";
 import { SwapList } from "./motion";
 import { OrgAvatar } from "./org-avatar";
 import { heroBand } from "./page-hero";
@@ -314,7 +314,8 @@ export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: st
     <div>
       <LandingHero />
       <LandingEntries />
-      <section id="fields" aria-labelledby="fields-title" className="scroll-mt-20 pt-14 md:pt-20">
+      {/* LK-310：手機不出這一段，領域已經列在主視覺搜尋框下面 */}
+      <section id="fields" aria-labelledby="fields-title" className="scroll-mt-20 pt-14 max-md:hidden md:pt-20">
         <h2 id="fields-title" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
           從你關心的領域開始
         </h2>
@@ -341,11 +342,20 @@ export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: st
         )}
         <p className="mt-4 text-sm text-ink-500">推薦不代表本站背書。</p>
       </section>
-      <div className="mt-14 md:mt-20">
+      <div className="mt-14 max-md:mt-0 md:mt-20">
         <LandingWhat />
       </div>
+      {/* LK-310：手機專用的兩段，電腦版不出現 */}
+      <Suspense fallback={null}>
+        <LandingLatestMobile />
+      </Suspense>
+      <LandingMoreMobile />
       <Suspense fallback={<LandingStatsSkeleton />}>
         <LandingStats />
+      </Suspense>
+      {/* LK-305：本站整理的原創內容；讀不到年份時只少報告那一格，不用骨架 */}
+      <Suspense fallback={null}>
+        <LandingReads />
       </Suspense>
       <LandingSources />
       <LandingInstagram />

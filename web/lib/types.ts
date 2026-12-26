@@ -567,6 +567,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   /** LK-268：捐款頁，後台填；有填時「去官網捐款」連這裡，沒填是空字串（退回官網） */
   donate_url?: string;
   /** LK-238：Wikidata 項目編號（例 Q717899），沒有對照是空字串；只給 JSON-LD sameAs 用，畫面不顯示 */
+  /** 常用簡稱（LK-302）：組織頁標題、問答、JSON-LD alternateName 用；舊名稱不列 */
+  aliases: string[];
   wikidata_qid: string;
   purposes: string;
   source_links: SourceLink[];
@@ -595,6 +597,10 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   corporate_donors: CorporateDonorRank[];
   /** 個人捐款只給人次與金額，不給姓名（LK-281）；沒有是 null */
   individual_donations: { count: number; amount: number } | null;
+  /** 政府機關給的錢（LK-335）：不算捐款人、不在 corporate_donors 裡，只給筆數與合計；沒有是 null */
+  agency_donations: { count: number; amount: number } | null;
+  /** 名稱被清冊遮住的企業與團體（LK-332）：排行不列，只給筆數與合計；沒有是 null，舊後端沒有這欄 */
+  masked_donations?: { count: number; amount: number } | null;
   donor_summary: DonorSummary | null;
   /** 官網公開的年度捐贈名單清冊（LK-48），近 5 年 */
   annual_donor_lists: AnnualDonorListLink[];
@@ -619,6 +625,8 @@ export interface OrgDetail extends Omit<OrgSummary, "public_raised_5y"> {
   updated_at: string;
   /** 組織頁上有任一種紀錄（LK-46 口徑）；有的才產生專屬分享預覽圖（LK-95） */
   has_data: boolean;
+  /** 給搜尋引擎收錄嗎（LK-305）：false 時組織頁 noindex、不放 canonical；舊後端沒有這欄當作收錄 */
+  indexable?: boolean;
 }
 
 /** 成果數字（LK-59）：value_text 照官網原寫法；as_of 是西元 YYYY 或 YYYY-MM（空字串＝看不出來）；
@@ -815,6 +823,8 @@ export interface DonorDetail extends DonorSummaryRow {
   overview: DonorOverview;
   /** 政策性捐助（LK-144）：不算在 total、org_count、donation_count、overview、fields_breakdown 裡；沒有是 null */
   policy: { total: number; count: number; label: string } | null;
+  /** 給搜尋引擎收錄嗎（LK-305）：近 5 年總額滿 5 萬才收錄；false 時捐款企業頁 noindex、不放 canonical */
+  indexable?: boolean;
   /** 上市櫃公司自己申報的 ESG（LK-39）；非上市櫃或對不到是 null */
   esg: CompanyEsg | null;
   /** 災害捐款（LK-113）：捐進政府賑災專戶的錢，不算在 total、overview 裡；沒有是 null */

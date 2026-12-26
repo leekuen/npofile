@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
-from npofile_crawler import child_welfare, control_yuan, judicial, labor, orgsite
+from npofile_crawler import child_welfare, control_yuan, drive, judicial, labor, orgsite
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -59,7 +59,8 @@ from orgs.models import (
 from orgs.signals import suspend_scoring
 
 from . import bank_targets, impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, partner_targets, progress
-from .checks import nothing_to_show, record_problems
+from .checks import METHOD_RANK, nothing_to_show
+from .financial_checks import batch_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
 
@@ -252,6 +253,10 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                 run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key in ("orgsite", "tpe_foundations") and (note := orgsite_targets.skipped_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if client is not None and (note := drive.note(client)):  # 雲端硬碟下載了幾份、哪些下次再試（LK-337）
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if source.key == "orgsite" and (note := orgsite_targets.to_read_note()):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "einvoice_codes" and run.status == CrawlRun.Status.SUCCESS:
                 # 只在捐贈碼清單上、組織表沒有的統編補建組織（LK-248）；清單讀完了才補，讀到一半失敗的不補
                 stats, created = donation_code_orgs.add()
@@ -263,6 +268,10 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "orgsite_partners" and (note := partner_targets.run_note(values)):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if source.key == "orgsite_logo" and run.status == CrawlRun.Status.SUCCESS and logo_targets.nothing_due(values):
+                # 不存資料庫：給 crawl 指令判斷「抓到 0 筆是因為今天沒有該找的組織」，不發 0 筆警告（LK-300）
+                run.nothing_due = True
+                run.note = "；".join(x for x in (run.note, logo_targets.NOTHING_DUE_NOTE) if x)[:300]
             if plan is not None:
                 run.note = "；".join(x for x in (run.note, progress.summary_text()) if x)[:300]
                 run.listed_cards = plan.listed_count  # 不存資料庫：給 crawl 指令判斷「來源網站是不是改版了」
@@ -415,8 +424,7 @@ def hold_failed_checks(records: list[CrawlRecord]) -> list[CrawlRecord]:
     財報一個數字都沒讀到、但有報告檔連結：照常上架成「只有報告連結」的年度（LK-280）。
     LK-71 定了「有財報檔就算有公開」，讀不讀得出數字是本站的事，不能因此把組織公開的報告丟掉。"""
     ready, held = [], []
-    for r in records:
-        problems = record_problems(r.kind, r.payload)
+    for r, problems in zip(records, batch_problems(records)):
         if not problems or (nothing_to_show(problems) and r.kind == CrawlRecord.Kind.FINANCIAL
                             and (r.payload or {}).get("document_url")):
             ready.append(r)
@@ -873,7 +881,8 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
     d = rec.payload
     notes = []
     website = clean_website(d.get("website"))
-    if website and not org.website:
+    # 管理員清空並鎖定的（官網被別人拿走）不能補回去（LK-317）
+    if website and not org.website and "website" not in (org.locked_fields or []):
         org.website = website
         org.save(update_fields=["website"])
         notes.append("補上官網")
@@ -1131,11 +1140,6 @@ FINANCIAL_FIELDS = (
 )
 
 
-# 同一年有多個來源時誰的數字優先（LK-25）：政府公開決算 > 讀報告（AI／文字）> 影像辨識；
-# 沒有任何數字的（只有報告連結）不算數，誰都可以蓋過
-METHOD_RANK = {"official": 3, "ai": 2, "text": 2, "manual": 2, "ocr": 1}
-
-
 def _has_numbers(values) -> bool:
     return any(values.get(f) is not None for f in FINANCIAL_FIELDS)
 
@@ -1169,24 +1173,7 @@ def _apply_donor_list(rec: CrawlRecord, org: Organization, source_name: str) -> 
         organization=org, source_name=source_name, external_id=rec.external_id,
         defaults={"name": d.get("project_name", "")[:300] or "（未命名活動）", "source_url": rec.source_url},
     )
-    # 用「比對用名稱」對到既有捐款人：台／臺、空白、(股) 不同的寫法都算同一位（LK-16）
-    first: dict[str, dict] = {}
-    for r in d.get("rows", []):
-        if r.get("name"):
-            first.setdefault(donor_names.identity_key(r["name"])[:200], r)
-    donors: dict[str, Donor] = {}
-    keys = sorted(first)
-    for i in range(0, len(keys), 900):
-        donors.update(Donor.objects.in_bulk(keys[i : i + 900], field_name="name_key"))
-    missing = [
-        Donor(name=donor_names.normalize(first[k]["name"])[:200], name_key=k, kind=first[k]["kind"])
-        for k in keys if k not in donors
-    ]
-    if missing:
-        Donor.objects.bulk_create(missing, ignore_conflicts=True)
-        for i in range(0, len(keys), 900):
-            donors.update(Donor.objects.in_bulk(keys[i : i + 900], field_name="name_key"))
-
+    donors = _donors_for(d.get("rows", []))
     Donation.objects.filter(project=project, source_name=source_name).delete()
     Donation.objects.bulk_create(
         [
@@ -1218,7 +1205,8 @@ def _apply_donor_list(rec: CrawlRecord, org: Organization, source_name: str) -> 
 
 
 def _donors_for(rows: list[dict]) -> dict[str, Donor]:
-    """名稱 → 捐款人（用比對用名稱對到既有的，沒有就建）。"""
+    """比對用名稱 → 捐款人（對到既有的，沒有就建）：台／臺、空白、(股) 不同的寫法都算同一位（LK-16）。
+    bulk_create 不會跑 Donor.save()，name_key、name_masked 要在這裡寫。"""
     first: dict[str, dict] = {}
     for r in rows:
         if r.get("name"):
@@ -1228,7 +1216,8 @@ def _donors_for(rows: list[dict]) -> dict[str, Donor]:
     for i in range(0, len(keys), 900):
         donors.update(Donor.objects.in_bulk(keys[i : i + 900], field_name="name_key"))
     missing = [
-        Donor(name=donor_names.normalize(first[k]["name"])[:200], name_key=k, kind=first[k]["kind"])
+        Donor(name=(name := donor_names.normalize(first[k]["name"])[:200]), name_key=k, kind=first[k]["kind"],
+              name_masked=donor_names.is_masked(name))
         for k in keys if k not in donors
     ]
     if missing:

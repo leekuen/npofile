@@ -96,9 +96,14 @@ class DbActivityPlan(ActivityPlan):
         return last is None or timezone.now() - last >= RELIST_PAST_YEARS
 
     def stored_cards(self, year: int) -> list[ActivityCard]:
+        """上次翻這個年度時看到的卡片。同一次翻列表寫的是同一個 listed_at，只取最近那一次的：
+        更早的是後來沒再出現在這個年度的（2026-12 初年度篩選失效時，所有年度都被記成 114，LK-343），
+        算進來會讓它們真正的年度被當成「這次看過了」而跳過。"""
+        rows = ActivityProgress.objects.filter(roc_year=year)
+        last = rows.aggregate(m=Max("listed_at"))["m"]
         return [
             ActivityCard(aid=r.activity_id, name=r.name, org_name=r.org_name, raised=r.listed_raised, year=r.roc_year)
-            for r in ActivityProgress.objects.filter(roc_year=year).order_by("activity_id")
+            for r in rows.filter(listed_at=last).order_by("activity_id")
         ]
 
     def select(self, cards: list[ActivityCard], listed: bool = True) -> list[ActivityCard]:
@@ -174,8 +179,10 @@ class DbActivityPlan(ActivityPlan):
 
 
 def summary(since_roc: int | None = None) -> dict[str, int]:
-    """近 5 年活動的進度：已抓＋還沒抓＋對不到＝活動數。"""
-    qs = ActivityProgress.objects.filter(roc_year__gte=since_roc or period.since_roc_year())
+    """近 5 年活動的進度：已抓＋還沒抓＋對不到＝活動數。
+    年度篩選失效時記進來的舊活動年度是錯的（LK-343），所以也看結束日：在起始年度之前就結束的不算。"""
+    since_roc = since_roc or period.since_roc_year()
+    qs = ActivityProgress.objects.filter(roc_year__gte=since_roc).exclude(end_date__lt=date(since_roc + 1911, 1, 1))
     unmatched = ~Q(unmatched_reason="")
     return {
         "total": qs.count(),

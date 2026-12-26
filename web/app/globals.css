@@ -293,6 +293,11 @@ nav a[aria-current="page"].border-b-2:not([data-ink])::after {
 .press-pop {
   animation: press-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+/* 送出成功那句話前面的打勾（LK-321）：畫一筆出來 */
+.done-tick path {
+  stroke-dasharray: 1;
+  animation: draw 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
 
 /*
  * LK-127 全站視覺動畫：捲動與進場時多一點動態，不擋操作、不改內容。

@@ -181,21 +181,86 @@ class CrawlRequest(models.Model):
 
 
 class ReportReadAttempt(models.Model):
-    """讀過、卻沒讀出數字的報告檔（LK-218）：同一個網址之後不再花額度重讀（網址換了算新檔）。
-    下載失敗、讀取出錯、名額用完不記，下次照常再試。"""
+    """讀過、不採用的報告檔（LK-218）：同一個網址之後不再花額度重讀（網址換了算新檔）。
+    下載失敗、讀取出錯、名額用完不記，下次照常再試。
 
-    url = models.CharField("檔案網址", max_length=1000, unique=True)
+    沒讀出數字的，全站都不再讀。範圍或期間不合的（LK-323：據點、單一勸募、期中、預算、別的單位的報表）
+    只對這個組織不採用：幾個組織共用一個官網時，同一份檔可能正好是另一個組織自己的財報。
+
+    規則檔不准的（LK-329）程式沒有打開過，記下來是要請管理員自己看（見 ReportToRead）；規則檔每次都重看，網站改成准就會讀。
+    管理員看過、沒有數字的改記成「讀過，沒讀出數字」，原因寫「人工看過」。"""
+
+    class Result(models.TextChoices):
+        EMPTY = "empty", "讀過，沒讀出數字"
+        PARTIAL = "partial", "範圍或期間不合"
+        ROBOTS = "robots", "規則檔不准"
+
+    url = models.CharField("檔案網址", max_length=1000)
     ubn = models.CharField("統一編號", max_length=8, db_index=True)
-    result = models.CharField("結果", max_length=10, choices=[("empty", "讀過，沒讀出數字")], default="empty")
+    result = models.CharField("結果", max_length=10, choices=Result.choices, default=Result.EMPTY)
+    note = models.CharField("原因", max_length=300, blank=True)
     tried_at = models.DateTimeField("讀取時間", auto_now=True)
 
     class Meta:
-        verbose_name = "沒讀出數字的報告"
-        verbose_name_plural = "沒讀出數字的報告"
+        verbose_name = "未採用報告"
+        verbose_name_plural = "未採用報告"
         ordering = ["-tried_at"]
+        constraints = [models.UniqueConstraint(fields=["url", "ubn"], name="reportread_url_ubn_uniq")]
 
     def __str__(self):
         return f"{self.ubn} {self.url}"
+
+
+class ReportToRead(ReportReadAttempt):
+    """後台〈要人工看的報告〉（LK-329）：規則檔不准程式打開、那一年還沒有數字的報告。
+    列哪幾筆寫在 orgsite_targets.reports_to_read()。"""
+
+    class Meta:
+        proxy = True
+        verbose_name = "要人工看的報告"
+        verbose_name_plural = "要人工看的報告"
+
+
+class OrgSiteWatch(models.Model):
+    """組織官網有沒有換人（LK-317）：每週檢查一次的結果與管理員的決定，一個組織一筆，只有後台看得到。
+    什麼情況要停止顯示與抓取寫在 site_watch.held()；判斷規則在 npofile_crawler/sitewatch.py。"""
+
+    class Kind(models.TextChoices):
+        OK = "ok", "正常"
+        SUSPECT = "suspect", "疑似換人"
+        REVIEW = "review", "待看"
+        DNS = "dns", "網域查不到"
+        UNREADABLE = "unreadable", "讀不到"
+
+    class State(models.TextChoices):
+        NONE = "none", "不用處理"
+        OPEN = "open", "等你決定"
+        CONFIRMED = "confirmed", "已確認換人"
+        CLEARED = "cleared", "沒問題"
+
+    organization = models.OneToOneField("orgs.Organization", on_delete=models.CASCADE, related_name="site_watch", verbose_name="組織")
+    website = models.CharField("檢查的官網", max_length=500, blank=True)
+    kind = models.CharField("類別", max_length=12, choices=Kind.choices, default=Kind.OK, db_index=True)
+    state = models.CharField("狀態", max_length=10, choices=State.choices, default=State.NONE, db_index=True)
+    reason = models.CharField("判斷原因", max_length=300, blank=True)
+    title = models.CharField("頁面標題", max_length=200, blank=True)
+    final_url = models.CharField("最後停在哪個網址", max_length=1000, blank=True)
+    dns_misses = models.PositiveSmallIntegerField("連續幾次查不到網域", default=0)
+    last_miss_at = models.DateTimeField("最近一次查不到網域", null=True, blank=True)
+    found_at = models.DateTimeField("發現日期", null=True, blank=True)
+    checked_at = models.DateTimeField("最近檢查", null=True, blank=True)
+    decided_at = models.DateTimeField("處理時間", null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+", verbose_name="處理人")
+    snapshot = models.JSONField("處理前的原值", default=dict, blank=True)
+
+    class Meta:
+        verbose_name = "官網疑似換人"
+        verbose_name_plural = "官網疑似換人"
+        ordering = ["-found_at", "-id"]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.get_kind_display()}"
 
 
 class OrgSiteCheck(models.Model):

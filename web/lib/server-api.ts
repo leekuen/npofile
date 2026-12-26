@@ -29,6 +29,7 @@ import type {
   Topics,
   YearRanking,
 } from "./types";
+import type { YearReport } from "./report";
 import type { PressDetail, PressIndex } from "./press";
 
 const API_BASE = process.env.API_BASE ?? "http://127.0.0.1:8000";
@@ -211,9 +212,29 @@ export const getCategory = cache(async (code: string) => {
 /** 主題落地頁清單（LK-165）：同一次請求裡 metadata、頁面、其他縣市連結都要讀，只打一次後端 */
 export const getTopics = cache(async () => (await get<Topics>("/api/topics"))!);
 
+/** 最近一個已經過完的年度（今年的報告數字還在變）；沒有就用最新一年；讀不到年份回 null，連到報告的那一格不出現 */
+export async function latestReportYear(): Promise<number | null> {
+  try {
+    const years = (await getTopics()).ranking_years.map((y) => y.year);
+    if (!years.length) return null;
+    const thisRocYear = new Date().getFullYear() - 1911;
+    const done = years.filter((y) => y < thisRocYear);
+    return Math.max(...(done.length ? done : years));
+  } catch (e) {
+    if (e instanceof ApiUnavailableError) return null;
+    throw e;
+  }
+}
+
 export const getYearRanking = cache(async (year: string) => {
   if (!/^\d{3}$/.test(year)) return null;
   return get<YearRanking>(`/api/rankings/${year}`);
+});
+
+/** 年度公益勸募數據報告（LK-303）：年度範圍同排行頁，不在範圍回 null（404） */
+export const getYearReport = cache(async (year: string) => {
+  if (!/^\d{3}$/.test(year)) return null;
+  return get<YearReport>(`/api/reports/${year}`);
 });
 
 export async function getDiscover() {

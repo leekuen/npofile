@@ -25,9 +25,9 @@ const TABS = [
 
 /** 捐款人入口（LK-229）：企業與政治人物兩個分頁，各自是獨立的頁面。
  * LK-235：使用者反映看不出可以切換 → 上方加一句提問、按鈕放大加圖示、外框更亮；手機兩顆平分整排。 */
-export function DonorTabs({ current }: { current: (typeof TABS)[number]["key"] }) {
+export function DonorTabs({ current, compact }: { current: (typeof TABS)[number]["key"]; compact?: boolean }) {
   return (
-    <nav aria-labelledby="donor-tabs-label" className="mb-7">
+    <nav aria-labelledby="donor-tabs-label" className={compact ? "mb-4 md:mb-7" : "mb-7"}>
       <p id="donor-tabs-label" className="mb-2 text-sm font-medium text-white/85">
         想看誰捐的？點這裡切換
       </p>

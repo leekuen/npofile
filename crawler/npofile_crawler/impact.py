@@ -27,9 +27,10 @@ from urllib.parse import unquote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
+from . import mohw
 from .http import PoliteClient
 from .items import Item
-from .orgsite import _clean, _host, _Robots, is_crawlable_site
+from .orgsite import _clean, _host, _Robots, is_crawlable_site, same_site
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ def impact_links(html: str, page_url: str) -> list[str]:
         if href.startswith(("mailto:", "tel:", "javascript:", "#")):
             continue
         url = urljoin(page_url, href).split("#", 1)[0]
-        if _host(url) != _host(page_url) or url.rstrip("/") == page_url.rstrip("/"):
+        if not same_site(url, page_url) or url.rstrip("/") == page_url.rstrip("/"):
             continue
         if FILE_RE.search(urlparse(url).path):
             continue
@@ -390,7 +391,7 @@ Extractor = Callable[[str, list[Page]], "dict | None"]
 def probe_mohw_report(client: PoliteClient, url: str) -> str:
     """試下載一份衛福部「執行（服務）成果報告」，回一句給執行紀錄看的話（LK-59：2026-11-29 下載只回 null）。"""
     try:
-        resp = client.get(url, timeout=300)
+        resp = client.get(url, timeout=300, headers=mohw.activity_referer(url.rpartition("P_ID=")[2]))
     except Exception as exc:
         return f"衛福部成果報告樣本下載失敗（{type(exc).__name__}）"
     if resp.content[:4] == b"%PDF":

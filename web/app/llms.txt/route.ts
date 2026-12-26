@@ -1,7 +1,8 @@
 import { connection } from "next/server";
 
 import { GUIDES, guidePath } from "@/lib/guides";
-import { getOpenData, getTaxonomy } from "@/lib/server-api";
+import { reportPath, reportTitle } from "@/lib/report";
+import { getOpenData, getTaxonomy, getTopics } from "@/lib/server-api";
 import { absoluteUrl, SITE_DESCRIPTION, SITE_EMAIL, SITE_NAME } from "@/lib/site";
 import type { OpenData, Taxonomy } from "@/lib/types";
 
@@ -25,6 +26,14 @@ ${[...fields, ...targets].join("\n")}
 // LK-251：捐款指南每篇一行（標題、網址、描述），清單在 lib/guides.ts
 function guideLines(): string {
   return GUIDES.map((g) => `- [${g.title}](${absoluteUrl(guidePath(g.slug))})：${g.description}`).join("\n");
+}
+
+// LK-303：最近一個「年度結束滿一年」的數據報告（今年與去年資料還不完整，不推）；讀不到就不列
+function reportLine(t: { ranking_years: { year: number }[]; since_roc_year: number } | null): string {
+  const done = (t?.ranking_years ?? []).map((y) => y.year).filter((y) => t && y <= t.since_roc_year + 2);
+  if (!done.length) return "";
+  const y = Math.max(...done);
+  return `- [${reportTitle(y)}](${absoluteUrl(reportPath(y))})：向衛福部申報的實募總額、團體數、勸募活動案數、前 10 大占比、成果備查逾期比率、公益勸募類裁罰，每句都附資料日期；其他年度把網址最後的民國年換掉\n`;
 }
 
 // LK-175：整包資料（zip 與各資料集 CSV 的固定網址、授權、資料日期）；還沒產生過就不列
@@ -56,6 +65,12 @@ export async function GET() {
   } catch {
     openData = null;
   }
+  let topics: Awaited<ReturnType<typeof getTopics>> | null = null;
+  try {
+    topics = await getTopics();
+  } catch {
+    topics = null;
+  }
   const body = `# ${SITE_NAME}
 
 > ${SITE_DESCRIPTION}
@@ -82,6 +97,7 @@ export async function GET() {
 - [鑽石級組織](${absoluteUrl("/diamond")})：資訊公開最完整的組織
 - [捐款企業](${absoluteUrl("/donors")})：企業捐款人捐給了哪些組織
 - [給非營利組織](${absoluteUrl("/for-orgs")})：組織拿揭露徽章、回報更正資料
+- [贊助 NPOFile 營運](${absoluteUrl("/support")})：單次贊助本站營運，在 Portaly 贊助頁付款（不是捐款，不開收據）
 
 ## 捐款指南
 
@@ -116,7 +132,7 @@ ${guideLines()}
 ${categorySection(taxonomy)}${openDataSection(openData)}## 其他
 
 - [Sitemap](${absoluteUrl("/sitemap.xml")})：所有有資料的組織頁、領域頁、捐款企業頁
-- [捐款企業頁](${absoluteUrl("/donors")})：每家企業一頁（${absoluteUrl("/donors/<編號>")}），列出近 5 年捐給哪些組織、金額與年度
+${reportLine(topics)}- [捐款企業頁](${absoluteUrl("/donors")})：每家企業一頁（${absoluteUrl("/donors/<編號>")}），列出近 5 年捐給哪些組織、金額與年度
 `;
   return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }

@@ -1,5 +1,5 @@
 # Docker Compose 整套測試（LK-14）：在 x86 與 ARM64（Apple Silicon 同架構）的機器上各跑一次
-# 建映像檔 → 全部啟動 → 經過 nginx 打首頁／API／管理後台／靜態檔 → 登入的 CSRF → 後端測試 → 備份一次
+# 建映像檔 → 全部啟動 → 經過 nginx 打首頁／API／管理後台／靜態檔 → 登入的 CSRF → 後端測試 → 備份一次 → 把備份還原回來
 name: docker
 
 on:
@@ -106,7 +106,7 @@ jobs:
       - name: SVG 標誌轉檔在映像檔裡裝得到、擋得住危險寫法（LK-291）
         run: |
           set -o pipefail
-          docker compose exec -T -u app -w /app/crawler backend python -m unittest tests.test_logo.SvgTests 2>&1 | tee /tmp/svg-test.txt
+          docker compose exec -T -u app -w /app/crawler backend python -m unittest discover -s tests -p test_logo.py -k SvgTests 2>&1 | tee /tmp/svg-test.txt
           tail -n 1 /tmp/svg-test.txt | grep -qx "OK"
 
       - name: 排程 container 跑一次備份
@@ -117,19 +117,38 @@ jobs:
           ls -l data/backups
           ls data/backups/*.dump
 
+      - name: 照 docker/README.md 把備份還原回來（LK-341）
+        run: |
+          set -eo pipefail
+          restore() { docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore "$@"; }
+          sql() { docker compose exec -T db psql -U npofile -d "$1" -Atqc "$2"; }
+          dump=/backups/$(basename "$(ls data/backups/*.dump)")
+          echo "== 還原演練"
+          restore "$dump" npofile_restore_test
+          docker compose exec -T db dropdb -U npofile npofile_restore_test
+          echo "== 已經有資料的資料庫：要拒絕，不能蓋掉"
+          if restore "$dump" npofile; then echo "竟然肯蓋掉正式的"; exit 1; fi
+          echo "== 從備份還原（備份之後多一張表，還原後不該在）"
+          sql npofile "create table lk341_after_backup (org_id bigint references orgs_organization)"
+          restore "$dump" npofile_restore
+          docker compose stop backend web scheduler
+          docker compose exec -T db psql -U npofile -d postgres -v ON_ERROR_STOP=1 --single-transaction \
+            -c "alter database npofile rename to npofile_before_restore" \
+            -c "alter database npofile_restore rename to npofile"
+          docker compose up -d --wait --wait-timeout 300 backend web scheduler
+          [ -z "$(sql npofile "select to_regclass('lk341_after_backup')")" ]
+          [ -n "$(sql npofile_before_restore "select to_regclass('lk341_after_backup')")" ]
+          curl -fsS http://127.0.0.1:8080/api/stats; echo
+          docker compose exec -T db dropdb -U npofile npofile_before_restore
+
       - name: 自動更新（模擬這台是舊版 → updater 抓到新版並重建）
         run: |
           set -e
           new=$(git rev-parse HEAD)
-          # backend 啟動時在背景先跑一次分類／重算／ESG（sync_esg --if-empty 會連外抓資料，外站慢時要好幾分鐘）；
-          # updater 看到排程工作在跑會「先不更新」（這是對的），所以等它們跑完再測，最多等 10 分鐘
-          for i in $(seq 60); do
-            busy=$(docker compose top scheduler backend 2>/dev/null | grep -E 'run-job\.sh|manage\.py (crawl|run_crawl_requests)' || true)
-            [ -z "$busy" ] && break
-            [ "$i" = 1 ] && { echo "等啟動時的背景工作跑完："; echo "$busy"; }
-            sleep 10
-          done
-          [ -z "$busy" ] || { echo "等了 10 分鐘背景工作還在跑："; echo "$busy"; exit 1; }
+          # updater 看到排程工作在跑會「先不更新」（正式站要的行為，由 docker/auto-update-test.sh 測）。
+          # 這裡要測的是「抓新版、重建」，所以先停掉這台測試機的 scheduler：啟動時的背景工作和排程表都只在它裡面，
+          # 只等它跑完不夠，之後建映像檔的時間仍可能撞上下一個排程（news 每小時 15 分、02:30 crawl all 等）（LK-333）
+          docker compose stop scheduler
           # 先備好 updater 的映像檔與腳本（上一個 commit 不一定有它們）
           docker compose --profile autoupdate build updater
           cp docker/auto-update.sh /tmp/auto-update.sh
@@ -139,12 +158,28 @@ jobs:
           echo "updater 之後：$(git log -1 --format='%h %s')"
           # updater 抓的是分支「現在」最新的：測試跑的這幾分鐘內分支又推了新提交，就會比這次測的還新，那也是對的
           git merge-base --is-ancestor "$new" HEAD
+          # 停掉的 scheduler 要由 updater 重建時拉起來（要在下面的 up --wait 之前看，不然那行自己會啟動它）
+          docker compose ps --status running --services | grep -qx scheduler
           docker compose up -d --wait --wait-timeout 300
           for p in / /api/stats; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080$p"); echo "$code $p"; [ "$code" = 200 ]
           done
           echo "已是最新時再跑一次（應該什麼都不做）："
           docker compose --profile autoupdate run --rm -e AUTO_UPDATE_BRANCH="$GITHUB_REF_NAME" -e AUTO_UPDATE_REQUIRE_CI=0 updater --once
+
+      - name: 照 docker/README.md〈整台機器沒了〉在全新的環境還原（LK-341）
+        run: |
+          set -eo pipefail
+          dump=/backups/$(basename "$(ls data/backups/*.dump | tail -n 1)")
+          # 模擬新機器：沒有映像檔、資料庫資料夾是空的，只剩備份檔
+          docker compose down
+          docker image rm npofile-backend
+          export PG_DATA_DIR=./data/postgres-new
+          docker compose up -d --wait db
+          docker compose build backend
+          docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore "$dump" npofile
+          docker compose up -d --build --wait --wait-timeout 300
+          curl -fsS http://127.0.0.1:8080/api/stats; echo
 
       - name: 失敗時印紀錄
         if: failure()
