@@ -8,7 +8,8 @@ LK-345 後台首頁：上面「等你決定」、中間「儀表板」、下面�
 {% block extrastyle %}{{ block.super }}
 <style>
   .dashboard #content { width: auto; max-width: 1100px; }
-  .dashboard #content-related { float: none; width: auto; margin: 24px 0 0; }
+  /* 功能清單（#content-main）是浮動的，少了 clear 這塊會往上滑、蓋住整份清單，連結全點不到 */
+  .dashboard #content-related { float: none; clear: both; width: auto; margin: 24px 0 0; }
   .home h2.home-h { font-size: 18px; font-weight: 700; margin: 0 0 12px; color: var(--body-fg); }
   .home h3 { font-size: 13px; color: var(--body-quiet-color); margin: 0 0 8px; }
   .home-section { margin-bottom: 32px; }
