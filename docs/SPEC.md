@@ -484,7 +484,7 @@
 - 部署：DigitalOcean 單機（nginx → Next.js＋gunicorn／Django＋PostgreSQL＋cron），伺服器只拉 `prod`，更新跑 `deploy/deploy.sh`；步驟見 `deploy/README.md`（LK-10）。2026-11-27 起曾暫時與另一個服務共用一台小主機（已停用，做法說明已移除，LK-159）；現行正式環境見下一條 Docker Compose 部署。
 - Docker Compose 部署（LK-14）：`compose.yaml`（db、backend、web、nginx、scheduler、cloudflared），映像檔支援 linux/arm64 與 amd64；資料路徑用 `.env` 變數（`PG_DATA_DIR`、`BACKUP_DIR_HOST`、`LOG_DIR_HOST`；LK-254 加 `IG_TMP_DIR_HOST`＝IG 發布用的公開暫存資料夾 `/ig-tmp/`，nginx 只讀固定檔名）；對外走 Cloudflare Tunnel 指向 `nginx:80`，主機不開 port；每次推送 GitHub Actions 在 x86 與 ARM64 各整套測一次。`updater`（profile `autoupdate`）每 5 分鐘看 GitHub 的 `prod`，有新版就自己 pull 並重建。步驟見 `docker/README.md`。
 - 排程失敗通知：每天的備份、爬蟲、重算都經過 `deploy/run-job.sh`，回報 Healthchecks.io；工作失敗、沒準時開始或沒跑完都會寄信（要設 `HEALTHCHECKS_PING_KEY`，沒設只寫紀錄）（LK-12）。
-- 資料庫備份：每天 02:00（爬蟲前）`deploy/backup-db.sh` 用 `pg_dump` 存一份，檢查讀得回來且有組織資料，本機留 14 天（LK-12）。設了 Cloudflare R2（`BACKUP_R2_*`）或 `BACKUP_RCLONE_REMOTE` 就用 rclone crypt 加密後上傳一份到機器外、留 30 天；沒設兩段加密密碼（`BACKUP_CRYPT_PASSWORD`／`BACKUP_CRYPT_SALT`）不上傳、算失敗。上傳後核對大小、20 分鐘逾時；每次結果記在後台爬蟲執行紀錄的來源「資料庫備份」。拿回與還原：`backup-db.sh list`／`fetch`，步驟在 `docker/README.md`〈異地備份〉（LK-161）。
+- 資料庫備份：每天 02:00（爬蟲前）`deploy/backup-db.sh` 用 `pg_dump` 存一份，檢查讀得回來且有組織資料，本機留 14 天（LK-12）。設了 Cloudflare R2（`BACKUP_R2_*`）或 `BACKUP_RCLONE_REMOTE` 就用 rclone crypt 加密後上傳一份到機器外、留 30 天；沒設兩段加密密碼（`BACKUP_CRYPT_PASSWORD`／`BACKUP_CRYPT_SALT`）不上傳、算失敗。上傳後核對大小、20 分鐘逾時；每次結果記在後台爬蟲執行紀錄的來源「資料庫備份」。拿回與還原：`backup-db.sh list`／`fetch`，步驟在 `docker/README.md`〈異地備份〉（LK-161）。還原用 `deploy/backup-db.sh restore <備份檔> <資料庫名>`：還原到新資料庫、逐表核對筆數後，停服務換名；裡面已經有資料表就拒絕（LK-341，步驟見 `docker/README.md`〈從備份還原〉）。
 - AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞捐贈、銀行捐贈頁）：正式站用 Anthropic Console 專用 workspace 的 `ANTHROPIC_API_KEY`（照用量付費，Console 設每月上限）；`claude -p` 也用這把登入。個人訂閱權杖 `CLAUDE_CODE_OAUTH_TOKEN` 只限本機開發（消費者條款不允許拿訂閱跑自動化服務）。兩個都沒設就跳過 AI 步驟（LK-160）。
 - 「近 5 年」只定義在 `server/orgs/period.py`（民國年度今年往前 4 年的 1 月 1 日起），隨日期移動：每天跑 `recompute_scores`、`prune_old_records`。
 - 勸募活動「哪些要抓」的規則只寫在 `server/crawling/progress.py`；進度記在資料表 `ActivityProgress`，資料寫進資料庫後才記成已抓，中途停下的下次重抓；至少每分鐘存一次，程式中途被關掉最多白做一分鐘（LK-13 補）。
@@ -498,6 +498,7 @@
 
 | 日期 | 變更內容 | 對應功能 | 原因 / 來源 | 狀態 |
 |------|----------|----------|-------------|------|
+| 2026-12-26 | 資料庫備份的還原改用 `backup-db.sh restore`：還原到新資料庫、逐表核對筆數後才換名，不再直接蓋掉正式的 | 4 | 文件上的還原指令讀不了現在的備份檔（備份是 17 版匯出、資料庫是 16 版）（LK-341；使用者 2026-12-26 概括同意上線） | 🚧 |
 | 2026-12-26 | 重新分類捐款人的指令預設只列出、不再動企業與團體；名稱有「財團法人」「社團法人」的算團體，之後新匯入的會列出名稱，不再算進個人捐款 | 3.2、3.5 | 照舊規則重跑會把 66 家真公司與團體改成個人、隱藏 1 家公司（LK-339；條件 2026-12-26 同意） | ✅ |
 | 2026-12-26 | 重讀被略過的財報時，下載不到或規則檔不准的只處理一次；`--ai --dry-run` 照 `--ai` 的條件列出對象 | 3.2 | 之前每次都再挑到同一份，迴圈停不下來，留下約 44 萬筆空的執行紀錄（已清理）（LK-340；使用者 2026-12-26 同意） | 🚧 |
 | 2026-12-26 | 放在 Google 雲端硬碟的報告改用 Google 官方下載服務下載；沒設金鑰照舊下載，有金鑰但下載不到的只留連結或下次再試 | 3.2、3.4 | 原本的下載網址，雲端硬碟的規則檔都不准（LK-337；使用者 2026-12-26 同意） | 🚧 |

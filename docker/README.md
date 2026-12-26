@@ -120,13 +120,8 @@ Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」�
 
 ## 匯入既有資料（從舊主機的備份）
 
-舊主機每天的備份是 `pg_dump --format=custom` 的檔案（`npofile-日期.dump`）。第一次啟動後：
-
-```bash
-docker compose stop backend web scheduler
-docker compose exec -T db pg_restore -U npofile -d npofile --clean --if-exists --no-owner < npofile-日期.dump
-docker compose start backend web scheduler
-```
+舊主機每天的備份是 `pg_dump --format=custom` 的檔案（`npofile-日期.dump`）。放進 `BACKUP_DIR_HOST`，
+確認容器裡的 app 帳號（uid 1000）讀得到，再照下面〈從備份還原〉做。
 
 ## 自動更新
 
@@ -285,23 +280,42 @@ docker compose logs -f cloudflared
 ```bash
 docker compose exec -u app scheduler /app/deploy/backup-db.sh list                         # 雲端有哪幾天
 docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /backups/restore  # 或指定檔名 npofile-2026-12-02.dump
-# 檔案在 $BACKUP_DIR_HOST/restore/ 底下，已解密並確認讀得出組織資料；接著照下面〈從備份還原〉
+# 檔案在 $BACKUP_DIR_HOST/restore/ 底下（容器裡是 /backups/restore/），已解密並確認讀得出組織資料；接著照下面〈從備份還原〉
 ```
 
 **整台機器沒了**：在新機器照本文件裝好 repo，`.env` 填回密碼管理器裡的 R2 三個值與兩段密碼，然後
-`docker compose up -d db`、`docker compose run --rm --no-deps -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh fetch latest /backups/restore`，
-再照〈從備份還原〉把那份還原進去。
+（備份檔在手上的話，放進 `BACKUP_DIR_HOST` 就好，不用 `fetch`）：
+
+```bash
+docker compose up -d --wait db
+docker compose build backend      # scheduler 用的是同一個映像檔，新機器要先建
+docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh fetch latest /backups/restore
+docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore /backups/restore/npofile-日期.dump npofile   # 新機器的 npofile 還是空的，直接還原進去
+docker compose up -d --build
+```
+
+最後一行之前不要啟動 `backend`：它一啟動就會在 `npofile` 建資料表，之後就不是空的了（已經啟動過就照〈從備份還原〉換名）。
 
 ### 還原演練（每季一次，還原到另一個空資料庫，不碰正式的）
 
 ```bash
-docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /backups/restore
-docker compose exec db createdb -U npofile npofile_restore_test
-docker compose exec -T db pg_restore -U npofile -d npofile_restore_test --no-owner --no-privileges < "$BACKUP_DIR_HOST"/restore/npofile-*.dump
-docker compose exec db psql -U npofile -d npofile_restore_test -tAc "select count(*) from orgs_organization"   # 跟正式站比
-docker compose exec db psql -U npofile -d npofile -tAc "select count(*) from orgs_organization"
-docker compose exec db dropdb -U npofile npofile_restore_test && rm -rf "$BACKUP_DIR_HOST"/restore
+docker compose exec -T scheduler ls -lh /backups                 # 挑一份，下面的「日期」換掉
+docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore /backups/npofile-日期.dump npofile_restore_test
+docker compose exec -T db dropdb -U npofile npofile_restore_test   # 看完就刪，不然一直佔磁碟
 ```
+
+- 第二行會自己建資料庫、還原、逐表核對筆數，最後印「跟備份檔完全相同」才算過。筆數是跟**備份檔**比，
+  不是跟正式站現在比：備份之後正式站還在增減，本來就會不一樣。
+- 磁碟要多留一份資料庫的空間（2026-12-26 正式站約 1.4GB）。避開 02:00 備份與 02:30 爬蟲。
+- 有設機器外備份時，也要演練從機器外拿回來的那份：先照上面 `fetch latest /backups/restore`，
+  檔案路徑改成 `/backups/restore/npofile-日期.dump`，做完再 `docker compose exec -T -u app scheduler rm -r /backups/restore`。
+- 每次推送 GitHub 也會用真的容器把這裡與〈從備份還原〉的指令跑一遍（`.github/workflows/docker.yml`）。
+
+2026-12-26 演練紀錄（LK-341，本機 PostgreSQL 16.16＋17.12 版工具）：正式站當天 02:00 的備份（358MB，下載後雜湊值相同）
+用 `backup-db.sh restore` 還原到新資料庫，**83 張表、2,130,758 筆，逐表跟備份檔完全相同**，在 Windows 開發機花 6 分 24 秒。
+其中組織 102,385、捐款紀錄 758,077、捐款人 55,667、審核佇列 312,598、帳號 28。接著套用備份之後才上線的 2 個資料庫更新，
+後端 `/api/stats` 正常回應；索引與限制都有效、捐款紀錄的流水號接得上。備份檔與演練資料庫已刪除。
+文件裡的 `docker compose` 指令（含停服務換名字）是在 GitHub 的 x86 與 ARM64 機器上用測試資料跑過，沒有在正式站跑。
 
 2026-12-02 演練紀錄（LK-161，本機）：43MB 的備份加密上傳到假的雲端位置（rclone local）→ 刪掉本機那份 →
 `fetch latest` 下載解密 → 還原到新資料庫，組織 102,079、捐款紀錄 7,750、捐款人 1,894、審核佇列 216,739、帳號 3，
@@ -309,8 +323,29 @@ docker compose exec db dropdb -U npofile npofile_restore_test && rm -rf "$BACKUP
 
 ## 從備份還原
 
+先還原到新的資料庫、核對過筆數，再跟正式的換名字。還原失敗時正式的完全沒被動到；換上去才發現不對，也能換回來。
+
 ```bash
+# 1. 還原到 npofile_restore（網站照常開著）。最後要看到「跟備份檔完全相同」，沒看到就停在這裡；
+#    失敗要重來，先 docker compose exec -T db dropdb -U npofile npofile_restore
+docker compose exec -T scheduler ls -lh /backups
+docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore /backups/npofile-日期.dump npofile_restore
+
+# 2. 停掉會連資料庫的服務，換名字
 docker compose stop backend web scheduler
-docker compose exec -T db pg_restore -U npofile -d npofile --clean --if-exists --no-owner < "$BACKUP_DIR_HOST/npofile-日期.dump"
-docker compose start backend web scheduler
+docker compose exec -T db psql -U npofile -d postgres -v ON_ERROR_STOP=1 --single-transaction \
+  -c "alter database npofile rename to npofile_before_restore" \
+  -c "alter database npofile_restore rename to npofile"
+docker compose up -d --wait backend web scheduler
+
+# 3. 網站看過沒問題，隔幾天再刪掉換下來的那份
+docker compose exec -T db dropdb -U npofile npofile_before_restore
 ```
+
+- 備份那一刻之後的資料（新抓的、留言、審核結果）不在還原後的資料庫裡，都還在 `npofile_before_restore`，要撈就在第 3 步之前撈。
+- 換名字時說「is being accessed by other users」：還有東西連著（例如自動更新剛好把服務拉起來），再 `stop` 一次重跑那行。
+  兩個改名是同一次交易，不會只換一半。
+- 要換回來：一樣先 `stop`，把 `npofile` 改名成別的、`npofile_before_restore` 改回 `npofile`，再 `up`。
+- **不要在 `db` 容器裡用 `pg_restore`**：備份是 `scheduler` 的 17 版匯出的，`db` 的 16 版讀不了，會說
+  `unsupported version (1.16) in file header`。17 版的 `pg_restore` 直接還原到 16 版也會報一個錯（16 版不認得
+  `transaction_timeout`），`backup-db.sh restore` 已經處理掉（LK-341）。
