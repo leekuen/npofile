@@ -12,7 +12,9 @@ LK-61 起，一個數字都沒讀到的財報整筆退回，連報告連結一�
 結果照原本的來源進資料流程（自動對帳、對不上的留審核佇列；可信度較低的不蓋過已有的數字），最後重算揭露層級。
 同一份報告只處理一次：之後已經有同一份的新紀錄（不是被略過的）就跳過。
 例外：讀規則改版（RULE）時，之前重讀卻只留了連結的再讀一次（第一版不認得「受贈收入」「收益合計」）；
-加了 Claude（ai=True）時，只留連結、還沒給 Claude 讀過的也再讀一次（讀過的記 reread_ai，不重複花額度）。
+加了 Claude（ai=True）時，只留連結、還沒給 Claude 讀過的也再讀一次。處理過就記 reread_ai，之後不再挑：
+true＝Claude 讀過（不重複花額度），false＝檔案下載不到或規則檔不准，沒有檔可讀（LK-340）。
+這次暫時讀不到的（雲端硬碟、規則檔）不寫紀錄，下次再試。
 """
 
 from __future__ import annotations
@@ -45,7 +47,7 @@ def targets(ubns: list[str] | None = None, ai: bool = False) -> list[CrawlRecord
     skipped = Q(status=CrawlRecord.Status.REJECTED, review_note=SKIPPED_NOTE)
     # 之前重讀只留了連結、用的是舊版讀規則：可以再讀一次
     retry = Q(payload__reread_rule__isnull=True) | Q(payload__reread_rule__lt=RULE)
-    if ai:  # 這次有 Claude：還沒給 Claude 讀過的也算
+    if ai:  # 這次有 Claude：之前處理時沒有 Claude 的也算（reread_ai 是 false 的處理過了，不算）
         retry |= Q(payload__reread_ai__isnull=True)
     link_only = Q(payload__reread_skipped=True, **{f"payload__{k}": None for k in NUMBER_KEYS}) & retry
     qs = (CrawlRecord.objects.filter(skipped | link_only, kind=CrawlRecord.Kind.FINANCIAL)
@@ -114,6 +116,9 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
                 continue
             stats["done"] += 1  # 留到下次的不算，不然有份數上限時每次都卡在同幾份
             data, how = None, "link"
+            if pdf is None and extractor is not None:
+                # 沒有檔可讀也要記：不記的話內容跟原本那筆一樣，入庫會跳過，下次又挑到同一份（LK-340）
+                payload["reread_ai"] = False
             if pdf and r.source.key == "twnpos":
                 data = _ocr_values(pdf)
                 how = "ocr" if data else how
