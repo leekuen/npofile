@@ -11,11 +11,11 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=None, help="這次最多處理幾份（預設全部）")
         parser.add_argument("--ubn", nargs="*", help="只處理這幾個組織")
         parser.add_argument("--ai", action="store_true", help="新規則讀不到的交給 Claude 讀（照用量付費；要有讀報告的金鑰）")
-        parser.add_argument("--dry-run", action="store_true", help="只列出對象，不下載、不寫入")
+        parser.add_argument("--dry-run", action="store_true", help="只列出對象，不下載、不寫入（加 --ai 就列出 --ai 會處理的）")
 
     def handle(self, *args, limit, ubn, ai, dry_run, **opts):
         if dry_run:
-            todo = reread_skipped.targets(ubn)
+            todo = reread_skipped.targets(ubn, ai=ai)
             self.stdout.write(f"要重讀的財報：{len(todo)} 份（{len({r.ubn for r in todo})} 個組織）")
             for r in todo[:limit]:
                 self.stdout.write(f"  {r.source.key} {r.ubn} {r.payload.get('year')} {r.payload.get('document_title', '')}")
