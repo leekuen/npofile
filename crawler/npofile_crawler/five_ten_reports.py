@@ -112,12 +112,12 @@ def _result(text: str | None) -> int | None:
 
 
 def _income(text: str | None) -> tuple[int | None, int | None]:
-    """（捐款, 填補）。寫了合計就要對得起來，對不上兩個都留空。"""
+    """（捐款, 填補）。寫了合計就要對得起來；有不認得的項目（不是捐款也不是填補）不猜是哪一種。這兩種情況兩個都留空。"""
     if not text:
         return None, None
     left, *right = text.translate(TO_ASCII).split("=")
-    parts = [(label, _number(n)) for label, n in PART_RE.findall(left)]
-    if not parts:
+    parts = [(label.strip(" \n:：+＋"), _number(n)) for label, n in PART_RE.findall(left)]
+    if not parts or any(label and "捐款" not in label and "填補" not in label for label, _ in parts):
         return None, None
     topped_up = sum(n for label, n in parts if "填補" in label)
     raised = sum(n for label, n in parts if "填補" not in label)
@@ -179,7 +179,7 @@ def fetch(client: PoliteClient, limit: int | None = None, report_orgs: Mapping[s
     by_name: dict[str, set[str]] = defaultdict(set)
     for ubn, name in orgs.items():
         by_name[_key(name)].add(ubn)
-    done, broken, missing = 0, [], {}
+    done, broken, in_a_row, missing = 0, [], 0, {}
     for year, month in _months(today or date.today(), since_date):
         for page in range(1, MAX_PAGES + 1):
             url = list_url(year, month, page)
@@ -193,6 +193,8 @@ def fetch(client: PoliteClient, limit: int | None = None, report_orgs: Mapping[s
             for row in rows:
                 same = by_name.get(_key(row.name), set())
                 ubn = row.ubn or (next(iter(same)) if len(same) == 1 else "")
+                if ubn == five_ten.OWN_UBN:  # 一起夢想自己的走上面那一段，金額已含在衛福部勸募實募，不做月報
+                    continue
                 if ubn not in orgs:
                     missing[row.ubn or row.name] = None
                     continue
@@ -205,10 +207,12 @@ def fetch(client: PoliteClient, limit: int | None = None, report_orgs: Mapping[s
                 except Exception as exc:
                     log.warning("一起夢想月報讀不到：%s（%s）", row.url, exc)
                     broken.append(row.report_id)
-                    if len(broken) >= 5:
+                    in_a_row += 1
+                    if in_a_row >= 5:  # 連續讀不到才是網站有問題；零星幾份壞的不擋後面的
                         raise
                     continue
                 done += 1
+                in_a_row = 0
                 yield Item("agency_report", ubn, {"year": row.year, "month": row.month, "raised": a.raised, "topped_up": a.topped_up,
                                                   "spent": a.spent, "balance": a.balance, "total_balance": a.total_balance},
                            source_url=row.url, external_id=row.report_id)

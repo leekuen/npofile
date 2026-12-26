@@ -55,6 +55,10 @@ class AmountTests(unittest.TestCase):
         got = reports.parse_amounts(new_table("捐款 100 元 ＋ 填補 50 元 ＝ 200 元", "人力：70元", "80 元", "80元"))
         self.assertEqual((got.raised, got.topped_up, got.spent), (None, None, None))
 
+    def test_unknown_income_item_is_not_guessed(self):
+        got = reports.parse_amounts(new_table("捐款 100 元 ＋ 政府補助 50 元 ＝ 150 元", "人力：70元", "80 元", "80元"))
+        self.assertEqual((got.raised, got.topped_up, got.spent, got.balance), (None, None, None, 80))
+
     def test_old_format_has_no_spending(self):
         html = table(("本月募得金額", "單次＋定期定額捐款 62,900 元"), ("上個月募得金額使用項目", "瓦斯：1,200元<br>雜支：800元"),
                      ("目前總剩餘金額", "累積剩餘 57,700 元 － 上月使用金額 45,294 元 ＋ 本月募得 62,900 元\n ＝ 75,306 元"))
@@ -159,6 +163,27 @@ class FetchTests(unittest.TestCase):
             for item in self.fetch(pages):
                 got.append(item.external_id)
         self.assertEqual(got, ["2"])
+
+    def test_scattered_broken_reports_do_not_block_older_ones(self):
+        rows, pages = "", {}
+        for no in range(1, 13):
+            rows += row(NAME, no, UBN)
+            pages[report(no)] = NEW if no % 2 == 0 else gone(500)
+        got = []
+        with self.assertRaisesRegex(RuntimeError, "6 份月報讀不到"):
+            for item in self.fetch({**pages, list_url(2026, 11): "credit-table" + rows}):
+                got.append(item.external_id)
+        self.assertEqual(len(got), 6)
+
+    def test_five_broken_in_a_row_stops(self):
+        rows = "".join(row(NAME, no, UBN) for no in range(1, 9))
+        with self.assertRaises(httpx.HTTPStatusError):
+            list(self.fetch({list_url(2026, 11): "credit-table" + rows, **{report(no): gone(500) for no in range(1, 9)}}))
+        self.assertNotIn(report(6), self.client.urls)
+
+    def test_own_row_without_series_is_never_an_agency_report(self):
+        page = "credit-table" + row("社團法人台灣一起夢想公益協會", 1) + row("一起夢想", 2, "31894406")
+        self.assertEqual(list(self.fetch({list_url(2026, 11): page}, {"31894406": "社團法人台灣一起夢想公益協會"})), [])
 
     def test_limit_counts_reports(self):
         pages = {list_url(2026, 11): "credit-table" + row(NAME, 1, UBN) + row(NAME, 2, UBN), report(1): NEW, report(2): NEW}
