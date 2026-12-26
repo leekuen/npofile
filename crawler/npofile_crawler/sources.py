@@ -343,7 +343,8 @@ SOURCES = {
                "（附設機構歸母法人，規則同補助）。履勘、座談、訪談句子裡順帶提到的機構不算；匿名的（A 機構、某安置機構）不收。"
                "案由與案文原文不存（常有人名），只存案號、審議日期、類型、被糾正機關、機構名稱與出現頁碼。"
                "一律進審核清單，管理員確認是事件發生地、挑事件類別後才在組織頁「監察院案件」顯示；不算裁罰、不影響揭露指數。"
-               "每月另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是下載的案文數",
+               "2026-12-26 起沒有排程：對方網站要先過真人驗證，程式讀不到，我們不繞過（LK-347）。"
+               "「每次最多抓幾筆」算的是下載的案文數",
                options=("orgs", "listed", "stats"), own_schedule=True, always_review=True),
         Source("einvoice_codes", registries.EINVOICE_NAME, registries.DATASET_PAGE.format(id=registries.EINVOICE_DATASET),
                True, registries.fetch_einvoice,
