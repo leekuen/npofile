@@ -82,7 +82,7 @@ class AdminHomeTests(TestCase):
         r = self.client.get("/admin/")
         self.assertContains(r, "目前沒有要你決定的事")
         self.assertContains(r, "沒有連續抓不成功的來源")
-        self.assertContains(r, "前 7 天沒有資料")
+        self.assertContains(r, "再前 7 天沒有資料")
         self.assertContains(r, "全部功能")
 
     def test_only_shows_what_staff_may_view(self):
@@ -106,12 +106,15 @@ class AdminHomeTests(TestCase):
     def test_dashboard_numbers_and_failing_source(self):
         source = make_data()
         CrawlRun.objects.create(source=source, status=CrawlRun.Status.FAILED, error="403 Forbidden")
-        for visitor, days in (("a", 0), ("a", 0), ("b", 0), ("a", 8)):
+        # 今天 2 筆不算；1～7 天前算這一期（3 筆）；8～14 天前算上一期（2 筆）；15 天前兩邊都不算
+        for visitor, days in (("a", 0), ("b", 0), ("a", 1), ("a", 1), ("b", 7), ("a", 8), ("a", 14), ("a", 15)):
             v = PageView.objects.create(path="/", visitor=visitor)
             PageView.objects.filter(pk=v.pk).update(created_at=timezone.now() - timedelta(days=days))
         board = self.client.get("/admin/").context["board"]
         cards = {c["label"]: c for c in board["cards"]}
-        self.assertEqual(cards["近 7 天瀏覽頁數"]["value"], 3)
-        self.assertEqual(cards["近 7 天訪客人次"]["value"], 2)
+        views, visitors = cards["前 7 天瀏覽頁數（不含今天）"], cards["前 7 天訪客人次（不含今天）"]
+        self.assertEqual((views["value"], views["note"]), (3, "比再前 7 天多 50%"))
+        self.assertEqual((visitors["value"], visitors["note"]), (2, "和再前 7 天差不多"))
+        self.assertEqual(board["traffic"]["daily"][-1]["views"], 2)  # 長條圖照樣有今天
         self.assertEqual(cards["收錄組織"]["value"], 3)
         self.assertEqual([s["name"] for s in board["sources"]["items"]], ["測試來源"])
