@@ -129,7 +129,8 @@ case "${1:-}" in
 
     # 備份工具是 17 版、資料庫是 16 版：17 版會在開頭寫 SET transaction_timeout，16 版不認得這個設定，
     # 直接用 pg_restore 還原會報錯，所以先拿掉那一行（只看開頭的設定區，不碰資料）再交給 psql。
-    # 整份一次交易：中途失敗就全部不算，資料庫仍是空的，可以直接重跑
+    # 整份一次交易：SQL 出錯就全部不算。pg_restore 自己中途死掉時 psql 分不出來、會留下半份，
+    # 但 pipefail 會讓這裡以失敗結束；重跑前要先把那個資料庫 dropdb
     echo "==> 還原到 $name"
     pg_restore --no-owner --no-privileges --file=- "$file" \
       | LC_ALL=C sed '1,60{/^SET transaction_timeout = 0;$/d;}' \

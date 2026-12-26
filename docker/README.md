@@ -288,6 +288,7 @@ docker compose exec -u app scheduler /app/deploy/backup-db.sh fetch latest /back
 
 ```bash
 docker compose up -d --wait db
+docker compose build backend      # scheduler 用的是同一個映像檔，新機器要先建
 docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh fetch latest /backups/restore
 docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore /backups/restore/npofile-日期.dump npofile   # 新機器的 npofile 還是空的，直接還原進去
 docker compose up -d --build
@@ -325,7 +326,8 @@ docker compose exec -T db dropdb -U npofile npofile_restore_test   # 看完就�
 先還原到新的資料庫、核對過筆數，再跟正式的換名字。還原失敗時正式的完全沒被動到；換上去才發現不對，也能換回來。
 
 ```bash
-# 1. 還原到 npofile_restore（網站照常開著）。最後要看到「跟備份檔完全相同」，沒看到就停在這裡
+# 1. 還原到 npofile_restore（網站照常開著）。最後要看到「跟備份檔完全相同」，沒看到就停在這裡；
+#    失敗要重來，先 docker compose exec -T db dropdb -U npofile npofile_restore
 docker compose exec -T scheduler ls -lh /backups
 docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore /backups/npofile-日期.dump npofile_restore
 

@@ -167,6 +167,20 @@ jobs:
           echo "已是最新時再跑一次（應該什麼都不做）："
           docker compose --profile autoupdate run --rm -e AUTO_UPDATE_BRANCH="$GITHUB_REF_NAME" -e AUTO_UPDATE_REQUIRE_CI=0 updater --once
 
+      - name: 照 docker/README.md〈整台機器沒了〉在全新的環境還原（LK-341）
+        run: |
+          set -eo pipefail
+          dump=/backups/$(basename "$(ls data/backups/*.dump | tail -n 1)")
+          # 模擬新機器：沒有映像檔、資料庫資料夾是空的，只剩備份檔
+          docker compose down
+          docker image rm npofile-backend
+          export PG_DATA_DIR=./data/postgres-new
+          docker compose up -d --wait db
+          docker compose build backend
+          docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore "$dump" npofile
+          docker compose up -d --build --wait --wait-timeout 300
+          curl -fsS http://127.0.0.1:8080/api/stats; echo
+
       - name: 失敗時印紀錄
         if: failure()
         run: docker compose logs --tail 200
