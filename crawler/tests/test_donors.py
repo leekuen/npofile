@@ -559,10 +559,38 @@ class ListPacingTests(unittest.TestCase):
         return cards, waits
 
     def test_slows_down_list_pages(self):
-        cards, waits = self.run_list(self.client(0))
-        self.assertEqual(len(cards), 6)
-        self.assertEqual(waits, [mohw.LIST_INTERVAL - 1.0] * 2)  # 兩頁；連線本身已經隔 1 秒
-        self.assertGreaterEqual(mohw.LIST_INTERVAL, 3.0)
+        """用真的 PoliteClient 配假時鐘，量的是請求真正開始的時間：對方回應快或慢，兩頁都要隔滿 LIST_INTERVAL。"""
+        import httpx
+
+        from npofile_crawler import http
+
+        class Clock:
+            now = 1000.0
+
+            def monotonic(self):
+                return self.now
+
+            def sleep(self, seconds):
+                self.now += seconds
+
+        for reply_seconds in (0.4, 2.0):
+            clock, starts = Clock(), []
+
+            def reply(request):
+                starts.append(clock.now)
+                clock.now += reply_seconds
+                return httpx.Response(200, text=read("activity_index.html") if "offset=0&" in str(request.url) else "")
+
+            client = http.PoliteClient(min_interval=1.0)
+            client._client = httpx.Client(transport=httpx.MockTransport(reply))
+            with mock.patch.object(mohw, "time", clock), mock.patch.object(http, "time", clock):
+                cards = mohw.list_activity_cards(client, 114)
+                client.get(mohw.BASE + "/app39/fundgroup/fundgroupDetails/1")  # 其他頁面照原本的速度
+            client.close()
+            self.assertEqual(len(cards), 6)
+            self.assertAlmostEqual(starts[1] - starts[0], mohw.LIST_INTERVAL)
+            self.assertAlmostEqual(starts[2] - starts[1], max(1.0, reply_seconds))
+        self.assertGreaterEqual(mohw.LIST_INTERVAL, 4.0)
 
     def test_waits_and_retries_when_rate_limited(self):
         cards, waits = self.run_list(self.client(1, retry_after="30"))

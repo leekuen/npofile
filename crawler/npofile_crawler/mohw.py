@@ -228,10 +228,10 @@ log = logging.getLogger(__name__)
 def _get_list(client: PoliteClient, url: str) -> httpx.Response:
     """開一頁活動列表。連續被擋 LIST_RETRIES_429 次以上就照樣丟出去：這個來源記成失敗，不當成「沒有活動」。"""
     for attempt in range(LIST_RETRIES_429 + 1):
-        # client 本身已經隔了 min_interval，這裡補足差額
-        extra = LIST_INTERVAL - getattr(client, "min_interval", LIST_INTERVAL)
-        if extra > 0:
-            time.sleep(extra)
+        # 跟 PoliteClient 一樣從「上一個請求開始」算起。不能只補睡差額：對方回應的時間會抵掉 client 自己的間隔，實際變成 3.4 秒
+        wait = LIST_INTERVAL - (time.monotonic() - getattr(client, "_last", 0.0))
+        if wait > 0:
+            time.sleep(wait)
         try:
             return client.get(url)
         except httpx.HTTPStatusError as exc:
