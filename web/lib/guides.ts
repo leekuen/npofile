@@ -88,7 +88,7 @@ export const GUIDES: Guide[] = [
     eyebrow: "捐款指南",
     lead: "想捐給一個沒聽過的組織，可以照這五步查一遍。每一步都是公開資料，查完再決定要不要捐。",
     published: PUBLISHED,
-    checked: CHECKED,
+    checked: "2026-12-27",
     toc: [
       ["identity", "1. 確認是哪一家"],
       ["permit", "2. 有沒有勸募許可"],
@@ -311,7 +311,7 @@ export const GUIDES: Guide[] = [
     eyebrow: "捐款指南",
     lead: "網路上的捐款推薦文章多半只列名字和官網。這裡把常被推薦的機構分類整理，每家附上公開資料，比較完再決定捐給誰。",
     published: "2026-12-08",
-    checked: "2026-12-08",
+    checked: "2026-12-27",
     toc: [
       ["how", "這份名單怎麼來"],
       ...POPULAR_GROUPS.map((g) => [g.id, g.title] as const),
@@ -354,7 +354,7 @@ export const GUIDES: Guide[] = [
     eyebrow: "捐款指南",
     lead: "不知道要捐給誰，可以先從關心的議題開始。每個領域先列三個資料公開最齊的組織，挑法寫在最前面。",
     published: "2026-12-08",
-    checked: "2026-12-08",
+    checked: "2026-12-27",
     toc: [
       ["how", "怎麼挑的"],
       ...CAUSE_FIELDS.map(([code, label]) => [`field-${code}`, label] as const),
