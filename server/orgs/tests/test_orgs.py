@@ -160,6 +160,55 @@ class LevelTests(TestCase):
         lv = scoring.levels(org)
         self.assertEqual((lv["level"], lv["results_due"]), (2, 0))
 
+    def activity(self, lv):
+        return lv["layers"][1]["checks"][0]
+
+    def test_own_report_counts_as_activity(self):
+        """LK-275：沒有勸募、補助、名冊業務，但近 5 年有年報／工作報告，就算有活動，並寫明是組織自己公開的。"""
+        since = scoring.period.since_roc_year()
+        for i, kind in enumerate(("annual", "work")):
+            org = full_identity(f"3000000{i}")
+            d = self.doc(org, since, kind)
+            d.source_name = "組織官網"
+            d.save()
+            act = self.activity(scoring.levels(org))
+            self.assertTrue(act["met"], kind)
+            self.assertIn("組織自己公開的年報／工作報告", act["hint"])
+            self.assertIn("本站沒查到勸募、政府補助或主管機關名冊的紀錄", act["hint"])
+            self.assertEqual((act["source_name"], act["source_url"], act["year"]), ("組織官網", d.url, since))
+            scoring.recompute()  # 批次重算（每天 05:30 排程）跟組織頁算出來一樣
+            self.assertEqual(self.level(org), 2)
+
+    def test_old_report_and_plain_financials_are_not_activity(self):
+        old = full_identity("30000010")
+        self.doc(old, scoring.period.since_roc_year() - 1)
+        plain = full_identity("30000011")
+        d = self.doc(plain, roc_now() - 1, "financial")
+        for org in (old, plain):
+            act = self.activity(scoring.levels(org))
+            self.assertEqual((act["met"], act["hint"]), (False, ""))
+        d.also_report = True  # 財報與工作報告合訂本（LK-122）算
+        d.save()
+        self.assertTrue(self.activity(scoring.levels(plain))["met"])
+
+    def test_government_records_come_before_own_report(self):
+        """有政府紀錄時，出處照舊用政府紀錄，也不寫「組織自己公開的」。"""
+        from orgs.models import RegistryEntry
+        permit, grant, registry = (full_identity(f"3000002{i}") for i in range(3))
+        for org in (permit, grant, registry):
+            self.doc(org, roc_now() - 1)
+        Project.objects.create(organization=permit, name="a", start_date=on_year(roc_now() - 1), source_name="衛福部公益勸募管理系統")
+        Grant.objects.create(organization=grant, external_id="g1", year=roc_now() - 1, agency="教育部", recipient=grant.name,
+                             purpose="營隊", amount=1000, source_name="政府補助公開資料")
+        RegistryEntry.objects.create(organization=registry, external_id="1", authority="教育部", registry_name=registry.name,
+                                     main_business="辦理獎學金", source_name="教育部名冊")
+        for org, name in ((permit, "衛福部公益勸募管理系統"), (grant, "政府補助公開資料"), (registry, "教育部名冊")):
+            act = self.activity(scoring.levels(org, grants=list(org.grants.all())))
+            self.assertEqual((act["met"], act["hint"], act["source_name"]), (True, "", name))
+        # 批次重算只給「有沒有補助」、沒有補助清單：不能因此改寫成報告
+        act = self.activity(scoring.levels(grant, has_grants=True))
+        self.assertEqual((act["met"], act["hint"], act["source_name"]), (True, "", ""))
+
     def test_crowdfunding_is_not_an_activity(self):
         org = full_identity()
         Project.objects.create(organization=org, name="集資", raised=10, channel=Project.Channel.CROWDFUNDING,
