@@ -106,7 +106,7 @@ CHECK_WHY = {
     "address": "有登記或聯絡地址，才知道組織在哪裡、歸哪個縣市管。",
     "purpose": "宗旨或勸募用途說明組織要做什麼、募來的錢預計用在哪裡。",
     "contact": "有電話或官網，捐款人才問得到、查得到組織本身。",
-    "activity": "看得到近年的勸募活動、政府補助或登記的主要業務，才知道組織實際在做事。",
+    "activity": "看得到近年的勸募活動、政府補助、登記的主要業務，或組織自己公開的年報、工作報告，才知道組織實際在做事。",
     "results_filed": "公益勸募條例要求勸募活動期滿後 30 日內成果備查，公開募到多少、怎麼用。",
     "financial_recent": "近年的財務報告公開收入和支出，看得到錢從哪裡來、花在哪裡。",
     "financial_consecutive": "連續幾年的財務報告放在一起，才看得出收入和支出怎麼變化。",
@@ -131,6 +131,11 @@ def _first_source(rows, url_attr: str = "source_url") -> Source | None:
         if name:
             return name, getattr(r, url_attr, "") or ""
     return None
+
+
+def _report_source(docs) -> Source | None:
+    """報告文件裡第一份有來源名稱的出處（報告檔網址，沒有就用找到它的那一頁）。"""
+    return next(((d.source_name, d.url or d.found_on or "") for d in docs if d.source_name), None)
 
 
 def _newest(rows, attr: str) -> list:
@@ -196,6 +201,11 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
         _check("contact", "電話或官網", bool(org.phone.strip() or org.website.strip()), source=basic),
     ]
 
+    # 年報、工作／成果報告：第 2 層的活動與第 4 層都用；財報與工作報告合訂本也算（LK-122）
+    # 同一年有每月報告（LK-287）時，出處取最新的那個月
+    report_docs = sorted((d for d in documents if d.kind in (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK) or d.also_report),
+                         key=lambda d: (d.year or 0, d.month or 0), reverse=True)
+
     # 第 2 層：活動可查；有辦勸募的，到期的活動要全部成果備查
     permits = [p for p in projects if p.channel == Project.Channel.PERMIT and period.in_window(p.period_year, ref)]
     has_business = any(r.main_business.strip() for r in registries)
@@ -213,10 +223,18 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
         act_src, act_year = _first_source(rows), rows[0].year
     elif business:
         act_src = _first_source(business)
+    has_activity = bool(permits) or has_grants or has_business
+    # 前三種都沒有，才看組織自己公開的年報／工作報告（LK-275）；證據是組織寫的、不是政府紀錄，要在這一項寫明
+    act_hint = ""
+    recent_reports = [d for d in report_docs if (d.year or 0) >= since]
+    if not has_activity and recent_reports:
+        has_activity = True
+        act_src, act_year = _report_source(recent_reports), recent_reports[0].year
+        act_hint = f"依組織自己公開的年報／工作報告（{act_year} 年度）；本站沒查到勸募、政府補助或主管機關名冊的紀錄"
     due_rows = _newest(due, "period_year")
     layer2 = [
-        _check("activity", f"{since} 年以後有看得到的活動（勸募活動、政府補助或主管機關名冊的主要業務）",
-               bool(permits) or has_grants or has_business, source=act_src, year=act_year),
+        _check("activity", f"{since} 年以後有看得到的活動（勸募活動、政府補助、主管機關名冊的主要業務或年報／工作報告）",
+               has_activity, act_hint, source=act_src, year=act_year),
         _check("results_filed", "到期的勸募活動都已成果備查", len(filed) == len(due),
                f"已備查 {len(filed)}／{len(due)}" if due else "沒有到期的勸募活動",
                source=_first_source(due_rows), year=due_rows[0].period_year if due_rows else None),
@@ -248,12 +266,8 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
     consecutive = bool(runs)
     run_year = runs[0] if runs else latest_fin
     # 不看會計師查核：衛福部決算不公布查核與否，「敢發出財報就算有提供」（使用者 2026-11-28，LK-45）
-    # 財報與工作報告合訂本也算（LK-122）
-    # 同一年有每月報告（LK-287）時，出處取最新的那個月
-    report_docs = sorted((d for d in documents if d.kind in (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK) or d.also_report),
-                         key=lambda d: (d.year or 0, d.month or 0), reverse=True)
     reports = any(d.year >= recent_from for d in report_docs)
-    report_src = next(((d.source_name, d.url or d.found_on or "") for d in report_docs if d.source_name), None)
+    report_src = _report_source(report_docs)
     layer4 = [
         _check("financial_consecutive", f"連續 {CONSECUTIVE_YEARS} 個年度的財務報告", consecutive,
                ("、".join(str(y) for y in sorted(fin_years)) + " 年度有公開") if fin_years else "",
