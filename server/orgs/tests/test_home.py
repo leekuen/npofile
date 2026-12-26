@@ -89,12 +89,17 @@ class DiscoverTests(Base):
         give(a, p_a, "第二家股份有限公司", 300_000, days_ago=4)  # 同一個受捐組織只列最近一筆
         give(b, p_b, "小公司股份有限公司", 99_999, days_ago=1)  # 未滿 10 萬
         give(b, p_b, "米O國際股份有限公司", 200_000, days_ago=2)  # 名字被遮
+        for name in ("甲OO乙股份有限公司", "OO投資有限公司", "******公司", "測試工業股份有限公O 12345678"):
+            give(b, p_b, name, 200_000, days_ago=1)  # 連續遮字、開頭遮、整串遮（LK-322；虛構）
         give(b, p_b, "隱藏股份有限公司", 200_000, days_ago=3, hidden=True)
         give(b, p_b, "某某基金會", 900_000, days_ago=1, kind=Donor.Kind.GROUP)  # 不是企業
         give(b, p_b, "乙的金主股份有限公司", 150_000, days_ago=9)
+        c = self.org("10000003", "丙基金會")
+        give(c, self.live(c, "計畫丙"), "測試O.K.股份有限公司", 150_000, days_ago=8)  # 名稱裡本來就有 O：照列
         rows = home.recent_company_gifts()
         self.assertEqual([(r["donor_name"], r["org_name"]) for r in rows],
-                         [("第二家股份有限公司", "甲基金會"), ("乙的金主股份有限公司", "乙基金會")])
+                         [("第二家股份有限公司", "甲基金會"), ("測試O.K.股份有限公司", "丙基金會"),
+                          ("乙的金主股份有限公司", "乙基金會")])
         self.assertLess(recent, self.today)
 
     def test_api(self):

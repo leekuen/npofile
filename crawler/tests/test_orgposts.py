@@ -6,6 +6,8 @@ from pathlib import Path
 
 from npofile_crawler import orgposts
 
+from http_fakes import http_error
+
 FIXTURES = Path(__file__).parent / "fixtures"
 TODAY = date(2026, 11, 30)
 
@@ -29,7 +31,7 @@ class FakeClient:
     def get(self, url, **kwargs):
         self.requested.append(url)
         if url not in self.pages:
-            raise RuntimeError(f"404 {url}")
+            raise http_error(url)
         page = self.pages[url]
         return page if isinstance(page, FakeResponse) else FakeResponse(url, text=page)
 

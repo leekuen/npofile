@@ -30,6 +30,13 @@ log = logging.getLogger(__name__)
 MAX_ALIASES = 5  # 讀報告時最多附幾個別名
 # 規則檔（robots.txt）不准、所以沒打開的檔，寫給管理員看的說明（LK-329）
 ROBOTS_NOTE = "網站規則檔不准程式自動打開，請人工看"
+
+
+def robots_note(robots: orgsite._RobotsByHost, url: str) -> str:
+    """這個網址為什麼沒打開：規則檔不准，或這次讀不到規則檔（LK-338）。"""
+    return ROBOTS_NOTE if robots.error(url) is None else orgsite.ROBOTS_UNREAD
+
+
 NO_FIGURES_RE = re.compile(r"業務報告|業務執行|監察報告|工作報告")  # 標題看得出多半沒有報表的
 REPORT_KINDS = (OrgDocument.Kind.FINANCIAL, OrgDocument.Kind.ANNUAL)  # 多半有報表的種類
 HAS_NUMBERS = reduce(or_, (Q(**{f"{field}__isnull": False}) for field in AMOUNT_FIELDS))  # 年度財務至少有一個金額
@@ -258,8 +265,9 @@ def skipped_note(values: dict) -> str:
     if n:
         return f"沒設定 ANTHROPIC_API_KEY／CLAUDE_CODE_OAUTH_TOKEN，跳過 {n} 份財報未讀數字"
     stats = values.get("read_stats") or {}
+    later = f"規則檔讀不到、先不打開 {stats['later']} 份" if stats.get("later") else ""
     if not stats.get("read") and not stats.get("download_failed"):
-        return ""
+        return later
     parts = [f"讀報告數字 {stats.get('read', 0)} 份：讀出 {stats.get('found', 0)}、沒讀出數字 {stats.get('empty', 0)}"]
     if stats.get("partial"):
         parts.append(f"範圍或期間不合 {stats['partial']}")
@@ -267,4 +275,6 @@ def skipped_note(values: dict) -> str:
         parts.append(f"讀取失敗 {stats['error']}")
     if stats.get("download_failed"):
         parts.append(f"下載失敗 {stats['download_failed']}")
+    if later:
+        parts.append(later)
     return "、".join(parts)

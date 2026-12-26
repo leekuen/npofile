@@ -7,13 +7,14 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
-from npofile_crawler import drive, financials
+from npofile_crawler import drive, financials, orgsite
 from rest_framework.test import APIClient
 
 from community.models import OrgSubmission
 from crawling import org_submissions
 from crawling.ingest import apply_records
 from crawling.models import CrawlerSource, CrawlRecord, CrawlRun, ReportReadAttempt
+from crawling.tests.http_fakes import http_error
 from orgs import period
 from orgs.models import OrgDocument, Organization
 
@@ -36,7 +37,9 @@ class FakeClient:
     def request(self, method, url, **kw):
         self.calls.append((method, url))
         if url not in self.pages:
-            raise RuntimeError("404")
+            raise http_error(url)
+        if isinstance(self.pages[url], Exception):
+            raise self.pages[url]
         ctype, text = self.pages[url]
         return FakeResp(url=url, text=text, headers={"content-type": ctype})
 
@@ -272,6 +275,22 @@ class ReadTests(TestCase):
                          [f"{SITE}/files/fin.pdf", f"{SITE}/open/annual.pdf"])
         self.assertEqual([c.args[1] for c in download.call_args_list], [f"{SITE}/open/annual.pdf"])
         self.assertEqual([u for _, u in fake.calls if u.endswith("fin.pdf")], [])
+
+    def test_files_on_a_host_whose_rules_cannot_be_read_wait(self):
+        """LK-338：貼上的網頁照開；頁裡的檔放在這次讀不到規則檔的主機：照收、不下載，也不改讀同一年的別份。"""
+        page, host = f"{SITE}/files/disclosure", "https://files.example.org"
+        html = (f'<html><head><title>資訊公開</title></head><body><a href="{host}/fin.pdf">{YEAR}年度財務報告</a>'
+                f'<a href="/open/annual.pdf">{YEAR}年度年報</a></body></html>')
+        sub = self.submit(page, kind="financial")
+        extractor = mock.Mock(return_value={"year": YEAR, "total_revenue": 5})
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4") as download:
+            self.run_queue({f"{host}/robots.txt": http_error(host, 500), page: ("text/html", html)})
+        download.assert_not_called()
+        sub.refresh_from_db()
+        self.assertEqual(sorted(r.payload["url"] for r in CrawlRecord.objects.all()), [f"{host}/fin.pdf", f"{SITE}/open/annual.pdf"])
+        self.assertIn(orgsite.ROBOTS_UNREAD, sub.result)
+        self.assertFalse(ReportReadAttempt.objects.exists())
 
     def test_web_report_page_itself(self):
         page = f"{SITE}/{YEAR}-impact"

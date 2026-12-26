@@ -73,7 +73,7 @@ def reread(extractor, limit: int | None = None, ubns: list[str] | None = None, c
                 continue
             label = f"{fy.organization.ubn} {fy.year} {fy.document_title}"
             if not robots.file_allowed(fy.document_url):
-                out(f"{orgsite_targets.ROBOTS_NOTE}：{label}")
+                out(f"{orgsite_targets.robots_note(robots, fy.document_url)}：{label}")
                 continue
             read += 1
             pdf = orgsite.download_pdf(client, fy.document_url)

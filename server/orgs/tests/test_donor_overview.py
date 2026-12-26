@@ -15,7 +15,8 @@ def roc_now():
     return period.today().year - 1911
 
 
-def on(roc, month=3, day=1):
+# 預設 1 月 1 日：「今年」的捐款不能落在未來（未來日期不畫進年度趨勢），不然每年年初會紅（LK-326）
+def on(roc, month=1, day=1):
     return date(roc + 1911, month, day)
 
 

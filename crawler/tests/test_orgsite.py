@@ -46,7 +46,7 @@ class FakeClient:
     def get(self, url, **kwargs):
         self.requested.append(url)
         if url not in self.pages:
-            raise RuntimeError(f"404 {url}")
+            raise http_error(url)
         value = self.pages[url]
         if isinstance(value, bytes):
             return FakeResponse(url, content=value, ctype="application/pdf")
@@ -370,7 +370,7 @@ class RedirectClient(FakeClient):
             return FakeResponse(self.redirects[url])
         if url in self.pages:
             return FakeResponse(url)
-        raise RuntimeError(f"404 {url}")
+        raise http_error(url)
 
     def get(self, url, **kwargs):
         if url in self.redirects:
@@ -623,7 +623,7 @@ DEEP = "https://www.ngo.example.org.tw/about/accountability/raise-advise"
 DEEP_HOME = "https://www.ngo.example.org.tw/"
 
 
-def http_error(url, status, text="", headers=None):
+def http_error(url, status=404, text="", headers=None):
     import httpx
 
     req = httpx.Request("GET", url)
@@ -1095,7 +1095,7 @@ class ReadOutcomeTests(unittest.TestCase):
         items, stats, recorded = self.run_fetch(pages, backlog=backlog, extractor=ex)
         self.assertEqual(items, [])
         self.assertEqual(recorded, [("1", f"{SITE}files/a.pdf", "empty")])
-        self.assertEqual(stats, {"read": 2, "found": 0, "empty": 1, "partial": 0, "error": 1, "download_failed": 1})
+        self.assertEqual(stats, {"read": 2, "found": 0, "empty": 1, "partial": 0, "error": 1, "download_failed": 1, "later": 0})
         self.assertTrue(outcomes)
 
     def test_old_year_counts_as_empty(self):

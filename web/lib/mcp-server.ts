@@ -227,7 +227,7 @@ export function createMcpServer(deps: McpDeps): McpServer {
     {
       title: "搜尋捐款企業與團體",
       description:
-        "搜尋近 5 年有具名捐款給非營利組織的企業與團體（不含個人），最多回 10 筆：名稱、類型、近 5 年捐款合計、捐給幾個組織、捐款企業頁網址。不提供整批資料。只列事實、不背書。",
+        "搜尋近 5 年有具名捐款給非營利組織的企業與團體（不含個人、政府機關，也不含名稱被清冊遮住的），最多回 10 筆：名稱、類型、近 5 年捐款合計、捐給幾個組織、捐款企業頁網址。不提供整批資料。只列事實、不背書。",
       inputSchema: {
         q: z.string().optional().describe("企業或團體名稱、8 碼統一編號"),
         kind: z.enum(["company", "group"]).optional().describe("company＝企業、group＝團體"),

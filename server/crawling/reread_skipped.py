@@ -97,7 +97,6 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
         for r in todo:
             if limit is not None and stats["done"] >= limit:
                 break
-            stats["done"] += 1
             payload = {k: v for k, v in r.payload.items() if k not in ("reread_rule", "reread_ai")}
             for k in NUMBER_KEYS:  # 上一次重讀可能留了 Claude 以外的欄位：這次重來
                 payload[k] = None
@@ -105,11 +104,15 @@ def reread(limit: int | None = None, ubns: list[str] | None = None, extractor=No
             label = f"{r.ubn} {year} {payload.get('document_title', '')}"
             # 不是自律聯盟、也沒有 Claude 可讀的，下載了也讀不出東西：直接只留連結
             need = r.source.key == "twnpos" or extractor is not None
+            if need and robots.error(url) is not None:  # 整筆留到下次，不標成處理過（LK-338）
+                out(f"{orgsite.ROBOTS_UNREAD}：{label}")
+                continue
             pdf = orgsite.download_pdf(client, url) if need and robots.file_allowed(url) else None
             if pdf is None and drive.is_later(client, orgsite.drive_id(url)):
                 stats["later"] += 1  # 不留紀錄，下次還會挑到（LK-337）
                 out(f"雲端硬碟暫時下載不到，下次再讀：{label}")
                 continue
+            stats["done"] += 1  # 留到下次的不算，不然有份數上限時每次都卡在同幾份
             data, how = None, "link"
             if pdf and r.source.key == "twnpos":
                 data = _ocr_values(pdf)

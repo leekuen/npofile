@@ -1173,24 +1173,7 @@ def _apply_donor_list(rec: CrawlRecord, org: Organization, source_name: str) -> 
         organization=org, source_name=source_name, external_id=rec.external_id,
         defaults={"name": d.get("project_name", "")[:300] or "（未命名活動）", "source_url": rec.source_url},
     )
-    # 用「比對用名稱」對到既有捐款人：台／臺、空白、(股) 不同的寫法都算同一位（LK-16）
-    first: dict[str, dict] = {}
-    for r in d.get("rows", []):
-        if r.get("name"):
-            first.setdefault(donor_names.identity_key(r["name"])[:200], r)
-    donors: dict[str, Donor] = {}
-    keys = sorted(first)
-    for i in range(0, len(keys), 900):
-        donors.update(Donor.objects.in_bulk(keys[i : i + 900], field_name="name_key"))
-    missing = [
-        Donor(name=donor_names.normalize(first[k]["name"])[:200], name_key=k, kind=first[k]["kind"])
-        for k in keys if k not in donors
-    ]
-    if missing:
-        Donor.objects.bulk_create(missing, ignore_conflicts=True)
-        for i in range(0, len(keys), 900):
-            donors.update(Donor.objects.in_bulk(keys[i : i + 900], field_name="name_key"))
-
+    donors = _donors_for(d.get("rows", []))
     Donation.objects.filter(project=project, source_name=source_name).delete()
     Donation.objects.bulk_create(
         [
@@ -1222,7 +1205,8 @@ def _apply_donor_list(rec: CrawlRecord, org: Organization, source_name: str) -> 
 
 
 def _donors_for(rows: list[dict]) -> dict[str, Donor]:
-    """名稱 → 捐款人（用比對用名稱對到既有的，沒有就建）。"""
+    """比對用名稱 → 捐款人（對到既有的，沒有就建）：台／臺、空白、(股) 不同的寫法都算同一位（LK-16）。
+    bulk_create 不會跑 Donor.save()，name_key、name_masked 要在這裡寫。"""
     first: dict[str, dict] = {}
     for r in rows:
         if r.get("name"):
@@ -1232,7 +1216,8 @@ def _donors_for(rows: list[dict]) -> dict[str, Donor]:
     for i in range(0, len(keys), 900):
         donors.update(Donor.objects.in_bulk(keys[i : i + 900], field_name="name_key"))
     missing = [
-        Donor(name=donor_names.normalize(first[k]["name"])[:200], name_key=k, kind=first[k]["kind"])
+        Donor(name=(name := donor_names.normalize(first[k]["name"])[:200]), name_key=k, kind=first[k]["kind"],
+              name_masked=donor_names.is_masked(name))
         for k in keys if k not in donors
     ]
     if missing:

@@ -106,7 +106,7 @@ jobs:
       - name: SVG 標誌轉檔在映像檔裡裝得到、擋得住危險寫法（LK-291）
         run: |
           set -o pipefail
-          docker compose exec -T -u app -w /app/crawler backend python -m unittest tests.test_logo.SvgTests 2>&1 | tee /tmp/svg-test.txt
+          docker compose exec -T -u app -w /app/crawler backend python -m unittest discover -s tests -p test_logo.py -k SvgTests 2>&1 | tee /tmp/svg-test.txt
           tail -n 1 /tmp/svg-test.txt | grep -qx "OK"
 
       - name: 排程 container 跑一次備份
@@ -121,15 +121,10 @@ jobs:
         run: |
           set -e
           new=$(git rev-parse HEAD)
-          # backend 啟動時在背景先跑一次分類／重算／ESG（sync_esg --if-empty 會連外抓資料，外站慢時要好幾分鐘）；
-          # updater 看到排程工作在跑會「先不更新」（這是對的），所以等它們跑完再測，最多等 10 分鐘
-          for i in $(seq 60); do
-            busy=$(docker compose top scheduler backend 2>/dev/null | grep -E 'run-job\.sh|manage\.py (crawl|run_crawl_requests)' || true)
-            [ -z "$busy" ] && break
-            [ "$i" = 1 ] && { echo "等啟動時的背景工作跑完："; echo "$busy"; }
-            sleep 10
-          done
-          [ -z "$busy" ] || { echo "等了 10 分鐘背景工作還在跑："; echo "$busy"; exit 1; }
+          # updater 看到排程工作在跑會「先不更新」（正式站要的行為，由 docker/auto-update-test.sh 測）。
+          # 這裡要測的是「抓新版、重建」，所以先停掉這台測試機的 scheduler：啟動時的背景工作和排程表都只在它裡面，
+          # 只等它跑完不夠，之後建映像檔的時間仍可能撞上下一個排程（news 每小時 15 分、02:30 crawl all 等）（LK-333）
+          docker compose stop scheduler
           # 先備好 updater 的映像檔與腳本（上一個 commit 不一定有它們）
           docker compose --profile autoupdate build updater
           cp docker/auto-update.sh /tmp/auto-update.sh
@@ -139,6 +134,8 @@ jobs:
           echo "updater 之後：$(git log -1 --format='%h %s')"
           # updater 抓的是分支「現在」最新的：測試跑的這幾分鐘內分支又推了新提交，就會比這次測的還新，那也是對的
           git merge-base --is-ancestor "$new" HEAD
+          # 停掉的 scheduler 要由 updater 重建時拉起來（要在下面的 up --wait 之前看，不然那行自己會啟動它）
+          docker compose ps --status running --services | grep -qx scheduler
           docker compose up -d --wait --wait-timeout 300
           for p in / /api/stats; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080$p"); echo "$code $p"; [ "$code" = 200 ]

@@ -141,13 +141,25 @@ docker compose start backend web scheduler
   或 `manage.py crawl`、`run_crawl_requests` 在跑時，重建會把它砍掉，所以延後到下一輪再看，log 寫
   「有新版，但排程工作還在跑，先不更新」。每晚的爬蟲常跑到早上，這段時間推的 `prod` 會等它跑完才上線。
   最多等 12 小時（`AUTO_UPDATE_MAX_WAIT`，秒），超過就照樣更新。急著上線又不在乎中斷：手動更新（見下）。
-- **只部署 CI 綠燈的版本**（LK-202）：有新版時先問 GitHub 那個 commit 的 CI（公開 repo 不用金鑰）。
-  還在跑 → log「CI 還沒跑完，等綠燈再更新」；沒過 → 「CI 沒過，不更新」（修好推新版、或在 GitHub 重跑通過就會更新；
-  ARM 抓不到套件這類偶發失敗用 `gh run rerun --failed`）；GitHub 不通 → 先不更新、下次再試。
-  這段新提交都沒動到 CI 會跑的路徑（例如只改票）就不用等 CI。急用或 GitHub 長時間不通時，
-  `.env` 設 `AUTO_UPDATE_REQUIRE_CI=0` 再 `docker compose up -d updater` 暫時關掉。
-  改了 `docker/auto-update.sh` 或 `updater.Dockerfile` 後，updater 不會重建自己：要手動
-  `docker compose --profile autoupdate up -d --build updater` 才生效。
+- **只部署 CI 綠燈的版本**（LK-202）：
+  - 伺服器上的程式檔（CI 會跑的那些路徑）跟要更新到的版本一模一樣（例如只改票、只改文件）→ 不問 GitHub，直接更新。
+  - 有差別 → 問 GitHub 這條分支（`prod`）最新一筆 CI 執行紀錄（公開 repo 不用金鑰，每輪問一次）。程式要進 `prod`
+    一定是某次推送帶進去的，那次 CI 就跑在 `prod` 上；之後只改票的推送不會再跑。所以最新一筆跑的如果是同一份程式，
+    就照它的結果；不是就不更新。合流方向反了（把 `prod` 合進別的提交再推成 `prod`）也一樣（LK-327）。
+    功能分支上的綠燈不算。
+  - log 寫的話與處理方式：
+    - 「CI 還沒跑完，等綠燈再更新」：等。
+    - 「CI 沒過，不更新」（取消的也算）：修好推新版，或在 GitHub 重跑通過就會更新（ARM 抓不到套件這類偶發失敗用
+      `gh run rerun --failed`）。
+    - 「找不到這版程式的 CI 結果」：剛推的等下一輪；一直這樣是這版程式沒在 `prod` 上跑過 CI——在自己電腦
+      `gh workflow run docker.yml --ref prod`（或 GitHub 的 Actions → docker → Run workflow），或推一個有改到程式的版本。
+    - 「查不到 GitHub 上的 CI 結果」：GitHub 不通，下次再試。
+  - 只看 `docker.yml` 這一支雲端檢查；以後加了別的、也要擋部署的，要一起併進判斷。
+  - 急用或 GitHub 長時間不通時，`.env` 設 `AUTO_UPDATE_REQUIRE_CI=0` 再 `docker compose up -d updater` 暫時關掉。
+- **改了 `docker/auto-update.sh` 要重啟 updater 才生效**：腳本是掛載進去的檔案，自動更新會把磁碟上的換新，但已經在跑的
+  行程用的還是舊的，而且它不重啟自己。等紀錄裡沒有正在更新時跑
+  `docker compose --profile autoupdate restart updater`（改了 `updater.Dockerfile` 或 compose 的 updater 設定則用
+  `docker compose --profile autoupdate up -d --build updater`；只改腳本時映像檔內容沒變，這個指令不保證換掉容器）。
 - 看它在做什麼：`docker compose logs -f updater`。
 - **不要在這台上直接改程式檔**（`.env` 與資料夾不算）：本機有改過的檔案或跟 `prod` 分岔時，它會停下來不更新、在 log 裡說原因。
   要還原成 GitHub 上的版本：`git fetch origin && git reset --hard origin/prod`。

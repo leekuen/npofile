@@ -43,32 +43,29 @@ busy_now() {
   return 0
 }
 
-# GitHub 上某個 commit 的 CI 結果（LK-202）：印 green／pending／red／none（一個 check run 都沒有）／unknown（查不到）／notool。
-# 公開 repo 不用金鑰（GitHub 每小時 60 次；只在有新版時查）。GitHub Actions 的結果都在 check runs。
-commit_ci() {
-  sha="$1"
+# 跟隨分支最新一筆雲端檢查（.github/workflows/docker.yml）的執行紀錄（LK-202／LK-327），印 GitHub 回的 JSON；
+# 查不到印 unknown、沒有查詢工具印 notool，兩種都回 1。
+# 公開 repo 不用金鑰（GitHub 每小時 60 次；只在有程式要部署時查，每輪一次）。
+latest_run() {
   repo="${AUTO_UPDATE_REPO:-}"
   if [ -z "$repo" ]; then
     repo=$(git remote get-url origin 2>/dev/null | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##')
   fi
-  case "$repo" in */*) ;; *) echo unknown; return ;; esac
-  url="https://api.github.com/repos/$repo/commits/$sha/check-runs?per_page=100"
+  case "$repo" in */*) ;; *) echo unknown; return 1 ;; esac
+  url="https://api.github.com/repos/$repo/actions/workflows/docker.yml/runs?branch=$BRANCH&per_page=1"
   if command -v curl >/dev/null 2>&1; then
-    body=$(curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' "$url" 2>/dev/null) || { echo unknown; return; }
+    body=$(curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' "$url" 2>/dev/null) || { echo unknown; return 1; }
   elif command -v wget >/dev/null 2>&1; then
-    body=$(wget -qO- -T 20 --header='Accept: application/vnd.github+json' "$url" 2>/dev/null) || { echo unknown; return; }
+    body=$(wget -qO- -T 20 --header='Accept: application/vnd.github+json' "$url" 2>/dev/null) || { echo unknown; return 1; }
   else
-    echo notool; return
+    echo notool; return 1
   fi
-  # 不靠 jq：數 "status" 與 "conclusion" 欄位（check run 物件內別的地方沒有這兩個鍵）
-  total=$(printf '%s' "$body" | grep -oE '"status": *"[a-z_]+"' | wc -l | tr -d ' ')
-  done_n=$(printf '%s' "$body" | grep -oE '"status": *"completed"' | wc -l | tr -d ' ')
-  bad=$(printf '%s' "$body" | grep -oE '"conclusion": *"(failure|cancelled|timed_out|action_required|startup_failure|stale)"' | wc -l | tr -d ' ')
-  if [ "$total" -eq 0 ]; then echo none
-  elif [ "$bad" -gt 0 ]; then echo red
-  elif [ "$done_n" -lt "$total" ]; then echo pending
-  else echo green
-  fi
+  printf '%s' "$body"
+}
+
+# 從那筆紀錄取欄位（不靠 jq：只有一筆紀錄時這幾個鍵各只出現一次）：run_field <JSON> <鍵>
+run_field() {
+  printf '%s' "$1" | grep -oE "\"$2\": *\"[a-z0-9_]+\"" | head -n 1 | sed 's/^[^:]*: *"//; s/"$//'
 }
 
 # CI 的 paths 篩選（從 workflow 讀，免得兩邊不同步）轉成 git pathspec
@@ -76,25 +73,29 @@ ci_pathspecs() {
   sed -n '/^    paths:/,/^  [a-z_]/p' .github/workflows/docker.yml | sed -n 's/^      - //p' | sed 's/^/:(glob)/'
 }
 
-# 這次從 HEAD 更新到 $1，該看哪個 commit 的 CI（LK-202）：印 green／pending／red／unknown／notool。
-# - workflow 只在程式相關路徑有改時才跑：這段新提交都沒動到 → 不用等 CI（green）。
-# - 一次推好幾個 commit 時，CI 只掛在那次推的最後一個；之後又推了只改票的 commit 就沒有 CI。
-#   所以從最新的往回（只走 prod 自己的主線），找到第一個有 CI 的為準，最遠到最後一個動到程式的 commit；
-#   都沒有＝CI 還沒排上（pending）。最多查 4 個，免得用完 GitHub 每小時的免費次數。
+# 兩個提交的程式檔（$paths，即 CI 的 paths 篩選）是不是一模一樣；git 比不出來就當作不一樣
+same_code() {
+  # shellcheck disable=SC2086
+  git diff --quiet "$1" "$2" -- $paths 2>/dev/null
+}
+
+# 這次從 HEAD 更新到 $1，要部署的程式有沒有通過 CI（LK-202）：印 green／pending／red／missing／unknown／notool。
+# - CI 只在程式相關路徑有改時才跑：伺服器上的程式檔跟 $1 一模一樣就沒有程式要部署 → green（不問 GitHub）。
+# - 有差別：只看跟隨分支最新一筆執行紀錄。程式要進這條分支一定是某次推送帶進去的，GitHub 會替那次推送在
+#   這條分支上跑一次；之後只改票的推送不會再跑。所以最新一筆就是目前這份程式的結果，跟合流方向無關（LK-327）。
+#   功能分支上的綠燈不算：同一份程式在 prod 上沒過或還在跑時，不能靠它放行。
+# - missing＝最新一筆跑的不是這份程式（剛推還沒排上，或這版沒跑過 CI），或一筆紀錄都沒有。
 ci_state() {
   target="$1"
-  # shellcheck disable=SC2046
-  code=$(git log -1 --first-parent --format=%H "HEAD..$target" -- $(ci_pathspecs))
-  [ -n "$code" ] || { echo green; return; }
-  n=0
-  for c in $(git rev-list --first-parent "HEAD..$target"); do
-    n=$((n + 1))
-    [ "$n" -le 4 ] || { echo unknown; return; }
-    st=$(commit_ci "$c")
-    [ "$st" = none ] || { echo "$st"; return; }
-    [ "$c" = "$code" ] && break
-  done
-  echo pending
+  set -f   # 路徑樣式的 * 交給 git 比對，不讓 shell 展開（只在 $(ci_state) 的子程序裡，影響不到外面）
+  paths=$(ci_pathspecs)
+  same_code HEAD "$target" && { echo green; return; }
+
+  run=$(latest_run) || { echo "$run"; return; }
+  sha=$(run_field "$run" head_sha)
+  { [ -n "$sha" ] && same_code "$sha" "$target"; } || { echo missing; return; }
+  [ "$(run_field "$run" status)" = completed ] || { echo pending; return; }
+  if [ "$(run_field "$run" conclusion)" = success ]; then echo green; else echo red; fi
 }
 
 update_once() {
@@ -124,6 +125,7 @@ update_once() {
       green) ;;
       pending) log "有新版 $(git rev-parse --short "$remote_sha")，GitHub 上的 CI 還沒跑完，等綠燈再更新"; return 0 ;;
       red) log "有新版 $(git rev-parse --short "$remote_sha")，但 GitHub 上的 CI 沒過，不更新（修好推新版就會更新）"; return 0 ;;
+      missing) log "有新版 $(git rev-parse --short "$remote_sha")，但找不到這版程式的 CI 結果，不更新（剛推的等下一輪就有；一直這樣就是這版沒跑過 CI，做法見 docker/README.md〈自動更新〉）"; return 0 ;;
       notool) log "這台 updater 沒有 curl／wget 查不了 CI，先照舊更新；重建 updater 映像檔就會有（docker/updater.Dockerfile）" ;;
       *) log "查不到 GitHub 上的 CI 結果（網路或 GitHub 暫時不通？），先不更新，下次再試"; return 0 ;;
     esac

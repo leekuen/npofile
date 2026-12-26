@@ -4,6 +4,7 @@ from datetime import date
 from types import SimpleNamespace
 from unittest import mock
 
+import httpx
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -14,6 +15,7 @@ from npofile_crawler import orgsite
 from crawling import orgsite_targets
 from crawling.ingest import run_source
 from crawling.models import CrawlerSource, ReportReadAttempt
+from crawling.tests.http_fakes import http_error
 from orgs import period
 from orgs.models import FinancialYear, OrgDocument, Organization
 
@@ -134,8 +136,10 @@ class Site:
     def get(self, url, **kw):
         self.requested.append(url)
         if url not in self.pages:
-            raise RuntimeError("404")
+            raise http_error(url)
         body = self.pages[url]
+        if isinstance(body, Exception):
+            raise body
         text = body if isinstance(body, str) else ""
         return SimpleNamespace(url=url, text=text, content=text.encode() or body, headers={"content-type": "text/html" if text else "application/pdf"})
 
@@ -186,6 +190,44 @@ class CrawlTests(Base):
         self.assertEqual(sorted(opened), ["files/before.pdf", "files/last.pdf"])  # 前一年只讀過年報，財報比較正式也會讀
         self.assertTrue(FinancialYear.objects.filter(organization=self.org, year=LAST, total_revenue=1000).exists())
         self.assertEqual(self.listed(), [])
+
+    def state(self):
+        """站上的報告與數字（不看更新時間）。"""
+        return (sorted(OrgDocument.objects.values_list("year", "kind", "title", "url")),
+                sorted(FinancialYear.objects.values_list("year", "total_revenue", "document_url", "method")))
+
+    def test_site_down_for_a_night_changes_nothing(self):
+        """LK-338：規則檔一晚讀不到：報告、數字都不變，不列給人工看；恢復後新報告照讀。"""
+        self.pages[SITE + "robots.txt"] = http_error(SITE + "robots.txt")  # 沒有規則檔：都准
+        self.night()
+        before = self.state()
+        self.assertEqual((len(before[0]), len(before[1])), (3, 2))
+        new = f'<a href="/files/new.pdf">{LAST - 2}年度財務報告</a>'
+        self.pages[SITE] = self.pages[SITE].replace("</html>", new + "</html>")
+        self.pages[SITE + "files/new.pdf"] = b"%PDF-1"
+        for error in (http_error(SITE + "robots.txt", 500), httpx.ConnectTimeout("逾時")):
+            self.pages[SITE + "robots.txt"] = error
+            _, opened = self.night()
+            self.assertEqual((opened, self.state(), self.listed()), ([], before, []))
+        self.pages[SITE + "robots.txt"] = http_error(SITE + "robots.txt")
+        _, opened = self.night()
+        self.assertEqual(opened, ["files/new.pdf"])
+        self.assertTrue(FinancialYear.objects.filter(year=LAST - 2, total_revenue=1000).exists())
+
+    def test_file_host_down_does_not_read_the_other_report(self):
+        """LK-338：放財報的主機規則檔讀不到：那一年不改讀年報，執行紀錄寫先不打開幾份；恢復後讀的是財報。"""
+        host = "https://files.example.org/"
+        self.pages.update({SITE + "robots.txt": http_error(SITE + "robots.txt"), host + "robots.txt": httpx.ReadTimeout("逾時"),
+                           host + "f.pdf": b"%PDF-1", SITE + "open/a.pdf": b"%PDF-1",
+                           SITE: f'<html><a href="{host}f.pdf">{LAST}年度財務報告</a><a href="/open/a.pdf">{LAST}年度年報</a></html>'})
+        run, opened = self.night()
+        self.assertEqual((opened, self.listed(), FinancialYear.objects.count()), ([], [], 0))
+        self.assertEqual((OrgDocument.objects.count(), ReportReadAttempt.objects.count()), (2, 0))
+        self.assertIn("規則檔讀不到、先不打開 1 份", run.note)
+        self.pages[host + "robots.txt"] = "User-agent: *\nDisallow:\n"
+        run, opened = self.night()
+        self.assertEqual((opened, FinancialYear.objects.get().document_url), ([host + "f.pdf"], host + "f.pdf"))
+        self.assertNotIn("先不打開", run.note)
 
     def test_locked_year_without_numbers_is_still_listed(self):
         """管理員鎖定、但沒有數字的年度：准的程式不讀（讀了也不採用），不准的照樣列給管理員看。"""

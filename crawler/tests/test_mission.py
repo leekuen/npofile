@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 from npofile_crawler import mission
 
+from http_fakes import http_error
+
 SITE = "https://npo.example.org/"
 
 HOME = """<html><head><meta name="description" content="自閉症基金會：陪伴自閉症者與家庭走過每個人生階段。"></head><body>
@@ -54,7 +56,7 @@ class FakeClient:
     def get(self, url, **kwargs):
         self.requested.append(url)
         if url not in self.pages:
-            raise RuntimeError(f"404 {url}")
+            raise http_error(url)
         return FakeResponse(url, text=self.pages[url])
 
 

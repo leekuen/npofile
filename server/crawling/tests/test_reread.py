@@ -6,10 +6,11 @@ from unittest import mock
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-from npofile_crawler import financials
+from npofile_crawler import financials, orgsite
 
 from crawling import orgsite_targets, reread
 from crawling.models import CrawlerSource, CrawlRecord
+from crawling.tests.http_fakes import no_rules_client
 from orgs import period
 from orgs.models import FinancialYear, Organization
 
@@ -39,7 +40,7 @@ class RereadTests(TestCase):
 
     def run_reread(self, extractor=read_ok, **kw):
         with mock.patch("crawling.reread.orgsite.download_pdf", return_value=b"%PDF-1.4"):
-            return reread.reread(extractor, client=mock.MagicMock(), out=lambda *_: None, **kw)
+            return reread.reread(extractor, client=no_rules_client(), out=lambda *_: None, **kw)
 
     def test_ocr_year_replaced_with_split(self):
         result = self.run_reread()
@@ -76,7 +77,7 @@ class RereadTests(TestCase):
             return None
         ex.last_outcome = ex.last_note = ""
         with mock.patch("crawling.reread.orgsite.download_pdf", return_value=b"%PDF-1.4"):
-            result = reread.reread(ex, client=mock.MagicMock(), out=printed.append)
+            result = reread.reread(ex, client=no_rules_client(), out=printed.append)
         self.assertEqual((result["read"], result["found"], asked), (1, 0, [self.fy.organization.name]))
         self.assertIn("範圍或期間不合（單一專案或勸募活動的報告），這次先不動", printed[0])
         self.fy.refresh_from_db()
@@ -92,6 +93,18 @@ class RereadTests(TestCase):
                 result = reread.reread(read_ok, client=client, out=printed.append)
             self.assertEqual((result["read"], download.call_count), (read, read), rules)
             self.assertEqual(any(orgsite_targets.ROBOTS_NOTE in line for line in printed), printed_note, rules)
+
+    def test_unread_rules_file_waits(self):
+        """LK-338：這次讀不到規則檔：不下載，說明不能寫成「規則檔不准」。"""
+        FinancialYear.objects.filter(pk=self.fy.pk).update(document_url="https://npo.example.org/files/r.pdf")
+        client, printed = mock.MagicMock(), []
+        client.get.side_effect = OSError("連不上")
+        with mock.patch("crawling.reread.orgsite.download_pdf") as download:
+            result = reread.reread(read_ok, client=client, out=printed.append)
+        download.assert_not_called()
+        self.assertEqual(result["read"], 0)
+        self.assertTrue(any(orgsite.ROBOTS_UNREAD in line for line in printed))
+        self.assertFalse(any(orgsite_targets.ROBOTS_NOTE in line for line in printed))
 
     def test_limit(self):
         self.assertEqual(self.run_reread(limit=0)["read"], 0)

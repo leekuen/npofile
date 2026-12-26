@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 from npofile_crawler import impact
 
+from http_fakes import http_error
+
 SITE = "https://npo.example.org/"
 
 HOME = """<html><body>
@@ -41,7 +43,7 @@ class FakeClient:
     def get(self, url, **kwargs):
         self.requested.append(url)
         if url not in self.pages:
-            raise RuntimeError(f"404 {url}")
+            raise http_error(url)
         page = self.pages[url]
         return page if isinstance(page, FakeResponse) else FakeResponse(url, text=page)
 
