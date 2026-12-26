@@ -84,6 +84,8 @@ class AdminHomeTests(TestCase):
         self.assertContains(r, "沒有連續抓不成功的來源")
         self.assertContains(r, "再前 7 天沒有資料")
         self.assertContains(r, "全部功能")
+        # 少了 clear，「最近的動作」會往上滑、蓋住整份功能清單（2026-12-26 正式站發生過）
+        self.assertRegex(r.content.decode(), r"\.dashboard #content-related \{[^}]*clear: both")
 
     def test_only_shows_what_staff_may_view(self):
         make_data()
