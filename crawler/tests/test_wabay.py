@@ -101,6 +101,17 @@ class ParseProjectTests(unittest.TestCase):
         )
 
 
+    def test_long_term_mark_only_when_page_says_so(self):
+        """LK-346：頁面寫「長期集資」才帶記號；有結束日、或日期讀不出來的都不帶。"""
+        long_term = wabay.to_item(wabay.parse_project(read("wabay_project_monthly_longterm.html"), "fluffylove"))
+        self.assertIs(long_term.data["long_term"], True)
+        dated = read("wabay_project_monthly.html")
+        self.assertNotIn("long_term", wabay.to_item(wabay.parse_project(dated, "twsma")).data)
+        p = wabay.parse_project(dated.replace("2026/12/25", "日期待公布"), "twsma")
+        self.assertIsNone(p.end_date)
+        self.assertNotIn("long_term", wabay.to_item(p).data)
+
+
 class ListingTests(unittest.TestCase):
     def test_index_lists_project_slugs_only(self):
         slugs = wabay.list_slugs(read("wabay_index.html"))
