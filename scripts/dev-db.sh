@@ -81,6 +81,9 @@ case "${1:-create}" in
   drop) drop ;;
   template)
     f="${2:-}"; [ -f "$f" ] || die "用法：scripts/dev-db.sh template <pg_dump -Fc 的檔案>"
+    # 先確認讀得了再丟舊的範本庫：正式機每晚的備份是 17 版匯出的，16 版的 pg_restore 讀不了（LK-341）
+    "$PG_BIN/pg_restore" --list "$f" >/dev/null \
+      || die "這份檔本機的 $("$PG_BIN/pg_restore" --version) 讀不了，範本庫沒動。每晚的備份檔不能直接用，請照這支腳本開頭的指令從正式機匯出"
     exists "$TEMPLATE" && psql_q -c "DROP DATABASE \"$TEMPLATE\" WITH (FORCE)"
     # 排序規則照正式機（en_US.utf8）：Windows 預設的「Chinese (Traditional)_Taiwan」按筆畫排，中文名稱的順序會跟線上不一樣
     psql_q -c "CREATE DATABASE \"$TEMPLATE\" OWNER \"$PGUSER\" ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER icu ICU_LOCALE 'en-US' TEMPLATE template0"
