@@ -88,7 +88,10 @@ def decisions(request) -> dict:
 
 
 def traffic() -> dict:
-    """最近 30 天每日瀏覽，加上最近 7 天與再前 7 天的比較。「不重複訪客」＝每天不重複訪客的加總（同 analytics/stats）。"""
+    """最近 30 天每日瀏覽，加上最近 7 個完整天與再前 7 天的比較。「不重複訪客」＝每天不重複訪客的加總（同 analytics/stats）。
+
+    比較不含今天：今天還沒過完，算進去會一直偏低。所以這兩個數字跟「網站流量」頁的「最近 7 天」（含今天）不同。
+    """
     today = timezone.localdate()
     start = today - timedelta(days=CHART_DAYS - 1)
     since = timezone.make_aware(datetime.combine(start, time.min))
@@ -105,16 +108,16 @@ def traffic() -> dict:
         d["pct"] = round(d["views"] * 100 / peak)
 
     def card(label: str, key: str) -> dict:
-        now = sum(d[key] for d in daily[-7:])
-        before = sum(d[key] for d in daily[-14:-7])
+        now = sum(d[key] for d in daily[-8:-1])
+        before = sum(d[key] for d in daily[-15:-8])
         if before:
             change = round((now - before) * 100 / before)
-            note = f"比前 7 天{'多' if change > 0 else '少'} {abs(change)}%" if change else "和前 7 天差不多"
+            note = f"比再前 7 天{'多' if change > 0 else '少'} {abs(change)}%" if change else "和再前 7 天差不多"
         else:
-            note = "前 7 天沒有資料"
+            note = "再前 7 天沒有資料"
         return {"label": label, "value": now, "note": note}
 
-    return {"cards": [card("近 7 天瀏覽頁數", "views"), card("近 7 天訪客人次", "visitors")], "daily": daily,
+    return {"cards": [card("前 7 天瀏覽頁數（不含今天）", "views"), card("前 7 天訪客人次（不含今天）", "visitors")], "daily": daily,
             "start": start, "today": today, "url": _url(PageView)}
 
 
