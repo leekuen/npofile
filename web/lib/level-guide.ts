@@ -44,7 +44,7 @@ export const CHECK_GUIDE: Record<string, CheckGuide> = {
     links: [MOHW],
   },
   activity: {
-    how: "近 5 年要有一項看得到的活動：辦過衛福部許可的公益勸募、拿過政府補助，或在主管機關名冊上寫了主要業務，任一項都算。",
+    how: "近 5 年要有一項看得到的活動：辦過衛福部許可的公益勸募、拿過政府補助、在主管機關名冊上寫了主要業務，或公開了年報、工作報告，任一項都算。",
     links: [MOHW],
   },
   results_filed: {
