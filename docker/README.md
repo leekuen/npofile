@@ -310,6 +310,12 @@ docker compose exec -T db dropdb -U npofile npofile_restore_test   # 看完就�
   檔案路徑改成 `/backups/restore/npofile-日期.dump`，做完再 `docker compose exec -T -u app scheduler rm -r /backups/restore`。
 - 每次推送 GitHub 也會用真的容器把這裡與〈從備份還原〉的指令跑一遍（`.github/workflows/docker.yml`）。
 
+2026-12-26 演練紀錄（LK-341，本機 PostgreSQL 16.16＋17.12 版工具）：正式站當天 02:00 的備份（358MB，下載後雜湊值相同）
+用 `backup-db.sh restore` 還原到新資料庫，**83 張表、2,130,758 筆，逐表跟備份檔完全相同**，在 Windows 開發機花 6 分 24 秒。
+其中組織 102,385、捐款紀錄 758,077、捐款人 55,667、審核佇列 312,598、帳號 28。接著套用備份之後才上線的 2 個資料庫更新，
+後端 `/api/stats` 正常回應；索引與限制都有效、捐款紀錄的流水號接得上。備份檔與演練資料庫已刪除。
+文件裡的 `docker compose` 指令（含停服務換名字）是在 GitHub 的 x86 與 ARM64 機器上用測試資料跑過，沒有在正式站跑。
+
 2026-12-02 演練紀錄（LK-161，本機）：43MB 的備份加密上傳到假的雲端位置（rclone local）→ 刪掉本機那份 →
 `fetch latest` 下載解密 → 還原到新資料庫，組織 102,079、捐款紀錄 7,750、捐款人 1,894、審核佇列 216,739、帳號 3，
 與原資料庫完全相同；錯的密碼解不開；雲端上的檔案開頭是 `RCLONE`（加密），不是 PostgreSQL 的 `PGDMP`。
