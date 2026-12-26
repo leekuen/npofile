@@ -1109,7 +1109,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-ink-600">
-                  清冊合計（{formatNumber(summary.lists)} 份）
+                  勸募清冊合計（{formatNumber(summary.lists)} 份）
                 </dt>
                 <dd className="font-semibold tabular-nums">
                   {formatNumber(summary.total_rows)} 筆，
@@ -1117,7 +1117,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
                 </dd>
               </div>
               <div>
-                <dt className="text-ink-600">個人捐款（不公開姓名）</dt>
+                <dt className="text-ink-600">個人捐款（含年度捐贈清冊，不公開姓名）</dt>
                 <dd className="font-semibold tabular-nums">
                   {formatNumber(individual?.count ?? 0)} 人次，
                   {formatMoney(individual?.amount ?? 0)}
@@ -1131,6 +1131,10 @@ function DonorRankings({ org }: { org: OrgDetail }) {
                 </dd>
               </div>
             </dl>
+            {/* 兩格算的清冊不同，不說明會像算錯（LK-288）；算法見 server/orgs/donor_rules.py 的 individual_donations */}
+            <p className="mt-3 border-t border-ink-100 pt-3 text-xs text-ink-600">
+              勸募清冊合計只算衛福部公益勸募活動的清冊；個人捐款另外算進組織公開的年度捐贈清冊，所以可能比勸募清冊合計大。
+            </p>
           </Card>
         </section>
       ) : (
@@ -1141,7 +1145,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
               <p className="text-sm font-semibold tabular-nums">
                 {formatNumber(individual.count)} 人次，合計 {formatMoney(individual.amount)}
               </p>
-              <p className="mt-1 text-xs text-ink-600">個人捐款人的姓名不公開。</p>
+              <p className="mt-1 text-xs text-ink-600">數字來自勸募活動的清冊與組織公開的年度捐贈清冊。個人捐款人的姓名不公開。</p>
             </Card>
           </section>
         )
