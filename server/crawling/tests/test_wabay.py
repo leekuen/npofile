@@ -3,7 +3,9 @@
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
+import httpx
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
@@ -95,3 +97,31 @@ class WabayIngestTests(TestCase):
         Project.objects.create(name="早結束", external_id="old", end_date=today - timedelta(days=15), **common)
         Project.objects.create(name="勸募活動", external_id="permit", organization=self.org)
         self.assertEqual(sorted(revisit_ids(self.source)), ["long", "recent"])
+
+    def crawl(self, broken):
+        """用假的挖貝網站跑一輪：列表上 twsma、bad、newsveg-tw2027。"""
+        def get(url, **kwargs):
+            req = httpx.Request("GET", url)
+            if "/projects?" in url:
+                slugs = ("twsma", "bad", "newsveg-tw2027") if "page=1" in url else ()
+                return httpx.Response(200, request=req, text="".join(f'<a href="/projects/{s}?context=x">x</a>' for s in slugs))
+            if "/projects/bad" in url:
+                raise broken(url)
+            name = "wabay_project_monthly.html" if "twsma" in url else "wabay_project_company.html"
+            return httpx.Response(200, request=req, text=(FX / name).read_text(encoding="utf-8"))
+        client = mock.Mock(spec=["get"], get=get)
+        return run_source(self.source, client=client)
+
+    def test_age_gated_project_is_written_in_run_note(self):
+        def broken(url):
+            req = httpx.Request("GET", url.replace("?", "/adult_restricted?"))
+            return httpx.HTTPStatusError("406", request=req, response=httpx.Response(406, request=req))
+        run = self.crawl(broken)
+        self.assertEqual((run.status, run.fetched, run.error), (CrawlRun.Status.SUCCESS, 2, ""))
+        self.assertIn("略過：要先確認年齡才能看的專案 bad（不讀）", run.note)
+        self.assertIn("跳過 1 筆（提案者不是收錄的組織）", run.note)
+
+    def test_unreadable_project_fails_run_but_keeps_the_rest(self):
+        run = self.crawl(lambda url: httpx.ReadTimeout("x"))
+        self.assertEqual((run.status, run.fetched, run.created), (CrawlRun.Status.FAILED, 2, 1))
+        self.assertIn("bad（逾時）", run.error)

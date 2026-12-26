@@ -55,6 +55,36 @@ class ParseProjectTests(unittest.TestCase):
         self.assertEqual(p.raised, 1197897)
         self.assertEqual(p.end_date, date(2026, 12, 4))
 
+    def test_ended_monthly_project_reads_same_cells(self):
+        """結束後「已募集」換成「專案紀錄」：金額仍取單次贊助與定期定額，不取換算成每月的那一格（LK-344）。"""
+        p = wabay.parse_project(read("wabay_project_ended_monthly.html"), "2026maria")
+        self.assertEqual(p.name, "一步一步，陪你長大，陪你變老｜心智障礙者，安老家園建造計畫")
+        self.assertEqual(p.raised, 21809546)
+        self.assertEqual(p.monthly, 212408)
+        self.assertEqual(p.backers, 5072)
+        self.assertIsNone(p.target)
+        self.assertEqual((p.start_date, p.end_date), (date(2026, 8, 7), date(2026, 12, 23)))
+        self.assertFalse(p.long_term)
+        self.assertEqual(p.tags, ["公益"])
+
+    def test_ended_one_time_project(self):
+        p = wabay.parse_project(read("wabay_project_ended.html"), "taichung-lezhi")
+        self.assertEqual(p.raised, 169328)       # 已募集，不是「專案紀錄 157,840」
+        self.assertIsNone(p.monthly)
+        self.assertEqual(p.backers, 71)
+        self.assertEqual(p.end_date, date(2026, 11, 30))
+
+    def test_record_amount_alone_is_not_taken(self):
+        """只有「專案紀錄」、找不到我們要的格子：當成認不出來，不拿它當募得金額。"""
+        html = read("wabay_project_ended.html").replace("<div>已募集</div>\n<div>TWD$ 169,328</div>\n", "")
+        self.assertNotIn("已募集", html)
+        self.assertIsNone(wabay.parse_project(html, "x"))
+
+    def test_hashtags_in_thank_you_note_are_not_tags(self):
+        html = read("wabay_project_ended_monthly.html").replace(
+            "<div>結束</div>", "<div>結束</div><div>給 贊助者的話</div><div>#謝謝大家</div>")
+        self.assertEqual(wabay.parse_project(html, "x").tags, ["公益"])
+
     def test_unrecognised_page_returns_none(self):
         self.assertIsNone(wabay.parse_project("<html><body>維護中</body></html>", "x"))
 
@@ -83,12 +113,25 @@ class ListingTests(unittest.TestCase):
 
 
 class FakeClient:
-    def __init__(self, pages: dict[str, str]):
+    def __init__(self, pages: dict[str, str], broken: dict[str, object] | None = None):
         self.pages = pages
+        self.broken = broken or {}  # 專案代號 → 狀態碼、"age"（年齡確認頁）或要丟的錯誤
         self.urls: list[str] = []
 
     def get(self, url: str):
         self.urls.append(url)
+        fault = self.broken.get(url.split("/projects/")[-1].split("?")[0]) if "/projects/" in url else None
+        if isinstance(fault, Exception):
+            raise fault
+        if fault is not None:
+            # 跟完轉址後的最後網址：真實的年齡確認頁回 406、內容 0 位元組
+            final = url.replace("?", "/adult_restricted?") if fault in ("age", "age200") else url
+            status = {"age": 406, "age200": 200}.get(fault, fault)
+            req = httpx.Request("GET", final)
+            resp = httpx.Response(status, request=req)
+            if status < 400:
+                return resp
+            raise httpx.HTTPStatusError(str(status), request=req, response=resp)
         if url not in self.pages:
             req = httpx.Request("GET", url)
             raise httpx.HTTPStatusError("404", request=req, response=httpx.Response(404, request=req))
@@ -122,6 +165,60 @@ class FetchTests(unittest.TestCase):
     def test_limit_counts_projects(self):
         items = list(wabay.fetch(self.client, limit=1))
         self.assertEqual([i.external_id for i in items], ["twsma"])
+
+    def slugs(self, broken, revisit=("fluffylove",)):
+        """讀一輪：回傳（讀到的代號, 備註, 丟出來的錯誤）。"""
+        self.client.broken = broken
+        got, notes, error = [], [], None
+        try:
+            for item in wabay.fetch(self.client, revisit=revisit, skipped=notes):
+                got.append(item.external_id)
+        except wabay.ProjectsUnread as exc:
+            error = str(exc)
+        return got, notes, error
+
+    def test_age_gated_project_is_skipped_and_rest_is_read(self):
+        for fault in ("age", "age200"):
+            with self.subTest(fault):
+                got, notes, error = self.slugs({"newsveg-tw2027": fault})
+                self.assertEqual(got, ["twsma", "read", "fluffylove"])  # 後面的與回頭看的都有讀
+                self.assertEqual(notes, ["要先確認年齡才能看的專案 newsveg-tw2027（不讀）"])
+                self.assertIsNone(error)
+        self.assertFalse([u for u in self.client.urls if "adult" in u])  # 不自己去開年齡確認頁
+
+    def test_unreadable_project_does_not_stop_the_rest_but_fails_the_run(self):
+        for fault, why in ((503, "HTTP 503"), (406, "HTTP 406"), (httpx.ReadTimeout("x"), "逾時"),
+                           (httpx.ConnectError("x"), "ConnectError")):
+            with self.subTest(why):
+                got, notes, error = self.slugs({"newsveg-tw2027": fault})
+                self.assertEqual(got, ["twsma", "read", "fluffylove"])
+                self.assertEqual(notes, [])
+                self.assertIn(f"newsveg-tw2027（{why}）", error)
+
+    def test_three_in_a_row_stops(self):
+        got, _, error = self.slugs({"twsma": 503, "newsveg-tw2027": 503, "read": 503})
+        self.assertEqual(got, [])
+        self.assertIn("連續 3 個", error)
+        self.assertFalse([u for u in self.client.urls if "fluffylove" in u])  # 停了就不再請求
+
+    def test_scattered_failures_do_not_stop(self):
+        """中間有讀到（或下架、年齡確認這種有正常回應的）就重新計數。"""
+        got, _, error = self.slugs({"twsma": 503, "newsveg-tw2027": 503, "fluffylove": 503}, revisit=("fluffylove", "gone"))
+        self.assertEqual(got, ["read"])
+        self.assertIn("3 個專案讀不到（其餘都讀完了）", error)
+
+    def test_429_stops_at_once(self):
+        got, _, error = self.slugs({"newsveg-tw2027": 429})
+        self.assertEqual(got, ["twsma"])
+        self.assertIn("對方要求放慢", error)
+        self.assertFalse([u for u in self.client.urls if "/projects/read" in u])
+
+    def test_unrecognised_page_is_noted(self):
+        self.client.pages[wabay.PROJECT_URL.format(slug="read") + "?locale=zh-TW"] = "<html><body>改版了</body></html>"
+        got, notes, error = self.slugs({})
+        self.assertEqual(got, ["twsma", "newsveg-tw2027", "fluffylove"])
+        self.assertEqual(notes, ["認不出來的專案頁 read"])
+        self.assertIsNone(error)
 
 
 if __name__ == "__main__":
