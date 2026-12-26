@@ -92,7 +92,7 @@ function CheckBeforeDonating() {
         <p>
           看財報時先看收入從哪裡來、錢花到哪裡去，再對照年報看實際做了什麼。怎麼讀見<G slug="read-financial-reports">怎麼看非營利組織的財務報表</G>。
         </p>
-        <OnSite>組織頁「財務與年報」分頁整理了收入、支出、淨資產，並附上組織官網公開的原始報告。</OnSite>
+        <OnSite>組織頁「財務與年報」分頁整理了收入、支出、淨資產，並附上組織公開的原始報告。</OnSite>
       </DocSection>
 
       <DocSection id="penalties" title="4. 查裁罰紀錄">
@@ -219,7 +219,7 @@ function ReadFinancialReports() {
             有勸募活動的：每次勸募的收支報告與使用情形，會在主管機關網站公告（<Law law="charity" n={20} />）。
           </li>
         </Bullets>
-        <OnSite>組織頁「財務與年報」分頁最下面列出組織官網公開的原始報告，依年度排列。</OnSite>
+        <OnSite>組織頁「財務與年報」分頁最下面列出組織公開的原始報告，依年度排列。</OnSite>
       </DocSection>
 
       <DocSection id="income" title="收入從哪裡來">

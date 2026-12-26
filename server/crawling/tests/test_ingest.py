@@ -35,6 +35,7 @@ class SourceSeedTests(TestCase):
              "moe_donor_lists": True, "donor_list_urls": True, "bank_donations": True, "mohw_relief": True, "worldvision": True,
              "tpe_permits": True, "moi_temples": True, "moi_religious_foundations": True, "moi_national_groups": True,
              "local_groups": True,  # LK-240
+             "510_agencies": True,  # LK-270
              "control_yuan": False},  # LK-173：監察院案件一律待審核
         )
 
