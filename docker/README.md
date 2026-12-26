@@ -191,6 +191,14 @@ docker compose up -d --build
 
 資料回報通知（LK-99）：`.env` 設 `REPORT_NOTIFY_EMAIL`（收件人）與 `EMAIL_HOST`／`EMAIL_HOST_USER`／`EMAIL_HOST_PASSWORD`（Gmail 用 smtp.gmail.com＋應用程式密碼），改完 `docker compose up -d`。沒設就只存後台「資料回報」。
 
+Google 雲端硬碟的報告（LK-337）：雲端硬碟的規則檔不准程式用一般的下載網址，所以改走 Google 官方服務，要一把 API 金鑰（不用付費、不用綁付款方式）。
+
+1. Google Cloud 後台（https://console.cloud.google.com/）選一個專案，到〈API 和服務〉→〈程式庫〉啟用 **Google Drive API**。
+2. 〈憑證〉→〈建立憑證〉→〈API 金鑰〉，「API 限制」只勾 **Google Drive API**。不設來源 IP 限制，主機對外 IP 一變就會整批失敗。
+3. 主機 `.env` 設 `GOOGLE_DRIVE_API_KEY`，再 `docker compose up -d`。
+4. 隔天到後台〈爬蟲執行紀錄〉看「雲端硬碟：下載 N 份」。沒設金鑰會寫「沒設金鑰，用舊方式讀 N 次」；
+   金鑰無效或額度用完會寫「下次再試 N（原因）」，那些檔這次不下載、也不改用舊方式，修好後自動再讀。
+
 環境部裁處（`moenv_penalties`）：`.env` 設 `MOENV_API_KEY`（到 data.moenv.gov.tw 免費申請），改完 `docker compose up -d` 讓容器吃到。
 
 AI 整理（財報數字、組織介紹、服務成果、企業夥伴、新聞捐贈、銀行捐贈頁；LK-160）：用 **Anthropic API 金鑰**，照用量付費。

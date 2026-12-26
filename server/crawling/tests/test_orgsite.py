@@ -1,8 +1,11 @@
+from dataclasses import replace
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from npofile_crawler import drive
 from npofile_crawler.items import Item
+from npofile_crawler.sources import SOURCES
 
 from crawling import orgsite_targets
 from crawling.ingest import apply_records, run_source
@@ -77,6 +80,24 @@ class OrgSiteIngestTests(TestCase):
         body = self.client.get(f"/api/orgs/{UBN}").json()
         for key in ("annual_records", "projects", "penalties", "donations"):
             self.assertIn(key, body)
+
+
+class DriveNoteTests(TestCase):
+    """LK-337：執行紀錄寫雲端硬碟下載了幾份、哪些下次再試；每個來源分開算，沒碰到就不寫。"""
+
+    def run_with(self, use):
+        def fetch(client, *_, **__):
+            use(drive.usage(client))
+            return iter(())
+        with mock.patch.dict(SOURCES, {"twnpos": replace(SOURCES["twnpos"], fetch=fetch, options=())}):
+            return run_source(CrawlerSource.objects.get(key="twnpos"))
+
+    def test_note(self):
+        def use(u):
+            u.downloaded, u.reason, u.stopped = 3, "額度用完", True
+            u.later.add("a")
+        self.assertIn("雲端硬碟：下載 3 份、下次再試 1（額度用完，這次先停）", self.run_with(use).note)
+        self.assertNotIn("雲端硬碟", self.run_with(lambda u: None).note)
 
 
 class TargetsTests(TestCase):

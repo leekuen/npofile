@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
-from npofile_crawler import child_welfare, control_yuan, judicial, labor, orgsite
+from npofile_crawler import child_welfare, control_yuan, drive, judicial, labor, orgsite
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -252,6 +252,8 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
             if values.get("skipped"):
                 run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key in ("orgsite", "tpe_foundations") and (note := orgsite_targets.skipped_note(values)):
+                run.note = "；".join(x for x in (run.note, note) if x)[:300]
+            if client is not None and (note := drive.note(client)):  # 雲端硬碟下載了幾份、哪些下次再試（LK-337）
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]
             if source.key == "orgsite" and (note := orgsite_targets.to_read_note()):
                 run.note = "；".join(x for x in (run.note, note) if x)[:300]

@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 import httpx
 from bs4 import BeautifulSoup
 
-from . import annual_donors, financials
+from . import annual_donors, drive, financials
 from .http import PoliteClient
 from .items import Item
 from .robots import Rules
@@ -1118,14 +1118,35 @@ def discover(client: PoliteClient, website: str, since_roc: int | None = None, m
     return sorted(map(mark, found.values()), key=lambda d: (-d.year, d.doc_kind, d.url))
 
 
+def _download_id(url: str) -> str:
+    """要下載的雲端檔案編號；不是雲端檔案回空字串。"""
+    if "drive.google.com" not in url:
+        return ""
+    m = re.search(r"/file/d/([\w-]+)", url)
+    return m.group(1) if m else (parse_qs(urlparse(url).query).get("id") or [""])[0]
+
+
+def _usercontent_id(url: str) -> str:
+    """/uc 轉址後的下載網址（drive.usercontent.google.com/download?id=…，規則檔全部不准）裡的檔案編號。"""
+    u = urlparse(url)
+    return (parse_qs(u.query).get("id") or [""])[0] if u.hostname == "drive.usercontent.google.com" else ""
+
+
 def download_url(url: str) -> str:
-    """Google 雲端的檢視頁換成直接下載的網址。"""
-    if "drive.google.com" in url:
-        m = re.search(r"/file/d/([\w-]+)", url)
-        file_id = m.group(1) if m else (parse_qs(urlparse(url).query).get("id") or [""])[0]
-        if file_id:
-            return f"https://drive.google.com/uc?export=download&id={file_id}"
-    return url
+    """Google 雲端的檢視頁換成直接下載的網址（沒設雲端硬碟金鑰時用，見 drive）。"""
+    file_id = _download_id(url)
+    return f"https://drive.google.com/uc?export=download&id={file_id}" if file_id else url
+
+
+def _get_file(client: PoliteClient, url: str) -> httpx.Response | None:
+    """下載一份檔，超過 MAX_PDF_BYTES 就中止（LK-155）。雲端硬碟的走 Google 官方服務，下載不到回 None（LK-337）；
+    沒設金鑰時照舊用原本的網址。其他網站下載失敗會丟例外。"""
+    file_id = _download_id(url)
+    if drive.api_key() and (file_id := file_id or _usercontent_id(url)):
+        return drive.fetch_file(client, file_id, MAX_PDF_BYTES)
+    if file_id:
+        drive.used_old_way(client)
+    return client.get(download_url(url), max_bytes=MAX_PDF_BYTES)
 
 
 def download_list(client: PoliteClient, d: DocLink, fix=None) -> list[Item]:
@@ -1133,9 +1154,11 @@ def download_list(client: PoliteClient, d: DocLink, fix=None) -> list[Item]:
     一份檔裡接受、支付兩段接著放的，拆成兩份（第二段的網址加上「#方向」，LK-110）。
     fix：清冊網址的站別讀法讀完檔之後的修正（parsed, 檔案內容, d）→ parsed（LK-124）。"""
     try:
-        resp = client.get(download_url(d.url), max_bytes=MAX_PDF_BYTES)  # 串流讀、超過上限就中止（LK-155）
+        resp = _get_file(client, d.url)
     except Exception as exc:  # 含超過上限（ResponseTooLarge）
         log.info("orgsite: list download failed %s (%s)", d.url, exc)
+        return []
+    if resp is None:
         return []
     body = resp.content
     if len(body) > MAX_PDF_BYTES:  # 測試用的假 client 不會中止，這裡再擋一次
@@ -1167,9 +1190,11 @@ def download_list(client: PoliteClient, d: DocLink, fix=None) -> list[Item]:
 def download_pdf(client: PoliteClient, url: str) -> bytes | None:
     """下載報告 PDF；下載失敗、太大、不是 PDF 回 None。"""
     try:
-        resp = client.get(download_url(url), max_bytes=MAX_PDF_BYTES)  # 串流讀、超過上限就中止（LK-155）
+        resp = _get_file(client, url)
     except Exception as exc:  # 含超過上限（ResponseTooLarge）
         log.info("orgsite: download failed %s (%s)", url, exc)
+        return None
+    if resp is None:
         return None
     body = resp.content
     if not body.startswith(b"%PDF") or len(body) > MAX_PDF_BYTES:

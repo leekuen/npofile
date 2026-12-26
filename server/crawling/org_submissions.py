@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlparse
 from bs4 import BeautifulSoup
 from django.conf import settings
 from django.utils import timezone
-from npofile_crawler import financials, orgsite
+from npofile_crawler import drive, financials, orgsite
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
 
@@ -101,7 +101,8 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None, notes: list[s
     default_title = f"{sub.year}年度{label}"
     docs: list[orgsite.DocLink] = []
     if orgsite.is_document_url(sub.url):
-        final = orgsite._final_url(client, sub.url)
+        # 有雲端硬碟金鑰時從分享頁確認打不打得開：貼 /uc 下載網址的會轉到規則檔不准的下載主機（LK-337）
+        final = orgsite._final_url(client, orgsite.canonical_url(sub.url) if drive.api_key() else sub.url)
         if final is None:
             raise ValueError("檔案打不開")
         docs.append(orgsite.DocLink(sub.year, sub.kind, default_title, final, sub.url))
@@ -129,6 +130,8 @@ def read(sub: OrgSubmission, client: PoliteClient, extractor=None, notes: list[s
                 notes.append(f"「{target.title}」的數字還沒讀（{orgsite.ROBOTS_UNREAD}）")
             target = None
         pdf = orgsite.download_pdf(client, target.url) if target else None
+        if pdf is None and target and notes is not None and drive.is_later(client, orgsite.drive_id(target.url)):
+            notes.append(f"「{target.title}」在雲端硬碟，暫時下載不到，還沒讀數字")
         data = extractor(pdf, target.year, target.title, orgsite_targets.org_name(ubn)) if pdf else None
         if pdf and financials.outcome(extractor, data) == financials.PARTIAL:  # 不是整個組織整年的（LK-323）：報告照收，數字不帶
             why = financials.reason(extractor)
