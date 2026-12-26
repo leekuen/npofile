@@ -1,6 +1,10 @@
 """監察院糾正案、調查報告、彈劾案（LK-173）：兒少安置機構發生的事件，監察院糾正主管機關。
 
-來源（不需登入、無驗證碼；www.cy.gov.tw 與 cybsbox.cy.gov.tw 的 robots.txt 都是 404）：
+**目前停用（LK-347）**：2026-12-26 從正式站主機確認，www.cy.gov.tw 與 cybsbox.cy.gov.tw 整站（含 robots.txt）
+都要先過真人驗證（Cloudflare，回 403、標頭 `cf-mitigated: challenge`）；開放資料平臺上的「監察院公報」檔案也在同一道驗證後面。
+我們不繞過，所以拿掉排程；程式與測試留著，對方放行後把排程加回來就能用。
+
+來源（2026-12-02 開發時不需登入、沒有驗證，兩個網域的 robots.txt 都是 404）：
 - 列表 GET `https://www.cy.gov.tw/CyBsBox.aspx?n={n}&CSN={csn}&page={page}&PageSize=200`：
   糾正 n=134&CSN=2、調查 n=133&CSN=1、彈劾 n=135&CSN=4。每列：審議日期、案號、案由全文、檔案下載（PDF）。
 - 案文 PDF `https://cybsbox.cy.gov.tw/CYBSBoxSSL/edoc/download/<id>`，有文字層；舊檔有轉碼字（「帅」＝幼、「尌」＝就）。
