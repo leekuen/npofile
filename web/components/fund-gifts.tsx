@@ -1,6 +1,7 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { formatMoney, formatRocDate } from "@/lib/format";
+import { mergeSameGifts } from "@/lib/merge-gifts";
 import type { OrgFundGift, PoliticianFundGift } from "@/lib/types";
 
 import { PartyTag } from "./party-tag";
@@ -13,17 +14,24 @@ const SHOWN = 10;
 // 手機先列 3 筆（LK-310）：同一位政治人物逐筆列下來，手機上一整屏都是同一個名字
 const SHOWN_MOBILE = 3;
 
-function GiftRow({ who, gift, note, className = "" }: { who: ReactNode; gift: Gift; note: string; className?: string }) {
+function GiftRow({ who, gift, count, note, className = "" }: { who: ReactNode; gift: Gift; count: number; note: string; className?: string }) {
   return (
     <li className={`py-2.5 first:pt-0 last:pb-0 md:flex md:items-baseline md:justify-between md:gap-4 ${className}`}>
       <p className="break-words text-ink-900">
         {who}
         <span className="ml-1.5 font-num whitespace-nowrap tabular-nums">{formatMoney(gift.amount)}</span>
+        {count > 1 && <span className="ml-1.5 font-num whitespace-nowrap tabular-nums">× {count} 筆</span>}
       </p>
       <p className="mt-0.5 shrink-0 text-xs text-ink-600 md:mt-0">
         <span className="font-num tabular-nums">{formatRocDate(gift.gift_date)}</span>
         <span aria-hidden className="mx-1.5 text-ink-300">·</span>
         {note}
+        {count > 1 && (
+          <>
+            <span aria-hidden className="mx-1.5 text-ink-300">·</span>
+            <span className="whitespace-nowrap">原始申報即為 {count} 筆</span>
+          </>
+        )}
       </p>
     </li>
   );
@@ -72,7 +80,7 @@ export function OrgFundGifts({ gifts }: { gifts: OrgFundGift[] }) {
     <Section
       gifts={gifts}
       title="政治人物以政治獻金捐贈"
-      rows={gifts.map((g, i) => {
+      rows={mergeSameGifts(gifts, (g) => `${g.politician_id ?? ""}|${g.title}|${g.declarant}`).map(({ gift: g, count }, i) => {
         const name = `${g.title} ${g.declarant}`;
         return (
           <GiftRow
@@ -84,6 +92,7 @@ export function OrgFundGifts({ gifts }: { gifts: OrgFundGift[] }) {
               </>
             }
             gift={g}
+            count={count}
             note={g.election}
           />
         );
@@ -98,7 +107,8 @@ export function PoliticianFundGifts({ gifts }: { gifts: PoliticianFundGift[] }) 
     <Section
       gifts={gifts}
       title="政治獻金賸餘捐贈"
-      rows={gifts.map((g, i) => (
+      // 只看受贈方名稱、不看統編：同一天同一筆的兩列，有的原始申報漏填其中一列的統編
+      rows={mergeSameGifts(gifts, (g) => `${g.report}|${g.recipient_name}`).map(({ gift: g, count }, i) => (
         <GiftRow
           key={`${g.recipient_name}-${g.gift_date}-${i}`}
           who={
@@ -108,6 +118,7 @@ export function PoliticianFundGifts({ gifts }: { gifts: PoliticianFundGift[] }) 
             </>
           }
           gift={g}
+          count={count}
           note={g.election}
         />
       ))}
