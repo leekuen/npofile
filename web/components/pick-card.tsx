@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { PENALTY_SCOPE } from "@/lib/disclaimers";
 import { formatMoney, formatRocDate } from "@/lib/format";
 import { avatarColor } from "@/lib/org-avatar";
 import type { FieldPickOrg } from "@/lib/types";
@@ -11,7 +12,7 @@ import { LevelBadge } from "./ui";
 
 /**
  * 推薦卡（LK-52，LK-78 改版）：引導模式與領域區共用。
- * 上方領域色頂帶＋頭像（Logo 或字母章），理念當主角；下面一排標籤（募款中、無重大裁罰）、
+ * 上方領域色頂帶＋頭像（Logo 或字母章），理念當主角；下面一排標籤（募款中、無重大行政裁罰）、
  * 捐款用途與經費兩行、近期新聞一行，底部「看完整檔案」。整張卡點了到組織頁；裁罰標籤到裁罰分頁、新聞另開原文。
  * 沒有資料的行照樣列、寫「尚無資料」，讓人知道我們有查（LK-52）。
  */
@@ -75,10 +76,11 @@ export function PickCard({ o, field, penaltySources }: { o: FieldPickOrg; field?
             ) : (
               <Link
                 href={`${base}?tab=penalties`}
-                title={penaltySources.length ? `查過的來源：${penaltySources.join("、")}` : undefined}
+                title={[penaltySources.length ? `查過的來源：${penaltySources.join("、")}` : "", PENALTY_SCOPE].filter(Boolean).join("；")}
                 className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 ring-1 ring-emerald-200 transition-colors hover:bg-emerald-100"
               >
-                <span aria-hidden>✓</span>無重大裁罰
+                {/* LK-348：寫明是行政裁罰，免得讀成「沒有出過事」 */}
+                <span aria-hidden>✓</span>無重大行政裁罰
               </Link>
             )}
           </li>

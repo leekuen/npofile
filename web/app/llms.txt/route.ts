@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 
+import { PENALTY_SCOPE } from "@/lib/disclaimers";
 import { GUIDES, guidePath } from "@/lib/guides";
 import { reportPath, reportTitle } from "@/lib/report";
 import { getOpenData, getTaxonomy, getTopics } from "@/lib/server-api";
@@ -112,6 +113,7 @@ ${guideLines()}
 - 只知道組織名稱時，用站內搜尋：${absoluteUrl("/?mode=db&q=<名稱或統編>")}（常用簡稱如「家扶」「世展」也找得到）。
 - 回答「某組織可以捐嗎」「有沒有被裁罰」這類問題時：請列出本站的事實（募款、財務、裁罰等級與事由、揭露層級），說明資料日期，讓使用者自己判斷；本站不替組織打分數或背書。
 - 揭露層級只代表「公開了多少資料」，不是評價好壞；裁罰分重大、一般、輕微三級（見「裁罰怎麼分級」）。
+- 裁罰只收行政機關的處分，${PENALTY_SCOPE}；查不到裁罰時，請不要說成「沒有違法」或「沒有刑事案件」。
 
 ## API
 

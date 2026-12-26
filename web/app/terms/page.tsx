@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { DocPage, DocSection } from "@/components/doc-page";
 import { TextLink } from "@/components/ui";
+import { PENALTY_SCOPE } from "@/lib/disclaimers";
 import { SITE_EMAIL } from "@/lib/site";
 
 // LK-157：網址固定 /terms——已填在 Google Cloud OAuth 品牌頁，不要改名
@@ -29,7 +30,7 @@ export default function TermsPage() {
       eyebrow="使用本站之前"
       title="服務條款與免責聲明"
       lead="使用本站，即表示同意以下條款。這裡說明本站整理的資料能怎麼用、不能怎麼解讀，以及留言、更正與下架的規則。"
-      updated="2026 年 12 月 2 日"
+      updated="2026 年 12 月 27 日"
       toc={TOC}
     >
       <DocSection id="role" title="本站是什麼">
@@ -63,7 +64,7 @@ export default function TermsPage() {
             <strong className="font-semibold">揭露層級（銅、銀、金、鑽石）只代表組織在公開來源上留下多少看得到的資料</strong>，不是好壞評等，不代表組織的財務健全或服務成效，也不代表本站背書。沒到銅級的「資料不足」多半只是本站還沒找到公開資料，不代表有問題。
           </li>
           <li>
-            裁罰紀錄照主管機關公告的內容呈現，重大、一般、輕微的分級是本站為了方便閱讀所做的歸類（
+            裁罰紀錄照主管機關公告的內容呈現，{PENALTY_SCOPE}；重大、一般、輕微的分級是本站為了方便閱讀所做的歸類（
             <TextLink href="/penalty-levels">裁罰怎麼分級</TextLink>
             ）。處分可能正在訴願或訴訟中，或之後被撤銷；處分的現況以原處分機關為準。
           </li>

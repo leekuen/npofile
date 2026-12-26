@@ -58,6 +58,7 @@ export const LAWS = {
   civilAssociations: { name: "人民團體法", pcode: "D0050091" },
   civilCode: { name: "民法", pcode: "B0000001" },
   socialGroupFinance: { name: "社會團體財務處理辦法", pcode: "D0050097" },
+  sexualAssault: { name: "性侵害犯罪防治法", pcode: "D0080079" },
 } as const;
 
 export type LawKey = keyof typeof LAWS;
@@ -68,6 +69,7 @@ export function lawSource(law: LawKey, article: number): GuideSource {
 }
 
 export const MOHW_CHARITY_SYSTEM: GuideSource = { label: "衛生福利部公益勸募管理系統", url: "https://sasw.mohw.gov.tw/app39/" };
+export const JUDGMENT_SEARCH: GuideSource = { label: "司法院裁判書系統", url: "https://judgment.judicial.gov.tw/FJUD/default.aspx" };
 export const NTBNA_E_RECEIPT: GuideSource = {
   label: "財政部北區國稅局：綜合所得稅捐贈扣除額單據電子化",
   url: "https://www.ntbna.gov.tw/singlehtml/374fe8c4b18e48c691a6806ac02b9984?cntId=451ecf2257904fbb9f2b33d8194b74f3",
@@ -119,7 +121,9 @@ export const GUIDES: Guide[] = [
       lawSource("charity", 24),
       lawSource("foundations", 25),
       lawSource("socialGroupFinance", 11),
+      lawSource("sexualAssault", 15),
       MOHW_CHARITY_SYSTEM,
+      JUDGMENT_SEARCH,
     ],
   },
   {
@@ -346,7 +350,7 @@ export const GUIDES: Guide[] = [
     slug: "donate-by-cause",
     title: "各議題捐款推薦：社福、教育、醫療、環境、動物保護怎麼挑",
     description:
-      "依你關心的議題找捐款對象：每個領域列出資料公開最齊、沒有重大裁罰、近 5 年有公開募款的三個組織，附理念、捐款用途與經費去向，資料每天跟著更新。",
+      "依你關心的議題找捐款對象：每個領域列出資料公開最齊、沒有重大行政裁罰、近 5 年有公開募款的三個組織，附理念、捐款用途與經費去向，資料每天跟著更新。",
     eyebrow: "捐款指南",
     lead: "不知道要捐給誰，可以先從關心的議題開始。每個領域先列三個資料公開最齊的組織，挑法寫在最前面。",
     published: "2026-12-08",

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { PENALTY_SCOPE } from "@/lib/disclaimers";
 import { CHECKLIST_ID } from "@/lib/disclosure-checklist";
 import { formatCompact, formatMoney, formatNumber } from "@/lib/format";
 import {
@@ -21,7 +22,7 @@ import {
   type StatCell,
 } from "@/lib/org-highlights";
 import { PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "@/lib/site";
-import { noPenaltyText, PENALTY_SOURCE_COUNT, PENALTY_SOURCES_HREF } from "@/lib/sources";
+import { noPenaltyText, PENALTY_SOURCE_PHRASE, PENALTY_SOURCES_HREF } from "@/lib/sources";
 import type { OrgDetail } from "@/lib/types";
 
 import { CountUp } from "./count-up";
@@ -518,9 +519,10 @@ export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolea
       ? { ok: false, text: `已向法院辦理解散（${org.court_dissolution.court}）` }
       : { ok: true, text: "沒有法院解散公告" },
   );
+  // LK-348：有沒有裁罰都寫範圍，綠勾才不會被讀成「沒有出過事」
+  lines.push({ ok: null, text: `裁罰${PENALTY_SCOPE}` });
   // 沒有裁罰（LK-183）：寫查了幾個來源、來源數連到資料說明；沒資料的組織用灰色，不打勾
-  const sourceCount = `${PENALTY_SOURCE_COUNT} 個裁罰來源`;
-  const [before, after] = noPenaltyText(org.has_data).split(sourceCount);
+  const [before, after] = noPenaltyText(org.has_data).split(PENALTY_SOURCE_PHRASE);
   // 重大才用紅色警告；只有一般裁罰降成中性灰（LK-257：照實寫出筆數與類型，但不用警示色）
   const major = penalty?.tone === "major";
   return (
@@ -536,7 +538,7 @@ export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolea
         ) : (
           <>
             {before}
-            <TextLink href={PENALTY_SOURCES_HREF}>{sourceCount}</TextLink>
+            <TextLink href={PENALTY_SOURCES_HREF}>{PENALTY_SOURCE_PHRASE}</TextLink>
             {after}
           </>
         )

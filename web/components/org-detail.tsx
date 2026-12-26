@@ -1572,7 +1572,7 @@ function PenaltyList({ org }: { org: OrgDetail }) {
     return (
       // LK-183：查不到不等於沒有，寫出查了哪些來源
       <EmptyState title={noPenaltyText(false)}>
-        本站沒有收錄的機關公告不在內。<TextLink href={PENALTY_SOURCES_HREF}>查了哪些來源</TextLink>
+        刑事案件、法院判決與本站沒有收錄的機關公告不在內。<TextLink href={PENALTY_SOURCES_HREF}>查了哪些來源</TextLink>
       </EmptyState>
     );
   }

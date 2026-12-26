@@ -232,7 +232,7 @@ export function DisclosureChecklist({ org }: { org: OrgDetail }) {
                   {general > 0 && <span className="block">一般 {general} 筆</span>}
                 </>
               ) : (
-                "近 5 年沒有重大或一般紀錄"
+                "近 5 年沒有重大或一般行政裁罰"
               )}
             </span>
           </button>
@@ -279,7 +279,7 @@ export function DisclosureChecklist({ org }: { org: OrgDetail }) {
                 )}
               </ul>
             ) : (
-              <p className="text-ink-800">近 5 年沒有重大或一般紀錄。</p>
+              <p className="text-ink-800">近 5 年沒有重大或一般行政裁罰。</p>
             )}
             <p>
               <TextLink href={`/orgs/${org.ubn}?tab=penalties`} scroll={false}>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { ErrorBox, PageHeader, SectionHeading, Skeleton, TextLink } from "@/components/ui";
+import { PENALTY_SCOPE } from "@/lib/disclaimers";
 import { formatBytes, formatNumber, formatRocDate } from "@/lib/format";
 import { jsonLdString } from "@/lib/org-seo";
 import { ApiUnavailableError, getOpenData } from "@/lib/server-api";
@@ -135,7 +136,7 @@ async function DataBody() {
             引用格式：<span className="break-words">{cite}</span>
           </p>
           <p>
-            公開募款不是全部捐款（<TextLink href="/about#public-raised">說明</TextLink>），裁罰以原機關公告為準（
+            公開募款不是全部捐款（<TextLink href="/about#public-raised">說明</TextLink>），裁罰{PENALTY_SCOPE}，以原機關公告為準（
             <TextLink href="/penalty-levels">分級</TextLink>）。個人捐款人、群眾集資、官網文件、AI 整理的介紹與留言不在檔案裡。
           </p>
           <p>
