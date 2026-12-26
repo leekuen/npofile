@@ -420,7 +420,8 @@ def discover(client: PoliteClient, website: str) -> Mission | None:
     return Mission(text, home_url) if text else None
 
 
-ORIGIN_LABELS = {"registry": "主管機關名冊", "twnpos": "台灣公益資訊中心會員頁", "website": "組織官網"}
+ORIGIN_LABELS = {"registry": "主管機關名冊", "twnpos": "台灣公益資訊中心會員頁", "website": "組織官網",
+                 "five_ten": "台灣一起夢想公益協會的機構頁"}
 TWNPOS_SOURCE = "台灣公益資訊中心（會員介紹）"
 
 
