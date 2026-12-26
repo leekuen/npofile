@@ -216,10 +216,12 @@ DONOR_FILE_TIMEOUT = 300.0
 MAX_EMPTY_DONOR_FILES = 3
 EMPTY_DONOR_FILE = object()  # _donor_list 的回傳：衛福部回空檔（跟「下載或解析失敗」分開算）
 # 活動列表（fundactivityIndex）2026-12-19 起有限速：每秒一頁連翻 30 頁，第 31 頁就回 429（正式站連續 8 晚都斷在這裡，LK-343）。
-# 只有活動列表這樣，活動頁、團體頁每秒一頁沒事，所以只放慢列表；還是被擋就照 Retry-After（沒給等 60 秒）等過再試
-LIST_INTERVAL = 3.0
+# 只有活動列表這樣，活動頁、團體頁每秒一頁沒事，所以只放慢列表。
+# 每 3 秒一頁連翻到第 163 頁還是被擋一次（2026-12-26 實測，可能另有較長時間的總量限制），所以隔 4 秒；
+# 被擋就照 Retry-After 等過再試，沒給就等 60 秒、再被擋等 120、180 秒
+LIST_INTERVAL = 4.0
 LIST_WAIT_429 = 60.0
-LIST_RETRIES_429 = 2
+LIST_RETRIES_429 = 3
 log = logging.getLogger(__name__)
 
 
@@ -236,7 +238,7 @@ def _get_list(client: PoliteClient, url: str) -> httpx.Response:
             if exc.response.status_code != 429 or attempt == LIST_RETRIES_429:
                 raise
             retry = exc.response.headers.get("retry-after", "")
-            wait = float(retry) if retry.isdigit() else LIST_WAIT_429
+            wait = float(retry) if retry.isdigit() else LIST_WAIT_429 * (attempt + 1)
             log.warning("衛福部活動列表回 429（請求太密），等 %d 秒再試：%s", wait, url)
             time.sleep(wait)
     raise AssertionError("不會走到這裡")
