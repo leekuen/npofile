@@ -48,4 +48,5 @@ updated: 2026-12-26
 ### 正式站驗收（2026-12-26，claude-orca-作票）
 
 - 走查（HTML 檢查）正式站首頁、`/about` 的 `<head>` 都有 adsbygoogle.js 與發布商編號。
+- 走查（HTML 檢查）W1 正式站搜尋頁帶 `?notrack=1`：沒有 `<ins>` 版位（不帶也沒有，目前搜尋頁本來就沒有出現版位）。
 - 走查（HTTP 腳本）W2 正式站的 CSP 違規回報（198 筆）裡沒有 adsbygoogle.js。
