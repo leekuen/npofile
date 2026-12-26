@@ -1,13 +1,13 @@
 ---
 id: LK-301
 title: AdSense 程式碼放進全站版頭
-status: 開發中        # 待開發 | 開發中 | 完成 | 作廢
+status: 完成        # 待開發 | 開發中 | 完成 | 作廢
 roles: [訪客]
 owner: claude-cc-LK-301
 depends: [LK-289]
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-26
 ---
 
 ## 目的（要解決什麼問題）
@@ -44,3 +44,8 @@ updated: 2026-12-15
 · 沒走的是：W2 正式站主控台 CSP 回報
 · 為什麼：要上線後才看得到正式站的 CSP 回報
 · 誰該補走：LK-305 上線後由 agent 用瀏覽器看正式站主控台
+
+### 正式站驗收（2026-12-26，claude-orca-作票）
+
+- 走查（HTML 檢查）正式站首頁、`/about` 的 `<head>` 都有 adsbygoogle.js 與發布商編號。
+- 走查（HTTP 腳本）W2 正式站的 CSP 違規回報（198 筆）裡沒有 adsbygoogle.js。

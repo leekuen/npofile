@@ -7,7 +7,7 @@ owner: claude-cc-LK-202
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-26
 ---
 
 <!-- roles 誰使用：填這個產品的角色，例 顧客 / 店員 / 管理員（清單見 docs/SPEC.md〈產品概述〉；可多個，未填 ticket-lint 會擋）；owner 動工時填；depends 填要用到哪幾張票的程式才做得出來／測得了（例：[AMY-03]，不是「主題相關」；做法見 tickets/README.md〈相依的票〉）；spec 換成這個功能在 SPEC 的章節錨點（SPEC 本身等合流 stage 那一次才寫，開票時不動它） -->
@@ -90,3 +90,8 @@ updated: 2026-12-04
   - 走查（HTTP 腳本）W2 正式站 `curl -I /` 有 `reporting-endpoints: csp="/api/csp-report"`；`POST /api/csp-report`（自測一筆，被擋來源 `https://lk202-selftest.invalid`）回 204。後台列表會看到這筆自測，90 天後自動清。
   - 附註（非 LK-202）：`makemigrations --check` 會列 community 刪 Follow／WatchEvent 等的變更，是 LK-196 刻意不寫砍表 migration（案主 2026-12-03 同意空表留著），不是漏掉。
 - 走查（HTTP 腳本）W1 完成：2026-12-04 推 LK-203 到 prod，updater 00:47 記「有新版 dd0fa48，GitHub 上的 CI 還沒跑完，等綠燈再更新」，CI 00:50:57 兩個 job 都綠，00:52:38 才更新、00:52:47 完成。
+
+### 正式站驗收（2026-12-26，claude-orca-作票）
+
+- CSP 違規回報上線三週共 198 筆。**還不能把 LK-153 的 CSP 改成正式擋**：會被擋的有 Cloudflare 網站分析（`static.cloudflareinsights.com`，168 筆）、`connect.facebook.net`（6 筆）、連到 `www.google.com`（12 筆）、`npofile.leekuen.com`（6 筆）、Google 字型（3 筆）；要先判斷哪些是本站要用的、加進允許清單。
+- 沒走的是：W4 後台兩個頁面打不打得開（要管理員登入）。
