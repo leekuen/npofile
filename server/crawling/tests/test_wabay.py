@@ -1,7 +1,7 @@
 """LK-15 挖貝群眾集資專案：只收收錄的組織、先審核、核准後更新直接上架、不影響揭露指數、回頭看結束不久的專案。"""
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -83,6 +83,39 @@ class WabayIngestTests(TestCase):
         run_source(self.source, items=items(self.monthly))
         run = run_source(self.source, items=items(replace(self.monthly, raised=5000000)))
         self.assertEqual((run.applied, run.pending), (0, 1))
+
+    def test_switch_to_long_term_clears_old_end_date_and_back(self):
+        """LK-346：改成長期集資就拿掉舊的結束日；之後又訂了結束日，照樣寫回去。"""
+        self.source.auto_approve = True
+        self.source.save()
+        run_source(self.source, items=items(self.monthly))
+        self.assertEqual(Project.objects.get().end_date, date(2026, 12, 25))
+        run = run_source(self.source, items=items(replace(self.monthly, end_date=None, long_term=True, raised=5000000)))
+        self.assertEqual((run.applied, run.pending), (1, 0))
+        p = Project.objects.get()
+        self.assertEqual((p.end_date, p.start_date, p.raised, p.period_year), (None, date(2026, 9, 24), 5000000, 115))
+        self.assertIsNone(self.client.get("/api/orgs/88114366").json()["projects"][0]["end_date"])
+        run_source(self.source, items=items(replace(self.monthly, end_date=date(2027, 3, 31), raised=5100000)))
+        self.assertEqual(Project.objects.get().end_date, date(2027, 3, 31))
+
+    def test_switch_to_monthly_clears_old_total_target(self):
+        self.source.auto_approve = True
+        self.source.save()
+        run_source(self.source, items=items(replace(self.monthly, monthly=None, target=5000000)))
+        self.assertEqual(Project.objects.get().target, 5000000)
+        run_source(self.source, items=items(self.monthly))
+        p = Project.objects.get()
+        self.assertEqual((p.target, p.monthly_raised, p.end_date), (None, 280449, date(2026, 12, 25)))
+
+    def test_missing_values_without_clear_sign_are_kept(self):
+        """頁面沒寫「長期集資」、也沒有定期定額：讀不到的欄位留著舊的，不清掉。"""
+        self.source.auto_approve = True
+        self.source.save()
+        first = replace(self.monthly, monthly=None, target=150000, backers=71)
+        run_source(self.source, items=items(first))
+        run_source(self.source, items=items(replace(first, end_date=None, target=None, backers=None, raised=5000000)))
+        p = Project.objects.get()
+        self.assertEqual((p.end_date, p.target, p.backers, p.raised), (date(2026, 12, 25), 150000, 71, 5000000))
 
     def test_same_numbers_do_not_create_new_records(self):
         run_source(self.source, items=items(self.monthly))

@@ -640,6 +640,12 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         # 團體頁與活動頁各有一部分欄位：只寫有值的，不拿空值蓋掉另一頁抓到的
         values = {f: (_date(d.get(f)) if f in DATE_FIELDS else d.get(f)) for f in PROJECT_FIELDS}
         values = {f: v for f, v in values.items() if v not in (None, "")}
+        if values.get("channel") == Project.Channel.CROWDFUNDING:
+            # LK-346：群眾集資的專案會改型態，頁面寫明的才清掉舊值；單純沒讀到的照樣留著
+            if d.get("long_term"):
+                values["end_date"] = None  # 改成長期集資，沒有結束日
+            if values.get("monthly_raised") is not None:
+                values["target"] = None  # 有定期定額的，目標是每月的，不能留著以前的總目標
         if values.get("authority") and _same_as_mohw(org, d["name"], values):
             # LK-170：地方核准的活動跟衛福部的同組織、同期間、同名＝同一檔，只留衛福部那筆
             Project.objects.filter(organization=org, source_name=source_name, external_id=rec.external_id).delete()

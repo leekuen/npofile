@@ -190,6 +190,8 @@ def parse_project(html: str, slug: str) -> Project | None:
 
 
 def to_item(p: Project) -> Item:
+    # 頁面寫明「長期集資」才帶這個記號：後端看到才把舊的結束日拿掉（LK-346）。讀不出日期的不帶，舊的留著。
+    long_term = {"long_term": True} if p.long_term else {}
     return Item(
         kind="project",
         ubn=p.ubn,
@@ -206,6 +208,7 @@ def to_item(p: Project) -> Item:
             "monthly_raised": p.monthly,
             "backers": p.backers,
             "description": p.description(),
+            **long_term,
         },
         extra={"proposer": p.proposer},
     )
