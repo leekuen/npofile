@@ -11,7 +11,7 @@ from django.db.models import Count, Exists, OuterRef, Prefetch, Q, QuerySet
 from django.utils import timezone
 
 from . import period
-from .models import AnnualFundraising, Donation, FinancialYear, Grant, OrgDocument, Organization, Penalty, Project
+from .models import AgencyReport, AnnualFundraising, Donation, FinancialYear, Grant, OrgDocument, Organization, Penalty, Project
 
 # 揭露層級（口徑見 tickets/LK-35）：四層依序達成，每一層的條件全部達到才算
 LEVEL_NAMES = {0: "資料不足", 1: "身分可查", 2: "活動可查", 3: "財務可查", 4: "長期可查"}
@@ -20,6 +20,7 @@ LEVEL_MEDALS = {0: "資料不足", 1: "銅", 2: "銀", 3: "金", 4: "鑽石"}
 MAX_LEVEL = 4
 FINANCIAL_RECENT_YEARS = 2  # 第 3 層：年度 ≥ 今年 − 2
 CONSECUTIVE_YEARS = 3  # 第 4 層：連續 3 個年度
+AGENCY_REPORT_MIN = 6  # 第 2 層：近 12 個月至少幾份一起夢想月報算有活動（使用者 2026-12-09，LK-272）
 
 
 def today() -> date:
@@ -106,7 +107,7 @@ CHECK_WHY = {
     "address": "有登記或聯絡地址，才知道組織在哪裡、歸哪個縣市管。",
     "purpose": "宗旨或勸募用途說明組織要做什麼、募來的錢預計用在哪裡。",
     "contact": "有電話或官網，捐款人才問得到、查得到組織本身。",
-    "activity": "看得到近年的勸募活動、政府補助、登記的主要業務，或組織自己公開的年報、工作報告，才知道組織實際在做事。",
+    "activity": "看得到近年的勸募活動、政府補助、登記的主要業務、每月的款項使用報告，或組織自己公開的年報、工作報告，才知道組織實際在做事。",
     "results_filed": "公益勸募條例要求勸募活動期滿後 30 日內成果備查，公開募到多少、怎麼用。",
     "financial_recent": "近年的財務報告公開收入和支出，看得到錢從哪裡來、花在哪裡。",
     "financial_consecutive": "連續幾年的財務報告放在一起，才看得出收入和支出怎麼變化。",
@@ -136,6 +137,12 @@ def _first_source(rows, url_attr: str = "source_url") -> Source | None:
 def _report_source(docs) -> Source | None:
     """報告文件裡第一份有來源名稱的出處（報告檔網址，沒有就用找到它的那一頁）。"""
     return next(((d.source_name, d.url or d.found_on or "") for d in docs if d.source_name), None)
+
+
+def recent_agency_reports(rows, ref: date) -> list[AgencyReport]:
+    """近 12 個月的一起夢想月報，新到舊：這個月往前數 12 個月，加上這個月（月報是次月才公開，這個月的通常還沒有）。"""
+    now = ref.year * 12 + ref.month
+    return sorted((r for r in rows if 0 <= now - (r.year * 12 + r.month) <= 12), key=lambda r: (r.year, r.month), reverse=True)
 
 
 def _newest(rows, attr: str) -> list:
@@ -168,7 +175,7 @@ def _has_report(f) -> bool:
 
 
 def levels(org: Organization, *, projects=None, financials=None, documents=None, registries=None,
-           has_grants=None, grants=None, ref: date | None = None) -> dict:
+           has_grants=None, grants=None, agency_reports=None, ref: date | None = None) -> dict:
     """揭露層級：回傳層級（0～4）、名稱與四層各條件有沒有達到。
 
     只用站上收錄的公開資料；可傳入已預先載入的清單，避免重複查詢。裁罰不影響層級（另外標示）。
@@ -224,8 +231,15 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
     elif business:
         act_src = _first_source(business)
     has_activity = bool(permits) or has_grants or has_business
-    # 前三種都沒有，才看組織自己公開的年報／工作報告（LK-275）；證據是組織寫的、不是政府紀錄，要在這一項寫明
+    # 前三種都沒有，才看一起夢想的月報（LK-272），再看組織自己公開的年報／工作報告（LK-275）；
+    # 證據是組織填報或寫的、不是政府紀錄，要在這一項寫明
     act_hint = ""
+    if not has_activity:
+        months = recent_agency_reports(AgencyReport.visible().filter(organization=org) if agency_reports is None else agency_reports, ref)
+        if len(months) >= AGENCY_REPORT_MIN:
+            has_activity = True
+            act_src, act_year = _first_source(months, "url"), months[0].year - 1911
+            act_hint = f"依一起夢想公開的每月款項使用報告（近 12 個月 {len(months)} 份）；本站沒查到勸募、政府補助或主管機關名冊的紀錄"
     recent_reports = [d for d in report_docs if (d.year or 0) >= since]
     if not has_activity and recent_reports:
         has_activity = True
@@ -233,7 +247,7 @@ def levels(org: Organization, *, projects=None, financials=None, documents=None,
         act_hint = f"依組織自己公開的年報／工作報告（{act_year} 年度）；本站沒查到勸募、政府補助或主管機關名冊的紀錄"
     due_rows = _newest(due, "period_year")
     layer2 = [
-        _check("activity", f"{since} 年以後有看得到的活動（勸募活動、政府補助、主管機關名冊的主要業務或年報／工作報告）",
+        _check("activity", f"{since} 年以後有看得到的活動（勸募活動、政府補助、主管機關名冊的主要業務、一起夢想月報或年報／工作報告）",
                has_activity, act_hint, source=act_src, year=act_year),
         _check("results_filed", "到期的勸募活動都已成果備查", len(filed) == len(due),
                f"已備查 {len(filed)}／{len(due)}" if due else "沒有到期的勸募活動",
@@ -379,6 +393,7 @@ def recompute(orgs: QuerySet[Organization] | None = None, chunk: int = 2000) -> 
         Prefetch("projects", queryset=Project.objects.filter(period.project_q())),
         Prefetch("financials", queryset=FinancialYear.objects.filter(year__gte=since)),
         Prefetch("documents", queryset=OrgDocument.objects.filter(year__gte=since)),
+        Prefetch("agency_reports", queryset=AgencyReport.visible().filter(year__gte=today().year - 1), to_attr="visible_agency_reports"),
         "registry_entries",
     ).annotate(_grants=Count("grants", filter=Q(grants__year__gte=since)))
     changed = 0
@@ -389,6 +404,7 @@ def recompute(orgs: QuerySet[Organization] | None = None, chunk: int = 2000) -> 
         level = levels(
             org, projects=projects, financials=list(org.financials.all()), documents=list(org.documents.all()),
             registries=list(org.registry_entries.all()), has_grants=org._grants > 0,
+            agency_reports=org.visible_agency_reports,
         )["level"]
         raised = public_raised(annual, projects)["total"]
         has_data = org.pk in with_data

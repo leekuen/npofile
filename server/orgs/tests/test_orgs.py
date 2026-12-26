@@ -209,6 +209,44 @@ class LevelTests(TestCase):
         act = self.activity(scoring.levels(grant, has_grants=True))
         self.assertEqual((act["met"], act["hint"], act["source_name"]), (True, "", ""))
 
+    def monthly(self, org, ages, today):
+        """一起夢想月報：ages＝幾個月前的報告。"""
+        from orgs.models import AgencyReport
+        for age in ages:
+            year, month = divmod(today.year * 12 + today.month - 1 - age, 12)
+            AgencyReport.objects.create(organization=org, year=year, month=month + 1, raised=100, source_name="台灣一起夢想公益協會",
+                                        url=f"https://510.org.tw/credit-investment/{org.pk}{age:02d}")
+
+    def test_six_monthly_reports_count_as_activity(self):
+        """LK-272：近 12 個月至少 6 份一起夢想月報算有活動，出處是一起夢想；5 份不算、13 個月前的不算、隱藏的不算。"""
+        today = scoring.today()
+        cases = (("30000030", range(1, 7), True), ("30000031", range(1, 6), False), ("30000032", (1, 2, 3, 4, 5, 13), False),
+                 ("30000033", (1, 2, 3, 4, 5, 12), True))
+        for ubn, ages, met in cases:
+            org = full_identity(ubn)
+            self.monthly(org, ages, today)
+            act = self.activity(scoring.levels(org))
+            self.assertEqual(act["met"], met, ubn)
+            scoring.recompute()  # 批次重算跟組織頁算出來一樣
+            self.assertEqual(self.level(org), 2 if met else 1, ubn)
+        act = self.activity(scoring.levels(Organization.objects.get(ubn="30000030")))
+        self.assertIn("近 12 個月 6 份", act["hint"])
+        self.assertEqual((act["source_name"], act["source_url"][-2:]), ("台灣一起夢想公益協會", "01"))
+        org = Organization.objects.get(ubn="30000030")
+        org.agency_reports.filter(url__endswith="03").update(hidden=True)
+        self.assertFalse(self.activity(scoring.levels(org))["met"])
+        scoring.recompute()
+        self.assertEqual(self.level(org), 1)
+
+    def test_monthly_reports_rank_between_government_and_own_reports(self):
+        org = full_identity("30000040")
+        self.monthly(org, range(1, 9), scoring.today())
+        self.doc(org, roc_now() - 1)
+        self.assertEqual(self.activity(scoring.levels(org))["source_name"], "台灣一起夢想公益協會")
+        Project.objects.create(organization=org, name="a", start_date=on_year(roc_now() - 1), source_name="衛福部公益勸募管理系統")
+        act = self.activity(scoring.levels(org))
+        self.assertEqual((act["hint"], act["source_name"]), ("", "衛福部公益勸募管理系統"))
+
     def test_crowdfunding_is_not_an_activity(self):
         org = full_identity()
         Project.objects.create(organization=org, name="集資", raised=10, channel=Project.Channel.CROWDFUNDING,
