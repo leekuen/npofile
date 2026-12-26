@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -214,7 +215,36 @@ DONOR_FILE_TIMEOUT = 300.0
 # 連續這麼多份都是空檔就這一輪不再下載清冊（每份還是要白等 2 分鐘），只抓活動頁；沒抓到的下一輪會再試（LK-40）
 MAX_EMPTY_DONOR_FILES = 3
 EMPTY_DONOR_FILE = object()  # _donor_list 的回傳：衛福部回空檔（跟「下載或解析失敗」分開算）
+# 活動列表（fundactivityIndex）2026-12-19 起有限速：每秒一頁連翻 30 頁，第 31 頁就回 429（正式站連續 8 晚都斷在這裡，LK-343）。
+# 只有活動列表這樣，活動頁、團體頁每秒一頁沒事，所以只放慢列表；還是被擋就照 Retry-After（沒給等 60 秒）等過再試
+LIST_INTERVAL = 3.0
+LIST_WAIT_429 = 60.0
+LIST_RETRIES_429 = 2
 log = logging.getLogger(__name__)
+
+
+def _get_list(client: PoliteClient, url: str) -> httpx.Response:
+    """開一頁活動列表。連續被擋 LIST_RETRIES_429 次以上就照樣丟出去：這個來源記成失敗，不當成「沒有活動」。"""
+    for attempt in range(LIST_RETRIES_429 + 1):
+        # client 本身已經隔了 min_interval，這裡補足差額
+        extra = LIST_INTERVAL - getattr(client, "min_interval", LIST_INTERVAL)
+        if extra > 0:
+            time.sleep(extra)
+        try:
+            return client.get(url)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code != 429 or attempt == LIST_RETRIES_429:
+                raise
+            retry = exc.response.headers.get("retry-after", "")
+            wait = float(retry) if retry.isdigit() else LIST_WAIT_429
+            log.warning("衛福部活動列表回 429（請求太密），等 %d 秒再試：%s", wait, url)
+            time.sleep(wait)
+    raise AssertionError("不會走到這裡")
+
+
+def activity_referer(aid: str) -> dict[str, str]:
+    """從活動頁下載檔案要帶的來源頁：2026-12-16 前後起，清冊與成果報告沒帶就回 404（LK-343）。"""
+    return {"Referer": ACTIVITY_URL.format(aid=aid)}
 
 
 def parse_activity_index(html: str) -> list[str]:
@@ -332,7 +362,7 @@ def list_activity_ids(client: PoliteClient, org_name: str, page_size: int = 10) 
     offset = 0
     while True:
         url = ACTIVITY_INDEX_URL.format(org=quote(org_name), offset=offset, size=page_size)
-        page = parse_activity_index(client.get(url).text)
+        page = parse_activity_index(_get_list(client, url).text)
         fresh = [i for i in page if i not in ids]
         if not fresh:
             return ids
@@ -340,8 +370,12 @@ def list_activity_ids(client: PoliteClient, org_name: str, page_size: int = 10) 
         offset += len(page)
 
 
+# 查詢條件 2026-12 初從「勸募年度」（qyyy）改成「活動期間起、迄」（qdt1、qdt2；LK-343）：
+# 日期要寫民國 114/01/01，寫西元會回 0 筆而不是報錯；期間有重疊就列出來，跨年的活動兩年都會出現。
+# 舊的 qyyy 不會報錯、直接被忽略（不管哪一年都列出全部活動）。max 調大沒有用，一頁固定 9 筆
 ACTIVITY_YEAR_URL = (
-    BASE + "/app39/fundactivity/fundactivityIndex?qorg=&qyyy={year}&qtitle=&qactiveArea=&qactiveArea2=&qestNo="
+    BASE + "/app39/fundactivity/fundactivityIndex?qorg=&qdt1={year}/01/01&qdt2={year}/12/31"
+    "&qtitle=&qactiveArea=&qactiveArea2=&qestNo="
     "&offset={offset}&max={size}"
 )
 GROUP_SEARCH_URL = BASE + "/app39/fundgroup/fundgroupIndex?qdisplayName={name}"
@@ -378,12 +412,13 @@ def parse_activity_cards(html: str, year: int) -> list[ActivityCard]:
 
 
 def list_activity_cards(client: PoliteClient, year: int, page_size: int = 9) -> list[ActivityCard]:
-    """某個勸募年度的所有活動（列表一頁 9 張，翻到沒有新卡片為止）。"""
+    """活動期間碰到某一年的所有活動（列表一頁 9 張，翻到沒有新卡片為止）。"""
     cards: list[ActivityCard] = []
     seen: set[str] = set()
     offset = 0
     while True:
-        page = parse_activity_cards(client.get(ACTIVITY_YEAR_URL.format(year=year, offset=offset, size=page_size)).text, year)
+        url = ACTIVITY_YEAR_URL.format(year=year, offset=offset, size=page_size)
+        page = parse_activity_cards(_get_list(client, url).text, year)
         fresh = [c for c in page if c.aid not in seen]
         if not fresh:
             return cards
@@ -505,7 +540,7 @@ def _find_group(client: PoliteClient, name: str, since_roc: int | None) -> tuple
 def _donor_list(client: PoliteClient, donors_url: str, project: Item, ubn: str, url: str, threshold: int) -> Item | object | None:
     try:
         # 大型團體的清冊有好幾 MB、十幾萬列，下載給長一點的時間
-        data = client.get(donors_url, timeout=DONOR_FILE_TIMEOUT).content
+        data = client.get(donors_url, timeout=DONOR_FILE_TIMEOUT, headers=activity_referer(project.external_id)).content
         if data.strip() in (b"", b"null"):
             log.warning("衛福部回空檔（不是清冊）%s：%r", donors_url, data[:20])
             return EMPTY_DONOR_FILE

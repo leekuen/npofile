@@ -1,6 +1,7 @@
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 from npofile_crawler import annual_donors, corporate_gifts, donors, gcis, mohw, relief, worldvision
 
@@ -356,6 +357,15 @@ class FetchActivitiesTests(unittest.TestCase):
         def __init__(self, text="", content=b""):
             self.text, self.content = text, content
 
+    @staticmethod
+    def require_referer(url, kw):
+        """衛福部的下載網址沒帶活動頁當來源頁就回 404（LK-343）。"""
+        import httpx
+
+        if "/fundactivityDetails/" not in (kw.get("headers") or {}).get("Referer", ""):
+            req = httpx.Request("GET", url)
+            raise httpx.HTTPStatusError("404", request=req, response=httpx.Response(404, request=req))
+
     def make_client(self, donors_error=None):
         test = self
 
@@ -369,6 +379,7 @@ class FetchActivitiesTests(unittest.TestCase):
                 if "fundactivityDetails" in url:
                     return test.FakeResp(read("activity_with_donors.html"))
                 if "downloadDonors" in url:
+                    test.require_referer(url, kw)
                     if donors_error:
                         raise donors_error
                     return test.FakeResp(content=(FX / "donors_sample.ods").read_bytes())
@@ -433,6 +444,7 @@ class FetchByYearTests(unittest.TestCase):
     """依年度列活動 → plan 挑 → 活動頁＋清冊；第一次遇到的申請單位查一次團體。"""
 
     FakeResp = FetchActivitiesTests.FakeResp
+    require_referer = staticmethod(FetchActivitiesTests.require_referer)
 
     def make_client(self, search=None, log=None, donor_bytes=None):
         test = self
@@ -446,10 +458,11 @@ class FetchByYearTests(unittest.TestCase):
                 if "fundgroupDetails" in url:
                     return test.FakeResp(read("group_clean.html"))
                 if "fundactivityIndex" in url:
-                    return test.FakeResp(read("activity_index.html") if "qyyy=114" in url and "offset=0&" in url else "")
+                    return test.FakeResp(read("activity_index.html") if "qdt1=114/01/01&qdt2=114/12/31&" in url and "offset=0&" in url else "")
                 if "fundactivityDetails" in url:
                     return test.FakeResp(read("activity_with_donors.html"))
                 if "downloadDonors" in url:
+                    test.require_referer(url, kw)
                     return test.FakeResp(content=donor_bytes if donor_bytes is not None else (FX / "donors_sample.ods").read_bytes())
                 raise AssertionError(url)
 
@@ -469,7 +482,7 @@ class FetchByYearTests(unittest.TestCase):
     def test_lists_years_and_fetches_every_card(self):
         log = []
         items = list(mohw.fetch_activities(self.make_client(log=log), since_roc=113, this_roc=115))
-        years = sorted({u.split("qyyy=")[1].split("&")[0] for u in log if "qyyy=" in u})
+        years = sorted({u.split("qdt1=")[1].split("/")[0] for u in log if "qdt1=" in u})
         self.assertEqual(years, ["113", "114", "115", "116"])  # 起始年度到明年
         kinds = [i.kind for i in items]
         self.assertEqual(kinds.count("donor_list"), 6)
@@ -519,8 +532,57 @@ class FetchByYearTests(unittest.TestCase):
         self.assertEqual([(ubn, fetched) for _, ubn, fetched in plan.done_calls], [("12345678", False)] * 2)
 
 
+class ListPacingTests(unittest.TestCase):
+    """活動列表翻太快會被回 429（LK-343）：翻列表放慢，被擋就等過再試；其他頁面照原本的速度。"""
+
+    def client(self, blocked, retry_after=None):
+        import httpx
+
+        class Client:
+            min_interval = 1.0
+            calls = 0
+
+            def get(self, url, **kw):
+                self.calls += 1
+                if self.calls <= blocked:
+                    req = httpx.Request("GET", url)
+                    headers = {"Retry-After": retry_after} if retry_after else {}
+                    raise httpx.HTTPStatusError("429", request=req, response=httpx.Response(429, headers=headers, request=req))
+                return FetchActivitiesTests.FakeResp(read("activity_index.html") if "offset=0&" in url else "")
+
+        return Client()
+
+    def run_list(self, client):
+        waits = []
+        with mock.patch.object(mohw.time, "sleep", waits.append):
+            cards = mohw.list_activity_cards(client, 114)
+        return cards, waits
+
+    def test_slows_down_list_pages(self):
+        cards, waits = self.run_list(self.client(0))
+        self.assertEqual(len(cards), 6)
+        self.assertEqual(waits, [mohw.LIST_INTERVAL - 1.0] * 2)  # 兩頁；連線本身已經隔 1 秒
+        self.assertGreaterEqual(mohw.LIST_INTERVAL, 3.0)
+
+    def test_waits_and_retries_when_rate_limited(self):
+        cards, waits = self.run_list(self.client(1, retry_after="30"))
+        self.assertEqual(len(cards), 6)
+        self.assertIn(30.0, waits)
+        _, waits = self.run_list(self.client(1))
+        self.assertIn(mohw.LIST_WAIT_429, waits)  # 沒說要等多久
+
+    def test_still_rate_limited_is_a_failure(self):
+        import httpx
+
+        client = self.client(99)
+        with self.assertRaises(httpx.HTTPStatusError):  # 一直被擋：整個來源記成失敗，不當成「沒有活動」
+            self.run_list(client)
+        self.assertEqual(client.calls, mohw.LIST_RETRIES_429 + 1)
+
+
 class FetchActivitiesSinceTests(unittest.TestCase):
     FakeResp = FetchActivitiesTests.FakeResp
+    require_referer = staticmethod(FetchActivitiesTests.require_referer)
     make_client = FetchActivitiesTests.make_client
 
     def test_old_activities_are_skipped_without_download(self):
