@@ -8,7 +8,7 @@ import { cacheLife } from "next/cache";
 import { ImageResponse } from "next/og";
 
 import { levelCaption, levelMedal } from "@/components/ui";
-import { shareImageFooter } from "@/lib/disclaimers";
+import { PENALTY_SCOPE_SHORT, shareImageFooter } from "@/lib/disclaimers";
 import { nameFontSize, OG_MEDAL_COLORS, raisedText } from "@/lib/og-card";
 import { penaltyCategoryText, penaltyLevelText } from "@/lib/org-highlights";
 import { getOrgShareCard } from "@/lib/server-api";
@@ -55,11 +55,11 @@ async function renderShareImage(ubn: string): Promise<Uint8Array | null> {
   const nameSize = nameFontSize(org.name);
   const penalized = org.penalty_count_5y > 0;
   // 裁罰寫出等級與類型（LK-143）：「一般 1 筆」＋小字「勞動法令」；沒有裁罰寫「0 筆」＋小字查了幾個來源
-  // （LK-183：跟組織頁「本站查的 N 個裁罰來源…」同一個 N，查不到不寫成斷言）
+  // （LK-183：跟組織頁「本站查的 N 個行政裁罰來源…」同一個 N，查不到不寫成斷言；LK-348：寫明不含刑事案件）
   const penaltyValue = penalized ? penaltyLevelText(org.penalty_count_5y, org.penalty_major_count ?? 0) : "0 筆";
   const penaltyCategory = penalized
     ? penaltyCategoryText(org.penalty_categories ?? [])
-    : `查了 ${PENALTY_SOURCE_COUNT} 個來源`;
+    : `查了 ${PENALTY_SOURCE_COUNT} 個來源，${PENALTY_SCOPE_SHORT}`;
   const penaltyColor = (org.penalty_major_count ?? 0) > 0 ? ALERT : INK; // LK-257：只有一般裁罰用一般字色，重大才紅
 
   const footer = shareImageFooter(penalized); // LK-158：圖被轉傳出去也看得到來源與「以原機關公告為準」

@@ -57,7 +57,7 @@ export function topicMetaDescription(t: {
 }): string {
   const parts = [
     `${t.city}${t.field_label}領域共 ${formatNumber(t.total)} 個組織，${formatNumber(t.active_count)} 個公開資料到「活動可查」以上`,
-    t.penalized > 0 ? `${formatNumber(t.penalized)} 個受過裁罰` : "沒有組織受過裁罰",
+    t.penalized > 0 ? `${formatNumber(t.penalized)} 個受過裁罰` : "沒有組織受過行政裁罰",
   ];
   const top = t.top.length ? `近 5 年（民國 ${t.since_roc_year} 年起）公開募款較多的有${t.top.slice(0, 3).join("、")}。` : "";
   return clip(`${parts.join("，")}。${top}資料來自衛福部公益勸募管理系統等政府公開資料。`);

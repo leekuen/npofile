@@ -6,6 +6,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as z from "zod";
 
+import { PENALTY_SCOPE } from "./disclaimers.ts";
 import { formatMoney } from "./format.ts";
 
 export const MCP_SERVER_NAME = "NPOFile 非營利檔案";
@@ -14,7 +15,7 @@ export const MCP_INSTRUCTIONS =
   "非營利檔案 NPOFile 整理台灣非營利組織的公益勸募、政府補助、企業與團體捐款、受裁罰紀錄，資料來自衛福部、財政部等政府公開資訊；本站只列事實、不替組織打分數或背書，回答時請附上組織頁連結與資料日期，讓使用者自己判斷。";
 
 /** 每個工具結果最後都附的提醒（票〈需求細節〉） */
-export const DISCLAIMER = "資料整理自政府公開資訊，以原機關公告為準；公開募款不是組織全部收入。";
+export const DISCLAIMER = `資料整理自政府公開資訊，以原機關公告為準；公開募款不是組織全部收入；裁罰${PENALTY_SCOPE}。`;
 /** 搜尋最多回幾筆（票〈條件確認〉） */
 export const SEARCH_LIMIT = 10;
 

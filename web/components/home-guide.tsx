@@ -248,7 +248,7 @@ function FieldPicks({ guide, f, pool }: { guide: Guide; f: GuideField; pool: Gui
 
       <div>
         <PickHow total={pool?.total ?? null} picked={guide.picked.length > 0} />
-        {/* LK-158：卡上有層級與「無重大裁罰」，旁邊就寫中性說明 */}
+        {/* LK-158：卡上有層級與「無重大行政裁罰」，旁邊就寫中性說明 */}
         <LevelPenaltyNote />
       </div>
 
@@ -320,7 +320,7 @@ export async function HomeGuide({ care = "", pick = "", round = 0 }: { care?: st
           從你關心的領域開始
         </h2>
         <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-ink-600">
-          每個領域先推薦資料公開得最齊、近 5 年沒有重大或一般裁罰的組織。
+          每個領域先推薦資料公開得最齊、沒有重大行政裁罰的組織。
         </p>
         {guide.fields.length === 0 ? (
           <p className="surface mt-6 p-5 text-sm text-ink-700">

@@ -195,7 +195,7 @@ export async function CategoryOverviewView({ params }: { params: Promise<{ code:
 
       <Section title={`裁罰紀錄（重大與近 5 年的一般，共 ${formatNumber(c.penalty_total)} 筆）`}>
         {c.penalties.length === 0 ? (
-          <EmptyState title="這個分類沒有收錄到裁罰紀錄" />
+          <EmptyState title="這個分類沒有收錄到行政裁罰紀錄" />
         ) : (
           <ul className="space-y-3">
             {c.penalties.map((p) => (

@@ -7,6 +7,7 @@ import { cacheLife } from "next/cache";
 import { ImageResponse } from "next/og";
 
 import { levelCaption, levelMedal } from "@/components/ui";
+import { PENALTY_SCOPE_SHORT } from "@/lib/disclaimers";
 import { OG_MEDAL_COLORS, raisedText } from "@/lib/og-card";
 import { avatarColor, avatarLetter } from "@/lib/org-avatar";
 import { penaltyCategoryText, penaltyLevelText } from "@/lib/org-highlights";
@@ -67,7 +68,7 @@ async function renderRecommendCard(ubn: string, sloganKey: RecommendSloganKey): 
   const nameSize = cardNameFontSize(org.name);
   const penalized = org.penalty_count_5y > 0;
   const penaltyValue = penalized ? penaltyLevelText(org.penalty_count_5y, org.penalty_major_count ?? 0) : "0 筆";
-  const penaltyCategory = penalized ? penaltyCategoryText(org.penalty_categories ?? []) : "";
+  const penaltyCategory = penalized ? penaltyCategoryText(org.penalty_categories ?? []) : PENALTY_SCOPE_SHORT; // LK-348：0 筆時寫明不含刑事案件
   const penaltyColor = (org.penalty_major_count ?? 0) > 0 ? ALERT : INK; // LK-257：只有一般裁罰用一般字色，重大才紅
   const disclaimer = cardDisclaimer(penalized);
   const letter = avatarLetter(org.name);

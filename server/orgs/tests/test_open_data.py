@@ -68,6 +68,7 @@ class OpenDataTests(TestCase):
         self.assertNotIn("donations", readme)
         self.assertNotIn("### donors", readme)
         self.assertIn("不提供整批下載", readme)
+        self.assertIn("不含刑事案件與法院判決", readme)  # LK-348
         with zipfile.ZipFile(self.release() / m["zip"]["name"]) as z:
             blob = b"".join(z.read(n) for n in z.namelist()).decode("utf-8-sig", errors="ignore")
         for secret in ("某某股份有限公司", "王大明", "手動輸入個人", "被隱藏公司"):
