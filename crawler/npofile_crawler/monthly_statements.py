@@ -2,7 +2,7 @@
 
 隱私與比對規則沿用 LK-118（worldvision）：名稱像法人、而且對得到站上組織或財政部營業人名冊的列才往下游傳；
 個人、對不到的在這裡就丟，不存、不寫進紀錄。
-年月以檔案內文的表頭為準（官網有幾個月放錯檔）；表頭不是「每月捐款明細」的檔（例：捐物明細，沒有金額）不讀。
+年月以每筆捐款的日期為準（官網有幾個月放錯檔、表頭打錯：111 年 6 月那份其實是 7 月的內容）；表頭不是「每月捐款明細」的檔（例：捐物明細，沒有金額）不讀。
 「勸募徵信」是衛福部勸募專案的同一筆錢，站上已有總額，不讀。
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
@@ -34,7 +35,8 @@ SITES = (Site("40934105", "https://hvtainan.org.tw/"),)  # 財團法人台南市
 FILES_RE = re.compile(r"window\.HN_DON\s*=\s*(\{.*?\})\s*;\s*$", re.M | re.S)
 HEADING_RE = re.compile(r"每月捐款明細\s*(\d{3})\s*年\s*(\d{1,2})\s*月")
 SEQ_RE = re.compile(r"^\d{6}$")  # 流水編號：有它的才是一筆捐款
-DATE_RE = re.compile(r"^\d{3}/\d{1,2}/\d{1,2}$")
+DATE_RE = re.compile(r"^(\d{3})/(\d{1,2})/\d{1,2}$")
+WRAP_MAX = 8  # 名稱太長折到下一行的尾巴最多幾個字（「會福利推展協會」）；再長的是頁首之類
 AMOUNT_RE = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d+)$")
 
 
@@ -53,18 +55,30 @@ def parse(lines: Iterable[list[str]]) -> tuple[int, int, list[tuple[str, int]]] 
     heading = next((m for line in lines[:6] if (m := HEADING_RE.search("".join(line)))), None)
     if not heading:
         return None
-    rows = []
+    records: list[list] = []  # [名稱, 金額]
+    months: Counter = Counter()
+    open_row = False  # 上一行是一筆捐款：緊接著只有一格文字的行是它折下去的名稱
     for line in lines:
-        if not any(SEQ_RE.match(t) for t in line):
+        seq = next((i for i, t in enumerate(line) if SEQ_RE.match(t)), None)
+        if seq is None:
+            if open_row and len(line) == 1 and len(line[0]) <= WRAP_MAX and not any(c.isdigit() for c in line[0]):
+                records[-1][0] += line[0]
+            open_row = False
             continue
-        rest = [t for t in line if not SEQ_RE.match(t) and not DATE_RE.match(t)]
+        open_row = False
+        rest = []
+        for i, t in enumerate(line):
+            if d := DATE_RE.match(t):
+                months[(int(d.group(1)), int(d.group(2)))] += 1
+            elif i != seq:  # 只拿掉流水編號：沒加千分位的六位數金額（130000）長得一樣
+                rest.append(t)
         at = next((i for i, t in enumerate(rest) if AMOUNT_RE.match(t)), None)
         if not at:  # 沒有金額，或金額前面沒有名稱
             continue
-        name = "".join(rest[:at])
-        if worldvision.legal_looking(name):
-            rows.append((name, money(rest[at]) or 0))
-    return int(heading.group(1)), int(heading.group(2)), rows
+        records.append(["".join(rest[:at]), money(rest[at]) or 0])
+        open_row = True
+    year, month = months.most_common(1)[0][0] if months else (int(heading.group(1)), int(heading.group(2)))
+    return year, month, [(name, amount) for name, amount in records if worldvision.legal_looking(name)]
 
 
 def _pdf_text(data: bytes) -> Iterator[list[str]]:
