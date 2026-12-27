@@ -87,7 +87,7 @@ export default function PrivacyPage() {
           />
           <DataRow
             name="購買企業捐款名單"
-            what="你付款後寄給本站的 Email、信中寫的組織名稱或統一編號，以及 Portaly 通知本站的付款資料。"
+            what="你在 Portaly 結帳時填的 Email、組織名稱與統一編號，Portaly 提供給本站的訂單資料，以及你寫給本站的信。"
             why="確認付款、把名單寄給你、處理退款。"
             keep="寄出後留作紀錄，可申請刪除。"
           />

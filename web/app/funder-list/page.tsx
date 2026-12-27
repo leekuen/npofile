@@ -7,7 +7,10 @@ import {
   FUNDER_LIST_BUY_URL,
   FUNDER_LIST_DELIVERY_DAYS,
   FUNDER_LIST_NAME,
+  FUNDER_LIST_OPEN,
   FUNDER_LIST_PRICE,
+  FUNDER_LIST_REFUND_DAYS,
+  FUNDER_LIST_SMALL,
 } from "@/lib/funder-list";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { getFunderListSample } from "@/lib/server-api";
@@ -67,28 +70,29 @@ async function Sample() {
 }
 
 function Buy() {
-  const open = FUNDER_LIST_PRICE !== null && FUNDER_LIST_BUY_URL !== "";
   return (
     <section aria-labelledby="buy" className="surface max-w-2xl space-y-4 p-4 sm:p-5">
       <SectionHeading id="buy">怎麼買</SectionHeading>
-      {open && (
+      {FUNDER_LIST_OPEN && (
         <p className="text-ink-900">
-          <span className="font-display text-4xl font-extrabold tabular-nums">{formatNumber(FUNDER_LIST_PRICE!)}</span>
+          <span className="font-display text-4xl font-extrabold tabular-nums">{formatNumber(FUNDER_LIST_PRICE)}</span>
           <span className="ml-1 text-base font-semibold">元</span>
           <span className="ml-2 text-sm text-ink-600">一個組織一份名單</span>
         </p>
       )}
+      <p className="text-sm leading-relaxed text-ink-700">
+        名單不含電話、Email 和聯絡窗口，也沒有挑選過，全部列出：少的只有幾家，多的上萬家，很多是幾千元的小額捐款。
+      </p>
       <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-ink-700">
         <li>
           先打開你們的組織頁，到「募款與捐款人」分頁最下面，看「誰在資助其他○○組織」這一段有沒有「企業與基金會」。沒有就做不出名單，請不要付款。付費名單只留企業與法人、少用兩個資料來源，家數會比網站上寫的少。
         </li>
-        <li>到 Portaly 付款。</li>
+        <li>到 Portaly 付款，結帳時填要哪個組織的名單（組織名稱與統一編號）。</li>
         <li>
-          寫信到 <TextLink href={`mailto:${SITE_EMAIL}`}>{SITE_EMAIL}</TextLink>，寫上組織名稱或統一編號，以及付款時填的 Email。
+          付款後 {FUNDER_LIST_DELIVERY_DAYS} 個工作天內，名單（CSV 檔，Excel 可以開）寄到你結帳時填的 Email。不到 {FUNDER_LIST_SMALL} 家時，會先寫信告訴你有幾家，你可以改成退款。
         </li>
-        <li>收到信後 {FUNDER_LIST_DELIVERY_DAYS} 個工作天內，名單（CSV 檔，Excel 可以開）寄到你的信箱。</li>
       </ol>
-      {open ? (
+      {FUNDER_LIST_OPEN ? (
         <a
           href={FUNDER_LIST_BUY_URL}
           target="_blank"
@@ -131,7 +135,7 @@ export default function FunderListPage() {
             </div>
           ))}
         </dl>
-        <p className={BODY}>名單不列個人捐款人（企業或法人的名稱本身可能含人名），也不含聯絡方式。事務所、診所、商行、員工社團與一般社團不列。</p>
+        <p className={BODY}>名單不列個人捐款人（企業或法人的名稱本身可能含人名）。事務所、診所、商行、員工社團與一般社團不列。</p>
       </section>
 
       <section aria-labelledby="peers" className="space-y-3">
@@ -162,9 +166,18 @@ export default function FunderListPage() {
       </section>
 
       <section aria-labelledby="refund" className="space-y-3">
-        <SectionHeading id="refund">退款與聯絡</SectionHeading>
+        <SectionHeading id="refund">發票、退款與聯絡</SectionHeading>
         <p className={BODY}>
-          如果你們的組織做不出名單，全額退款。名單寄出後不退款。有問題請寫信到{" "}
+          電子發票由 Portaly 開立，寄到你結帳時填的 Email。組織要報帳，結帳時選三聯式發票並填統一編號。這是購買名單，不是捐款，不會有捐款收據。
+        </p>
+        <p className={BODY}>
+          做不出名單，全額退款。收到名單 {FUNDER_LIST_REFUND_DAYS} 天內覺得不合用，寫信告訴我們，也全額退款。
+        </p>
+        <p className={BODY}>
+          名單給購買的人自己募款使用，請不要轉售或公開。買了名單不保證募到款。
+        </p>
+        <p className={BODY}>
+          要退款、有問題，或你是企業、法人而不想列在這份名單上，請寫信到{" "}
           <TextLink href={`mailto:${SITE_EMAIL}`}>{SITE_EMAIL}</TextLink>。
         </p>
       </section>
