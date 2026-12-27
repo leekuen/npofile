@@ -16,6 +16,7 @@ import type {
   ListCards,
   OpenData,
   OrgDetail,
+  PeerFunders,
   OrgShareCard,
   OrgSuggestion,
   PoliticianDetail,
@@ -55,6 +56,12 @@ async function get<T>(path: string): Promise<T | null> {
 
 export async function getStats() {
   return (await get<Stats>("/api/stats"))!;
+}
+
+/** 同議題組織的資助者公開版（每組前 3 名；LK-354 介紹頁的範例） */
+export async function getPublicPeerFunders(ubn: string) {
+  const d = await get<{ peer_funders: PeerFunders | null }>(`/api/orgs/${ubn}/peer-funders`);
+  return d?.peer_funders ?? null;
 }
 
 /** 開放資料目前這一版（LK-175）；還沒產生過回 null */

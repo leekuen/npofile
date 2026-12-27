@@ -1,9 +1,10 @@
 from django import forms
 from django.contrib import admin, messages
 from django.db.models import Count, Sum
+from django.http import HttpResponse
 from django.utils.html import format_html
 
-from . import company_esg, donor_merge, taxonomy
+from . import company_esg, donor_merge, funder_export, period, taxonomy
 from . import logo as org_logo
 
 from .models import (
@@ -176,7 +177,7 @@ class OrganizationAdmin(admin.ModelAdmin):
     readonly_fields = ("disclosure_level", "created_at", "updated_at")
     inlines = [OrgAliasInline, OrgCategoryInline, AnnualInline, FinancialYearInline, OrgDocumentInline, DonationInline, ProjectInline,
                PenaltyInline, DonorListUrlInline]
-    actions = ["unlock_fields"]
+    actions = ["unlock_fields", "export_funders"]
     fieldsets = (
         (None, {"fields": ("ubn", "name", "status", "disclosure_level", "policy_funding")}),
         ("基本資料", {"fields": ("org_type", "representative", "registered_address", "contact_address", "phone", "website", "donate_url", "city", "purposes")}),
@@ -218,6 +219,23 @@ class OrganizationAdmin(admin.ModelAdmin):
     def unlock_fields(self, request, queryset):
         n = queryset.update(locked_fields=[])
         self.message_user(request, f"已解除 {n} 個組織的手動鎖定。", messages.SUCCESS)
+
+    @admin.action(description="匯出同類組織企業捐款人名單（CSV，一次一個組織）", permissions=["change"])
+    def export_funders(self, request, queryset):
+        """LK-354：付費名單，管理員下載後手動寄給買家。"""
+        if queryset.count() != 1:
+            self.message_user(request, "一次只能匯出一個組織，請只勾一個。", messages.ERROR)
+            return None
+        org = queryset.get()
+        result = funder_export.rows_for(org)
+        if result is None or not result[1]:
+            self.message_user(request, f"{org.name}的同類組織資料不足，無法產出名單。", messages.WARNING)
+            return None
+        _label, rows = result
+        response = HttpResponse(funder_export.to_csv(rows), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="funders-{org.ubn}-{period.today():%Y%m%d}.csv"'
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 @admin.register(Grant)

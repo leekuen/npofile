@@ -32,7 +32,7 @@ export default function PrivacyPage() {
       eyebrow="你的資料怎麼被使用"
       title="隱私權政策"
       lead="本站只收經營網站必要的資料，不賣資料、不放廣告追蹤。以下依個人資料保護法說明收什麼、做什麼用、放多久，以及怎麼申請查詢、更正或刪除。"
-      updated="2026 年 12 月 24 日"
+      updated="2026 年 12 月 28 日"
       toc={TOC}
     >
       <DocSection id="who" title="誰在收集">
@@ -84,6 +84,12 @@ export default function PrivacyPage() {
             what="「資料有誤回報」、組織貼連結、捐款資料提供等表單填的內容、送出時所在的頁面，以及你選填（或該表單要求）的聯絡 Email。"
             why="處理回報與送件，需要時回覆你。"
             keep="處理完後留作紀錄，可申請刪除。"
+          />
+          <DataRow
+            name="購買企業捐款名單"
+            what="你付款後寄給本站的 Email、信中寫的組織名稱或統一編號，以及 Portaly 通知本站的付款資料。"
+            why="確認付款、把名單寄給你、處理退款。"
+            keep="寄出後留作紀錄，可申請刪除。"
           />
           <DataRow
             name="安全紀錄"
@@ -227,7 +233,7 @@ export default function PrivacyPage() {
             </li>
           )}
           <li>
-            <strong className="font-semibold">Portaly</strong>：贊助頁的按鈕會連到 Portaly 的贊助頁，付款、發票都在 Portaly 完成；你在那裡填的資料與卡號都留在 Portaly，本站拿不到。
+            <strong className="font-semibold">Portaly</strong>：贊助頁與企業捐款名單頁的按鈕會連到 Portaly，付款、發票都在 Portaly 完成；卡號只留在 Portaly，本站拿不到。
           </li>
           <li>
             <strong className="font-semibold">司法或主管機關</strong>：依法律規定、法院或檢察機關的正式要求時。

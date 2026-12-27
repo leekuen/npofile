@@ -157,6 +157,19 @@ def names_a_person(name: str) -> bool:
     )
 
 
+# 付費名單（LK-354）只含企業與法人、不含任何個人姓名：名稱要看得出是公司或法人才收。
+# 事務所、診所、藥局、商行、工作室這些不是法人，名稱常是執業者或負責人的姓名，一律不收
+# 清冊上常只寫簡稱的金融業（「○○人壽」「○○證券」）也收
+_LEGAL_ENTITY_RE = re.compile(r"公司|基金會|法人|銀行|合作社|農會|漁會|(人壽|產險|證券|投信)$")
+_PRACTICE_RE = re.compile(r"事務所|診所")
+
+
+def is_sellable_name(name: str) -> bool:
+    """能不能放進付費名單。夾著姓名、遮字、政府機關在 public_donations 就擋掉了，這裡只多收窄到企業與法人。"""
+    name = name or ""
+    return bool(_LEGAL_ENTITY_RE.search(name)) and not _PRACTICE_RE.search(name) and not names_a_person(name)
+
+
 def _whole_name_q(field: str) -> Q:
     return Q(**{f"{field}__regex": MAYBE_WHOLE}) & Q(**{f"{field}__regex": WHOLE_PERSON})
 
