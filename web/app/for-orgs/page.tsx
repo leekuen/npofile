@@ -102,7 +102,7 @@ export default function ForOrgsPage() {
           在上面找到你們的組織頁，點「你是這個組織？」，在組織工具包按「前往組織管理」。認領免費，用 Google 帳號登入、填單位信箱確認是承辦人。
         </p>
         <p className="text-sm text-ink-600">
-          想要一份整理好、附統一編號的企業名單檔案，看
+          想要一份整理好的企業名單檔案，看
           <TextLink href="/funder-list" className="ml-1 max-md:inline-flex max-md:min-h-11 max-md:items-center">
             同類組織企業捐款名單
           </TextLink>

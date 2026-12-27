@@ -174,7 +174,7 @@ export default function PrivacyPage() {
           )}
           {ADSENSE_CLIENT && (
             <li>
-              Google AdSense 廣告 Cookie：搜尋結果最下方有一格廣告，由 Google 決定播哪則廣告，可能用 Cookie 記錄你在各網站看過的廣告、依興趣挑選。廣告不影響組織的排序、揭露層級或任何資料；本站不收組織的錢。
+              Google AdSense 廣告 Cookie：搜尋結果最下方有一格廣告，由 Google 決定播哪則廣告，可能用 Cookie 記錄你在各網站看過的廣告、依興趣挑選。廣告不影響組織的排序、揭露層級或任何資料；組織不能付費改變它們。
             </li>
           )}
         </ul>

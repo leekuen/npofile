@@ -1,7 +1,7 @@
 """付費版「捐過同類組織的企業名單」匯出（LK-354）：管理員在後台匯出 CSV，手動寄給買家。
 
 誰算同類、哪些捐款算數，全部照 `peer_funders`（LK-120），這裡不另寫。多做的只有一件：
-販售的名單只含企業與法人、不含任何個人姓名，所以再篩一次名稱（`donor_rules.is_sellable_name`）。
+販售的名單只含企業與法人、不列個人捐款人，所以再篩一次名稱（`donor_rules.is_sellable_name`）。
 """
 
 from __future__ import annotations

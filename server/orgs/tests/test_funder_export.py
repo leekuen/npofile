@@ -1,4 +1,4 @@
-"""付費版企業捐款名單匯出（LK-354）：只含企業與法人、不含個人姓名；同類口徑照 peer_funders。名稱都是虛構的。"""
+"""付費版企業捐款名單匯出（LK-354）：只含企業與法人、不列個人捐款人；同類口徑照 peer_funders。名稱都是虛構的。"""
 
 import csv
 import io
@@ -14,13 +14,14 @@ from .test_peer_funders import PeerFunderTests
 
 class SellableNameTests(SimpleTestCase):
     def test_company_and_legal_person(self):
-        for name in ("大方股份有限公司", "財團法人好心基金會", "社團法人測試協會", "測試商業銀行", "測試人壽", "測試證券"):
+        for name in ("大方股份有限公司", "財團法人好心基金會", "社團法人測試協會", "財團法人測試社會福利基金會", "測試商業銀行", "測試人壽", "測試證券"):
             self.assertTrue(donor_rules.is_sellable_name(name), name)
 
     def test_excluded(self):
         for name in (
             "陳測試律師事務所", "王測試診所", "大明商行", "測試工作室", "測試企業社", "某某扶輪社", "測試宮",
             "王大明", "測試公司王大明", "",
+            "測試公司泰山區福利會愛心社", "測試股份有限公司職工福利委員會", "測試公司員工愛心會", "測試銀行工會",
         ):
             self.assertFalse(donor_rules.is_sellable_name(name), name)
 

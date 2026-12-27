@@ -18,12 +18,12 @@ import { SITE_EMAIL } from "@/lib/site";
 export const metadata: Metadata = {
   title: FUNDER_LIST_NAME,
   description:
-    "找企業贊助前，先看哪些企業與法人捐過跟你做同樣事情的組織。整理成一份 CSV 名單寄給你，來源都是公開紀錄，不含個人姓名。",
+    "找企業贊助前，先看哪些企業與法人捐過跟你做同樣事情的組織。整理成一份 CSV 名單寄給你，來源都是公開紀錄，不列個人捐款人。",
   alternates: { canonical: "/funder-list" },
 };
 
 const COLUMNS = [
-  ["名稱與統一編號", "企業、國營事業、基金會與其他法人。"],
+  ["名稱", "企業、國營事業、基金會與其他法人。有查到統一編號的一併附上，多數還查不到。"],
   ["捐過幾個同類組織", "名單照這個數字由多到少排。"],
   ["近 3 年有沒有捐", "有沒有捐給同類組織。"],
   ["常見一筆金額", "給同類組織的每筆金額取中位數；沒公開金額的留空白。"],
@@ -84,7 +84,7 @@ function Buy() {
       )}
       <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-ink-700">
         <li>
-          先打開你們的組織頁，到「募款與捐款人」分頁最下面，確認有「誰在資助其他組織」這一段。沒有這一段代表同類資料不夠，做不出名單，請不要付款。
+          先打開你們的組織頁，到「募款與捐款人」分頁最下面，看「誰在資助其他○○組織」這一段有沒有「企業與基金會」。沒有就做不出名單，請不要付款。付費名單只留企業與法人，家數會比網站上寫的少。
         </li>
         <li>到 Portaly 付款。</li>
         <li>
@@ -135,7 +135,7 @@ export default function FunderListPage() {
             </div>
           ))}
         </dl>
-        <p className={BODY}>名單不含任何個人姓名，也不含聯絡方式。事務所、診所、商行與一般社團不列。</p>
+        <p className={BODY}>名單不列個人捐款人（企業或法人的名稱本身可能含人名），也不含聯絡方式。事務所、診所、商行、員工社團與一般社團不列。</p>
       </section>
 
       <section aria-labelledby="peers" className="space-y-3">
@@ -160,7 +160,7 @@ export default function FunderListPage() {
       <section aria-labelledby="free" className="space-y-3">
         <SectionHeading id="free">也可以免費在網站上看</SectionHeading>
         <p className={BODY}>
-          認領你們的組織頁後，可以在網站上免費看同類組織的完整資助者名單。付費的這一份是整理好的檔案：只留企業與法人、附統一編號，不必認領。
+          認領你們的組織頁後，可以在網站上免費看同類組織的完整資助者名單。付費的這一份是整理好的檔案：只留企業與法人，不必認領。
           <TextLink href="/for-orgs#claim" className="ml-1">怎麼認領</TextLink>
         </p>
       </section>
