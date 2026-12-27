@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from . import (bank_gifts, care_evaluations, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, five_ten, five_ten_agencies, five_ten_reports, grants, impact, judicial, labor, local_groups, local_permits, logo, mission,
-               moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, tpe_foundations, twnpos, violations, wabay, websites,
+               moe_foundations, mohw, monthly_statements, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, tpe_foundations, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
 from .items import Item
@@ -237,6 +237,12 @@ SOURCES = {
                "日期用該月最後一天並標示只有月份；每秒最多 1 次請求，對方回錯誤或變慢就停、下次重抓。"
                "每月另外排程在離峰時段跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是頁數（抽樣用，沒讀完的月份下次照樣重抓）",
                options=("orgs", "have", "listed"), known_orgs_only=True, own_schedule=True),
+        # LK-353：組織官網按月公開的捐款徵信（目前只有弘能家園），只收法人，規則同 LK-118
+        Source("monthly_statements", monthly_statements.SOURCE_NAME, "", False, monthly_statements.fetch,
+               "組織自己官網按月公開的捐款徵信（目前只有弘能家園）：只留名稱像法人而且對得到站上組織或財政部營業人名冊的列；"
+               "個人、對不到的在爬蟲端就丟，不存、不寫進紀錄。只收近 5 年，日期用該月最後一天並標示只有月份；"
+               "已讀過的檔不再下載，每 7 天回去看一次；「每次最多抓幾筆」算的是檔案數",
+               options=("orgs", "have", "since_roc", "listed"), known_orgs_only=True, every_days=7),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 ANTHROPIC_API_KEY（或 CLAUDE_CODE_OAUTH_TOKEN）才會讀出報告裡的數字，"
                "每次最多讀 FINANCIAL_EXTRACT_MAX_PER_RUN 份（預設 50），先讀之前收到還沒讀的報告、沒有任何財務數字的組織優先；"
