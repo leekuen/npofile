@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Collection, Iterable
 from statistics import median
 
 from django.core.cache import cache
@@ -263,11 +263,14 @@ def _recent_since() -> int:
     return period.today().year - 1911 - (RECENT_YEARS - 1)
 
 
-def _summaries(data: dict, org_id: int) -> list[dict]:
+def _summaries(data: dict, org_id: int, skip_sources: Collection[int] = ()) -> list[dict]:
+    """skip_sources：這些來源（data["sources"] 的位置）的紀錄整筆不算（付費名單用，LK-354）。"""
     this_year, recent_since = period.today().year - 1911, _recent_since()
     own = data["own"].get(org_id, ())
     acc: dict[str, dict] = {}
-    for key, oid, year, amount, note, _purpose, _src in data["rows"]:
+    for key, oid, year, amount, note, _purpose, src in data["rows"]:
+        if src in skip_sources:
+            continue
         a = acc.setdefault(key, {"orgs": set(), "amounts": [], "recent": False, "records": 0, "self": False})
         if oid == org_id:
             a["self"] = True
@@ -293,6 +296,18 @@ def _summaries(data: dict, org_id: int) -> list[dict]:
     # 資助家數多的在前；同數看近 3 年有沒有、再看常見金額
     out.sort(key=lambda x: (-x["org_count"], not x["recent"], -(x["median_amount"] or 0), x["name"]))
     return out
+
+
+def private_funders(org: Organization, skip_source: Callable[[str, str], bool]) -> tuple[str, list[dict]] | None:
+    """付費名單用（LK-354）：企業與基金會那一組的完整名單，skip_source(來源名稱, 來源網址) 為真的紀錄不算，
+    家數、近 3 年、常見金額都用剩下的重算。回（領域名稱, 資助者）；沒辦法比回 None。
+    funded_self 在「掛著分類但不當同類」的組織身上分不出來源，呼叫的人要自己重查。"""
+    picked = pick_field(org)
+    if picked is None:
+        return None
+    code, data = picked
+    skip = {i for i, (name, url) in enumerate(data["sources"]) if skip_source(name, url)}
+    return taxonomy.LABELS[code], [f for f in _summaries(data, org.pk, skip) if f["group"] == PRIVATE]
 
 
 def for_org(org: Organization, full: bool = True) -> dict | None:

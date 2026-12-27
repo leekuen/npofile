@@ -1174,6 +1174,13 @@ export type PeerFunders = {
   locked: { private: number; government: number } | null;
 };
 
+/** 付費名單介紹頁的範例（LK-354） */
+export type FunderListSample = {
+  org: { ubn: string; name: string };
+  field_label: string;
+  funders: (Pick<PeerFunder, "name" | "type_label" | "org_count" | "recent" | "median_amount"> & { donor_id: number })[];
+};
+
 export type PeerFunderRecords = {
   key: string;
   name: string;

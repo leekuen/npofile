@@ -8,10 +8,9 @@ import {
   FUNDER_LIST_DELIVERY_DAYS,
   FUNDER_LIST_NAME,
   FUNDER_LIST_PRICE,
-  FUNDER_LIST_SAMPLE_UBN,
 } from "@/lib/funder-list";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { getOrg, getPublicPeerFunders } from "@/lib/server-api";
+import { getFunderListSample } from "@/lib/server-api";
 import { SITE_EMAIL } from "@/lib/site";
 
 // LK-354：販售「捐過同類組織的企業名單」。付款走 Portaly 商品頁，名單由管理員在後台匯出後手動寄出。
@@ -28,30 +27,27 @@ const COLUMNS = [
   ["近 3 年有沒有捐", "有沒有捐給同類組織。"],
   ["常見一筆金額", "給同類組織的每筆金額取中位數；沒公開金額的留空白。"],
   ["有沒有捐過你們的組織", "捐過的會標出來。"],
-  ["本站紀錄頁面", "點進去看每一筆哪一年、多少、出處。"],
+  ["本站紀錄頁面", "點進去看每一筆哪一年、多少、出處。網頁列出所有來源的紀錄，會比名單上的數字多。"],
 ] as const;
 
 const BODY = "max-w-2xl text-sm leading-relaxed text-ink-700";
 
-/** 範例：直接用公開版的前 3 名，不寫死企業名稱；沒有資料或讀不到就整段不出 */
+/** 範例：後端用匯出檔同一套口徑算的前 3 家，不寫死企業名稱；沒有資料或讀不到就整段不出 */
 async function Sample() {
-  const [org, data] = await Promise.all([
-    getOrg(FUNDER_LIST_SAMPLE_UBN),
-    getPublicPeerFunders(FUNDER_LIST_SAMPLE_UBN),
-  ]).catch(() => [null, null] as const);
-  const rows = data?.groups.find((g) => g.key === "private")?.funders.filter((f) => f.type !== "group") ?? [];
-  if (!org || !data || rows.length === 0) return null;
+  const sample = await getFunderListSample().catch(() => null);
+  if (!sample) return null;
+  const { org, field_label, funders } = sample;
   return (
     <section aria-labelledby="sample" className="space-y-3">
       <SectionHeading id="sample">範例</SectionHeading>
       <p className={BODY}>
-        以 <TextLink href={`/orgs/${org.ubn}`}>{org.name}</TextLink> 的同類組織（{data.field.label}）為例，名單最前面幾家：
+        以 <TextLink href={`/orgs/${org.ubn}`}>{org.name}</TextLink> 的同類組織（{field_label}）為例，名單最前面幾家：
       </p>
       <ul className="surface max-w-2xl divide-y divide-ink-100 p-0">
-        {rows.map((f) => (
-          <li key={f.key} className="px-4 py-3 text-sm">
+        {funders.map((f) => (
+          <li key={f.donor_id} className="px-4 py-3 text-sm">
             <p className="font-medium break-words text-ink-900">
-              {f.donor_id ? <TextLink href={`/donors/${f.donor_id}`}>{f.name}</TextLink> : f.name}
+              <TextLink href={`/donors/${f.donor_id}`}>{f.name}</TextLink>
               <span className="ml-2 inline-block rounded bg-ink-100 px-1.5 text-xs font-normal text-ink-700">
                 {f.type_label}
               </span>
@@ -84,7 +80,7 @@ function Buy() {
       )}
       <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-ink-700">
         <li>
-          先打開你們的組織頁，到「募款與捐款人」分頁最下面，看「誰在資助其他○○組織」這一段有沒有「企業與基金會」。沒有就做不出名單，請不要付款。付費名單只留企業與法人，家數會比網站上寫的少。
+          先打開你們的組織頁，到「募款與捐款人」分頁最下面，看「誰在資助其他○○組織」這一段有沒有「企業與基金會」。沒有就做不出名單，請不要付款。付費名單只留企業與法人、少用兩個資料來源，家數會比網站上寫的少。
         </li>
         <li>到 Portaly 付款。</li>
         <li>
@@ -148,10 +144,10 @@ export default function FunderListPage() {
       <section aria-labelledby="sources" className="space-y-3">
         <SectionHeading id="sources">資料從哪裡來、多久更新</SectionHeading>
         <p className={BODY}>
-          全部來自公開紀錄：衛生福利部勸募的捐贈人清冊、財團法人的捐贈名單清冊、公開資訊觀測站的重大訊息、保險業公開的捐贈情形，以及捐款方或受贈方提供、附公開佐證的資料。本站每天自動更新，寄給你的是寄出當天的版本。
+          全部來自公開紀錄：衛生福利部勸募的捐贈人清冊、財團法人的捐贈名單清冊、組織自己公開的徵信與年報，以及捐款方或受贈方提供、附公開佐證的資料。本站每天自動更新，寄給你的是寄出當天的版本。
         </p>
         <p className={BODY}>
-          清冊不是全部的捐款，名單上沒有不代表沒捐過；名單上有也不代表對方現在有意願贊助。資料由程式整理、沒有逐筆人工核對，請以原始來源為準。
+          公開資訊觀測站與保險業公開資訊觀測站的著作權屬原網站，這兩處的捐贈紀錄不放進名單，可以在本站的組織頁與企業頁免費查。清冊不是全部的捐款，名單上沒有不代表沒捐過；名單上有也不代表對方現在有意願贊助。資料由程式整理、沒有逐筆人工核對，請以原始來源為準。
         </p>
       </section>
 

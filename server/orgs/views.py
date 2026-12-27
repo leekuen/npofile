@@ -12,7 +12,7 @@ from rest_framework.generics import ListAPIView
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, open_data, donor_merge, donor_rules, home, name_search, peer_funders, period, scoring, search_suggest, similar
+from . import badge, category_api, open_data, donor_merge, donor_rules, funder_export, home, name_search, peer_funders, period, scoring, search_suggest, similar
 from . import logo as org_logo
 from . import mission as org_mission
 from .models import AnnualFundraising, CareEvaluation, ControlYuanCase, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
@@ -204,6 +204,12 @@ def organization_peer_funders(request, ubn):
     resp = Response({"peer_funders": peer_funders.for_org(org, full=can_manage(request.user, org))})
     _private(resp)
     return resp
+
+
+@api_view(["GET"])
+def funder_list_sample(request):
+    """付費名單介紹頁的範例（LK-354）：固定一個組織、固定 3 家，不收任何參數；做不出來回 {"sample": null}。"""
+    return Response({"sample": funder_export.sample()})
 
 
 @api_view(["GET"])

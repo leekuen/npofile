@@ -16,7 +16,7 @@ import type {
   ListCards,
   OpenData,
   OrgDetail,
-  PeerFunders,
+  FunderListSample,
   OrgShareCard,
   OrgSuggestion,
   PoliticianDetail,
@@ -58,10 +58,9 @@ export async function getStats() {
   return (await get<Stats>("/api/stats"))!;
 }
 
-/** 同議題組織的資助者公開版（每組前 3 名；LK-354 介紹頁的範例） */
-export async function getPublicPeerFunders(ubn: string) {
-  const d = await get<{ peer_funders: PeerFunders | null }>(`/api/orgs/${ubn}/peer-funders`);
-  return d?.peer_funders ?? null;
+/** 付費名單介紹頁的範例（LK-354）：後端固定一個組織的前 3 家，口徑同匯出檔；做不出來回 null */
+export async function getFunderListSample() {
+  return (await get<{ sample: FunderListSample | null }>("/api/funder-list/sample"))?.sample ?? null;
 }
 
 /** 開放資料目前這一版（LK-175）；還沒產生過回 null */

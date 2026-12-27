@@ -4,12 +4,14 @@ import csv
 import io
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import SimpleTestCase
+from npofile_crawler.corporate_gifts import INS_SOURCE_NAME, MOPS_SOURCE_NAME
 
 from orgs import donor_rules, funder_export
-from orgs.models import Donor
+from orgs.models import Donation, Donor
 
-from .test_peer_funders import PeerFunderTests
+from .test_peer_funders import PeerFunderTests, roc_now
 
 
 class SellableNameTests(SimpleTestCase):
@@ -50,6 +52,39 @@ class FunderExportTests(PeerFunderTests):
         self.assertEqual(big[3:7], ["3", "是", "400", "是"])
         self.assertTrue(big[7].endswith(f"/donors/{self.big.pk}"))
         self.assertNotIn("王測試", ",".join(big))
+
+    def from_source(self, source, donor, org, amount, url="https://example.org/x"):
+        d = self.give(donor, org, amount, year=roc_now())
+        Donation.objects.filter(pk=d.pk).update(source_name=source, source_url=url)
+
+    def test_copyrighted_sources_are_left_out(self):
+        """公開資訊觀測站、保險業公開資訊觀測站的紀錄不進付費名單，其他企業的數字也不含它們；網站上的免費名單不變。"""
+        only = self.donor("只在觀測站股份有限公司", Donor.Kind.COMPANY)
+        ins = self.donor("測試人壽保險股份有限公司", Donor.Kind.COMPANY)
+        told = self.donor("自己提供股份有限公司", Donor.Kind.COMPANY)
+        self.from_source(MOPS_SOURCE_NAME, only, self.peers[0], 1000)
+        self.from_source(INS_SOURCE_NAME, ins, self.peers[0], 1000)
+        self.from_source("當事方提供", told, self.peers[0], 1000, "https://mops.twse.com.tw/mops/#/web/t05st02")
+        self.from_source(MOPS_SOURCE_NAME, self.big, self.peers[4], 900000)  # 大方本來 3 家、中位數 400
+        self.from_source(INS_SOURCE_NAME, self.fdn, self.me, 5)  # 好心基金會只在觀測站上捐過本會
+        cache.clear()
+        rows = {r[0]: r for r in self.parse()[1:]}
+        for d in (only, ins, told):
+            self.assertNotIn(d.name, rows)
+        self.assertEqual(rows["大方股份有限公司"][3:7], ["3", "是", "400", "是"])
+        self.assertEqual(rows["財團法人好心基金會"][6], "")
+        free = {f["name"]: f for f in self.groups()["private"]}
+        self.assertIn(only.name, free)
+        self.assertEqual(free["大方股份有限公司"]["org_count"], 4)
+
+    def test_sample_api(self):
+        self.assertEqual(self.client.get("/api/funder-list/sample").json(), {"sample": None})
+        type(self.me).objects.filter(pk=self.me.pk).update(ubn=funder_export.SAMPLE_UBN)
+        self.me.refresh_from_db()
+        got = self.client.get("/api/funder-list/sample").json()["sample"]
+        _label, rows = funder_export.rows_for(self.me)
+        self.assertEqual([f["name"] for f in got["funders"]], [r[0] for r in rows[:3]])
+        self.assertEqual(set(got["funders"][0]), {"donor_id", "name", "type_label", "org_count", "recent", "median_amount"})
 
     def test_formula_cells_are_quoted(self):
         text = funder_export.to_csv([["=1+1公司", "", "企業", 1, "是", "", "", "x"]]).decode("utf-8-sig")
