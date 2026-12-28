@@ -9,8 +9,9 @@ import { ErrorBox, order, Skeleton } from "./ui";
 const ITEMS = [
   { key: "with_data", label: "有紀錄可查的組織", href: undefined },
   { key: "diamond", label: "鑽石級組織", href: "/diamond" },
-  // LK-145：點了等於查資料庫套「有重大或近 5 年一般裁罰」，同一個口徑同一個數
-  { key: "penalized_5y", label: "近 5 年受裁罰", href: "/?penalty=any" },
+  // LK-145：點了等於查資料庫套「有重大或近 5 年一般裁罰」，同一個口徑同一個數；
+  // LK-352：重大不限年份，所以不寫「近 5 年」，跟分類頁同一個說法
+  { key: "penalized_5y", label: "受裁罰的組織", href: "/?penalty=any" },
 ] as const;
 
 /** 首頁搜尋框下方的一行統計：數字是背景資訊，不搶搜尋框 */

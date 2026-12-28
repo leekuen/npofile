@@ -534,7 +534,7 @@ export function RecordCard({ org, wide, index }: { org: OrgDetail; wide?: boolea
       index={index}
       title={
         penalty ? (
-          `近 5 年裁罰：${penalty.text}`
+          `${penalty.title}：${penalty.text}`
         ) : (
           <>
             {before}

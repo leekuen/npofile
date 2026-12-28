@@ -171,6 +171,8 @@ test("有裁罰：沒有裁罰徽章、數字帶第一格是裁罰；有重大�
   const cells = statCells(org, TODAY);
   assert.equal(cells[0].key, "penalty");
   assert.equal(cells[0].tone, "alert");
+  assert.equal(cells[0].label, "裁罰紀錄"); // LK-352：重大不限年份，不寫「近 5 年」
+  assert.equal(cells[0].value, "3");
   assert.equal(cells[0].sub, "重大 1 筆・一般 2 筆・勞動法令等 2 類");
   assert.equal(cells[0].note, undefined);
   assert.equal(statusBadges({ ...junyi, status: "dissolved" as never }, NO_PERMIT_DAY).length, 0);
@@ -190,11 +192,25 @@ test("只有一般 1 筆（家扶那一筆）：摘要寫等級與類型＋事�
     { category: "environment", shown: false, level: "minor", level_note: "", content: "罰" },
   ] as never;
   const s = penaltySummary({ penalty_count_5y: 1, penalty_major_count: 0, penalties });
-  assert.deepEqual(s, { tone: "general", text: "一般 1 筆・勞動法令", note: "事業單位勞動場所發生災害之罹災人數在一人以上，且…" });
+  assert.deepEqual(s, {
+    tone: "general",
+    title: "近 5 年裁罰",
+    text: "一般 1 筆・勞動法令",
+    note: "事業單位勞動場所發生災害之罹災人數在一人以上，且…",
+  });
   const cells = statCells({ ...junyi, penalty_count_5y: 1, penalty_major_count: 0, penalties }, TODAY);
   assert.equal(cells.some((c) => c.key === "penalty"), false);
   assert.equal(cells[0].key, "raised");
   assert.equal(penaltySummary({ penalty_count_5y: 0, penalty_major_count: 0, penalties }), null);
+});
+
+test("裁罰標題（LK-352）：有重大不寫近 5 年，因為重大不限年份都會列；只有一般才寫", () => {
+  const title = (count: number, major: number) =>
+    penaltySummary({ penalty_count_5y: count, penalty_major_count: major, penalties: [] })?.title;
+  assert.equal(title(1, 1), "裁罰紀錄");
+  assert.equal(title(4, 1), "裁罰紀錄");
+  assert.equal(title(3, 0), "近 5 年裁罰");
+  assert.equal(title(0, 0), undefined);
 });
 
 test("事由摘要：重大的白話狀況優先；沒有「；」用整段；短的不加…、去掉句號", () => {
