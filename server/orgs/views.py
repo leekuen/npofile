@@ -207,9 +207,9 @@ def organization_peer_funders(request, ubn):
 
 
 @api_view(["GET"])
-def funder_list_sample(request):
-    """付費名單介紹頁的範例（LK-354）：固定一個組織、固定 3 家，不收任何參數；做不出來回 {"sample": null}。"""
-    return Response({"sample": funder_export.sample()})
+def funder_list(request):
+    """付費名單介紹頁（LK-354）：上架的領域、各有幾家，加上固定一個領域前 3 家的範例。不收任何參數。"""
+    return Response(funder_export.overview())
 
 
 @api_view(["GET"])

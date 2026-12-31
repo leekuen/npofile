@@ -1,7 +1,10 @@
 from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Sum
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
+from django.template.response import TemplateResponse
+from django.urls import path
 from django.utils.html import format_html
 
 from . import company_esg, donor_merge, funder_export, period, taxonomy
@@ -177,7 +180,8 @@ class OrganizationAdmin(admin.ModelAdmin):
     readonly_fields = ("disclosure_level", "created_at", "updated_at")
     inlines = [OrgAliasInline, OrgCategoryInline, AnnualInline, FinancialYearInline, OrgDocumentInline, DonationInline, ProjectInline,
                PenaltyInline, DonorListUrlInline]
-    actions = ["unlock_fields", "export_funders"]
+    actions = ["unlock_fields"]
+    change_list_template = "admin/orgs/organization/change_list.html"
     fieldsets = (
         (None, {"fields": ("ubn", "name", "status", "disclosure_level", "policy_funding")}),
         ("基本資料", {"fields": ("org_type", "representative", "registered_address", "contact_address", "phone", "website", "donate_url", "city", "purposes")}),
@@ -220,20 +224,32 @@ class OrganizationAdmin(admin.ModelAdmin):
         n = queryset.update(locked_fields=[])
         self.message_user(request, f"已解除 {n} 個組織的手動鎖定。", messages.SUCCESS)
 
-    @admin.action(description="匯出同類組織企業捐款人名單（CSV，一次一個組織）", permissions=["change"])
-    def export_funders(self, request, queryset):
+    def get_urls(self):
+        view = self.admin_site.admin_view
+        return [
+            path("funder-lists/", view(self.funder_lists_view), name="orgs_funder_lists"),
+            path("funder-lists/<slug:key>.csv", view(self.funder_list_csv_view), name="orgs_funder_list_csv"),
+            *super().get_urls(),
+        ]
+
+    def funder_lists_view(self, request):
+        """LK-354「企業捐款名單」：列出上架的領域與家數，一個領域一個下載連結。"""
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        context = {
+            **self.admin_site.each_context(request), "opts": self.model._meta, "title": "企業捐款名單（付費）",
+            "lists": funder_export.overview()["lists"],
+        }
+        return TemplateResponse(request, "admin/orgs/organization/funder_lists.html", context)
+
+    def funder_list_csv_view(self, request, key):
         """LK-354：付費名單，管理員下載後手動寄給買家。"""
-        if queryset.count() != 1:
-            self.message_user(request, "一次只能匯出一個組織，請只勾一個。", messages.ERROR)
-            return None
-        org = queryset.get()
-        result = funder_export.rows_for(org)
-        if result is None or not result[1]:
-            self.message_user(request, f"{org.name}的同類組織資料不足，無法產出名單。", messages.WARNING)
-            return None
-        _label, rows = result
-        response = HttpResponse(funder_export.to_csv(rows), content_type="text/csv; charset=utf-8")
-        response["Content-Disposition"] = f'attachment; filename="funders-{org.ubn}-{period.today():%Y%m%d}.csv"'
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        if key not in funder_export.BY_KEY:
+            raise Http404
+        response = HttpResponse(funder_export.to_csv(funder_export.rows_for(key)), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="funders-{key}-{period.today():%Y%m%d}.csv"'
         response["Cache-Control"] = "private, no-store"
         return response
 

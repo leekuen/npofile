@@ -32,7 +32,7 @@ export default function PrivacyPage() {
       eyebrow="你的資料怎麼被使用"
       title="隱私權政策"
       lead="本站只收經營網站必要的資料，不賣資料、不放廣告追蹤。以下依個人資料保護法說明收什麼、做什麼用、放多久，以及怎麼申請查詢、更正或刪除。"
-      updated="2026 年 12 月 28 日"
+      updated="2026 年 12 月 31 日"
       toc={TOC}
     >
       <DocSection id="who" title="誰在收集">
@@ -87,7 +87,7 @@ export default function PrivacyPage() {
           />
           <DataRow
             name="購買企業捐款名單"
-            what="你在 Portaly 結帳時填的 Email、組織名稱與統一編號，Portaly 提供給本站的訂單資料，以及你寫給本站的信。"
+            what="你在 Portaly 結帳時填的 Email 與要買的領域，Portaly 提供給本站的訂單資料，以及你寫給本站的信。"
             why="確認付款、把名單寄給你、處理退款。"
             keep="寄出後留作紀錄，可申請刪除。"
           />

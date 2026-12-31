@@ -265,9 +265,9 @@ export function PeerFunders({ ubn }: { ubn: string }) {
           {data.locked && data.locked.private + data.locked.government > 0 && <UnlockCard ubn={ubn} locked={data.locked} />}
           {data.locked && data.locked.private > 0 && (
             <p className="text-sm text-ink-600">
-              只需要企業名單檔案？看
+              想要整理好的檔案？看各領域的
               <TextLink href="/funder-list" className="ml-1 max-md:inline-flex max-md:min-h-11 max-md:items-center">
-                同類組織企業捐款名單
+                企業捐款名單
               </TextLink>
             </p>
           )}
