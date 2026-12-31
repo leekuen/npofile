@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { DocPage, DocSection } from "@/components/doc-page";
 import { TextLink } from "@/components/ui";
 import { PENALTY_SCOPE } from "@/lib/disclaimers";
-import { FUNDER_LIST_REFUND_RULE } from "@/lib/funder-list";
+import { FUNDER_LIST_NO_WITHDRAWAL, FUNDER_LIST_REFUND_RULE } from "@/lib/funder-list";
 import { SITE_EMAIL } from "@/lib/site";
 
 // LK-157：網址固定 /terms——已填在 Google Cloud OAuth 品牌頁，不要改名
@@ -163,8 +163,12 @@ export default function TermsPage() {
             <strong className="font-semibold">聯繫企業：</strong>請遵守個人資料保護法等相關法規。因使用名單產生的糾紛，由購買者自行負責。
           </li>
           <li>
-            <strong className="font-semibold">退款：</strong>
-            {FUNDER_LIST_REFUND_RULE}名單屬於線上數位內容，付款即表示同意這份退款規則與條款，並以付款當時的版本為準。
+            <strong className="font-semibold">不適用 7 日解除權：</strong>
+            {FUNDER_LIST_NO_WITHDRAWAL}結帳時會請你填「同意」，沒有你的同意，本站不會寄出名單。
+          </li>
+          <li>
+            <strong className="font-semibold">本站另外提供的退款：</strong>
+            {FUNDER_LIST_REFUND_RULE}這是本站自己提供的，不是法定的 7 日解除權，也不影響你依其他法律可以主張的權利（例如檔案有瑕疵）。付款即表示同意這份退款規則與條款，並以付款當時的版本為準。
           </li>
           <li>
             <strong className="font-semibold">發票：</strong>這是購買名單，不是捐款，不開捐款收據。電子發票由 Portaly 開立。

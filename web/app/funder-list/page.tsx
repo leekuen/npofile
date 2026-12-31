@@ -7,6 +7,7 @@ import {
   FUNDER_LIST_BUY_URL,
   FUNDER_LIST_DELIVERY_DAYS,
   FUNDER_LIST_NAME,
+  FUNDER_LIST_NO_WITHDRAWAL,
   FUNDER_LIST_OPEN,
   FUNDER_LIST_PRICE,
   FUNDER_LIST_REFUND_RULE,
@@ -110,9 +111,14 @@ function Buy() {
         <li>到 Portaly 付款，結帳時選要哪一個領域。</li>
         <li>付款後 {FUNDER_LIST_DELIVERY_DAYS} 個工作天內，名單（CSV 檔，Excel 可以開）寄到你結帳時填的 Email。</li>
       </ol>
+      <div className="space-y-2 rounded-xl border border-ink-300 p-4 text-sm leading-relaxed text-ink-700">
+        <h3 className="text-base font-bold text-ink-900">付款前請確認：名單不適用 7 日解除權</h3>
+        <p>{FUNDER_LIST_NO_WITHDRAWAL}</p>
+        <p>結帳時會請你填「同意」。沒有你的同意，我們不會寄出名單。</p>
+      </div>
       <p className="text-sm leading-relaxed text-ink-700">
-        <strong className="font-semibold text-ink-900">退款：</strong>
-        {FUNDER_LIST_REFUND_RULE}名單屬於線上數位內容，付款就代表你同意這個退款規則與
+        <strong className="font-semibold text-ink-900">我們另外提供的退款：</strong>
+        {FUNDER_LIST_REFUND_RULE}這是本站自己提供的，不是上面說的 7 日解除權。付款就代表你同意這個退款規則與
         <TextLink href="/terms#funder-list" className="ml-1">購買條款</TextLink>。
       </p>
       {FUNDER_LIST_OPEN ? (
