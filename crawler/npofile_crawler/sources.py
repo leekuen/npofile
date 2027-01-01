@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (bank_gifts, care_evaluations, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, five_ten, five_ten_agencies, five_ten_reports, grants, impact, judicial, labor, local_groups, local_permits, logo, mission,
+from . import (bank_gifts, care_evaluations, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, five_ten, five_ten_agencies, five_ten_reports, grants, impact, judicial, labor, local_groups, local_permits, logo, long_term_care, mission,
                moe_foundations, mohw, monthly_statements, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, tpe_foundations, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
@@ -179,6 +179,13 @@ SOURCES = {
                "附設機構歸母法人；對不上組織的進審核清單（統編空白）等管理員指定組織或退回。"
                "每天只讀列表第 1 頁、沒讀過的詳情（第一次整份回補）；「每次最多抓幾筆」算的是詳情頁數",
                options=("orgs", "have", "listed", "skipped")),
+        # LK-350：衛福部彙整的長照機構裁處名冊（地方政府依長期照顧服務法裁處；負責人姓名不存）
+        Source(long_term_care.KEY, long_term_care.SOURCE_NAME, long_term_care.NOTICE_URL, True, long_term_care.fetch,
+               "政府公開資料：各縣市政府依長期照顧服務法第 47 條、第 47 條之 1 裁處並公布名稱的長照機構，衛福部彙整成一份 PDF 名冊，"
+               "每次從公告頁找最新的檔。附設機構歸母法人；只收對得上站上組織的，名稱像非營利組織但對不上的"
+               "進審核清單（統編空白）等管理員指定組織或退回，公司、個人經營與未立案的不收。負責人姓名不存，"
+               "機構名稱與事由裡的同一個姓名換成○○○。版面認不得時整份不收、執行紀錄記失敗；每 7 天整份重讀一次",
+               options=("orgs", "listed"), every_days=7),
         # LK-174：兒少安置機構評鑑等第只當參考資訊（不是裁罰、不進揭露指數）；評鑑約 3 年一次，每 30 天查一次有沒有新年度
         Source(care_evaluations.KEY, care_evaluations.SOURCE_NAME, care_evaluations.SITE + "/lp-18-1.html", True,
                care_evaluations.fetch,

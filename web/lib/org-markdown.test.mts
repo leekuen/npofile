@@ -62,10 +62,10 @@ test("名稱被遮住的只寫筆數與合計（LK-332），沒有就不出現",
 
 test("沒有裁罰時寫一句話", () => {
   const md = orgMarkdown({ ...org, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
-  assert.match(md, /## 裁罰紀錄\n\n本站查的 7 個行政裁罰來源沒有近 5 年重大或一般紀錄（不含刑事案件與法院判決；查了哪些來源見\[資料從哪來\]\(https:\/\/x\/about#sources\)）。/);
+  assert.match(md, /## 裁罰紀錄\n\n本站查的 8 個行政裁罰來源沒有近 5 年重大或一般紀錄（不含刑事案件與法院判決；查了哪些來源見\[資料從哪來\]\(https:\/\/x\/about#sources\)）。/);
   // LK-183：沒資料的組織
   const empty = orgMarkdown({ ...org, has_data: false, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
-  assert.match(empty, /## 裁罰紀錄\n\n本站查的 7 個行政裁罰來源都沒有找到紀錄（不含刑事案件與法院判決；/);
+  assert.match(empty, /## 裁罰紀錄\n\n本站查的 8 個行政裁罰來源都沒有找到紀錄（不含刑事案件與法院判決；/);
 });
 
 test("有簡稱時基本資料多一行「又稱」（LK-302），沒有就不出現", () => {
