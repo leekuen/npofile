@@ -1,7 +1,7 @@
 /** 企業捐款名單販售（LK-354）：一個領域一份。開賣只要把 Portaly 商品頁網址填進 FUNDER_LIST_BUY_URL；
  * 空白、或不是 https://portaly.cc/ 開頭，介紹頁就顯示「尚未開放購買」。
  * 價格與退款規則要跟 Portaly 商品頁上的一樣，改的時候兩邊一起改。 */
-export const FUNDER_LIST_BUY_URL: string = "";
+export const FUNDER_LIST_BUY_URL: string = "https://portaly.cc/npofile/product/4idkxYPVnLyKCb4bBOLp";
 export const FUNDER_LIST_PRICE = 990;
 export const FUNDER_LIST_OPEN = FUNDER_LIST_BUY_URL.startsWith("https://portaly.cc/");
 
