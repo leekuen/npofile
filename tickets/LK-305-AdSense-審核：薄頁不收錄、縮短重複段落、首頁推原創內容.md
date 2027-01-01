@@ -7,7 +7,7 @@ owner: claude-cc-LK-305
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-25
 ---
 
 <!-- roles 誰使用：填這個產品的角色，例 顧客 / 店員 / 管理員（清單見 docs/SPEC.md〈產品概述〉；可多個，未填 ticket-lint 會擋）；owner 動工時填；depends 填要用到哪幾張票的程式才做得出來／測得了（例：[AMY-03]，不是「主題相關」；做法見 tickets/README.md〈相依的票〉）；spec 換成這個功能在 SPEC 的章節錨點（SPEC 本身等合流 stage 那一次才寫，開票時不動它） -->
@@ -54,12 +54,12 @@ AdSense 2026-12-20 退回 npofile.com，原因「缺乏價值的內容」。網�
 
 ## 驗收標準
 
-- [ ] W1 大額捐款企業頁沒有 noindex、有 canonical 與專屬分享圖；小額頁有 noindex, follow、沒有 canonical。
-- [ ] W2 有裁罰的層級 0 組織頁沒有 noindex；只有補助的層級 0 組織頁有 noindex。
-- [ ] W3 /sitemap.xml 與子檔正常回 200，donors 子檔只剩總額滿 5 萬的。
+- [x] W1 大額捐款企業頁沒有 noindex、有 canonical 與專屬分享圖；小額頁有 noindex, follow、沒有 canonical。
+- [x] W2 有裁罰的層級 0 組織頁沒有 noindex；只有補助的層級 0 組織頁有 noindex。
+- [x] W3 /sitemap.xml 與子檔正常回 200，donors 子檔只剩總額滿 5 萬的。
 - [ ] W4 首頁在 375px 與桌機寬度新區塊正常、既有區塊不變。
 - [ ] W5 版尾資料來源一行、連到 /data。
-- [ ] 首頁 `<head>` 有 `ca-pub-3885367356415963` 的 adsbygoogle。
+- [x] 首頁 `<head>` 有 `ca-pub-3885367356415963` 的 adsbygoogle。
 
 ## 邊界（明確不做什麼）
 
@@ -80,3 +80,7 @@ AdSense 2026-12-20 退回 npofile.com，原因「缺乏價值的內容」。網�
 · 誰該補走：使用者上線後在正式站首頁看一眼
 
 - 測試：後端全套 1,430 個通過（修正前那版）；修正後相關 82 個通過；前台 tsc＋eslint、test-web 182 個、next build 都通過。
+
+## 正式站驗收（2026-12-25）
+
+- W1 /donors/68 有 canonical 與專屬分享圖、沒有 noindex；/donors/36 為 noindex, follow、沒有 canonical。W2 /orgs/92108149 沒有 noindex；/orgs/04125381 有。W3 索引與子檔都 200，pages 241、orgs-1 4,852、donors-1 4,655 筆。首頁有 ca-pub。W4、W5 看過電腦版首頁新區塊與手機版版尾，手機寬 375 沒有橫向捲動；仍待使用者在正式站看一眼，所以還不標完成。

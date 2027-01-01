@@ -28,7 +28,7 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-const STATIC_PAGES = ["/", "/about", "/data", "/penalty-levels", "/diamond", "/donors", "/politicians", "/for-orgs", "/support", "/orgs/apply", "/privacy", "/terms", "/developers"];
+const STATIC_PAGES = ["/", "/about", "/data", "/penalty-levels", "/diamond", "/donors", "/politicians", "/for-orgs", "/support", "/funder-list", "/orgs/apply", "/privacy", "/terms", "/developers"];
 
 /** 固定頁與各種列表頁（數量少，一個檔） */
 export async function pageEntries(): Promise<SitemapEntry[]> {
