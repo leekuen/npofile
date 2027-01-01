@@ -18,11 +18,12 @@ from statistics import median
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db.models import Q
 from npofile_crawler.corporate_gifts import INS_SOURCE_NAME, MOPS_SOURCE_NAME
 from npofile_crawler.donors import is_agency, is_collected
 
 from . import donor_rules, peer_funders, period, taxonomy
-from .models import Donor, OrgCategory, Project
+from .models import Donation, Donor, DuplicateReview, OrgCategory, Project
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,36 @@ def _doing(code: str) -> set[int]:
     }
 
 
+def _only_kept_elsewhere() -> set[int]:
+    """標成重複、但「留下的那幾筆」全來自不能賣的來源的捐款（LK-357）：這份名單不算那個來源，
+    不把這筆算回來，這次捐款就會整個消失。一組只算一筆，不會重複算。"""
+    rows = list(DuplicateReview.objects.filter(active=True, applied=True).values_list("marked_ids", "kept_ids"))
+    ids = {pk for marked, kept in rows for pk in (*marked, *kept)}
+    sellable = {
+        pk: not is_excluded_source(name, url)
+        for pk, name, url in Donation.objects.filter(id__in=ids).values_list("id", "source_name", "source_url")
+    }
+    out, used = set(), set()
+    for marked, kept in sorted(rows):
+        if any(sellable.get(pk) for pk in kept) or used & set(kept):
+            continue
+        mine = [pk for pk in marked if sellable.get(pk)]
+        if mine:
+            out.update(mine)
+            used.update(kept)
+    return out
+
+
+def _donations():
+    """`peer_funders.legal_donations` 加上 `_only_kept_elsewhere`；後者一樣要過期間、隱藏、匿名、姓名那些規則。"""
+    back = _only_kept_elsewhere()
+    if not back:
+        return peer_funders.legal_donations()
+    return donor_rules.public_donations(
+        Donation.objects.filter(period.donation_q() | (Q(id__in=back) & period.donation_window_q())),
+    ).filter(is_anonymous=False).exclude(donor__hidden=True)
+
+
 def funders_for(key: str) -> list[dict]:
     """一個領域的付費名單：捐過的組織多的在前；同數看近 3 年有沒有、再看常見金額。"""
     this_year = period.today().year - 1911
@@ -94,7 +125,7 @@ def funders_for(key: str) -> list[dict]:
     donors: dict[int, tuple[str, str]] = {}
     orgs, amounts, recent = defaultdict(set), defaultdict(list), set()
     donations = (
-        peer_funders.legal_donations().filter(organization_id__in=_doing(BY_KEY[key].code))
+        _donations().filter(organization_id__in=_doing(BY_KEY[key].code))
         .annotate(_y=donor_rules.roc_year())
         .values_list("donor_id", "donor__name", "donor__kind", "organization_id", "_y", "project__period_year", "amount",
                      "amount_note", "source_name", "source_url")
