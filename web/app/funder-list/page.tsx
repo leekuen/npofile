@@ -108,7 +108,7 @@ function Buy() {
         名單不含電話、Email 和聯絡窗口，也沒有挑選過，這個領域的全部列出，很多是幾千元的小額捐款。
       </p>
       <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-ink-700">
-        <li>到 Portaly 付款，結帳時選要哪一個領域。</li>
+        <li>到 Portaly 付款，結帳時填要哪一個領域。</li>
         <li>付款後 {FUNDER_LIST_DELIVERY_DAYS} 個工作天內，名單（CSV 檔，Excel 可以開）寄到你結帳時填的 Email。</li>
       </ol>
       <div className="space-y-2 rounded-xl border border-ink-300 p-4 text-sm leading-relaxed text-ink-700">
