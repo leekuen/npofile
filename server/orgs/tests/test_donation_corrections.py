@@ -275,3 +275,63 @@ class CommandTests(CorrectionBase):
         run_source(CrawlerSource.objects.get(key="insurer_donations"),
                    items=[insurer(self.org.ubn, amount=1_000_000, on=self.day + timedelta(days=9))])
         self.assertEqual(self.marked(), {self.d.pk})
+
+
+class PlanExtrasTests(CorrectionBase):
+    """第三批：新建捐款公司、補回被併掉的公告、合併捐款人，都在同一個交易裡。"""
+
+    def plan(self, data, write=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plan.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            out = StringIO()
+            call_command("apply_corrections", plan=str(path), write=write, stdout=out)
+        return json.loads(out.getvalue())
+
+    def fix(self, name):
+        return {"donation": self.d.pk, "org": self.org.pk, "from": self.holding.pk, "amount": 1_000_000, "on": self.day.isoformat(),
+                "to_name": name, "reason": "公告寫明"}
+
+    def test_new_company_and_the_swallowed_notice(self):
+        """兩家子公司同一天、同金額，以前只記成母公司一筆：一筆改到第一家，另一家補一筆。"""
+        names = ["甲例證券股份有限公司", "乙例票券股份有限公司"]
+        rec = CrawlRecord.objects.get()
+        CrawlRecord.objects.filter(pk=rec.pk).update(payload={**rec.payload, "subject": f"代本公司之子公司{names[0]}公告捐贈"})
+        other = CrawlRecord.objects.create(
+            source=self.source, run=rec.run, kind="gift", ubn=rec.ubn, organization=self.org, external_id=rec.external_id,
+            payload={**rec.payload, "subject": f"代本公司之子公司{names[1]}公告捐贈"}, source_url=rec.source_url,
+            content_hash="second", status=CrawlRecord.Status.AUTO)
+        data = {"new_donors": names, "corrections": [self.fix(names[0])],
+                "reread": [{"record": other.pk, "org": self.org.pk, "donor": names[1], "amount": 1_000_000, "on": self.day.isoformat()}]}
+        got = self.plan(data)
+        self.assertEqual((got["marked"], got["unmarked"], got["amount"], got["created"]), (0, 0, 0, 1))
+        self.assertFalse(Donor.objects.filter(name__in=names).exists())  # 試算不留東西
+        self.plan(data | {"expect": {"marked": 0, "unmarked": 0, "amount": 0, "created": 1}}, write=True)
+        want = [(names[1], 1_000_000), (names[0], 1_000_000)]
+        self.assertEqual(sorted(Donation.objects.values_list("donor__name", "amount")), sorted(want))
+        self.reread_all()
+        self.assertEqual(sorted(Donation.objects.values_list("donor__name", "amount")), sorted(want))
+
+    def test_merge_carries_the_human_decision_and_the_exclusion(self):
+        """合併成正式名稱後，核對表的識別碼會變：「是同一筆」與「不計入」都要還在。"""
+        later = self.gift(self.holding, 1_000_000, days=19)
+        annual_lists.mark_duplicates({self.org.pk})
+        DuplicateReview.objects.update(verdict="dup")
+        self.correction()
+        self.assertEqual(self.marked(), {self.d.pk, later.pk})
+        CompanyESG.objects.all().delete()
+        Donor.objects.filter(pk=self.holding.pk).update(ubn="")
+        new = self.donor("臺灣範例控股商業銀行股份有限公司")
+        data = {"merges": [{"source": self.holding.pk, "source_name": self.holding.name, "target": new.pk, "target_name": new.name}],
+                "expect": {"marked": 0, "unmarked": 0, "amount": 0, "created": 0}}
+        self.plan(data, write=True)
+        self.assertEqual(self.marked(), {self.d.pk, later.pk})
+        review = DuplicateReview.objects.get(verdict="dup")
+        self.assertTrue(review.active and review.applied)
+        self.assertEqual(DonationCorrection.objects.get().from_donor, new)
+        annual_lists.mark_all_duplicates()
+        self.assertEqual(self.marked(), {self.d.pk, later.pk})
+
+    def test_refuses_a_new_company_that_is_already_there(self):
+        with self.assertRaises(CommandError):
+            self.plan({"new_donors": [self.sub.name]})

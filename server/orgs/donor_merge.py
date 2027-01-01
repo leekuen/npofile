@@ -183,6 +183,7 @@ def merge_candidate(candidate, recompute: bool = True) -> bool:
     if source is None or candidate.status == DonorMergeCandidate.Status.MERGED:
         return False
     org_ids = set(Donation.objects.filter(donor=source).values_list("organization_id", flat=True))
+    decided = decided_reviews(org_ids) if recompute else []
     _rekey_donations(source, target)
     _remember_alias(source, target)
     for model in (Donation, DisasterDonation, OrgPartner, NewsGift, CompanyESG):
@@ -201,7 +202,34 @@ def merge_candidate(candidate, recompute: bool = True) -> bool:
         from .annual_lists import mark_duplicates
 
         mark_duplicates(org_ids)
+        if carry_decisions(decided):
+            mark_duplicates(org_ids)
     return True
+
+
+def decided_reviews(org_ids) -> list:
+    from .models import DuplicateReview
+
+    return list(DuplicateReview.objects.filter(organization_id__in=org_ids, active=True).exclude(verdict=""))
+
+
+def carry_decisions(decided: list) -> int:
+    """合併後公司名稱變了，核對表的識別碼也跟著變：兩邊還是同樣那幾筆捐款的，把人的決定接到新的那一列（LK-357）。
+    在合併並重算之後呼叫；有接到的要再重算一次。"""
+    from .models import DuplicateReview
+
+    moved = 0
+    for old in decided:
+        if DuplicateReview.objects.filter(pk=old.pk, active=True).exists():
+            continue  # 識別碼沒變
+        for new in DuplicateReview.objects.filter(organization_id=old.organization_id, active=True, verdict=""):
+            if sorted(new.marked_ids) == sorted(old.marked_ids) and sorted(new.kept_ids) == sorted(old.kept_ids):
+                key = new.key
+                new.delete()
+                DuplicateReview.objects.filter(pk=old.pk).update(key=key, active=True)
+                moved += 1
+                break
+    return moved
 
 
 def merged_into(old_id: int) -> int | None:
