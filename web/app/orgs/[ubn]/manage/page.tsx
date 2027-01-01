@@ -42,7 +42,7 @@ async function ManageView({ params }: { params: Promise<{ ubn: string }> }) {
           { label: "組織管理" },
         ]}
         title="組織管理"
-        description={`${org.name}的承辦人認領這個組織頁後，可以看同議題組織的完整資助者名單，也可以自己上傳標誌與活動照片。`}
+        description={`${org.name}的承辦人認領這個組織頁後，可以看更多同議題組織的資助者（企業與基金會前 10 家、政府補助機關全部），也可以自己上傳標誌與活動照片。`}
       />
       <ClaimPanel ubn={org.ubn} website={org.website}>
         <OrgMediaManager ubn={org.ubn} />

@@ -1170,7 +1170,9 @@ export type PeerFunders = {
   since_roc_year: number;
   recent_since_roc_year: number;
   groups: { key: "private" | "government"; label: string; funders: PeerFunder[] }[];
-  /** LK-255：公開版每組只列前 3 名，這裡是各組還藏了幾家；完整版（本組織已核准管理者、本站管理員）是 null */
+  /** 看的人是誰（LK-387）：沒認領每組前 3 名；已認領看企業與基金會前 10 名、政府補助全部；本站管理員全部 */
+  tier: "public" | "claimed" | "full";
+  /** 各組還有幾家沒列出來；本站管理員是 null */
   locked: { private: number; government: number } | null;
 };
 

@@ -7,8 +7,9 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_safe
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.generics import ListAPIView
+from npofile.ratelimit import PublicApiThrottle, V1DonorDayThrottle
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
@@ -198,10 +199,8 @@ def organization_share(request, ubn):
 def organization_peer_funders(request, ubn):
     """同議題組織的資助者（LK-120）：組織頁「誰捐給他」分頁最下面那一段。跟組織資料分開一支，彙整走共用快取。
     資料不足（同領域有資助紀錄的其他組織少於 3 家、或組織沒有分類）回 {"peer_funders": null}。"""
-    from community.claims import can_manage
-
     org = get_object_or_404(Organization.objects.only("id", "ubn", "name"), ubn=ubn)
-    resp = Response({"peer_funders": peer_funders.for_org(org, full=can_manage(request.user, org))})
+    resp = Response({"peer_funders": peer_funders.for_org(org, peer_funders.tier_of(request.user, org))})
     _private(resp)
     return resp
 
@@ -223,16 +222,14 @@ def organization_similar(request, ubn):
 @api_view(["GET"])
 def organization_peer_funder_records(request, ubn):
     """展開一個資助者的逐筆（哪家、哪年、多少、出處）。funder 是上一支回的 key；不認得回 404。"""
-    from community.claims import can_manage
-
     org = get_object_or_404(Organization.objects.only("id", "ubn", "name"), ubn=ubn)
     funder = request.query_params.get("funder", "").strip()
     data = peer_funders.records_for(org, funder)
     if data is None:
         raise Http404
-    # LK-255：第 4 名以後只給這個組織已核准的管理者與本站管理員
-    if not can_manage(request.user, org) and funder not in peer_funders.public_keys(org):
-        resp = Response({"detail": "完整名單只開放給這個組織的管理者"}, status=403)
+    # 只給看得到的那幾名（LK-255、LK-387）：沒認領、已認領、本站管理員各看幾名見 peer_funders.SHOWN
+    if funder not in peer_funders.visible_keys(org, peer_funders.tier_of(request.user, org)):
+        resp = Response({"detail": "這個資助者的紀錄沒有開放"}, status=403)
     else:
         resp = Response(data)
     _private(resp)
@@ -351,6 +348,10 @@ def filters(request):
     )
 
 
+# LK-386：捐款企業的排行與明細，跟 v1 捐款類（LK-256）共用同一個每天上限，改打這兩支也翻不完整份「誰捐給誰」。
+# 寫了 throttle_classes 就會蓋掉預設值，每分鐘的整體上限要一起列。前台頁面帶站內密鑰，不計次
+DONOR_THROTTLES = [PublicApiThrottle, V1DonorDayThrottle]
+
 DONOR_ORDERINGS = {"total": ("-total", "name"), "name": ("name",)}
 
 
@@ -358,6 +359,7 @@ class DonorList(ListAPIView):
     """捐款企業與團體排行（個人不在這裡：見 donor_rules）。"""
 
     serializer_class = DonorListSerializer
+    throttle_classes = DONOR_THROTTLES
 
     def get_queryset(self):
         params = self.request.query_params
@@ -383,6 +385,7 @@ class DonorList(ListAPIView):
 
 
 @api_view(["GET"])
+@throttle_classes(DONOR_THROTTLES)
 def donor_detail(request, pk):
     donor = donor_rules.public_donors(with_pages=True).filter(pk=pk).first()
     if donor is None:

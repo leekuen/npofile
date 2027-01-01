@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { formatNumber } from "@/lib/format";
-import { FUNDER_LIST_REFUND_AFTER, FUNDER_LIST_REFUND_BEFORE, funderListOffer } from "@/lib/funder-list";
+import { FUNDER_LIST_EDITION, FUNDER_LIST_REFUND_AFTER, FUNDER_LIST_REFUND_BEFORE, funderListOffer } from "@/lib/funder-list";
 import { taipeiTodayIso } from "@/lib/give";
 import { SITE_EMAIL } from "@/lib/site";
 
@@ -75,7 +75,7 @@ export function FunderListPromo() {
       <span className="block">
         <span className="block font-display text-xl leading-snug font-extrabold md:text-2xl">找企業贊助，先看誰捐過你們這個領域</span>
         <span className="mt-2 block text-[0.9375rem] leading-relaxed text-white/85">
-          8 個領域，各挑好 50 家優先開發的對象，附推薦原因、公開聯絡方式與企業提案模板。
+          {FUNDER_LIST_EDITION}：8 個領域，各挑好 50 家優先開發的對象，寫明推薦原因，聯絡窗口逐家查證。
         </span>
         <Suspense fallback={null}>
           <FunderListPriceTag dark className="mt-3" />

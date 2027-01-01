@@ -11,7 +11,7 @@ import { faqPageJsonLd } from "@/lib/structured-data";
 export const metadata: Metadata = {
   title: "給非營利組織",
   description:
-    "看資料不必註冊、不必付費；認領組織頁後，可以看同議題組織的完整資助者名單。也說明揭露層級怎麼算、怎麼提升，拿揭露徽章放官網，發現資料有誤時怎麼回報更正。",
+    "看資料不必註冊、不必付費；認領組織頁後，可以看更多同議題組織的資助者。也說明揭露層級怎麼算、怎麼提升，拿揭露徽章放官網，發現資料有誤時怎麼回報更正。",
   alternates: { canonical: "/for-orgs" },
 };
 
@@ -20,7 +20,7 @@ const LEVELS = [1, 2, 3, 4];
 const FAQ = [
   {
     q: "要註冊或付費嗎？",
-    a: "看資料不用。本站只整理政府與公開來源的資料，組織不必註冊、不必填表。認領組織頁也免費：用 Google 帳號登入、填單位信箱確認是承辦人，之後可以看同議題組織的完整資助者名單，也可以自己上傳標誌與活動照片。",
+    a: "看資料不用。本站只整理政府與公開來源的資料，組織不必註冊、不必填表。認領組織頁也免費：用 Google 帳號登入、填單位信箱確認是承辦人，之後可以看更多同議題組織的資助者（企業與基金會前 10 家、政府補助機關全部），也可以自己上傳標誌與活動照片。",
   },
   {
     q: "可以自己改本站上的資料嗎？",
@@ -96,7 +96,7 @@ export default function ForOrgsPage() {
       <section aria-labelledby="claim" className="surface space-y-3 p-4 sm:p-5">
         <SectionHeading id="claim">認領可以做什麼</SectionHeading>
         <ul className="list-disc space-y-1 pl-5 text-ink-700">
-          <li>看同議題組織的完整資助者名單：哪些企業、基金會與政府機關資助了跟你們做同樣事情的組織，每一筆哪一年、多少、出處。沒認領的人每類只看得到前 3 名。</li>
+          <li>看更多同議題組織的資助者：誰資助了跟你們做同樣事情的組織，每一筆哪一年、多少、出處。企業與基金會看得到前 10 家，政府補助機關全部看得到；沒認領的人每類只看得到前 3 家。</li>
           <li>自己上傳組織標誌與活動照片。</li>
         </ul>
         <p className="text-sm text-ink-600">

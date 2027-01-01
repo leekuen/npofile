@@ -1,4 +1,4 @@
-"""同議題資助者公開精簡版與認領後完整名單（LK-255）：誰看得到第 4 名以後、records 403、快取標頭、來源記錄、解鎖統計。"""
+"""同議題資助者誰看得到幾名（LK-255、LK-387）、records 403、快取標頭、來源記錄、解鎖統計。"""
 
 import json
 
@@ -22,7 +22,7 @@ User = get_user_model()
 
 def funder_name(i):
     # 不用數字編號：「資助者0股份有限公司」這種中文字中間夾 0 的，會被當成遮住的名稱（LK-322）
-    return f"資助者{'甲乙丙丁戊'[i]}股份有限公司"
+    return f"資助者{'甲乙丙丁戊己庚辛壬癸子丑'[i]}股份有限公司"
 
 
 class PeerFunderLockTests(TestCase):
@@ -78,13 +78,13 @@ class PeerFunderLockTests(TestCase):
         groups = {g["key"]: g["funders"] for g in data["groups"]}
         self.assertEqual([f["name"] for f in groups["private"]], [funder_name(i) for i in range(3)])
         self.assertEqual([f["name"] for f in groups["government"]], ["機關0署", "機關1署", "機關2署"])
-        self.assertEqual(data["locked"], {"private": 2, "government": 1})
+        self.assertEqual((data["tier"], data["locked"]), ("public", {"private": 2, "government": 1}))
         body = r.content.decode()
         self.assertNotIn(funder_name(3), body)
         self.assertNotIn("機關3署", body)
 
     def test_unlisted_names_take_no_place(self):
-        """遮住的名稱（LK-322）與代收款（LK-325）不佔訪客看到的前 3 名，也不算進「還有 N 家」；認領的管理者看完整名單同樣沒有。"""
+        """遮住的名稱（LK-322）與代收款（LK-325）不佔訪客看到的前 3 名，也不算進「還有 N 家」；認領的管理者同樣看不到。"""
         unlisted = []
         for name in ("甲OO乙股份有限公司", "OO投資有限公司", "測□試□局", "測試藥局 募款箱零錢捐", "測試有限公司暨全體消費群"):
             donor = Donor.objects.create(name=name, kind=Donor.Kind.COMPANY)
@@ -109,7 +109,7 @@ class PeerFunderLockTests(TestCase):
         self.assertEqual(self.records("g:機關2署").status_code, 200)
         r = self.records(f"d{self.donors[3].pk}")
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.json()["detail"], "完整名單只開放給這個組織的管理者")
+        self.assertEqual(r.json()["detail"], "這個資助者的紀錄沒有開放")
         self.assertEqual(self.records("g:機關3署").status_code, 403)
         self.assertEqual(self.records("g:不存在").status_code, 404)  # 不認得的照舊 404
 
@@ -119,13 +119,45 @@ class PeerFunderLockTests(TestCase):
             self.assertNotIn("public", r["Cache-Control"])
             self.assertIn("Cookie", r["Vary"])
 
-    def test_approved_manager_sees_full_only_for_own_org(self):
+    def more_donors(self):
+        """再加 7 家只資助 1 個組織、金額遞減的企業，排在原本 5 家後面：共 12 家。"""
+        peer = Organization.objects.get(name="同議題0")
+        for i in range(5, 12):
+            d = Donor.objects.create(name=funder_name(i), kind=Donor.Kind.COMPANY)
+            self.donors.append(d)
+            Donation.objects.create(organization=peer, donor=d, donor_name=d.name, amount=90 - i, year=roc_now(),
+                                    source_name="清冊", source_url="https://example.org/a.pdf")
+        cache.clear()
+
+    def test_claimed_manager_sees_top_ten_companies_and_all_government(self):
+        """LK-387：認領後企業與基金會只看前 10 名，第 11 名起連逐筆都看不到；政府補助照舊全部。"""
+        self.more_donors()
+        client = self.manager(self.me)
+        r, data = self.get(client)
+        groups = {g["key"]: g["funders"] for g in data["groups"]}
+        self.assertEqual([f["name"] for f in groups["private"]], [funder_name(i) for i in range(10)])
+        self.assertEqual(len(groups["government"]), 4)
+        self.assertEqual((data["tier"], data["locked"]), ("claimed", {"private": 2, "government": 0}))
+        self.assertNotIn(funder_name(10), r.content.decode())
+        self.assertEqual(self.records(f"d{self.donors[9].pk}", client).status_code, 200)
+        self.assertEqual(self.records(f"d{self.donors[10].pk}", client).status_code, 403)
+        self.assertEqual(self.records("g:機關3署", client).status_code, 200)
+        # 沒認領的人還是前 3 名；本站管理員 12 家都看得到
+        self.assertEqual(self.get()[1]["locked"], {"private": 9, "government": 1})
+        staff = APIClient()
+        staff.force_authenticate(User.objects.create_user("staff2", "s2@x.org", is_staff=True))
+        _r, full = self.get(staff)
+        self.assertEqual((full["tier"], full["locked"]), ("full", None))
+        self.assertEqual(sum(len(g["funders"]) for g in full["groups"]), 16)
+        self.assertEqual(self.records(f"d{self.donors[11].pk}", staff).status_code, 200)
+
+    def test_approved_manager_sees_more_only_for_own_org(self):
         client = self.manager(self.me)
         _r, data = self.get(client)
-        self.assertIsNone(data["locked"])
+        self.assertEqual(data["locked"], {"private": 0, "government": 0})
         self.assertEqual(sum(len(g["funders"]) for g in data["groups"]), 9)
         self.assertEqual(self.records(f"d{self.donors[4].pk}", client).status_code, 200)
-        # 認領 A 不能看 B 頁的完整版
+        # 認領 A 的人看 B 頁，跟沒認領一樣
         _r, other = self.get(client, self.other)
         self.assertEqual(other["locked"], {"private": 2, "government": 1})
         self.assertEqual(self.records(f"d{self.donors[4].pk}", client, self.other).status_code, 403)
@@ -133,7 +165,7 @@ class PeerFunderLockTests(TestCase):
     def test_pending_or_revoked_claim_is_public(self):
         for i, st in enumerate((OrgClaim.Status.PENDING_REVIEW, OrgClaim.Status.REVOKED)):
             client = self.manager(self.me, st, username=f"p{i}")
-            self.assertIsNotNone(self.get(client)[1]["locked"])
+            self.assertEqual(self.get(client)[1]["tier"], "public")
 
     def test_staff_sees_full_everywhere(self):
         admin = User.objects.create_user("staff", "s@x.org", is_staff=True)
@@ -143,10 +175,11 @@ class PeerFunderLockTests(TestCase):
             self.assertIsNone(self.get(client, org)[1]["locked"])
         self.assertEqual(self.records("g:機關3署", client).status_code, 200)
 
-    def test_public_keys_match_public_payload(self):
-        _r, data = self.get()
-        shown = {f["key"] for g in data["groups"] for f in g["funders"]}
-        self.assertEqual(peer_funders.public_keys(self.me), shown)
+    def test_visible_keys_match_payload(self):
+        self.more_donors()
+        for tier in (peer_funders.PUBLIC, peer_funders.CLAIMED, peer_funders.FULL):
+            shown = {f["key"] for g in peer_funders.for_org(self.me, tier)["groups"] for f in g["funders"]}
+            self.assertEqual(peer_funders.visible_keys(self.me, tier), shown, tier)
 
     def test_few_funders_have_zero_locked(self):
         Donation.objects.filter(donor__in=self.donors[3:]).delete()
