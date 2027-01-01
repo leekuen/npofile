@@ -8,7 +8,6 @@ from django.test import TestCase
 from npofile_crawler import child_welfare
 from npofile_crawler.sources import SOURCES
 
-from crawling import ingest
 from crawling.ingest import ensure_sources, rematch_pending_penalties, run_source
 from crawling.models import CrawlerSource, CrawlRecord
 from orgs.models import Organization, Penalty
@@ -42,7 +41,6 @@ class FakeClient:
 
 class ChildWelfareIngestTests(TestCase):
     def setUp(self):
-        ingest._org_matchers.clear()  # 名稱對組織的快取只看組織數，測試之間數目一樣會拿到別的測試的名冊
         ensure_sources()
         self.source = CrawlerSource.objects.get(key=child_welfare.KEY)
         self.org = Organization.objects.create(ubn="00985373", name="財團法人基督教更生團契")

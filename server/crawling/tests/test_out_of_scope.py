@@ -5,7 +5,7 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
-from crawling import ingest, out_of_scope
+from crawling import out_of_scope
 from crawling.ingest import rematch_pending, run_source
 from crawling.models import CrawlerSource, CrawlRecord
 from orgs.models import Organization
@@ -53,7 +53,6 @@ class RejectTests(TestCase):
     def setUp(self):
         self.mol = CrawlerSource.objects.get(key="mol_labor")
         self.mops = CrawlerSource.objects.get(key="mops_donations")
-        ingest._org_matchers.clear()
 
     def rec(self, ext):
         return CrawlRecord.objects.get(external_id=ext)
