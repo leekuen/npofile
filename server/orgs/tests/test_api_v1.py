@@ -12,10 +12,10 @@ from unittest import mock
 from django.conf import settings
 from django.core.cache import caches
 from django.db import OperationalError
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
-from npofile.ratelimit import V1DayThrottle, V1DonorDayThrottle
+from npofile.ratelimit import PublicApiThrottle, V1DayThrottle, V1DonorDayThrottle
 from orgs.api_v1 import openapi
 from orgs.api_v1.summary import summary_sentence
 from orgs.models import (
@@ -442,8 +442,42 @@ class RateLimitTests(Fixture):
             self.assertEqual(self.get(url, **VISITOR).status_code, 200, url)
         self.assertEqual(self.get("/api/v1/donors", HTTP_CF_CONNECTING_IP="198.51.100.9").status_code, 200)
         self.assertEqual({self.get("/api/v1/donors").status_code for _ in range(5)}, {200})
-        # 前台的捐款企業頁 API（/api/*）不受影響
-        self.assertEqual(self.get(f"/api/donors/{self.company.id}", **VISITOR).status_code, 200)
+        # 前台的捐款企業介面共用同一個額度（LK-386），改打那兩支也一樣擋；站內（前台產生頁面）不算
+        for url in ("/api/donors", f"/api/donors/{self.company.id}"):
+            self.assertEqual(self.get(url, **VISITOR).status_code, 429, url)
+            self.assertEqual({self.get(url).status_code for _ in range(5)}, {200}, url)
+
+    @mock.patch.object(
+        V1DonorDayThrottle, "THROTTLE_RATES", {**settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"], "v1_donor_day": "3/day"}
+    )
+    def test_site_donor_api_shares_daily_limit(self):
+        """LK-386：前台的捐款企業排行與明細合計，算進 v1 捐款類同一個每日額度。"""
+        detail = f"/api/donors/{self.company.id}"
+        codes = [self.get(url, **VISITOR).status_code for url in ("/api/donors", detail, "/api/v1/donors", detail, "/api/donors")]
+        self.assertEqual(codes, [200, 200, 200, 429, 429])
+        self.assertEqual(self.get(detail, HTTP_CF_CONNECTING_IP="198.51.100.9").status_code, 200)  # 別的訪客照常
+        # 判斷有沒有這一頁、組織頁、搜尋都不算捐款類
+        self.assertEqual(self.get(f"{detail}/exists", **VISITOR).status_code, 204)
+        self.assertEqual(self.get(f"/api/orgs/{UBN}", **VISITOR).status_code, 200)
+
+    @override_settings(INTERNAL_API_TOKEN="secret")
+    @mock.patch.object(
+        V1DonorDayThrottle, "THROTTLE_RATES", {**settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"], "v1_donor_day": "3/day"}
+    )
+    def test_site_pages_do_not_use_up_donor_limit(self):
+        """前台產生頁面時帶站內密鑰（就算也帶著訪客 IP）：不計次，一般人看網頁不受影響。"""
+        url = f"/api/donors/{self.company.id}"
+        codes = {self.get(url, HTTP_X_INTERNAL_TOKEN="secret", **VISITOR).status_code for _ in range(6)}
+        self.assertEqual(codes, {200})
+        self.assertEqual([self.get(url, HTTP_X_INTERNAL_TOKEN="wrong", **VISITOR).status_code for _ in range(4)], [200, 200, 200, 429])
+
+    @mock.patch.object(
+        PublicApiThrottle, "THROTTLE_RATES", {**settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"], "api": "2/min"}
+    )
+    def test_site_donor_api_keeps_minute_limit(self):
+        for url in ("/api/donors", f"/api/donors/{self.company.id}"):
+            caches["ratelimit"].clear()
+            self.assertEqual([self.get(url, **VISITOR).status_code for _ in range(3)], [200, 200, 429], url)
 
     def test_v1_does_not_use_up_site_api_quota(self):
         for _ in range(61):

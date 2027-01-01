@@ -8,7 +8,11 @@ import { TextLink } from "@/components/ui";
 import {
   FUNDER_LIST_BUY_URL,
   FREE_VS_PAID,
+  FUNDER_LIST_CHECKED_ON,
+  FUNDER_LIST_DATA_TO,
   FUNDER_LIST_DELIVERY_DAYS,
+  FUNDER_LIST_EDITION,
+  FUNDER_LIST_EDITION_NOTE,
   FUNDER_LIST_EXAMPLE,
   FUNDER_LIST_NAME,
   FUNDER_LIST_NO_REFUND_AFTER,
@@ -23,9 +27,9 @@ import { SITE_EMAIL } from "@/lib/site";
 // LK-354：販售「捐過某個領域的企業名單」，一個領域一份。付款走 Portaly 商品頁，名單由管理員在後台下載後手動寄出。
 // LK-383：先講名單能幫忙做到什麼，配平面圖解；每份附該領域的企業提案模板（Word，隨名單寄出，不放在程式庫）。
 export const metadata: Metadata = {
-  title: FUNDER_LIST_NAME,
+  title: `${FUNDER_LIST_NAME} ${FUNDER_LIST_EDITION}`,
   description:
-    "找企業贊助，從捐過你們這個領域的企業開始。兒童少年、身心障礙、長者等 8 個領域，每份挑好 50 家優先開發對象，寫明推薦原因與公開聯絡方式，再加捐款金額前 200 大與企業提案模板。",
+    "找企業贊助，從捐過你們這個領域的企業開始。兒童少年、身心障礙、長者等 8 個領域，每份挑好 50 家優先開發對象，寫明推薦原因，聯絡窗口逐家查證、附出處與查證日期，再加捐款金額前 200 大。",
   alternates: { canonical: "/funder-list" },
 };
 
@@ -38,14 +42,14 @@ function Hero() {
     <section aria-labelledby="page-title" className={`${heroBand} pt-9 pb-10 md:pt-14 md:pb-14`}>
       <div className="grid items-center gap-8 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:gap-12">
         <div className="animate-rise">
-          <HeroEyebrow>{FUNDER_LIST_NAME}</HeroEyebrow>
+          <HeroEyebrow>{FUNDER_LIST_NAME} {FUNDER_LIST_EDITION}</HeroEyebrow>
           <h1 id="page-title" className={`${heroTitle} mt-3`}>
             找企業贊助，
             <br />
             先找捐過同領域的企業
           </h1>
           <p className="mt-4 max-w-xl text-base leading-[1.8] text-white/85 md:text-[1.0625rem]">
-            挑好 50 家優先開發的對象，寫明推薦原因和聯絡窗口，再附一份提案模板，填上你們的內容就能寄。
+            每個領域挑好 50 家優先開發的對象，寫明推薦原因。聯絡窗口逐家查證，附出處與查證日期。
           </p>
           <Suspense fallback={null}>
             <FunderListPriceTag dark className="mt-5 text-base" />
@@ -110,7 +114,7 @@ function Benefits() {
             })}
           </svg>
         </Benefit>
-        <Benefit n={2} title="知道寄給誰" text="附上公開的聯絡方式，優先找永續（ESG）或公益窗口；沒有就列總機、表單或公司信箱。">
+        <Benefit n={2} title="知道寄給誰" text="聯絡窗口逐家查證，寫明出處與查證日期。優先找永續（ESG）或公益窗口，沒有就列總機、表單或公司信箱。">
           <ul className="w-full space-y-2 pt-4 text-xs text-ink-700">
             {[["甲企業", "永續發展室", "Email"], ["乙基金會", "申請表單", "網址"], ["丙公司", "總機", "電話"]].map(([name, dept, way]) => (
               <li key={name} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
@@ -140,7 +144,7 @@ const STEPS = [
   ["挑領域", "選跟你們服務對象最接近的那一份。"],
   ["挑對象", "從優先 50 家看推薦原因，選 5 到 10 家。"],
   ["看紀錄", "點進本站頁面，看對方捐過誰、捐多少。"],
-  ["寄提案", "套模板填上計畫與預算，寄到名單上的窗口。"],
+  ["寄提案", "把計畫與預算填進附的模板，寄到名單上的窗口。"],
 ] as const;
 
 function Steps() {
@@ -258,7 +262,7 @@ function Example() {
               對方的申請頁<span aria-hidden="true"> ↗</span><span className="sr-only">（另開新視窗）</span>
             </TextLink>
           </ExampleRow>
-          <ExampleRow label="檔案裡還有">Email、聯絡方式出處、捐款年份、合計與最高一筆</ExampleRow>
+          <ExampleRow label="檔案裡還有">Email、聯絡方式出處、查證日期、捐款年份、合計與最高一筆</ExampleRow>
         </dl>
         <p className="mt-4 text-sm text-ink-600">窗口 {x.checkedOn} 查證，寄出前請再確認。</p>
       </div>
@@ -369,7 +373,7 @@ function Kit() {
         </div>
       </div>
       <div>
-        <h2 id="kit" className={H2}>企業提案模板，一起給你</h2>
+        <h2 id="kit" className={H2}>另附一份企業提案模板</h2>
         <p className={`mt-3 ${BODY}`}>Word 檔，直接改。依你買的領域寫好架構與切入點，括號處填上你們的資料。</p>
         <dl className="mt-5 divide-y divide-ink-200 border-y border-ink-200">
           {KIT.map(([t, d]) => (
@@ -387,7 +391,7 @@ function Kit() {
 function Buy() {
   return (
     <section aria-labelledby="buy" className="surface mx-auto max-w-3xl scroll-mt-24 space-y-5 p-5 md:p-8">
-      <h2 id="buy" className={H2}>買一份名單</h2>
+      <h2 id="buy" className={H2}>買一份 {FUNDER_LIST_EDITION}名單</h2>
       {FUNDER_LIST_OPEN && (
         <Suspense fallback={null}>
           <FunderListPriceTag className="text-lg" />
@@ -395,9 +399,9 @@ function Buy() {
       )}
       <ul className={`space-y-1.5 ${BODY}`}>
         {[
-          "優先開發 50 家：推薦原因與公開聯絡方式",
+          "優先開發 50 家：推薦原因，以及逐家查證的聯絡窗口（附出處與查證日期）",
           "捐款金額前 200 大：捐給誰、哪幾年、多少錢",
-          "該領域的企業提案模板（Word 檔）",
+          "另附該領域的企業提案模板（Word 檔）",
           `Excel 與 Word 檔，付款後 ${FUNDER_LIST_DELIVERY_DAYS} 個工作天內寄到你的 Email`,
         ].map((t) => (
           <li key={t} className="flex gap-2">
@@ -406,6 +410,9 @@ function Buy() {
           </li>
         ))}
       </ul>
+      <p className="text-sm leading-relaxed text-ink-700">
+        <b className="text-ink-900">{FUNDER_LIST_EDITION}：</b>捐款紀錄整理到 {FUNDER_LIST_DATA_TO}，聯絡窗口 {FUNDER_LIST_CHECKED_ON}查證。{FUNDER_LIST_EDITION_NOTE}
+      </p>
       <p className="text-sm leading-relaxed text-ink-700">
         檔案是精選 50 家加前 200 大，不是該領域的全部企業。聯絡方式都是對方公開的部門或公司窗口，不含個人姓名與私人信箱。捐過不代表會再捐。
       </p>
@@ -439,11 +446,12 @@ function Buy() {
 }
 
 const QA: readonly (readonly [string, ReactNode])[] = [
-  ["資料從哪裡來？", "衛生福利部勸募的捐贈人清冊、財團法人的捐贈名單清冊、組織自己公開的徵信與年報，以及附公開佐證的當事方資料。檔案裡會寫資料截至哪一天。名單由程式整理，沒有逐筆人工核對，有出入時以原始來源為準。公開資訊觀測站與保險業公開資訊觀測站的紀錄不放進名單，可以在本站免費查。"],
+  ["資料從哪裡來？", "衛生福利部勸募的捐贈人清冊、財團法人的捐贈名單清冊、組織自己公開的徵信與年報，以及附公開佐證的當事方資料。檔案裡會寫資料截至哪一天。捐款紀錄由程式整理，沒有逐筆人工核對，有出入時以原始來源為準。公開資訊觀測站與保險業公開資訊觀測站的紀錄不放進名單，可以在本站免費查。"],
   ["怎麼分領域？", "看組織名稱，或近 5 年至少 2 個勸募活動名稱有寫到，才算這個領域，再整理近 5 年捐給這些組織的企業與法人。同一家企業可能出現在好幾份名單。"],
-  ["聯絡方式從哪裡來？", "企業官網、永續報告、政府開放資料與公開名錄，檔案裡附出處。查到永續或公益窗口就列那一個，沒有就列總機、表單或公司信箱。可能異動，寄出前請再確認。"],
+  ["聯絡方式從哪裡來？", "企業官網、永續報告、政府開放資料與公開名錄，逐家查證，檔案裡寫明出處與查證日期。查到永續或公益窗口就列那一個，沒有就列總機、表單或公司信箱。可能異動，寄出前請再確認。"],
   ["有哪些不列？", "不列個人捐款人（企業或法人的名稱本身可能含人名），也不列事務所、診所、商行、員工社團與一般社團。"],
-  ["可以免費看嗎？", <>認領你們的組織頁後，可以在網站上免費看同類組織的完整資助者名單。付費買的是整理好的檔案與提案模板。<TextLink href="/for-orgs#claim" className="ml-1">怎麼認領</TextLink></>],
+  ["可以免費看嗎？", <>每家企業捐給誰、捐多少，可以在網站上一家一家免費查。同類組織的企業資助者，組織頁上看得到前 3 家，認領你們的組織頁後看得到前 10 家。付費買的是挑好、整理好的檔案。<TextLink href="/for-orgs#claim" className="ml-1">怎麼認領</TextLink></>],
+  ["「2026 年版」是什麼意思？", <>捐款紀錄整理到 {FUNDER_LIST_DATA_TO}，聯絡窗口在 {FUNDER_LIST_CHECKED_ON}查證。{FUNDER_LIST_EDITION_NOTE}</>],
   ["買了可以怎麼用？", <>用在你們自己組織的募款研究與提案，不得轉售、轉交他人或公開散布；聯繫企業請遵守個人資料保護法。名單與模板不保證募到款，買不買也不影響組織在本站的揭露層級與排序。完整內容見<TextLink href="/terms#funder-list" className="ml-1">購買條款</TextLink>。</>],
   ["發票怎麼開？", "電子發票由 Portaly 開立，寄到你結帳時填的 Email。組織要報帳，結帳時選三聯式發票並填統一編號。這是購買名單，不是捐款，不開捐款收據。"],
   ["可以退款嗎？", <FunderListRefund key="refund" />],

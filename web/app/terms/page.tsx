@@ -4,7 +4,7 @@ import { DocPage, DocSection } from "@/components/doc-page";
 import { FunderListRefund } from "@/components/funder-list-promo";
 import { TextLink } from "@/components/ui";
 import { PENALTY_SCOPE } from "@/lib/disclaimers";
-import { FUNDER_LIST_NO_WITHDRAWAL } from "@/lib/funder-list";
+import { FUNDER_LIST_EDITION, FUNDER_LIST_EDITION_NOTE, FUNDER_LIST_NO_WITHDRAWAL } from "@/lib/funder-list";
 import { SITE_EMAIL } from "@/lib/site";
 
 // LK-157：網址固定 /terms——已填在 Google Cloud OAuth 品牌頁，不要改名
@@ -156,6 +156,9 @@ export default function TermsPage() {
           </li>
           <li>
             <strong className="font-semibold">內容：</strong>名單有企業與法人的名稱、類型、查得到的統一編號與捐款紀錄摘要，分成優先開發 50 家與捐款金額前 200 大，不是該領域的全部企業；優先 50 家附推薦原因與對方公開的公司或部門聯絡方式（可能異動），不含個人姓名與私人信箱。另外附一份該領域的企業提案模板（Word 檔）。捐過不代表會再捐，本站不保證募款成效。
+          </li>
+          <li>
+            <strong className="font-semibold">年版：</strong>名單標示年版，目前販售的是 {FUNDER_LIST_EDITION}，檔案裡寫明捐款紀錄整理到哪一天、聯絡窗口哪一天查證。{FUNDER_LIST_EDITION_NOTE}
           </li>
           <li>
             <strong className="font-semibold">使用範圍：</strong>名單檔案只能用在購買者自己組織的募款研究與開發，不得轉售、轉交他人或公開散布。提案模板可以自己改，用在購買者自己組織的提案。這項限制只針對購買的檔案，不影響上面的〈引用方式〉與本站的開放資料。

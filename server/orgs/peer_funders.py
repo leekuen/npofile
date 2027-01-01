@@ -11,8 +11,9 @@
   替顧客或民眾收的捐款（`donors.is_collected`，LK-325）、政府機關（`donors.is_agency`，LK-328）一律不列不計；
   機關只出現在「政府補助」那一組。
 - 彙整以領域為單位算一次放共用快取（資料庫快取，LK-56），key 跟著資料變動；組織頁另外打這支，不拖慢組織資料那一支。
-- 公開版／完整版（LK-255）：完整名單只給這個組織已核准的管理者與本站管理員（`community.claims.can_manage`）；
-  其他人每組只看前 `PUBLIC_SHOWN` 名，第 4 名以後只回家數（`locked`），逐筆展開也只接受前 3 名的 key。
+- 誰看得到幾名（LK-255、LK-387）：寫在 `SHOWN`。沒認領的人每組前 3 名；這個組織已核准的管理者看企業與基金會前 10 名、
+  政府補助全部（付費名單沒有政府機關，鎖起來也買不到）；本站管理員全部看得到。看不到的只回家數（`locked`），
+  逐筆展開也只接受看得到的那幾名的 key。
 """
 
 from __future__ import annotations
@@ -38,9 +39,15 @@ STAMP_SECONDS = 300
 # 不列的規則、誰算同類一改就要升版，舊快取不能再拿出來用：夾著個人（LK-281、LK-324）、整串就是姓名（LK-330）、銀行帳號（LK-286）、
 # 連續遮字（LK-322）、代收款（LK-325）、政府機關與同類怎麼認（LK-328）、數字中間的 * 不算遮（LK-332）、姓名連寫（LK-356）
 CACHE_VERSION = "v11"
-PUBLIC_SHOWN = 3  # 公開版每組列幾名（LK-255）
 
 PRIVATE, GOVERNMENT = "private", "government"
+# 誰看得到每組前幾名，None 是全部（LK-255、LK-387）
+PUBLIC, CLAIMED, FULL = "public", "claimed", "full"
+SHOWN: dict[str, dict[str, int | None]] = {
+    PUBLIC: {PRIVATE: 3, GOVERNMENT: 3},
+    CLAIMED: {PRIVATE: 10, GOVERNMENT: None},
+    FULL: {PRIVATE: None, GOVERNMENT: None},
+}
 GROUP_LABELS = {PRIVATE: "企業與基金會", GOVERNMENT: "政府補助"}
 TYPE_LABELS = {
     "company": "企業", "state_owned": "國營事業", "foundation": "基金會", "group": "團體", "government": "政府機關",
@@ -295,8 +302,17 @@ def _summaries(data: dict, org_id: int) -> list[dict]:
     return out
 
 
-def for_org(org: Organization, full: bool = True) -> dict | None:
-    """full=False 是公開版：每組只留前 PUBLIC_SHOWN 名，其餘只回家數 locked。full=True 時 locked 是 None。"""
+def tier_of(user, org: Organization) -> str:
+    """這個人看這個組織頁是哪一種：認領 A 的人看 B 的頁面，跟沒認領一樣。"""
+    from community.claims import can_manage
+
+    if not can_manage(user, org):
+        return PUBLIC
+    return FULL if user.is_staff else CLAIMED
+
+
+def for_org(org: Organization, tier: str = PUBLIC) -> dict | None:
+    """每組只留 `SHOWN[tier]` 名，其餘只回家數 locked；本站管理員全部看得到，locked 是 None。"""
     picked = pick_field(org)
     if picked is None:
         return None
@@ -307,9 +323,9 @@ def for_org(org: Organization, full: bool = True) -> dict | None:
     locked = {PRIVATE: 0, GOVERNMENT: 0}
     for g in (PRIVATE, GOVERNMENT):
         items = [{k: v for k, v in f.items() if k != "group"} for f in funders if f["group"] == g]
-        if not full:
-            locked[g] = max(len(items) - PUBLIC_SHOWN, 0)
-            items = items[:PUBLIC_SHOWN]
+        shown = items[:SHOWN[tier][g]]
+        locked[g] = len(items) - len(shown)
+        items = shown
         if items:
             groups.append({"key": g, "label": GROUP_LABELS[g], "funders": items})
     return {
@@ -321,18 +337,19 @@ def for_org(org: Organization, full: bool = True) -> dict | None:
         "since_roc_year": period.since_roc_year(),
         "recent_since_roc_year": _recent_since(),
         "groups": groups,
-        "locked": None if full else locked,
+        "tier": tier,
+        "locked": None if tier == FULL else locked,
     }
 
 
-def public_keys(org: Organization) -> set[str]:
-    """公開版看得到的資助者 key（每組前 PUBLIC_SHOWN 名）：逐筆展開只接受這些。"""
+def visible_keys(org: Organization, tier: str) -> set[str]:
+    """這種身分看得到的資助者 key：逐筆展開只接受這些。"""
     picked = pick_field(org)
     if picked is None:
         return set()
     _code, data = picked
     funders = _summaries(data, org.pk)
-    return {f["key"] for g in (PRIVATE, GOVERNMENT) for f in [x for x in funders if x["group"] == g][:PUBLIC_SHOWN]}
+    return {f["key"] for g in (PRIVATE, GOVERNMENT) for f in [x for x in funders if x["group"] == g][:SHOWN[tier][g]]}
 
 
 def records_for(org: Organization, funder_key: str) -> dict | None:

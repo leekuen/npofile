@@ -16,6 +16,13 @@ export function funderListOffer(today: string): { price: number; laterPrice: num
 export const FUNDER_LIST_OPEN = FUNDER_LIST_BUY_URL.startsWith("https://portaly.cc/");
 
 export const FUNDER_LIST_NAME = "企業捐款名單";
+/** 年版（LK-385）：一年一版，出新版時連同下面兩個日期、付費檔案與 Portaly 商品頁一起改 */
+export const FUNDER_LIST_EDITION = "2026 年版";
+/** 捐款紀錄整理到哪一天、聯絡窗口哪一天查證：跟付費檔案第一頁與「查證日期」欄一樣 */
+export const FUNDER_LIST_DATA_TO = "2026 年 12 月 25 日";
+export const FUNDER_LIST_CHECKED_ON = "2027 年 1 月 1 日";
+/** 買到的是這一版：付款前就要看得到，介紹頁與服務條款共用 */
+export const FUNDER_LIST_EDITION_NOTE = "購買的是付款當時販售的年版，不含之後的更新；之後如果推出新的年版，會另外販售。";
 /** 付款後幾個工作天內寄出 */
 export const FUNDER_LIST_DELIVERY_DAYS = 3;
 
@@ -46,14 +53,14 @@ export const PITCH_ANGLES: Record<string, string> = {
 };
 
 /** 免費查與買名單差在哪（介紹頁對照表）：[項目, 網站免費查, 買名單]，null 是沒有。
- * 免費那一欄要照實寫：認領後看得到的名單比付費檔案完整，不能寫成「沒有」 */
+ * 免費那一欄要照實寫網站上看得到的，不能寫成「沒有」；看得到幾家照 server/orgs/peer_funders.py 的 SHOWN（LK-387） */
 export const FREE_VS_PAID: readonly (readonly [string, string | null, string])[] = [
   ["企業捐給誰、每筆多少", "有，一家一家查", "前 200 大整理成一個 Excel"],
-  ["同領域有哪些資助者", "認領組織頁後，看同類組織的完整名單", "挑好的 50 家，加捐款金額前 200 大"],
+  ["同領域有哪些資助者", "組織頁上看前 3 家；認領後看前 10 家", "挑好的 50 家，加捐款金額前 200 大"],
   ["先找誰、為什麼", null, "50 家都寫推薦原因"],
   ["第一次開口多少", null, "50 家都有建議金額"],
-  ["聯絡窗口", null, "50 家都有，附出處"],
-  ["提案怎麼寫", null, "開場信、提案書、追蹤信（Word）"],
+  ["聯絡窗口", null, "50 家逐家查證，附出處與查證日期"],
+  ["提案怎麼寫", null, "另附模板：開場信、提案書、追蹤信（Word）"],
 ];
 
 /** 介紹頁的完整範例：兒童少年名單裡的一家。選它是因為它在自己的網站公開受理機構提案，放出來不會打擾對方。
@@ -69,5 +76,5 @@ export const FUNDER_LIST_EXAMPLE = {
   contact: "公益基金會，02-2299-6100 分機 119",
   apply: "每年 3 月底前送件、5 月初通知初審，每單位 30 萬元",
   applyUrl: "https://www.meanwellfoundation.org/aboutrange.aspx?i=1",
-  checkedOn: "2027-01-01",
+  checkedOn: FUNDER_LIST_CHECKED_ON,
 } as const;

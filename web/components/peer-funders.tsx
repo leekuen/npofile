@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/client-api";
 import { formatMoney, formatNumber, shortSourceName } from "@/lib/format";
+import { FUNDER_LIST_EDITION, FUNDER_LIST_NAME } from "@/lib/funder-list";
 import type { PeerFunder, PeerFunderRecords, PeerFunders as PeerFundersData } from "@/lib/types";
 
 import { ErrorBox, Skeleton, TextLink } from "./ui";
 
 // 每一組先列 3 個，其餘收在「再看 N 個」裡（LK-140：這段是延伸參考，份量壓低）。
-// 公開版（LK-255）後端本來就只給前 3 個，其餘換成下面的解鎖卡。
+// 沒認領的人後端本來就只給前 3 個，其餘換成下面的解鎖卡（LK-255）；認領後企業與基金會給到前 10 個（LK-387）。
 const SHOWN = 3;
 
 function FunderName({ f }: { f: PeerFunder }) {
@@ -165,7 +166,7 @@ function FunderGroup({ ubn, label, funders }: { ubn: string; label: string; fund
   );
 }
 
-/** 公開版前 3 名之後（LK-255）：還藏了幾家、認領後可以看完整名單 */
+/** 沒認領的人看完前 3 名之後（LK-255）：還有幾家、認領後多看得到什麼 */
 function UnlockCard({ ubn, locked }: { ubn: string; locked: { private: number; government: number } }) {
   const total = locked.private + locked.government;
   const parts = [
@@ -179,7 +180,7 @@ function UnlockCard({ ubn, locked }: { ubn: string; locked: { private: number; g
           還有 <span className="font-num tabular-nums">{formatNumber(total)}</span> 家資助者
           {parts.length > 0 && <span className="font-normal text-ink-700">（{parts.join("、")}）</span>}
         </p>
-        <p className="mt-1 text-sm text-ink-700">認領這個組織頁後，可以看完整名單和每一筆紀錄。</p>
+        <p className="mt-1 text-sm text-ink-700">認領這個組織頁後，可以看企業與基金會前 10 家、全部的政府補助機關，以及每一筆紀錄。</p>
       </div>
       <div className="shrink-0 sm:text-right">
         <Link
@@ -189,8 +190,30 @@ function UnlockCard({ ubn, locked }: { ubn: string; locked: { private: number; g
         >
           認領這個組織頁
         </Link>
-        <p className="mt-1.5 text-xs text-ink-600">不是這個組織？完整名單只開放給該組織</p>
+        <p className="mt-1.5 text-xs text-ink-600">只開放給這個組織的承辦人認領</p>
       </div>
+    </div>
+  );
+}
+
+/** 認領的組織看完前 10 家之後（LK-387）：想找更多企業就買名單。檔案是挑選過的，不能寫成買了就看得到剩下的全部 */
+function MoreCompanies({ count }: { count: number }) {
+  return (
+    <div className="surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="min-w-0">
+        <p className="font-semibold text-ink-900">
+          還有 <span className="font-num tabular-nums">{formatNumber(count)}</span> 家企業與基金會，想找更多贊助對象？
+        </p>
+        <p className="mt-1 text-sm text-ink-700">
+          {FUNDER_LIST_NAME} {FUNDER_LIST_EDITION}：每個領域挑好 50 家優先開發的對象，附聯絡窗口，再加捐款金額前 200 大。檔案是挑選過的，不是上面的全部家數。
+        </p>
+      </div>
+      <Link
+        href="/funder-list"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-brand-400 px-4 text-sm font-semibold text-brand-900 hover:bg-brand-300 max-sm:w-full"
+      >
+        看{FUNDER_LIST_NAME}
+      </Link>
     </div>
   );
 }
@@ -249,9 +272,9 @@ export function PeerFunders({ ubn }: { ubn: string }) {
         </span>
         <h2 id="peer-funders-title" className="mt-2 font-display text-xl font-bold text-ink-900">
           誰在資助其他{field}組織
-          {data.locked === null && (
+          {data.tier !== "public" && (
             <span className="ml-2 inline-block rounded-full bg-emerald-50 px-2.5 py-0.5 align-middle font-sans text-xs font-semibold text-emerald-800 ring-1 ring-emerald-600/30 ring-inset">
-              已認領：完整名單
+              {data.tier === "claimed" ? "已認領" : "管理員：全部名單"}
             </span>
           )}
         </h2>
@@ -260,17 +283,26 @@ export function PeerFunders({ ubn }: { ubn: string }) {
         </p>
         <div className="space-y-5">
           {data.groups.map((g) => (
-            <FunderGroup key={g.key} ubn={ubn} label={g.label} funders={g.funders} />
+            <Fragment key={g.key}>
+              <FunderGroup ubn={ubn} label={g.label} funders={g.funders} />
+              {g.key === "private" && data.tier === "claimed" && data.locked && data.locked.private > 0 && (
+                <MoreCompanies count={data.locked.private} />
+              )}
+            </Fragment>
           ))}
-          {data.locked && data.locked.private + data.locked.government > 0 && <UnlockCard ubn={ubn} locked={data.locked} />}
-          {data.locked && data.locked.private > 0 && (
+          {data.tier === "public" && data.locked && data.locked.private + data.locked.government > 0 && (
+            <UnlockCard ubn={ubn} locked={data.locked} />
+          )}
+          {data.tier === "public" && data.locked && data.locked.private > 0 && (
             <Link
               href="/funder-list"
               className="group flex min-h-11 items-center justify-between gap-3 rounded-xl bg-brand-900 px-4 py-3 text-white"
             >
               <span>
                 <span className="block font-bold">正在找企業贊助？</span>
-                <span className="mt-0.5 block text-sm text-white/85">各領域挑好 50 家優先開發的對象，附聯絡方式與提案模板</span>
+                <span className="mt-0.5 block text-sm text-white/85">
+                  {FUNDER_LIST_NAME} {FUNDER_LIST_EDITION}：各領域挑好 50 家優先開發的對象，附聯絡窗口
+                </span>
               </span>
               <span aria-hidden className="shrink-0 font-bold text-brand-400 transition-transform group-hover:translate-x-1">→</span>
             </Link>

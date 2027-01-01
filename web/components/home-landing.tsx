@@ -5,7 +5,7 @@ import { FIELD_PHOTOS } from "@/lib/field-about";
 import { getGuide, guidePath, GUIDES_TITLE } from "@/lib/guides";
 import { formatNumber } from "@/lib/format";
 import { pressDate } from "@/lib/press";
-import { FUNDER_LIST_NAME } from "@/lib/funder-list";
+import { FUNDER_LIST_EDITION, FUNDER_LIST_NAME } from "@/lib/funder-list";
 import { formatPct, formatYi, reportAmount, purposeShare,
   reportPath, reportTitle, type YearReport } from "@/lib/report";
 import { REPORT_PHOTOS } from "@/lib/report-photos";
@@ -185,7 +185,7 @@ function FunderListSlide({ lists }: { lists: FunderLists["lists"] }) {
       ) : (
         <p className="mt-4 text-sm leading-relaxed text-ink-600">兒童少年、身心障礙、長者等 8 個領域，各一份名單。</p>
       )}
-      <p className="mt-4 text-sm text-ink-600">各挑好 50 家，附推薦原因、聯絡方式與提案模板</p>
+      <p className="mt-4 text-sm text-ink-600">{FUNDER_LIST_EDITION}：各挑好 50 家，附推薦原因與查證過的聯絡窗口</p>
       <Suspense fallback={null}>
         <FunderListPriceTag className="mt-2" />
       </Suspense>
