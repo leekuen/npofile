@@ -9,10 +9,13 @@ from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from npofile_crawler import sitewatch
 from rest_framework.test import APIClient
 
 from community import claims
 from community.models import OrgClaim
+from crawling import site_watch
+from crawling.models import OrgSiteWatch
 from orgs.models import Organization
 
 SMTP = dict(EMAIL_HOST="smtp.example.com", EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -45,7 +48,11 @@ class DomainRuleTests(TestCase):
         self.assertTrue(claims.email_matches_site("a@abc.org.tw", "https://www.abc.org.tw"))
 
 
-class ClaimApiTests(TestCase):
+def verdict(kind):
+    return sitewatch.Verdict(kind, "原因", "標題", "https://www.good.org.tw/", kind == "ok")
+
+
+class ClaimBase(TestCase):
     def setUp(self):
         cache.clear()
         self.org = Organization.objects.create(ubn="12345678", name="好好基金會", website="https://www.good.org.tw",
@@ -61,6 +68,8 @@ class ClaimApiTests(TestCase):
     def sent_code(self):
         return re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
 
+
+class ClaimApiTests(ClaimBase):
     def test_requires_login(self):
         anon = APIClient()
         self.assertIn(anon.get(self.url).status_code, (401, 403))
@@ -191,6 +200,115 @@ class ClaimApiTests(TestCase):
         self.assertEqual(r.status_code, 400)
 
 
+@override_settings(**SMTP)
+class SiteCheckTests(ClaimBase):
+    """官網檢查有問題的組織暫停認領（LK-319）。"""
+
+    def check(self, kind, days=0):
+        site_watch.apply_result(self.org.pk, self.org.website, verdict(kind), timezone.now() + timedelta(days=days))
+
+    def confirm(self):
+        self.check("suspect")
+        self.assertEqual(site_watch.confirm(OrgSiteWatch.objects.get()), "")
+
+    def state(self):
+        return self.client.get(self.url).json()
+
+    def verify(self, code):
+        return self.client.post(self.url + "/verify", {"code": code}, format="json")
+
+    def assert_closed(self, why):
+        """頁面拿到暫停；直接打介面也送不出去：什麼都不存、誰都不通知。"""
+        self.assertTrue(self.state()["paused"], why)
+        for email in ("staff@good.org.tw", "someone@gmail.com"):
+            r = self.client.post(self.url, {"name": "王小明", "email": email}, format="json")
+            self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "claim_paused"), why)
+        self.assertFalse(OrgClaim.objects.exists(), why)
+        self.assertEqual(mail.outbox, [], why)
+
+    def test_every_problem_closes_claims(self):
+        for kind in ("dns", "review", "suspect"):
+            self.check(kind)
+            self.assert_closed(kind)
+            OrgSiteWatch.objects.all().delete()
+
+    def test_confirmed_closes_claims_until_other_domain(self):
+        self.confirm()
+        self.assert_closed("官網清空")
+        Organization.objects.update(website="http://good.org.tw/index.php")
+        self.assert_closed("同一個網域填回來")
+        Organization.objects.update(website="https://www.new.org.tw")
+        self.assertFalse(self.state()["paused"])
+        self.assertEqual(self.apply().json()["claim"]["status"], "pending_review", "舊網域的信箱不再寄驗證碼")
+        OrgClaim.objects.all().delete()
+        r = self.client.post(self.url, {"name": "王小明", "email": "a@new.org.tw"}, format="json")
+        self.assertEqual(r.json()["claim"]["status"], "pending_code")
+
+    def test_restored_follows_the_check(self):
+        self.confirm()
+        self.assertEqual(site_watch.restore(OrgSiteWatch.objects.get()), "")
+        self.assert_closed("復原後回到等管理員決定")
+        self.assertEqual(site_watch.clear(OrgSiteWatch.objects.get()), "")
+        self.assertFalse(self.state()["paused"])
+
+    def test_closed_after_code_sent(self):
+        for how in ("dns", "suspect", "confirm"):
+            OrgClaim.objects.all().delete()
+            OrgSiteWatch.objects.all().delete()
+            Organization.objects.update(website="https://www.good.org.tw")
+            cache.clear()
+            self.assertEqual(self.apply().json()["claim"]["status"], "pending_code", how)
+            code = self.sent_code()
+            self.confirm() if how == "confirm" else self.check(how)
+            sent = len(mail.outbox)
+            r = self.verify(code)
+            self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "claim_paused"), how)
+            self.assertEqual(self.apply().status_code, 409, "也不能重寄")
+            self.assertEqual((OrgClaim.objects.get().status, len(mail.outbox)), ("pending_code", sent), how)
+            self.assertFalse(claims.can_manage(self.user, self.org), how)
+
+    def test_code_for_old_website_does_not_approve(self):
+        """寄出驗證碼之後官網換成別的網域：舊網域信箱的驗證碼不能核准，改成等管理員確認。"""
+        self.apply()
+        code = self.sent_code()
+        self.confirm()
+        Organization.objects.update(website="https://www.new.org.tw")
+        self.assertEqual(self.verify(code).json()["claim"]["status"], "pending_review")
+        self.assertEqual(self.verify(code).status_code, 400)
+        self.assertFalse(claims.can_manage(self.user, self.org))
+        self.assertEqual(len([m for m in mail.outbox if m.to == ["admin@example.com"]]), 1)
+
+    def test_opens_again_by_itself(self):
+        self.check("dns")
+        self.assertTrue(self.state()["paused"])
+        self.check("ok", 7)
+        self.assertFalse(self.state()["paused"])
+        self.check("review", 14)
+        self.assertTrue(self.state()["paused"])
+        self.assertEqual(site_watch.clear(OrgSiteWatch.objects.get()), "")
+        self.assertEqual(self.apply().json()["claim"]["status"], "pending_code")
+        self.assertEqual(self.verify(self.sent_code()).json()["claim"]["status"], "approved")
+
+    def test_approved_and_pending_are_untouched(self):
+        self.apply()
+        self.verify(self.sent_code())
+        self.check("dns")
+        self.assertEqual(self.state()["claim"]["status"], "approved")
+        self.assertEqual(self.apply().json()["claim"]["status"], "approved")
+        self.assertTrue(claims.can_manage(self.user, self.org))
+        OrgClaim.objects.update(status="pending_review", method="manual")
+        self.assertEqual(self.apply().status_code, 409)
+        self.assertEqual(self.state()["claim"]["status"], "pending_review", "等審核的不改狀態")
+        self.assertIsNone(self.client.delete(self.url).json()["claim"], "可以撤回")
+
+    def test_never_had_own_site_is_unchanged(self):
+        for site in ("", "https://www.facebook.com/abc"):
+            OrgClaim.objects.all().delete()
+            Organization.objects.update(website=site)
+            self.assertEqual((self.state()["paused"], self.state()["domain"]), (False, ""), site)
+            self.assertEqual(self.apply().json()["claim"]["status"], "pending_review", site)
+
+
 class ClaimAdminTests(TestCase):
     def setUp(self):
         self.org = Organization.objects.create(ubn="12345678", name="好好基金會", phone="02-1234-5678")
@@ -205,6 +323,14 @@ class ClaimAdminTests(TestCase):
         self.assertEqual(self.client.get("/admin/community/orgclaim/").status_code, 200)
         r = self.client.get(self.change)
         self.assertContains(r, "02-1234-5678")
+
+    def test_paused_is_shown_on_change_page(self):
+        """暫停之前就送出的申請（LK-319）：單筆頁看得出來現在暫停，也看得到原因。"""
+        site = "https://www.good.org.tw"
+        Organization.objects.update(website=site)
+        self.assertNotContains(self.client.get(self.change), "暫停認領")
+        site_watch.apply_result(self.org.pk, site, verdict("dns"))
+        self.assertContains(self.client.get(self.change), "目前暫停認領（官網檢查：網域查不到）")
 
     def test_reject_requires_reason_and_records_admin(self):
         r = self.client.post(self.change, {"status": "rejected", "reason": ""})

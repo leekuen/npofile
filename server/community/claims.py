@@ -4,6 +4,8 @@
 - 信箱網域跟組織官網一樣（或是它的子網域），而且站上有設 SMTP → 寄 6 位數驗證碼，輸入對了立即核准。
 - 其他（沒官網、官網在共用平台、免費信箱、沒設 SMTP、寄信失敗）→ 等管理員人工核准
   （衛福部公益勸募團體頁沒有公開聯絡人信箱，管理員用登記電話或官網公開的聯絡方式確認）。
+
+官網檢查有問題的組織暫停認領（LK-319）：兩條路都不開，已核准的不受影響。看 paused()。
 """
 
 from __future__ import annotations
@@ -19,6 +21,8 @@ from django.conf import settings
 from django.core.cache import caches
 from django.core.mail import EmailMessage
 from django.utils import timezone
+
+from crawling import site_watch
 
 from .models import OrgClaim
 
@@ -70,6 +74,11 @@ def email_matches_site(email: str, website: str) -> bool:
     if not domain or not mail_host or any(_under(mail_host, f) for f in FREE_MAIL_DOMAINS):
         return False
     return _under(mail_host, domain)
+
+
+def paused(org) -> bool:
+    """這個組織現在暫停認領（LK-319）。送出申請與輸入驗證碼時都要問；已核准的不看這個。"""
+    return bool(site_watch.claim_doubt(org))
 
 
 def can_send_mail() -> bool:
@@ -143,6 +152,13 @@ def send_code(claim: OrgClaim) -> bool:
     claim.code_attempts = 0
     claim.save(update_fields=["code_hash", "code_sent_at", "code_attempts"])
     return True
+
+
+def move_to_review(claim: OrgClaim) -> None:
+    """改成等管理員確認，寄出去的驗證碼作廢。"""
+    claim.method, claim.status = OrgClaim.Method.MANUAL, OrgClaim.Status.PENDING_REVIEW
+    claim.code_hash, claim.code_sent_at, claim.code_attempts = "", None, 0
+    claim.save(update_fields=["method", "status", "code_hash", "code_sent_at", "code_attempts"])
 
 
 class CodeError(Exception):
@@ -223,7 +239,8 @@ def notify_admin(claim: OrgClaim) -> bool:
 
 def payload(claim: OrgClaim | None, org) -> dict:
     """只給申請人本人看的狀態（GET/POST /api/orgs/<ubn>/claim）。驗證碼雜湊永遠不回傳。"""
-    base = {"domain": site_domain(org.website), "mail_enabled": can_send_mail()}
+    # paused 不說原因：檢查結果只有管理員看得到（LK-319）
+    base = {"domain": site_domain(org.website), "mail_enabled": can_send_mail(), "paused": paused(org)}
     if claim is None:
         return {**base, "claim": None}
     return {

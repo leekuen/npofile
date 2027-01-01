@@ -267,6 +267,10 @@ def _claim_org(ubn):
     return org
 
 
+def _claim_paused():
+    return _error("claim_paused", "這個組織頁目前暫停認領", status.HTTP_409_CONFLICT)
+
+
 @api_view(["GET", "POST", "DELETE"])
 @permission_classes([IsAuthenticated])
 @throttle_classes([PublicApiThrottle])
@@ -286,6 +290,8 @@ def org_claim(request, ubn):
 
     ser = OrgClaimSerializer(data=request.data)
     ser.is_valid(raise_exception=True)
+    if claims.paused(org) and not mine.filter(status=OrgClaim.Status.APPROVED).exists():
+        return _claim_paused()
     _throttle(ClaimSendThrottle, request, "申請太頻繁了，請一小時後再試")
     with transaction.atomic():
         claim = mine.select_for_update().first()
@@ -312,8 +318,7 @@ def org_claim(request, ubn):
         claim.save()
     if by_code and not claims.send_code(claim):
         # 寄不出去不讓申請失敗：改成等管理員確認
-        claim.method, claim.status = OrgClaim.Method.MANUAL, OrgClaim.Status.PENDING_REVIEW
-        claim.save(update_fields=["method", "status"])
+        claims.move_to_review(claim)
     if claim.status == OrgClaim.Status.PENDING_REVIEW and not unchanged:
         claims.notify_admin(claim)
     return Response(claims.payload(claim, org), status=status.HTTP_201_CREATED)
@@ -323,7 +328,7 @@ def org_claim(request, ubn):
 @permission_classes([IsAuthenticated])
 @throttle_classes([AuthThrottle])
 def org_claim_verify(request, ubn):
-    """輸入驗證碼：對了立即核准；錯 5 次或過期要重寄。"""
+    """輸入驗證碼：對了立即核准；錯 5 次或過期要重寄。寄出之後才暫停認領的不核對（LK-319）。"""
     from . import claims
     from .models import OrgClaim
 
@@ -332,11 +337,21 @@ def org_claim_verify(request, ubn):
         claim = OrgClaim.objects.select_for_update().filter(user=request.user, organization=org).first()
         if claim is None:
             return _error("no_claim", "還沒有申請", status.HTTP_404_NOT_FOUND)
-        try:
-            claims.check_code(claim, str(request.data.get("code", "")))
-        except claims.CodeError as exc:
-            # 在 atomic 裡用回傳（不是丟例外）結束：check_code 記下的錯誤次數會一起存進去
-            return _error("bad_code", exc.message, status.HTTP_400_BAD_REQUEST, {"code": [exc.message]})
+        waiting = claim.status == OrgClaim.Status.PENDING_CODE
+        if waiting and claims.paused(org):
+            return _claim_paused()
+        # 寄出驗證碼之後官網換了：信箱已經不是官網網域，改成等管理員確認
+        moved = waiting and not claims.email_matches_site(claim.email, org.website)
+        if moved:
+            claims.move_to_review(claim)
+        else:
+            try:
+                claims.check_code(claim, str(request.data.get("code", "")))
+            except claims.CodeError as exc:
+                # 在 atomic 裡用回傳（不是丟例外）結束：check_code 記下的錯誤次數會一起存進去
+                return _error("bad_code", exc.message, status.HTTP_400_BAD_REQUEST, {"code": [exc.message]})
+    if moved:
+        claims.notify_admin(claim)
     return Response(claims.payload(claim, org))
 
 

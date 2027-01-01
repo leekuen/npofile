@@ -1235,6 +1235,8 @@ export interface OrgClaimState {
   domain: string;
   /** 站上有設寄信（沒有就一律管理員核准） */
   mail_enabled: boolean;
+  /** 這個組織頁暫停認領（LK-319）：不能送出申請，也不能輸入驗證碼 */
+  paused: boolean;
   claim: {
     name: string;
     email: string;

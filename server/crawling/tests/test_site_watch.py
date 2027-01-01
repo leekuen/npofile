@@ -131,6 +131,92 @@ class ApplyTests(Base):
         self.assertEqual((self.row().state, self.held()), (S.CLEARED, False))
 
 
+AGAIN = "按過「沒問題」，之後又查不到網域"
+
+
+class ClaimDoubtTests(Base):
+    """組織認領要不要由管理員確認（LK-319）：每種狀態都用檢查與後台動作走出來。"""
+
+    def doubt(self):
+        return site_watch.claim_doubt(Organization.objects.get(pk=self.org.pk))
+
+    def clear(self, days):
+        with mock.patch("crawling.site_watch.timezone.now", return_value=self.t + timedelta(days=days)):
+            self.assertEqual(site_watch.clear(self.row()), "")
+
+    def test_unchecked_unreadable_ok(self):
+        self.assertEqual(self.doubt(), "", "還沒檢查")
+        self.see(UNREAD)
+        self.assertEqual(self.doubt(), "", "讀不到")
+        self.see(OK, 7)
+        self.assertEqual(self.doubt(), "", "正常")
+
+    def test_first_dns_miss_counts(self):
+        self.see(DNS)
+        self.assertEqual((self.held(), self.doubt()), (False, "網域查不到"), "第一次就算，不等隱藏官網的連續兩次")
+        self.see(V("unreadable"), 7)
+        self.assertEqual((self.row().dns_misses, self.doubt()), (0, "網域查不到"), "有回應但讀不到內容，還不算正常")
+        self.see(OK, 14)
+        self.assertEqual(self.doubt(), "")
+
+    def test_waiting_for_decision(self):
+        self.see(REVIEW)
+        self.assertEqual(self.doubt(), "待看，等你決定")
+        self.see(SUSPECT, 7)
+        self.assertEqual(self.doubt(), "疑似換人，等你決定")
+        self.see(OK, 14)
+        self.assertEqual(self.doubt(), "")
+
+    def test_cleared_until_next_dns_miss(self):
+        self.see(REVIEW)
+        self.clear(1)
+        self.assertEqual(self.doubt(), "")
+        self.see(DNS, 7)
+        self.assertEqual((self.row().state, self.doubt()), (S.CLEARED, AGAIN))
+        self.see(OK, 14)
+        self.assertEqual(self.doubt(), "")
+
+    def test_cleared_then_missing_stays_until_ok_or_cleared_again(self):
+        """網站有回應但檢查還沒恢復正常的不算；管理員可以再按一次「沒問題」。"""
+        self.see(REVIEW)
+        self.clear(1)
+        self.assertEqual(site_watch.clear(self.row()), "不是「等你決定」的", "沒有新的問題，不用再按")
+        self.see(DNS, 7)
+        self.see(V("unreadable"), 14)
+        self.assertEqual((self.row().dns_misses, self.doubt()), (0, AGAIN), "有回應但讀不到內容")
+        self.see(REVIEW, 21)
+        self.assertEqual((self.row().state, self.held(), self.doubt()), (S.CLEARED, False, AGAIN), "不重列、不隱藏官網")
+        self.clear(22)
+        self.assertEqual((self.row().state, self.doubt()), (S.CLEARED, ""))
+        self.see(REVIEW, 28)
+        self.assertEqual(self.doubt(), "")
+
+    def test_cleared_dns_until_next_dns_miss(self):
+        self.see(DNS)
+        self.see(DNS, 7)
+        self.assertEqual(self.doubt(), "網域查不到，等你決定")
+        self.clear(8)
+        self.assertEqual(self.doubt(), "")
+        self.see(DNS, 14)
+        self.assertEqual((self.row().state, self.doubt()), (S.CLEARED, AGAIN))
+
+    def test_confirmed_and_filled_back(self):
+        self.see(SUSPECT)
+        self.assertEqual(site_watch.confirm(self.row()), "")
+        self.assertEqual(self.doubt(), "已確認換人", "官網已經清空，管理員還是要看得出來")
+        Organization.objects.filter(pk=self.org.pk).update(website=SITE)
+        self.assertEqual(self.doubt(), "已確認換人")
+
+    def test_compares_domain_only(self):
+        self.see(DNS)
+        Organization.objects.filter(pk=self.org.pk).update(website="http://www.npo.org.tw/index.php")
+        self.assertTrue(self.doubt(), "同一個網域，只是網址寫法不同")
+        Organization.objects.filter(pk=self.org.pk).update(website="https://new.org.tw/")
+        self.assertEqual(self.doubt(), "", "換成別的網域，等下次檢查")
+        Organization.objects.filter(pk=self.org.pk).update(website="")
+        self.assertEqual(self.doubt(), "", "沒有官網、也沒有確認換人")
+
+
 class ReadersTests(Base):
     """每個讀官網的地方：停了就跳過（指定統編也一樣），網址換了就恢復。"""
 
