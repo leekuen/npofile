@@ -39,7 +39,9 @@ from orgs.models import (
     DisasterDonation,
     Donation,
     DonationCode,
+    DedupeSwitch,
     Donor,
+    DonorAlias,
     DonorListSummary,
     DonorListUrl,
     FinancialYear,
@@ -777,11 +779,27 @@ def _gift_donor(d: dict) -> Donor:
         same = Donor.objects.filter(ubn=ubn, kind=Donor.Kind.COMPANY).order_by("id").first()
         if same:
             return same
+    if d.get("subsidiary") and not ubn and (full := _full_name_company(name)):
+        return full
     donor = _donors_for([{"name": name, "kind": Donor.Kind.COMPANY}])[donor_names.identity_key(name)[:200]]
     if ubn and not donor.ubn:
         donor.ubn = ubn
         donor.save(update_fields=["ubn"])
     return donor
+
+
+def _full_name_company(name: str) -> Donor | None:
+    """母公司代子公司公告時只寫簡稱（「範例人壽」）：剛好有一家全名（「範例人壽保險股份有限公司」）而且有統編的，就用那一家，
+    不另外建一位（LK-357，開關打開後才用）。名稱已經寫「公司」的、已經有這位捐款人或別名的照原本的走。"""
+    if not name or "公司" in name or not DedupeSwitch.is_on():
+        return None
+    key = donor_names.identity_key(name)[:200]
+    if Donor.objects.filter(name_key=key).exists() or DonorAlias.objects.filter(name_key=key).exists():
+        return None
+    found = Donor.objects.filter(
+        kind=Donor.Kind.COMPANY, name_key__in=[f"{key}股份有限公司", f"{key}保險股份有限公司"],
+    ).exclude(ubn="")
+    return found[0] if len(found) == 1 else None
 
 
 def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
@@ -815,12 +833,17 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
     existing = Donation.objects.filter(organization=org, external_id=key).first()
     if existing is None:
         Donation.objects.create(organization=org, external_id=key, **values)
+        changed = True
     elif existing.source_name == source_name:
+        changed = any(getattr(existing, k) != v for k, v in values.items())
         for k, v in values.items():
             setattr(existing, k, v)
         existing.save()
     else:
         rec.review_note = f"同一筆捐款已經從「{existing.source_name}」收過，沒有重複記"
+        changed = False
+    if changed and DedupeSwitch.is_on():  # 別的來源可能已經有同一筆（LK-357）
+        annual_lists.mark_duplicates({org.id})
 
 
 def _fingerprint(model, *fields: str) -> tuple:
@@ -1269,6 +1292,11 @@ def _donors_for(rows: list[dict]) -> dict[str, Donor]:
     donors: dict[str, Donor] = {}
     for i in range(0, len(keys), 900):
         donors.update(Donor.objects.in_bulk(keys[i : i + 900], field_name="name_key"))
+    if len(donors) < len(keys) and DedupeSwitch.is_on():  # 合併掉的名稱歸到保留的那一位，不再長出來（LK-357）
+        gone = [k for k in keys if k not in donors]
+        for i in range(0, len(gone), 900):
+            for alias in DonorAlias.objects.filter(name_key__in=gone[i : i + 900]).select_related("donor"):
+                donors[alias.name_key] = alias.donor
     missing = [
         Donor(name=(name := donor_names.normalize(first[k]["name"])[:200]), name_key=k, kind=first[k]["kind"],
               name_masked=donor_names.is_masked(name))

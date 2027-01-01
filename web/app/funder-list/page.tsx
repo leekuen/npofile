@@ -9,12 +9,14 @@ import {
   FUNDER_LIST_BUY_URL,
   FREE_VS_PAID,
   FUNDER_LIST_CHECKED_ON,
+  FUNDER_LIST_CONTACT_NOTE,
   FUNDER_LIST_DATA_TO,
   FUNDER_LIST_DELIVERY_DAYS,
   FUNDER_LIST_EDITION,
   FUNDER_LIST_EDITION_NOTE,
   FUNDER_LIST_EXAMPLE,
   FUNDER_LIST_NAME,
+  FUNDER_LIST_NO_RECORD,
   FUNDER_LIST_NO_REFUND_AFTER,
   FUNDER_LIST_NO_WITHDRAWAL,
   FUNDER_LIST_OPEN,
@@ -29,7 +31,7 @@ import { SITE_EMAIL } from "@/lib/site";
 export const metadata: Metadata = {
   title: `${FUNDER_LIST_NAME} ${FUNDER_LIST_EDITION}`,
   description:
-    "找企業贊助，從捐過你們這個領域的企業開始。兒童少年、身心障礙、長者等 8 個領域，每份挑好 30 家優先開發對象，寫明推薦原因，聯絡窗口逐家查證、附出處與查證日期，再加捐款金額前 200 大。",
+    "找企業贊助，從會支持公益團體的企業開始。兒童少年、身心障礙、長者等 8 個領域，每份挑好 30 家優先開發對象，寫明推薦原因，聯絡窗口逐家查證、附出處與查證日期，再加捐款金額前 200 大。",
   alternates: { canonical: "/funder-list" },
 };
 
@@ -46,7 +48,7 @@ function Hero() {
           <h1 id="page-title" className={`${heroTitle} mt-3`}>
             找企業贊助，
             <br />
-            先找捐過同領域的企業
+            <span className="inline-block">先找會支持</span><span className="inline-block">公益團體的企業</span>
           </h1>
           <p className="mt-4 max-w-xl text-base leading-[1.8] text-white/85 md:text-[1.0625rem]">
             每個領域挑好 30 家優先開發的對象，寫明推薦原因。聯絡窗口逐家查證，附出處與查證日期。
@@ -180,7 +182,7 @@ async function Lists() {
     <>
       <section aria-labelledby="fields" className="scroll-mt-24">
         <h2 id="fields" className={H2}>8 個領域，各挑好 30 家</h2>
-        <p className={`mt-2 ${BODY}`}>下面是各領域近 5 年捐過的企業與法人家數。30 家多數從裡面挑出來，另外補上公開收這類提案的企業。</p>
+        <p className={`mt-2 ${BODY}`}>下面是各領域近 5 年捐過的企業與法人家數。30 家先從裡面挑，再補上公開收提案，或查得到支持這類團體的企業。</p>
         <ul className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {lists.map((x) => (
             <li key={x.key} className="surface flex flex-col p-4 md:p-5">
@@ -317,10 +319,10 @@ function Compare() {
 
 const PICKED_BY = [
   ["捐給沒有關係的團體", "捐自家基金會、同產業、大學或智庫的不算。"],
-  ["近兩年還在捐", "或正在公開收這個領域的提案。"],
+  ["近年還在支持", "2024 年以後還在捐、正在公開收提案，或查得到和這類團體合作。"],
   ["找得到窗口", "有公益、永續或基金會的公開窗口，或公開的申請辦法。"],
   ["有機會談成合作", "看捐過幾個團體、捐了幾年、一筆大約多少。"],
-  ["同一集團只留一家", "留窗口或申請辦法最清楚的那一家。"],
+  ["同一集團原則上只留一家", "各自有獨立窗口或申請辦法的，才分開列。"],
 ] as const;
 
 /** 30 家怎麼挑、檔案裡有多少家：要寫在正文，不能只放常見問題（LK-383） */
@@ -340,12 +342,37 @@ function HowPicked() {
           </li>
         ))}
       </ol>
-      <p className={`mt-4 ${BODY}`}>有些企業公開收提案，但公開紀錄裡查不到它捐過這個領域，檔案裡會寫明。</p>
-      <p className={`mt-2 ${BODY}`}>只收個人急難救助或獎助學金、又沒有洽談窗口的，以及只有客服專線的，不放進來。</p>
+      <p className={`mt-4 ${BODY}`}>只收個人急難救助或獎助學金、又沒有洽談窗口的，以及只有客服專線的，不放進來。</p>
       <p className="mt-3 border-l-4 border-brand-400 pl-4 text-[0.9375rem] leading-relaxed font-bold text-ink-900">
         你拿到的是優先開發 30 家，加上捐款金額前 200 大，不是上面的全部家數。兩份名單會有重複的企業。
       </p>
+      <Limits />
     </section>
+  );
+}
+
+/** 買之前要看得到的限制：寫在正文，不能只放常見問題（LK-388） */
+function Limits() {
+  return (
+    <div className="mt-8">
+      <h3 className={H3}>買之前先知道</h3>
+      <ul className={`mt-3 list-disc space-y-3 pl-5 ${BODY}`}>
+        <li>
+          有些企業列進來，是因為它公開收提案，或官網、報導查得到它支持這類團體，但在 NPOFile 的捐款紀錄裡還沒有捐給這個領域的資料。檔案裡每一家都有寫明。30 家裡的家數：
+          <ul className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 sm:max-w-xl sm:grid-cols-4">
+            {FUNDER_LIST_NO_RECORD.map(([label, n]) => (
+              <li key={label} className="flex justify-between gap-2 border-b border-ink-200 py-1">
+                {label}
+                <b className="text-ink-900 tabular-nums">{n} 家</b>
+              </li>
+            ))}
+          </ul>
+        </li>
+        <li>各份名單會有重複的企業。兒童少年、身心障礙、長者、弱勢家庭、教育、醫療健康這 6 份，任兩份約有 17 到 23 家相同。買兩份以上之前，請先想好是不是都需要。</li>
+        <li>環境保護、動物保護的企業捐款比較少，前 200 大後段的金額也比較小。</li>
+        <li>前 200 大不計入捐給自家、同產業、大學或智庫的。捐給醫院的會列，看得出可能是醫院廠商的已經拿掉。</li>
+      </ul>
+    </div>
   );
 }
 
@@ -420,7 +447,7 @@ function Buy() {
         <b className="text-ink-900">{FUNDER_LIST_EDITION}：</b>捐款紀錄整理到 {FUNDER_LIST_DATA_TO}，聯絡窗口 {FUNDER_LIST_CHECKED_ON}查證。{FUNDER_LIST_EDITION_NOTE}
       </p>
       <p className="text-sm leading-relaxed text-ink-700">
-        檔案是精選 30 家加前 200 大，不是該領域的全部企業。聯絡方式都是對方公開的部門或公司窗口，不含個人姓名與私人信箱。捐過不代表會再捐。
+        檔案是精選 30 家加前 200 大，不是該領域的全部企業。聯絡方式都是對方公開的部門或公司窗口，不含個人姓名與私人信箱；{FUNDER_LIST_CONTACT_NOTE}捐過不代表會再捐。
       </p>
       {/* 不適用 7 日解除權要在付款前單獨告知（消保法第 18、19 條），不能收進常見問題，同一處要寫明寄出後不退款；詳細退款規則放常見問題與條款（LK-383） */}
       <div className="rounded-xl border border-ink-300 p-4 text-sm leading-relaxed text-ink-700">
@@ -453,8 +480,8 @@ function Buy() {
 
 const QA: readonly (readonly [string, ReactNode])[] = [
   ["資料從哪裡來？", "衛生福利部勸募的捐贈人清冊、財團法人的捐贈名單清冊、組織自己公開的徵信與年報，以及附公開佐證的當事方資料。檔案裡會寫資料截至哪一天。捐款紀錄由程式整理，沒有逐筆人工核對，有出入時以原始來源為準。公開資訊觀測站與保險業公開資訊觀測站的紀錄不放進名單，可以在本站免費查。"],
-  ["怎麼分領域？", "看組織名稱，或近 5 年至少 2 個勸募活動名稱有寫到，才算這個領域，再整理近 5 年捐給這些組織的企業與法人。優先開發 30 家另外補上公開收這類提案的企業。同一家企業可能出現在好幾份名單。"],
-  ["聯絡方式從哪裡來？", "企業官網、永續報告、政府開放資料與公開名錄，逐家查證，檔案裡寫明出處與查證日期。公開收提案的列申請辦法，其他列公益、永續或基金會窗口。可能異動，寄出前請再確認。"],
+  ["怎麼分領域？", "看組織名稱，或近 5 年至少 2 個勸募活動名稱有寫到，才算這個領域，再整理近 5 年捐給這些組織的企業與法人。優先開發 30 家另外補上公開收提案，或查得到支持這類團體的企業。同一家企業可能出現在好幾份名單。"],
+  ["聯絡方式從哪裡來？", `企業官網、永續報告、政府開放資料與公開名錄，逐家查證，檔案裡寫明出處與查證日期。公開收提案的列申請辦法，其他列公益、永續或基金會窗口。${FUNDER_LIST_CONTACT_NOTE}可能異動，寄出前請再確認。`],
   ["有哪些不列？", "不列個人捐款人（企業或法人的名稱本身可能含人名），也不列事務所、診所、商行、員工社團與一般社團。"],
   ["可以免費看嗎？", <>每家企業捐給誰、捐多少，可以在網站上一家一家免費查。同類組織的企業資助者，組織頁上看得到前 3 家，認領你們的組織頁後看得到前 10 家。付費買的是挑好、整理好的檔案。<TextLink href="/for-orgs#claim" className="ml-1">怎麼認領</TextLink></>],
   ["「2026 年版」是什麼意思？", <>捐款紀錄整理到 {FUNDER_LIST_DATA_TO}，聯絡窗口在 {FUNDER_LIST_CHECKED_ON}查證。{FUNDER_LIST_EDITION_NOTE}</>],
