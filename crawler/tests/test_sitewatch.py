@@ -44,10 +44,10 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(judge(page("臺灣愛田關懷協會", FILL + "体育 注册 " * 20)).kind, w.OK)
 
     def test_keyword_alone_is_not_enough(self):
-        """都市改革組織在談博弈政策：有名稱，字樣 5 次不列；被植入廣告的（承霖）次數多很多，列為待看。"""
+        """都市改革組織在談博弈政策：有名稱，字樣 5 次不列；被植入廣告的次數多很多，列為待看。"""
         name = "社團法人中華民國專業者都市改革組織"
         self.assertEqual(judge(page("OURs都市改革組織", FILL + "博弈" * 5), name).kind, w.OK)
-        v = judge(page("財團法人承霖慈善基金會", FILL + " casino" * 12), "財團法人承霖慈善基金會")
+        v = judge(page("財團法人測試慈善基金會", FILL + " casino" * 12), "財團法人測試慈善基金會")
         self.assertEqual((v.kind, v.named), (w.REVIEW, True))
 
     def test_name_written_differently(self):

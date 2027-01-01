@@ -5,6 +5,8 @@ from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
+from crawling import site_watch
+
 from . import applications
 from .donation_submissions import NotReady, approve, privacy_warnings
 from .admin_login import LockingAdminAuthenticationForm
@@ -460,7 +462,10 @@ class OrgClaimAdmin(admin.ModelAdmin):
     @admin.display(description="組織登記的聯絡方式（確認用）")
     def org_contact(self, obj):
         org = obj.organization
-        return format_html("電話：{}<br>官網：{}", org.phone or "（沒有）", org.website or "（沒有）")
+        contact = format_html("電話：{}<br>官網：{}", org.phone or "（沒有）", org.website or "（沒有）")
+        if doubt := site_watch.claim_doubt(org):  # 暫停之前就送出的申請（LK-319）
+            return format_html("{}<br><strong>目前暫停認領（官網檢查：{}）</strong>", contact, doubt)
+        return contact
 
     def save_model(self, request, obj, form, change):
         if "status" in form.changed_data:

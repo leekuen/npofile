@@ -1,6 +1,6 @@
 """官網疑似換人（LK-317）：每週檢查的結果怎麼記、哪些組織要先停止顯示官網與抓取、管理員的三個動作。
 
-讀官網的程式都用 held_ids() 排除；公開輸出用 public_website()、public_donate_url()。
+讀官網的程式都用 held_ids() 排除；公開輸出用 public_website()、public_donate_url()；組織認領用 claim_doubt()。
 要不要停在查詢時比對「檢查的網址＝現在的官網」，不靠存檔訊號：名冊匯入走 bulk_update，不會發訊號。
 """
 
@@ -57,6 +57,32 @@ def _same_site(url: str, website: str) -> bool:
     return orgsite._same_org_site(url, website)
 
 
+def claim_doubt(org: Organization) -> str:
+    """組織認領要暫停的原因（LK-319）；沒問題回空字串。原因只給管理員看。
+
+    查不到網域的第一次就算，不等隱藏官網的連續兩次；檢查恢復正常就恢復（使用者 2026-12-25 決定）。
+    「確認換人」之後官網清空的也暫停，補上不同網域的新官網才恢復（使用者 2027-01-01 決定）。
+    只比網域，官網從 http 改成 https 不影響。org 要是剛讀的：檢查結果會跟著 org 快取。"""
+    row = getattr(org, "site_watch", None)
+    if row is None:
+        return ""
+    same = orgsite._host(row.website) == orgsite._host(org.website)
+    if row.state == State.CONFIRMED and (same or not org.website):
+        return State.CONFIRMED.label
+    if not same:
+        return ""
+    if row.state == State.OPEN:
+        return f"{row.get_kind_display()}，{State.OPEN.label}"
+    if row.state == State.CLEARED:
+        return "按過「沒問題」，之後又查不到網域" if _missed_since_cleared(row) else ""
+    return Kind.DNS.label if row.kind == Kind.DNS else ""
+
+
+def _missed_since_cleared(row: OrgSiteWatch) -> bool:
+    """管理員按過「沒問題」之後又查不到網域，而且檢查還沒恢復正常（LK-319）。"""
+    return row.state == State.CLEARED and row.last_miss_at is not None and row.last_miss_at > row.decided_at
+
+
 # ── 每週檢查 ──
 
 
@@ -87,7 +113,7 @@ def apply_result(org_id: int, website: str, v: sitewatch.Verdict, now=None) -> O
         if first:
             row.kind, row.reason = Kind.UNREADABLE, reason[:300]
         if v.final_url:  # 網站有回應，網域是在的：「連續查不到」重新算。已經停掉的照樣停
-            row.dns_misses, row.last_miss_at = 0, None
+            row.dns_misses = 0
         row.save()
         return row
     if kind == sitewatch.DNS:
@@ -101,7 +127,9 @@ def apply_result(org_id: int, website: str, v: sitewatch.Verdict, now=None) -> O
             row.save()
             return row
     else:
-        row.dns_misses, row.last_miss_at = 0, None
+        row.dns_misses = 0
+        if kind == sitewatch.OK:  # 只有正常才清掉時間：_missed_since_cleared() 要看
+            row.last_miss_at = None
         if kind == sitewatch.REVIEW and was_held and not v.named:
             # 網域恢復了卻找不到組織名稱，很像剛被別人買走；停放頁換成別的內容也一樣：繼續停（使用者 2026-12-25 同意）
             kind, reason = sitewatch.SUSPECT, f"之前已停止顯示，現在{reason}"
@@ -218,9 +246,9 @@ def confirm(row: OrgSiteWatch, user=None) -> str:
 
 @transaction.atomic
 def clear(row: OrgSiteWatch, user=None) -> str:
-    """沒問題：恢復顯示與抓取。"""
+    """沒問題：恢復顯示與抓取。按過之後又查不到網域的可以再按一次，組織認領才會恢復（LK-319）。"""
     row = OrgSiteWatch.objects.select_for_update().get(pk=row.pk)
-    if row.state != State.OPEN:
+    if row.state != State.OPEN and not _missed_since_cleared(row):
         return "不是「等你決定」的"
     row.state, row.decided_at, row.decided_by = State.CLEARED, timezone.now(), user
     row.save()

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api } from "@/lib/client-api";
@@ -12,7 +13,7 @@ import { GoogleSignIn, LegalNotice } from "./google-sign-in";
 
 /**
  * 組織認領（LK-193）：沒登入 → Google 登入；沒申請 → 填姓名與單位信箱；
- * 等驗證碼 → 輸入；等管理員 → 說明；已核准 → children（管理功能）；退回／撤銷 → 原因＋重新申請。
+ * 等驗證碼 → 輸入；等管理員 → 說明；暫停認領 → 說明（LK-319）；已核准 → children（管理功能）；退回／撤銷 → 原因＋重新申請。
  */
 const FIELD =
   "w-full rounded-xl border border-ink-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none";
@@ -106,6 +107,26 @@ export function ClaimPanel({ ubn, website, children }: { ubn: string; website: s
         </section>
         {children}
       </div>
+    );
+  }
+
+  if (state.paused) {
+    return (
+      <section className="surface space-y-3 p-4 sm:p-5" role="status">
+        <h2 className="font-semibold text-ink-900">這個組織頁目前暫停認領</h2>
+        <p className="text-sm text-ink-700">
+          我們目前無法確認這個組織的官網。請用
+          <Link href={`/orgs/${ubn}?report=wrong`} className={LINK_BTN}>
+            資料回報
+          </Link>
+          告訴我們現在使用的官網網址，確認後就開放認領。
+        </p>
+        {claim && (
+          <button type="button" onClick={() => withdraw("撤回這筆申請？你的姓名與信箱會一起刪除。")} className={LINK_BTN}>
+            撤回申請
+          </button>
+        )}
+      </section>
     );
   }
 

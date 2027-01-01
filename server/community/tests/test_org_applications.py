@@ -10,10 +10,12 @@ from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from npofile_crawler import sitewatch
 from rest_framework.test import APIClient
 
 from community import applications
 from community.models import DonorProfile, GoogleAccount, OrgApplication
+from crawling import site_watch
 from orgs.models import Organization
 
 SMTP = dict(EMAIL_HOST="smtp.example.com", EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -188,6 +190,13 @@ class CreateTests(TestCase):
         self.assertTrue(r.json()["email_verified"])
         self.assertFalse(r.json()["code_pending"])
         self.assertTrue(OrgApplication.objects.get().email_verified)
+
+    @override_settings(**SMTP)
+    def test_site_check_does_not_change_applications(self):
+        """LK-319 只改站上既有組織的認領，申請收錄的驗證碼照舊。"""
+        other = Organization.objects.create(ubn=UBN_B, name="別的組織", website="https://www.good.org.tw")
+        site_watch.apply_result(other.pk, other.website, sitewatch.Verdict("dns", "原因", "", "", False))
+        self.assertTrue(self.post().json()["code_pending"])
 
     @override_settings(**SMTP)
     def test_free_mail_not_verified_but_submitted(self):
