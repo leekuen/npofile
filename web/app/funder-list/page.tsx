@@ -7,7 +7,9 @@ import { heroBand, HeroEyebrow, heroTitle } from "@/components/page-hero";
 import { TextLink } from "@/components/ui";
 import {
   FUNDER_LIST_BUY_URL,
+  FREE_VS_PAID,
   FUNDER_LIST_DELIVERY_DAYS,
+  FUNDER_LIST_EXAMPLE,
   FUNDER_LIST_NAME,
   FUNDER_LIST_NO_REFUND_AFTER,
   FUNDER_LIST_NO_WITHDRAWAL,
@@ -198,38 +200,112 @@ async function Lists() {
         </ul>
       </section>
       <HowPicked />
-      {sample && (
-        <section aria-labelledby="sample">
-          <h2 id="sample" className={H2}>名單長這樣</h2>
-          <p className={`mt-2 ${BODY}`}>「{sample.label}」捐過最多組織的 3 家</p>
-          <ul className="surface mt-5 divide-y divide-ink-100 p-0">
-            {sample.funders.map((f) => (
-              <li key={f.donor_id} className="grid gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.6fr))] md:items-center">
-                <p className="font-bold break-words text-ink-900">
-                  <TextLink href={`/donors/${f.donor_id}`}>{f.name}</TextLink>
-                  <span className="ml-2 inline-block rounded bg-ink-100 px-1.5 text-xs font-normal text-ink-700">{f.type_label}</span>
-                </p>
-                <dl className="grid grid-cols-3 gap-3 text-sm md:col-span-3">
-                  <div>
-                    <dt className="text-xs text-ink-600">捐過</dt>
-                    <dd className="font-bold text-ink-900">{formatNumber(f.org_count)} 個組織</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-600">近 3 年</dt>
-                    <dd className="font-bold text-ink-900">{f.recent ? "有捐" : "沒有捐"}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-600">常見一筆</dt>
-                    <dd className="font-bold text-ink-900">{f.median_amount === null ? "未公開" : formatMoney(f.median_amount)}</dd>
-                  </div>
-                </dl>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-sm text-ink-600">檔案裡還有捐過的組織、年份、合計與最高一筆、查得到的統一編號，以及本站的捐款紀錄頁面。優先 50 家另附推薦原因與聯絡方式。</p>
-        </section>
-      )}
+      <section aria-labelledby="sample">
+        <h2 id="sample" className={H2}>名單長這樣</h2>
+        <Example />
+        {sample && (
+          <>
+            <p className={`mt-8 ${BODY}`}>「{sample.label}」捐過最多組織的 3 家</p>
+            <ul className="surface mt-5 divide-y divide-ink-100 p-0">
+              {sample.funders.map((f) => (
+                <li key={f.donor_id} className="grid gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.6fr))] md:items-center">
+                  <p className="font-bold break-words text-ink-900">
+                    <TextLink href={`/donors/${f.donor_id}`}>{f.name}</TextLink>
+                    <span className="ml-2 inline-block rounded bg-ink-100 px-1.5 text-xs font-normal text-ink-700">{f.type_label}</span>
+                  </p>
+                  <dl className="grid grid-cols-3 gap-3 text-sm md:col-span-3">
+                    <div>
+                      <dt className="text-xs text-ink-600">捐過</dt>
+                      <dd className="font-bold text-ink-900">{formatNumber(f.org_count)} 個組織</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-ink-600">近 3 年</dt>
+                      <dd className="font-bold text-ink-900">{f.recent ? "有捐" : "沒有捐"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-ink-600">常見一筆</dt>
+                      <dd className="font-bold text-ink-900">{f.median_amount === null ? "未公開" : formatMoney(f.median_amount)}</dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-sm text-ink-600">檔案裡還有捐過的組織、年份、合計與最高一筆、查得到的統一編號，以及本站的捐款紀錄頁面。</p>
+          </>
+        )}
+      </section>
     </>
+  );
+}
+
+/** 優先 50 家的其中一家，內容跟檔案裡同一列 */
+function Example() {
+  const x = FUNDER_LIST_EXAMPLE;
+  return (
+    <>
+      <p className={`mt-2 ${BODY}`}>「{x.field}」優先開發 50 家的其中一家</p>
+      <div className="surface mt-5 p-5 md:p-6">
+        <h3 className={H3}>
+          <TextLink href={`/donors/${x.donorId}`}>{x.name}</TextLink>
+          <span className="ml-2 inline-block rounded bg-ink-100 px-1.5 align-middle font-sans text-xs font-normal text-ink-700">{x.type}</span>
+        </h3>
+        <dl className="mt-4 grid gap-x-8 gap-y-4 text-[0.9375rem] leading-relaxed md:grid-cols-2">
+          <ExampleRow label="推薦原因" className="md:col-span-2">{x.reason}</ExampleRow>
+          <ExampleRow label="建議開口金額">{x.ask}</ExampleRow>
+          <ExampleRow label="聯絡窗口">{x.contact}</ExampleRow>
+          <ExampleRow label="怎麼送件">
+            {x.apply}。<TextLink href={x.applyUrl} target="_blank" rel="noopener noreferrer">
+              對方的申請頁<span aria-hidden="true"> ↗</span><span className="sr-only">（另開新視窗）</span>
+            </TextLink>
+          </ExampleRow>
+          <ExampleRow label="檔案裡還有">Email、聯絡方式出處、捐款年份、合計與最高一筆</ExampleRow>
+        </dl>
+        <p className="mt-4 text-sm text-ink-600">窗口 {x.checkedOn} 查證，寄出前請再確認。</p>
+      </div>
+    </>
+  );
+}
+
+function ExampleRow({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={className}>
+      <dt className="text-xs font-bold text-brand-700">{label}</dt>
+      <dd className="mt-0.5 text-ink-900">{children}</dd>
+    </div>
+  );
+}
+
+/** 免費查得到的跟買名單差在哪：放在付款區塊正上方，買之前就看得到 */
+function Compare() {
+  return (
+    <section aria-labelledby="compare" className="mx-auto max-w-3xl">
+      <h2 id="compare" className={H2}>免費查，跟買名單差在哪</h2>
+      <p className={`mt-2 ${BODY}`}>只想查幾家企業，免費的就夠。要開始寫提案，名單省下一家一家查的時間。</p>
+      <div className="surface mt-5 overflow-hidden p-0">
+        <table className="w-full table-fixed border-collapse text-left text-sm md:text-[0.9375rem]">
+          <thead>
+            <tr className="align-bottom">
+              <th scope="col" className="w-[28%] p-3 md:p-4"><span className="sr-only">項目</span></th>
+              <th scope="col" className="p-3 font-bold text-ink-700 md:p-4">網站免費查</th>
+              <th scope="col" className="bg-brand-50 p-3 font-bold text-brand-800 md:p-4">買名單</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-ink-100 border-t border-ink-200">
+            {FREE_VS_PAID.map(([label, free, paid]) => (
+              <tr key={label} className="align-top leading-relaxed">
+                <th scope="row" className="p-3 font-bold text-ink-900 md:p-4">{label}</th>
+                <td className={`p-3 md:p-4 ${free ? "text-ink-700" : "text-ink-600"}`}>{free ?? "沒有"}</td>
+                <td className="bg-brand-50 p-3 text-ink-900 md:p-4">{paid}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <TextLink href="/donors">免費查捐款企業</TextLink>
+        <TextLink href="/for-orgs#claim">認領組織頁</TextLink>
+      </p>
+    </section>
   );
 }
 
@@ -403,6 +479,7 @@ export default function FunderListPage() {
         <Lists />
       </Suspense>
       <Kit />
+      <Compare />
       <Buy />
       <Faq />
     </div>
