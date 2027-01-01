@@ -10,6 +10,8 @@ import certifi
 import httpcore
 import httpx
 
+from .extra_certs import EXTRA_INTERMEDIATES
+
 USER_AGENT = "NPOFile-crawler/0.1 (public-data transparency project)"
 
 # 這些主機有部分機器只接受 TLS 1.2 的 RSA 金鑰交換（例 AES256-GCM-SHA384），
@@ -32,6 +34,15 @@ def legacy_tls_context() -> ssl.SSLContext:
     ctx = ssl.create_default_context(cafile=certifi.where())
     ctx.set_ciphers(f"DEFAULT:{LEGACY_TLS_CIPHERS}")
     ctx.options |= ssl.OP_LEGACY_SERVER_CONNECT
+    return ctx
+
+
+def intermediates_context(pem: str, cafile: str | None = None) -> ssl.SSLContext:
+    """補上伺服器漏送的中繼憑證（LK-349）。信任的起點仍只有 certifi 的根憑證：
+    Python 3.13 起預設「接到清單裡任何一張就算數」，會把補的中繼憑證也當成起點，所以關掉。"""
+    ctx = ssl.create_default_context(cafile=cafile or certifi.where())
+    ctx.load_verify_locations(cadata=pem)
+    ctx.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN
     return ctx
 
 
@@ -147,11 +158,19 @@ class PoliteClient:
 
     def _new_client(self, verify: ssl.SSLContext | bool) -> httpx.Client:
         transport = public_transport(verify, self._resolver) if self._public_only else None
+        # 補中繼憑證的主機（LK-349）：用 httpx 的 mounts 綁主機名，每次轉址都重新挑，
+        # 從這台轉去別台、或別台轉來這台都不會用錯。本來就不驗憑證的（verify_tls=False）不用補
+        mounts = {} if verify is False else {
+            f"https://{host}": self._intermediates_transport(pem) for host, pem in EXTRA_INTERMEDIATES.items()}
         if transport is None:
             return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=self._timeout, follow_redirects=True,
-                                verify=verify)
+                                verify=verify, mounts=mounts)
         return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=self._timeout, follow_redirects=True,
-                            transport=transport)
+                            transport=transport, mounts=mounts)
+
+    def _intermediates_transport(self, pem: str) -> httpx.HTTPTransport:
+        ctx = intermediates_context(pem)
+        return public_transport(ctx, self._resolver) if self._public_only else httpx.HTTPTransport(verify=ctx)
 
     def _client_for(self, url: str) -> httpx.Client:
         if httpx.URL(url).host not in LEGACY_TLS_HOSTS:

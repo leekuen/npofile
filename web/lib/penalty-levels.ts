@@ -21,6 +21,7 @@ export const PENALTY_LEVELS: Record<
       "薪資沒有全額給付或要員工回捐薪資，被衛福部停止補助",
       "兒少福利機構虐待或妨害兒少身心健康、設施不安全，或被命令停辦、廢止許可",
       "長照機構沒有妥善照顧或保護服務對象",
+      "幼兒園人員不當對待幼兒",
     ],
   },
   general: {
@@ -34,6 +35,7 @@ export const PENALTY_LEVELS: Record<
       "募款結束後沒有按時公開收支與成果，被警告後仍沒改善",
       "兒少福利機構評鑑丙、丁等沒有改善，或違反法令、捐助章程",
       "長照機構沒有許可就設立、擴充或遷移",
+      "幼兒園超收、多收費，或用人、師生比不合規定",
     ],
   },
   minor: {
@@ -65,6 +67,7 @@ export const PENALTY_CATEGORIES = {
   subsidy_stop: "社福補助停止",
   child_welfare: "兒少權益",
   long_term_care: "長期照顧",
+  preschool: "教保服務",
 } as const;
 
 export type PenaltyCategory = keyof typeof PENALTY_CATEGORIES;

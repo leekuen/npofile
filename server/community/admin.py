@@ -6,7 +6,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
 from . import applications
-from .donation_submissions import NotReady, approve
+from .donation_submissions import NotReady, approve, privacy_warnings
 from .admin_login import LockingAdminAuthenticationForm
 from .models import (
     AdminLoginAttempt,
@@ -336,7 +336,7 @@ class DonationSubmissionStatusFilter(admin.SimpleListFilter):
 class DonationSubmissionAdmin(admin.ModelAdmin):
     """捐款方或受贈方提供的捐贈（LK-149）：對照佐證網址核對雙方、年度、金額，指定站上的受贈組織後「核准並上架」。"""
 
-    list_display = ("donor_name", "recipient_name", "year", "amount_display", "role", "organization", "status",
+    list_display = ("donor_name", "privacy_note", "recipient_name", "year", "amount_display", "role", "organization", "status",
                     "created_at")
     list_filter = (DonationSubmissionStatusFilter, "role")
     search_fields = ("donor_name", "donor_ubn", "recipient_name", "recipient_ubn", "contact", "evidence_url")
@@ -363,6 +363,20 @@ class DonationSubmissionAdmin(admin.ModelAdmin):
         return format_html('<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>', obj.evidence_url,
                            obj.evidence_url[:100])
 
+    @admin.display(description="核准前請留意", empty_value="")
+    def privacy_note(self, obj):
+        """核准是在列表勾選的，不打開單筆也要看得到哪一欄可能有個人資料（LK-384）。"""
+        if obj.status != DonationSubmission.Status.PENDING:
+            return None
+        return "、".join(text.split("：")[0] for text in privacy_warnings(obj)) or None
+
+    def render_change_form(self, request, context, *args, obj=None, **kwargs):
+        # 打開單筆就提醒哪一欄可能有個人資料（LK-384）；照樣能核准
+        if request.method == "GET" and obj is not None and obj.status == DonationSubmission.Status.PENDING:
+            for text in privacy_warnings(obj):
+                self.message_user(request, f"核准前請看：{text}", messages.WARNING)
+        return super().render_change_form(request, context, *args, obj=obj, **kwargs)
+
     def save_model(self, request, obj, form, change):
         if "status" in form.changed_data and obj.status != DonationSubmission.Status.APPROVED:
             obj.reviewed_at = timezone.now()
@@ -379,9 +393,12 @@ class DonationSubmissionAdmin(admin.ModelAdmin):
     def approve_selected(self, request, queryset):
         done = 0
         for sub in queryset.select_related("organization", "donor"):
+            warnings = privacy_warnings(sub)
             try:
                 approve(sub)
                 done += 1
+                for text in warnings:
+                    self.message_user(request, f"#{sub.pk} 已核准，請確認：{text}", messages.WARNING)
             except NotReady as e:
                 self.message_user(request, str(e), messages.ERROR)
         if done:

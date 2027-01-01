@@ -207,7 +207,7 @@ SCHEMAS: dict[str, dict] = {
             "authority": string("處分機關", "臺北市政府勞動局"),
             "document_no": string("文號", "北市勞動字第 1120012345 號"),
             "category": string("類型代碼", "labor", enum=("fundraising", "labor", "environment", "procurement", "subsidy_stop", "child_welfare",
-                                                               "long_term_care")),
+                                                               "long_term_care", "preschool")),
             "category_label": string("類型", "勞動法令"),
             "level": string("等級代碼（只回 major、general）", "general", enum=("major", "general")),
             "level_label": string("等級", "一般"),

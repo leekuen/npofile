@@ -5,14 +5,17 @@ import { FIELD_PHOTOS } from "@/lib/field-about";
 import { getGuide, guidePath, GUIDES_TITLE } from "@/lib/guides";
 import { formatNumber } from "@/lib/format";
 import { pressDate } from "@/lib/press";
+import { FUNDER_LIST_NAME } from "@/lib/funder-list";
 import { formatPct, formatYi, reportAmount, purposeShare,
   reportPath, reportTitle, type YearReport } from "@/lib/report";
 import { REPORT_PHOTOS } from "@/lib/report-photos";
-import { ApiUnavailableError, getPressIndex, getStats, getYearReport, latestReportYear, listPoliticians } from "@/lib/server-api";
+import { ApiUnavailableError, getFunderLists, getPressIndex, getStats, getYearReport, latestReportYear, listPoliticians } from "@/lib/server-api";
 import { SITE_INSTAGRAM_URL } from "@/lib/site";
+import type { FunderLists } from "@/lib/types";
 
 import { CountUp } from "./count-up";
 import { FieldIcon } from "./field-icon";
+import { FunderListPriceTag } from "./funder-list-promo";
 import { HeroCarousel, type HeroSlide } from "./hero-carousel";
 import { InstagramIcon } from "./instagram-icon";
 import { order, Skeleton } from "./ui";
@@ -34,6 +37,7 @@ export function LandingHero() {
     >
       <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-12">
         <div className="animate-rise">
+          <FunderListStripMobile />
           <p className="flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-brand-400">
             <span aria-hidden className="h-0.5 w-6 bg-brand-400" />
             公益組織的公開紀錄
@@ -103,7 +107,7 @@ export function LandingHero() {
  * 這裡也會在 HomeGuide 的「資料服務沒回應」畫面出現，所以一定要能在全部讀不到時照樣畫出來（領域、指南兩張不讀資料）。
  */
 async function HeroFeatures() {
-  const [report, politicians, press] = await Promise.all([
+  const [report, politicians, press, lists] = await Promise.all([
     latestReportYear()
       .then(latestReport)
       .catch(() => null),
@@ -111,8 +115,11 @@ async function HeroFeatures() {
     getPressIndex()
       .then((p) => p.releases[0] ?? null)
       .catch(() => null),
+    getFunderLists()
+      .then((d) => d?.lists ?? [])
+      .catch(() => []),
   ]);
-  const slides: HeroSlide[] = [];
+  const slides: HeroSlide[] = [{ key: "funder-list", label: FUNDER_LIST_NAME, node: <FunderListSlide lists={lists} /> }];
   if (report) slides.push({ key: "report", label: "年度數據報告", node: <ReportSlide r={report} /> });
   const giving = (politicians ?? []).filter((p) => p.fund_total > 0);
   if (giving.length) {
@@ -151,6 +158,57 @@ function Cta({ children }: { children: ReactNode }) {
         →
       </span>
     </span>
+  );
+}
+
+/** 企業捐款名單（LK-383）：放第一張；讀不到家數就只列領域 */
+function FunderListSlide({ lists }: { lists: FunderLists["lists"] }) {
+  const top = lists.slice(0, 4);
+  const max = Math.max(...top.map((x) => x.total), 1);
+  return (
+    <Link href="/funder-list" className={`group ${slideBody}`}>
+      <p className={slideTitle}>找企業贊助？先看誰捐過你們這個領域</p>
+      {top.length > 0 ? (
+        <ul className="mt-4 space-y-2.5">
+          {top.map((x) => (
+            <li key={x.key} className="text-sm">
+              <span className="flex justify-between gap-2">
+                <span className="font-bold text-ink-900">{x.label}</span>
+                <span className="text-ink-600 tabular-nums">{formatNumber(x.total)} 家</span>
+              </span>
+              <span aria-hidden className="mt-1 block h-2 rounded-full bg-ink-100">
+                <span className="block h-full rounded-full bg-brand-400" style={{ width: `${(x.total / max) * 100}%` }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm leading-relaxed text-ink-600">兒童少年、身心障礙、長者等 8 個領域，各一份名單。</p>
+      )}
+      <p className="mt-4 text-sm text-ink-600">各挑好 50 家，附推薦原因、聯絡方式與提案模板</p>
+      <Suspense fallback={null}>
+        <FunderListPriceTag className="mt-2" />
+      </Suspense>
+      <Cta>看名單能幫你做什麼</Cta>
+    </Link>
+  );
+}
+
+/** 手機沒有輪播（LK-310），改在主視覺最上面放一條（LK-383） */
+function FunderListStripMobile() {
+  return (
+    <Link
+      href="/funder-list"
+      className="mb-6 flex min-h-11 items-center gap-3 rounded-2xl border border-white/20 bg-white/10 px-4 py-2.5 md:hidden"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold text-white">找企業贊助？看誰捐過你們這個領域</span>
+        <Suspense fallback={null}>
+          <FunderListPriceTag dark className="mt-1" />
+        </Suspense>
+      </span>
+      <span aria-hidden className="shrink-0 font-bold text-brand-400">→</span>
+    </Link>
   );
 }
 

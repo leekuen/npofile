@@ -1,4 +1,4 @@
-"""LK-281、LK-324、LK-330：個人捐款人的姓名任何地方都不對外輸出；資料照存。名稱都是虛構的。"""
+"""LK-281、LK-324、LK-330、LK-356：個人捐款人的姓名任何地方都不對外輸出；資料照存。名稱都是虛構的。"""
 
 import json
 import re
@@ -62,6 +62,26 @@ WHOLE_PERSONS = (
     "宮本測試", "宮崎測試子", "寺井測", "二宮測試", "小寺測試", "南宮測", "南宮測試",  # 日本姓名、複姓
     "釋測試", "釋○試", "釋測試法師",  # 單獨的法號
 )
+# LK-356：整串姓名的其他寫法——宮廟地名常用的姓、少見的姓、名字是校名或團體名稱用的字、單名「堂」
+WHOLE_PERSONS_MORE = (
+    "高宮測", "方禪試", "馬寺測", "金 宮測", "岳宮測", "祝禪試", "岳測禪", "陳廟測", "岳廟試",
+    "林高中", "金國中", "陳大學", "王小學", "李高工", "張學會", "陳堂", "岳堂", "張簡測堂", "阮氏宮", "阮氏測宮",
+)
+# LK-356：好幾個人的姓名連寫，被分成團體。都帶一個讓分類當成團體的字
+PEOPLE_RUNS = (
+    "王測試李範例陳示範林樣本測禪", "測禪範例王測試李範例陳示範範例佛測試佛", "王測試李範例禪範測",
+    "王測試禪範子", "王測試李範例陳示範林樣本張測村", "王測村李範例陳示範林樣本張測試",
+)
+# LK-356：夾在宮廟名稱裡、而且不是單純接在後面的
+TEMPLE_CARRIES_PERSON = (
+    "範例宮張陳測試", "範例寺 張陳測試", "範例宮福德祠(王測試還願添香油)", "王測試代範例宮捐款",
+)
+# 碰巧有兩三段像姓名的真組織
+NOT_PEOPLE_RUNS = (
+    "中華全人健康關懷測試協會", "王測試李範例基金會", "祭祀公業王測試李範例陳示範", "範例市永康區永康國民小學", "王測試李範例獎學金",
+    "陳範例測試宮", "萬範鄉萬測村忠烈祠", "範例宮王母娘娘", "範例宮天上聖母", "範例宮土地公還願", "範例宮金龍太子", "範例宮林陳太子", "範例宮林陳元帥", "代天宮", "代天府捐款箱",
+    "範例禪院", "圓石禪飲", "範例教會", "範例學會", "範例大學", "範例高中", "清河堂", "陳氏佛堂", "陳林書堂", "廟口黑輪", "大廟口", "武廟口",
+)
 # 帶一樣的字、但不是人名，照列
 NOT_WHOLE_PERSONS = (
     # 單位、店家
@@ -121,8 +141,28 @@ class PersonNameRuleTests(TestCase):
             self.assertTrue(re.search(donor_rules.WHOLE_PERSON, name), name)
             self.assertTrue(re.search(donor_rules.MAYBE_WHOLE, name), name)  # 便宜的篩選不能漏
 
+    def test_whole_name_is_a_person_in_other_ways(self):
+        for name in WHOLE_PERSONS_MORE:
+            self.assertTrue(donor_rules.names_a_person(name), name)
+            self.assertTrue(re.search(donor_rules.MAYBE_WHOLE_MORE, name), name)
+
     def test_units_temples_and_shops_with_the_same_words_are_left_alone(self):
         for name in NOT_WHOLE_PERSONS:
+            self.assertFalse(donor_rules.names_a_person(name), name)
+
+    def test_several_people_written_together(self):
+        for name in PEOPLE_RUNS:
+            self.assertTrue(donor_rules.names_a_person(name), name)
+            self.assertTrue(re.search(donor_rules.MAYBE_RUN, name), name)  # 便宜的篩選不能漏
+            self.assertTrue(re.search(donor_rules.MAYBE_NEW, name), name)
+
+    def test_person_inside_a_temple_name(self):
+        for name in TEMPLE_CARRIES_PERSON:
+            self.assertTrue(donor_rules.names_a_person(name), name)
+            self.assertTrue(re.search(donor_rules.MAYBE_AT_TEMPLE, name), name)
+
+    def test_organizations_that_look_like_several_people_are_left_alone(self):
+        for name in NOT_PEOPLE_RUNS:
             self.assertFalse(donor_rules.names_a_person(name), name)
 
     def test_cheap_filter_never_drops_a_person(self):
@@ -134,7 +174,7 @@ class PersonNameRuleTests(TestCase):
     def test_database_agrees_with_python(self):
         """同一條式子，資料庫查出來的要跟 names_a_person 一樣（帶銀行帳號的只有 hidden_name_q 算）。"""
         account = "不具名捐贈(大明銀行000/0000000000000000)"
-        names = {*CARRIES_PERSON, *REAL_NAMES, *WHOLE_PERSONS, *NOT_WHOLE_PERSONS, MIXED, SLASH, FOUNDATION, COMPANY, account,
+        names = {*CARRIES_PERSON, *REAL_NAMES, *WHOLE_PERSONS, *WHOLE_PERSONS_MORE, *NOT_WHOLE_PERSONS, *PEOPLE_RUNS, *TEMPLE_CARRIES_PERSON, *NOT_PEOPLE_RUNS, MIXED, SLASH, FOUNDATION, COMPANY, account,
                  *(f"範例股份有限公司{sign}王測試" for sign in SIGNS), *(f"範例藥局{sign}林口店" for sign in SIGNS)}
         for name in sorted(names):
             Donor.objects.get_or_create(name_key=identity_key(name), defaults={"name": name, "kind": Donor.Kind.COMPANY})
@@ -291,9 +331,15 @@ class PersonNamesNeverPublicTests(TestCase):
         names = ["顏○堂", "王宮測", "王測宮", "王林測禪", "宮測試", "王測局", "陳試部", "顏國中", "高中測", "宮本測試", "南宮測", "釋測試", "釋測試法師"]
         self.assert_hidden_everywhere(names, Donor.Kind.GROUP, names)
 
+    def test_people_written_together_are_hidden_everywhere(self):
+        """LK-356：姓名連寫、夾在宮廟名稱裡、少見的姓，逐一打公開網址。"""
+        names = [*PEOPLE_RUNS, *TEMPLE_CARRIES_PERSON, *WHOLE_PERSONS_MORE[:3], "岳宮測", "陳廟測", "林高中", "張簡測堂"]
+        self.assert_hidden_everywhere(names, Donor.Kind.GROUP, names)
+
     def test_units_and_temples_are_still_public_everywhere(self):
         """LK-330：帶一樣的字的真單位、宮廟照常有頁面、搜得到、列在明細。"""
-        names = ["範例書局", "範例郵局", "範例水利局", "範例小吃部", "範例俱樂部", "範例供銷部", "龍測宮", "範例寺釋測試"]
+        names = ["範例書局", "範例郵局", "範例水利局", "範例小吃部", "範例俱樂部", "範例供銷部", "龍測宮", "範例寺釋測試",
+                 "中華全人健康關懷測試協會", "王測試李範例基金會", "範例宮天上聖母", "陳範例測試宮", "圓石禪飲", "清河堂"]
         for name in names:
             donor = Donor.objects.create(name=name, kind=Donor.Kind.GROUP)
             Donation.objects.create(organization=self.org, donor=donor, donor_name=name, amount=50, donated_on=self.on)

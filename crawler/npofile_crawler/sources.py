@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from . import (bank_gifts, care_evaluations, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, five_ten, five_ten_agencies, five_ten_reports, grants, impact, judicial, labor, local_groups, local_permits, logo, long_term_care, mission,
-               moe_foundations, mohw, monthly_statements, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, tpe_foundations, twnpos, violations, wabay, websites,
+               moe_foundations, mohw, monthly_statements, orgsite, partners, preschool, procurement, registries, relief, subsidy_stop, swft, tpe_foundations, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
 from .items import Item
@@ -185,6 +185,13 @@ SOURCES = {
                "每次從公告頁找最新的檔。附設機構歸母法人；只收對得上站上組織的，名稱像非營利組織但對不上的"
                "進審核清單（統編空白）等管理員指定組織或退回，公司、個人經營與未立案的不收。負責人姓名不存，"
                "機構名稱與事由裡的同一個姓名換成○○○。版面認不得時整份不收、執行紀錄記失敗；每 7 天整份重讀一次",
+               options=("orgs", "listed"), every_days=7),
+        # LK-349：教育部彙整的幼兒園、教保服務中心裁罰（地方政府處分；負責人、行為人姓名不存）
+        Source(preschool.KEY, preschool.SOURCE_NAME, preschool.SEARCH_URL, True, preschool.fetch,
+               "政府公開資料：各縣市政府依幼兒教育及照顧法、教保服務人員條例處分的幼兒園與教保服務中心，由教育部彙整。"
+               "用基金會、法人、協會、非營利、委託 5 個關鍵字查園名，只收罰機構的，罰老師、保育員個人的不收，姓名不存。"
+               "用處分當時的園名對組織：園所在站上有頁面的掛園所，沒有的掛當時的承辦法人；對不上的進審核清單（統編空白）"
+               "等管理員指定組織或退回。列表看不出哪家有新處分，所以每 7 天整份重讀一次；「每次最多抓幾筆」算的是讀幾家園所",
                options=("orgs", "listed"), every_days=7),
         # LK-174：兒少安置機構評鑑等第只當參考資訊（不是裁罰、不進揭露指數）；評鑑約 3 年一次，每 30 天查一次有沒有新年度
         Source(care_evaluations.KEY, care_evaluations.SOURCE_NAME, care_evaluations.SITE + "/lp-18-1.html", True,

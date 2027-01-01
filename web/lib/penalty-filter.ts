@@ -16,6 +16,7 @@ export const PENALTY_TYPES = [
   { value: "subsidy_stop", label: "社福補助停止" },
   { value: "child_welfare", label: "兒少權益" },
   { value: "long_term_care", label: "長期照顧" },
+  { value: "preschool", label: "教保服務" },
 ] as const;
 
 export function hasPenaltyType(penalty: string) {

@@ -1,11 +1,13 @@
 """當事方提供的捐贈（LK-149）：送件 API 的規則、通知信、管理員核准上架。"""
 
+from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from rest_framework.test import APIClient
 
-from community.donation_submissions import NotReady, approve
+from community.donation_submissions import NotReady, approve, privacy_warnings
 from community.models import DonationSubmission
 from orgs import period
 from orgs.models import Donation, Donor, Organization
@@ -111,3 +113,70 @@ class ApproveTests(TestCase):
         self.sub.organization = self.org
         self.sub.save()
         self.assertEqual(approve(self.sub).donor, existing)
+
+
+class PrivacyWarningTests(TestCase):
+    """LK-384：疑似有個人資料時只提醒、不擋。"""
+
+    def setUp(self):
+        self.org = Organization.objects.create(ubn="12345678", name="測試基金會")
+        self.admin = get_user_model().objects.create_superuser("boss", "boss@example.org", "pw-for-test-1")
+        self.client.force_login(self.admin)
+
+    def sub(self, **kw):
+        return DonationSubmission.objects.create(**{
+            "role": "donor", "donor_name": "好棒棒股份有限公司", "recipient_name": "測試基金會", "year": 113, "amount": 1000,
+            "form": "cash", "evidence_url": "https://example.org/r", "note": "年報第 102 頁，物資 1,200,000 元，統編 01234567",
+            "contact": "a@example.org", "organization": self.org, **kw,
+        })
+
+    def page(self, sub):
+        return self.client.get(reverse("admin:community_donationsubmission_change", args=[sub.pk])).content.decode()
+
+    def approve_from_list(self, *subs):
+        r = self.client.post(reverse("admin:community_donationsubmission_changelist"),
+                             {"action": "approve_selected", "_selected_action": [s.pk for s in subs]}, follow=True)
+        return r.content.decode()
+
+    def test_which_field_is_named(self):
+        for name in ("王測試", "範例股份有限公司 王測試", "王測試李範例陳示範林樣本測禪"):
+            self.assertIn("捐款方名稱", "".join(privacy_warnings(self.sub(donor_name=name))), name)
+        for note, word in (("聯絡 a.b@example.org", "Email"), ("請打 0900-000-000", "電話"), ("電話(02)0000-0000", "電話"),
+                           ("02-0000-0000", "電話"), ("+886 900 000 000", "電話")):
+            got = "".join(privacy_warnings(self.sub(note=note)))
+            self.assertIn("補充說明", got, note)
+            self.assertIn(word, got, note)
+            self.assertNotIn("捐款方名稱", got, note)
+
+    def test_same_name_as_a_known_donor(self):
+        Donor.objects.create(name="花測試", kind=Donor.Kind.COMPANY)
+        self.assertEqual(privacy_warnings(self.sub(donor_name="花測試")), [])
+        Donor.objects.create(name="王測試", kind=Donor.Kind.INDIVIDUAL)
+        self.assertTrue(privacy_warnings(self.sub(donor_name="王測試")))
+
+    def test_page_warns_and_still_approves(self):
+        sub = self.sub(donor_name="王測試", note="請打 0900-000-000")
+        html = self.page(sub)
+        self.assertIn("「捐款方名稱」像個人姓名", html)
+        self.assertIn("「補充說明」有電話", html)
+        listing = self.client.get(reverse("admin:community_donationsubmission_changelist")).content.decode()
+        self.assertIn("「捐款方名稱」像個人姓名、「補充說明」有電話", listing)  # 核准是在列表做的，勾選前就要看得到
+        html = self.approve_from_list(sub)
+        self.assertIn("已上架 1 筆", html)
+        self.assertIn(f"#{sub.pk} 已核准，請確認：「捐款方名稱」", html)
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, "approved")
+        self.assertEqual((sub.donor_name, sub.note), ("王測試", "請打 0900-000-000"))  # 內容不自動改
+
+    def test_no_warning_when_nothing_is_suspicious(self):
+        sub = self.sub()
+        self.assertNotIn("核准前請看", self.page(sub))
+        listing = self.client.get(reverse("admin:community_donationsubmission_changelist")).content.decode()
+        self.assertNotIn("「捐款方名稱」", listing)
+        self.assertNotIn("「補充說明」", listing)
+        html = self.approve_from_list(sub)
+        self.assertIn("已上架 1 筆", html)
+        self.assertNotIn("請確認", html)
+
+    def test_no_warning_after_review(self):
+        self.assertNotIn("核准前請看", self.page(self.sub(donor_name="王測試", status="rejected")))
