@@ -56,10 +56,11 @@ export const PITCH_ANGLES: Record<string, string> = {
  * 免費那一欄要照實寫網站上看得到的，不能寫成「沒有」；看得到幾家照 server/orgs/peer_funders.py 的 SHOWN（LK-387） */
 export const FREE_VS_PAID: readonly (readonly [string, string | null, string])[] = [
   ["企業捐給誰、每筆多少", "有，一家一家查", "前 200 大整理成一個 Excel"],
-  ["同領域有哪些資助者", "組織頁上看前 3 家；認領後看前 10 家", "挑好的 50 家，加捐款金額前 200 大"],
-  ["先找誰、為什麼", null, "50 家都寫推薦原因"],
-  ["第一次開口多少", null, "50 家都有建議金額"],
-  ["聯絡窗口", null, "50 家逐家查證，附出處與查證日期"],
+  ["同領域有哪些資助者", "組織頁上看前 3 家；認領後看前 10 家", "挑好的 30 家，加捐款金額前 200 大"],
+  ["先找誰、為什麼", null, "30 家都寫推薦原因"],
+  ["第一次開口多少", null, "30 家都有建議金額"],
+  ["聯絡窗口", null, "30 家逐家查證，附出處與查證日期"],
+  ["怎麼申請、什麼時候收件", null, "有公開辦法的都寫明，附申請頁"],
   ["提案怎麼寫", null, "另附模板：開場信、提案書、追蹤信（Word）"],
 ];
 
@@ -72,9 +73,11 @@ export const FUNDER_LIST_EXAMPLE = {
   donorId: 13686,
   reason:
     "近 5 年捐給 2 個兒童少年組織：至善社會福利基金會、臺北市基督教伯大尼兒少家庭基金會。最近一次在 114 年。公開受理申請，可以照它的流程送件。",
-  ask: "第一次約 30 萬元",
-  contact: "公益基金會，02-2299-6100 分機 119",
-  apply: "每年 3 月底前送件、5 月初通知初審，每單位 30 萬元",
+  ask: "每單位 30 萬元",
+  contact: "明緯公益基金會，02-2299-6100 分機 119",
+  apply: "把機構簡介（含立案證書）、年度計畫書與存摺影本併成一份 10 頁內的 PDF，在官網按「我要申請」送出",
+  deadline: "每年 3 月底前",
+  eligibility: "公益團體；初審通過後要接受實地訪視，次年 3 月底前交結案報告",
   applyUrl: "https://www.meanwellfoundation.org/aboutrange.aspx?i=1",
   checkedOn: FUNDER_LIST_CHECKED_ON,
 } as const;

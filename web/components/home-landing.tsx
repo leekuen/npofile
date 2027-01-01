@@ -185,7 +185,7 @@ function FunderListSlide({ lists }: { lists: FunderLists["lists"] }) {
       ) : (
         <p className="mt-4 text-sm leading-relaxed text-ink-600">兒童少年、身心障礙、長者等 8 個領域，各一份名單。</p>
       )}
-      <p className="mt-4 text-sm text-ink-600">{FUNDER_LIST_EDITION}：各挑好 50 家，附推薦原因與查證過的聯絡窗口</p>
+      <p className="mt-4 text-sm text-ink-600">{FUNDER_LIST_EDITION}：各挑好 30 家，附推薦原因與查證過的聯絡窗口</p>
       <Suspense fallback={null}>
         <FunderListPriceTag className="mt-2" />
       </Suspense>

@@ -205,7 +205,7 @@ function MoreCompanies({ count }: { count: number }) {
           還有 <span className="font-num tabular-nums">{formatNumber(count)}</span> 家企業與基金會，想找更多贊助對象？
         </p>
         <p className="mt-1 text-sm text-ink-700">
-          {FUNDER_LIST_NAME} {FUNDER_LIST_EDITION}：每個領域挑好 50 家優先開發的對象，附聯絡窗口，再加捐款金額前 200 大。檔案是挑選過的，不是上面的全部家數。
+          {FUNDER_LIST_NAME} {FUNDER_LIST_EDITION}：每個領域挑好 30 家優先開發的對象，附聯絡窗口，再加捐款金額前 200 大。檔案是挑選過的，不是上面的全部家數。
         </p>
       </div>
       <Link
@@ -301,7 +301,7 @@ export function PeerFunders({ ubn }: { ubn: string }) {
               <span>
                 <span className="block font-bold">正在找企業贊助？</span>
                 <span className="mt-0.5 block text-sm text-white/85">
-                  {FUNDER_LIST_NAME} {FUNDER_LIST_EDITION}：各領域挑好 50 家優先開發的對象，附聯絡窗口
+                  {FUNDER_LIST_NAME} {FUNDER_LIST_EDITION}：各領域挑好 30 家優先開發的對象，附聯絡窗口
                 </span>
               </span>
               <span aria-hidden className="shrink-0 font-bold text-brand-400 transition-transform group-hover:translate-x-1">→</span>
