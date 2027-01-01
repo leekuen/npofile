@@ -195,7 +195,7 @@ else
     if [ "${ahead:-0}" -gt 0 ] 2>/dev/null && [ "$wbr" = "$IB" ]; then
       # 整合分支自己領先遠端＝合好了還沒推。不是「要我合」——推整合分支是對外動作（本專案推 prod＝上線）
       wt_todo=$((wt_todo+1))
-      echo "        ⚠️ $ahead 個 commit 還沒推上 ${stage_ref}（推 ${IB} 是對外動作，先確認再推）"
+      echo "        ⚠️ $ahead 個 commit 還沒推上 ${stage_ref}（推 ${IB} 是對外動作：要不要先問照 AGENTS.md〈動工與上線要不要先問〉）"
     elif [ "${ahead:-0}" -gt 0 ] 2>/dev/null; then
       wt_todo=$((wt_todo+1))
       wother=""

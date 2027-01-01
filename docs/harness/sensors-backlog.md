@@ -24,5 +24,5 @@
 
 > 綁技術棧、這次沒帶的概念（依專案需要再造）：搶桌面焦點的指令閘門（模擬器類）、開場簡報列出主機上誰佔著 dev server、資料庫唯讀查詢的唯一入口、CI runner 卡死的自救、樣板跨行註解寫入當下就擋。
 
-## 兩道確認閘的機制化
-規則層現況：pm/dev SKILL + AGENTS.md 嚴禁清單。可機制化：PreToolUse hook 攔 `git push origin stage|prod`，要求本回合確認標記（如 cache/.push-approved，同意後建立、push 後即刪；hook 不能互動，只能以標記檔為證）。先觀察規則層遵循度，重犯再上 hook。
+## 確認閘（動工、上線前先問）的機制化
+規則層現況：AGENTS.md〈動工與上線要不要先問〉＋pm/dev SKILL。框架 v7.0.0 起只有其他協作者交代的工作要先問，專案擁有者交代的全自動，所以要機制化得先讓 hook 分得出是誰交代的（目前只有 `git config ticket.prefix` 可看）。做法：PreToolUse hook 攔 `git push origin stage|prod`，不是擁有者時要求本回合確認標記（如 cache/.push-approved，同意後建立、push 後即刪；hook 不能互動，只能以標記檔為證）。先觀察規則層遵循度，重犯再上 hook。

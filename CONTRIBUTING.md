@@ -20,14 +20,15 @@
 ```
 make worktree n=<票號>（從最新 origin/prod 開 feature/<票號> 到自己的隔離工作區；
    票有 depends 且那張還沒進 prod 時，從它的分支開，見 tickets/README.md〈相依的票〉）
-   → 開發 → make check 綠燈 → 走查 → 問過使用者
+   → 開發 → make check 綠燈 → 走查 →（要不要先問使用者，照 AGENTS.md〈動工與上線要不要先問〉）
    → 合流前跑 make confirm-lint 與 make walkthrough-lint
    → 合回 prod（在主目錄 merge，同一次把變更寫進 docs/SPEC.md；走網頁 PR 合併的專案，
      SPEC 那一筆在要按合併前補進 PR 的最後一個 commit——網頁上合併不會跑本機的 pre-push，兩項檢查要自己先跑）
    → 推上去約 5 分鐘自動上線 → 正式站驗收（有問題：小的開修正再上；嚴重的對 prod 做 git revert 推上去）
 ```
 
-> ⚠️ 推 `prod` 就是上線：本機驗證與走查是上線前最後一關，推之前一定先取得使用者確認。
+> ⚠️ 推 `prod` 就是上線：本機驗證與走查是上線前最後一關；推之前要不要先取得使用者確認，照 AGENTS.md〈動工與上線要不要先問〉
+> （專案擁有者交代的工作檢查全過就推，其他協作者先問）。
 > push 前先 `git pull --rebase origin <分支>`（`scripts/git-sync-gate-hook.sh` 機制化強制）。
 > 主目錄固定停在 `prod`、只做合流；不要在主目錄開發或 `checkout -b`（同一棵工作樹被兩條 session 寫會互相掃掉未提交的工作）。
 
