@@ -3,7 +3,7 @@
 - 企業、團體：未隱藏就公開，有跨組織頁面。
 - 個人：姓名任何地方都不對外輸出（LK-281）——組織頁只給「個人捐款 N 人次、合計 X 元」，明細不列那幾筆；
   資料庫照存、後台查得到。名稱裡夾著個人的企業或團體（「某公司+王某某先生」「某公司-王某某」）也當個人，見 PERSON_IN_NAME；
-  整串就是姓名、只因為帶了「宮、堂、局」這些字而被分成團體的，見 WHOLE_PERSON。
+  整串就是姓名、只因為帶了「宮、堂、局」這些字而被分成團體的，見 WHOLE_PERSON；好幾個人的姓名連寫的，見 PEOPLE_RUN（LK-356）。
 - 政府機關（`donors.is_agency`，LK-335）：不算捐款人，沒有捐款人頁、不進排行與搜尋；組織頁排行下面另寫「政府機關 N 筆，合計 X 元」，
   逐筆明細照列機關名稱、不給連結。站上的「政府補助」是另一份資料，這裡的錢不併過去。
 - 名稱裡帶銀行帳號的（「不具名捐贈(某某銀行000/帳號)」，LK-286）：不公開捐款人頁、不進排行，逐筆明細寫「匿名」。
@@ -117,6 +117,10 @@ _TEMPLE_WORDS = (  # 登記的宮廟名稱「姓＋這個字＋宮、寺、廟�
 )
 _ANY = f"[{_han_except('')}{_RARE}]"
 _LAST = f"[{_han_except(_NEVER_LAST + '主燈保科館廳堂團隊麵餐飲屋坊家族人教')}{_RARE}]"  # 姓名的最後一個字
+# 常見姓氏表以外的姓（LK-356）：只用在「整串就是姓名」的寫法，不加進 COMMON_SURNAMES，那會連分類一起改
+_RARE_SURNAMES = (
+    "岳項喬祝牟苗車屠柴滕冉鞏閻聶桑凌刁栗覃郝叢惲仇卞晏甄臧穆岑茅龐舒屈藺席季婁郭盛霍柏竇鮑奚郎費廉薄卜祁喻狄單諸翁荀邰鄂蒲"
+)
 _NOT_TEMPLE = f"[{_han_except(_TEMPLE_WORDS)}]"  # 遮過的不算：「顏○宮」看不出是人還是宮廟
 WHOLE_PERSON = "|".join((
     # 遮過的姓名，結尾是「堂、禪」；沒遮的在分類時就當個人了（donors.PERSON_LIKE_TEMPLE_RE）
@@ -142,10 +146,72 @@ WHOLE_PERSON = "|".join((
 ))
 # 上面那條單獨比全部名稱要 330 毫秒，先用這條篩過剩 46 毫秒（2026-12-25 正式站）；改 WHOLE_PERSON 要確認這條仍然放得過。
 MAYBE_WHOLE = "[宮寺禪]|[堂局部]$|國中$|中學$|^高中|^釋"
+
+# 整串就是姓名的其他寫法（LK-356）。另外放一條、用長度先篩：併進上面那條，資料庫要多花兩倍時間。
+WHOLE_PERSON_MORE = "|".join((
+    # 宮廟、地名常用的姓，「宮、寺、禪」在中間的仍是人名：登記的宮廟沒有這種寫法
+    rf"^[{_PLACE_SURNAMES}] ?[宮寺禪] ?{_LAST}$",
+    rf"^[{_RARE_SURNAMES}] ?[宮寺禪] ?{_LAST}$",
+    rf"^[{_RARE_SURNAMES}] ?{_ANY} ?禪$",
+    rf"^[{COMMON_SURNAMES}黄{_RARE_SURNAMES}] ?廟[{_han_except(_NEVER_LAST + '口公前後邊旁埕會婆東西南北美主燈保科館廳堂團隊麵餐飲屋坊家族人教')}{_RARE}]$",
+    # 名字是校名、團體名稱用的兩個字，或單名「堂」
+    rf"^[{COMMON_SURNAMES}黄{_RARE_SURNAMES}](國中|高中|中學|大學|小學|高工|高商|學會|公會|教會|堂)$",
+    rf"^[{_FAMILY}]{{2}}[{_han_except('佛食書學講祠草茶澡藥葯靈善禪宗公')}]堂$",
+    rf"^阮氏{_ANY}{{0,1}}[宮寺廟禪堂]$",
+))
+MAYBE_WHOLE_MORE = "^.{2,5}$"
+
+# 夾在宮廟名稱裡的另外幾種寫法（LK-356）：後面接冠夫姓的四字姓名（「範例宮陳林測試」，不含「金龍太子」這種神明稱號）、
+# 姓名後面接「還願…」「代某某宮捐款」。不併進 PERSON_IN_NAME：那條一變長，資料庫要多花三倍時間。
+PERSON_AT_TEMPLE = (
+    rf"[宮寺廟] ?[{_FAMILY}]{{2}}([{_han_except('太王童')}{_RARE}]子|{_ANY}[{_han_except(_NEVER_LAST + '子帥軍母尊師人仙歲薩王祖將聖女童君后妃')}{_RARE}])$"
+    rf"|(^|[{_GAPS}]){_PERSON}(還願|代.+捐)"
+)
+MAYBE_AT_TEMPLE = "[宮寺廟] ?....$|...(還願|代.+捐)"
+
+# 好幾個人的姓名連寫、中間沒有分隔（LK-356）：分類看到其中一個字（「禪」「宮」）就當成團體，姓名那一段左右又沒有邊界，上面都認不出來。
+# 一般的組織名稱也會碰巧有兩三段「像姓名」的字（「中華全人健康關懷協會」），所以名稱帶組織字樣的不算；
+# 兩段的更容易碰巧，只認開頭就是，而且也不能有宮廟、神明用字。改之前要拿登記名冊重比。
+# 連續五段以上不可能碰巧，就不看有沒有組織字樣（姓名裡也會有「村、會」）。
+PEOPLE_CROWD = f"({_PERSON}){{5}}"
+PEOPLE_RUN = f"({_PERSON}){{3}}"
+PEOPLE_PAIR = f"^({_PERSON}){{2}}|^{_PERSON}禪{_ANY}{_LAST}$"
+NOT_PEOPLE_RUN = "會|法人|公業|嘗|基金|公司|商行|企業|工作室|事務所|診所|藥局|銀行|幼兒園|學校|國小|國民|醫院|中心|獎學|獎助|紀念|[市縣局鄉村]"
+NOT_PEOPLE_PAIR = "[宮寺廟殿府堂院爺帝娘媽神佛社店部班團隊系科室館所園祠]|國中|高中|大學|中學|小學"
+# 字數先篩：上面的寫法每一位三個字，五位至少 15 個字、兩位至少 6 個字
+MAYBE_CROWD = ".{15}"
+MAYBE_RUN = ".{6}"
+# 上面三種（夾在宮廟名稱、五人以上、兩三人連寫）共用的便宜篩選：公司、協會佔了公開名稱的大半，先整批略過
+MAYBE_NEW = "^[^司會]*$"
 _PERSON_IN_NAME_RE = re.compile(PERSON_IN_NAME)
 _MAYBE_PERSON_RE = re.compile(MAYBE_PERSON)
 _WHOLE_PERSON_RE = re.compile(WHOLE_PERSON)
 _MAYBE_WHOLE_RE = re.compile(MAYBE_WHOLE)
+_AT_TEMPLE_RE = re.compile(PERSON_AT_TEMPLE)
+_MAYBE_AT_TEMPLE_RE = re.compile(MAYBE_AT_TEMPLE)
+_MAYBE_NEW_RE = re.compile(MAYBE_NEW)
+_MAYBE_CROWD_RE = re.compile(MAYBE_CROWD)
+_MAYBE_RUN_RE = re.compile(MAYBE_RUN)
+_PEOPLE_CROWD_RE = re.compile(PEOPLE_CROWD)
+_PEOPLE_RUN_RE = re.compile(PEOPLE_RUN)
+_PEOPLE_PAIR_RE = re.compile(PEOPLE_PAIR)
+_NOT_PEOPLE_RUN_RE = re.compile(NOT_PEOPLE_RUN)
+_NOT_PEOPLE_PAIR_RE = re.compile(NOT_PEOPLE_PAIR)
+_WHOLE_PERSON_MORE_RE = re.compile(WHOLE_PERSON_MORE)
+_MAYBE_WHOLE_MORE_RE = re.compile(MAYBE_WHOLE_MORE)
+
+
+def _people_or_temple(name: str) -> bool:
+    """好幾個人的姓名連寫，或姓名夾在宮廟名稱裡。"""
+    if not _MAYBE_NEW_RE.search(name):
+        return False
+    if _MAYBE_AT_TEMPLE_RE.search(name) and _AT_TEMPLE_RE.search(name):
+        return True
+    if _MAYBE_CROWD_RE.search(name) and _PEOPLE_CROWD_RE.search(name):
+        return True
+    if not _MAYBE_RUN_RE.search(name) or _NOT_PEOPLE_RUN_RE.search(name):
+        return False
+    return bool(_PEOPLE_RUN_RE.search(name) or (_PEOPLE_PAIR_RE.search(name) and not _NOT_PEOPLE_PAIR_RE.search(name)))
 
 
 def names_a_person(name: str) -> bool:
@@ -153,7 +219,9 @@ def names_a_person(name: str) -> bool:
     name = name or ""
     return bool(
         (_MAYBE_WHOLE_RE.search(name) and _WHOLE_PERSON_RE.search(name))
+        or (_MAYBE_WHOLE_MORE_RE.search(name) and _WHOLE_PERSON_MORE_RE.search(name))
         or (_MAYBE_PERSON_RE.search(name) and _PERSON_IN_NAME_RE.search(name))
+        or _people_or_temple(name)
     )
 
 
@@ -224,7 +292,21 @@ def is_sellable_name(name: str) -> bool:
 
 
 def _whole_name_q(field: str) -> Q:
-    return Q(**{f"{field}__regex": MAYBE_WHOLE}) & Q(**{f"{field}__regex": WHOLE_PERSON})
+    """整串就是姓名、好幾個人的姓名連寫，或夾在宮廟名稱裡：這幾條各有便宜的篩選，不經過 MAYBE_PERSON。"""
+    r = f"{field}__regex"
+    people = Q(**{r: PEOPLE_RUN}) | (Q(**{r: PEOPLE_PAIR}) & ~Q(**{r: NOT_PEOPLE_PAIR}))
+    return (
+        (Q(**{r: MAYBE_WHOLE}) & Q(**{r: WHOLE_PERSON}))
+        | (Q(**{r: MAYBE_WHOLE_MORE}) & Q(**{r: WHOLE_PERSON_MORE}))
+        | (
+            Q(**{r: MAYBE_NEW})
+            & (
+                (Q(**{r: MAYBE_AT_TEMPLE}) & Q(**{r: PERSON_AT_TEMPLE}))
+                | (Q(**{r: MAYBE_CROWD}) & Q(**{r: PEOPLE_CROWD}))
+                | (Q(**{r: MAYBE_RUN}) & ~Q(**{r: NOT_PEOPLE_RUN}) & people)
+            )
+        )
+    )
 
 
 def person_name_q(field: str) -> Q:

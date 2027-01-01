@@ -4,16 +4,39 @@
 金額沒公開的存 0、`amount_note`「金額未公開」，跟其他來源一樣不算進加總。同一筆送件只建一次。
 """
 
+import re
+
 from django.db import transaction
 from django.utils import timezone
+from npofile_crawler.donors import INDIVIDUAL, classify, identity_key
 
-from orgs.models import Donation
+from orgs import donor_rules
+from orgs.models import Donation, Donor
 
 from .models import DonationSubmission
 
 
 class NotReady(Exception):
     """還不能核准（例：沒指定受贈組織）。訊息直接給管理員看。"""
+
+
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.\w")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+?886[- ]?|[(]?0)\d(?:[- ()]?\d){7,9}(?!\d)")
+
+
+def privacy_warnings(sub: DonationSubmission) -> list[str]:
+    """核准前提醒管理員哪一欄可能有個人資料（LK-384）。只提醒、不擋（使用者 2027-01-01 決定）。"""
+    out = []
+    name = sub.donor_name or ""
+    # 已經對到站上的企業或團體，名稱用站上那一筆的；統編是送件的人自己填的，不能證明名稱不是人名
+    known = sub.donor_id or Donor.objects.filter(
+        name_key=identity_key(name)[:200], kind__in=Donor.PUBLIC_KINDS).exists()
+    if donor_rules.names_a_person(name) or (not known and classify(name) == INDIVIDUAL):
+        out.append("「捐款方名稱」像個人姓名：核准後可能出現在組織頁的捐款明細")
+    found = [label for label, rx in (("Email", _EMAIL_RE), ("電話", _PHONE_RE)) if rx.search(sub.note or "")]
+    if found:
+        out.append(f"「補充說明」有{'、'.join(found)}：核准後會原樣公開在捐款明細的「用途」")
+    return out
 
 
 def _donor_for(sub: DonationSubmission):

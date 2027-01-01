@@ -136,6 +136,13 @@ def long_term_care_level(law: str) -> tuple[str, str]:
     return GENERAL, ""
 
 
+# 教保服務（LK-349）：來源的說明是固定句子，寫到「不當對待」→ 重大；超收、收費、用人、師生比與其他 → 一般
+def preschool_level(content: str) -> tuple[str, str]:
+    if "不當對待" in (content or ""):
+        return MAJOR, "園所人員不當對待幼兒"
+    return GENERAL, ""
+
+
 def fundraising_notes(content: str, reason: str) -> list[str]:
     text = f"{content}\n{reason}"
     return [label for label, field, rx in FUNDRAISING_MAJOR if re.search(rx, content if field == "content" else text)]
@@ -152,6 +159,8 @@ def classify(category: str, content: str = "", reason: str = "", fine_text: str 
         return child_welfare_level(content, reason, law)
     if category == "long_term_care":
         return long_term_care_level(law)
+    if category == "preschool":
+        return preschool_level(content)
     if category == "fundraising":
         notes = fundraising_notes(content, reason)
         return (MAJOR, "、".join(notes)) if notes else (GENERAL, "")

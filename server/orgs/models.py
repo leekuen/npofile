@@ -503,6 +503,7 @@ class Penalty(SourceMixin):
         SUBSIDY_STOP = "subsidy_stop", "社福補助停止"  # LK-67
         CHILD_WELFARE = "child_welfare", "兒少權益"  # LK-172
         LONG_TERM_CARE = "long_term_care", "長期照顧"  # LK-350
+        PRESCHOOL = "preschool", "教保服務"  # LK-349
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="penalties", verbose_name="組織")
     external_id = models.CharField("來源編號", max_length=50, blank=True)
