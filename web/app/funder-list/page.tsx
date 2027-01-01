@@ -9,12 +9,14 @@ import {
   FUNDER_LIST_BUY_URL,
   FREE_VS_PAID,
   FUNDER_LIST_CHECKED_ON,
+  FUNDER_LIST_CONTACT_NOTE,
   FUNDER_LIST_DATA_TO,
   FUNDER_LIST_DELIVERY_DAYS,
   FUNDER_LIST_EDITION,
   FUNDER_LIST_EDITION_NOTE,
   FUNDER_LIST_EXAMPLE,
   FUNDER_LIST_NAME,
+  FUNDER_LIST_NO_RECORD,
   FUNDER_LIST_NO_REFUND_AFTER,
   FUNDER_LIST_NO_WITHDRAWAL,
   FUNDER_LIST_OPEN,
@@ -29,7 +31,7 @@ import { SITE_EMAIL } from "@/lib/site";
 export const metadata: Metadata = {
   title: `${FUNDER_LIST_NAME} ${FUNDER_LIST_EDITION}`,
   description:
-    "找企業贊助，從捐過你們這個領域的企業開始。兒童少年、身心障礙、長者等 8 個領域，每份挑好 50 家優先開發對象，寫明推薦原因，聯絡窗口逐家查證、附出處與查證日期，再加捐款金額前 200 大。",
+    "找企業贊助，從會支持公益團體的企業開始。兒童少年、身心障礙、長者等 8 個領域，每份挑好 30 家優先開發對象，寫明推薦原因，聯絡窗口逐家查證、附出處與查證日期，再加捐款金額前 200 大。",
   alternates: { canonical: "/funder-list" },
 };
 
@@ -46,10 +48,10 @@ function Hero() {
           <h1 id="page-title" className={`${heroTitle} mt-3`}>
             找企業贊助，
             <br />
-            先找捐過同領域的企業
+            <span className="inline-block">先找會支持</span><span className="inline-block">公益團體的企業</span>
           </h1>
           <p className="mt-4 max-w-xl text-base leading-[1.8] text-white/85 md:text-[1.0625rem]">
-            每個領域挑好 50 家優先開發的對象，寫明推薦原因。聯絡窗口逐家查證，附出處與查證日期。
+            每個領域挑好 30 家優先開發的對象，寫明推薦原因。聯絡窗口逐家查證，附出處與查證日期。
           </p>
           <Suspense fallback={null}>
             <FunderListPriceTag dark className="mt-5 text-base" />
@@ -89,16 +91,16 @@ function Benefit({ n, title, text, children }: { n: number; title: string; text:
   );
 }
 
-const DOTS = [3, 8, 12, 17, 21, 26, 30, 38, 41, 44];
+const DOTS = [3, 8, 12, 17, 21, 26];
 
 function Benefits() {
   return (
     <section aria-labelledby="benefits">
       <h2 id="benefits" className={H2}>名單幫你做到三件事</h2>
       <ol className="mt-6 grid gap-4 md:grid-cols-3">
-        <Benefit n={1} title="先找這 50 家" text="從整個領域的捐款紀錄挑出 50 家優先開發，每一家都寫明為什麼推薦。">
-          <svg viewBox="0 0 220 120" className="h-full w-full">
-            {Array.from({ length: 50 }, (_, i) => {
+        <Benefit n={1} title="先找這 30 家" text="從捐款紀錄與公開收提案的企業裡，挑出 30 家優先開發，每一家都寫明為什麼推薦。">
+          <svg viewBox="0 0 220 76" className="h-full w-full">
+            {Array.from({ length: 30 }, (_, i) => {
               const hit = DOTS.includes(i);
               return (
                 <rect
@@ -114,9 +116,9 @@ function Benefits() {
             })}
           </svg>
         </Benefit>
-        <Benefit n={2} title="知道寄給誰" text="聯絡窗口逐家查證，寫明出處與查證日期。優先找永續（ESG）或公益窗口，沒有就列總機、表單或公司信箱。">
+        <Benefit n={2} title="知道寄給誰" text="優先放公開收提案的，寫明怎麼申請、收件時間與資格限制；其他列公益、永續（ESG）或基金會窗口。每家都附出處與查證日期。">
           <ul className="w-full space-y-2 pt-4 text-xs text-ink-700">
-            {[["甲企業", "永續發展室", "Email"], ["乙基金會", "申請表單", "網址"], ["丙公司", "總機", "電話"]].map(([name, dept, way]) => (
+            {[["甲基金會", "申請辦法", "收件時間"], ["乙企業", "永續發展室", "Email"], ["丙基金會", "公益窗口", "電話"]].map(([name, dept, way]) => (
               <li key={name} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
                 <b className="text-ink-900">{name}</b>
                 <span>{dept}</span>
@@ -125,7 +127,7 @@ function Benefits() {
             ))}
           </ul>
         </Benefit>
-        <Benefit n={3} title="開口有依據" text="金額前 200 大全部列出：捐給誰、哪幾年、合計多少、常見一筆與最高一筆。">
+        <Benefit n={3} title="開口有依據" text="列出金額前 200 大：捐給誰、哪幾年、合計多少、常見一筆與最高一筆。捐給自家、同產業、大學或智庫的不計入。">
           <div className="flex h-full w-full items-end justify-center gap-4 pt-5 text-center text-xs text-ink-700">
             {[["5 千", "h-8 bg-brand-200"], ["5 萬", "h-16 bg-brand-400"], ["50 萬", "h-24 bg-brand-700"]].map(([t, c]) => (
               <span key={t} className="w-14">
@@ -142,7 +144,7 @@ function Benefits() {
 
 const STEPS = [
   ["挑領域", "選跟你們服務對象最接近的那一份。"],
-  ["挑對象", "從優先 50 家看推薦原因，選 5 到 10 家。"],
+  ["挑對象", "從優先 30 家看推薦原因，選 5 到 10 家。"],
   ["看紀錄", "點進本站頁面，看對方捐過誰、捐多少。"],
   ["寄提案", "把計畫與預算填進附的模板，寄到名單上的窗口。"],
 ] as const;
@@ -179,8 +181,8 @@ async function Lists() {
   return (
     <>
       <section aria-labelledby="fields" className="scroll-mt-24">
-        <h2 id="fields" className={H2}>8 個領域，各挑好 50 家</h2>
-        <p className={`mt-2 ${BODY}`}>下面是各領域近 5 年捐過的企業與法人家數，50 家從裡面挑出來。</p>
+        <h2 id="fields" className={H2}>8 個領域，各挑好 30 家</h2>
+        <p className={`mt-2 ${BODY}`}>下面是各領域近 5 年捐過的企業與法人家數。30 家先從裡面挑，再補上公開收提案，或查得到支持這類團體的企業。</p>
         <ul className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {lists.map((x) => (
             <li key={x.key} className="surface flex flex-col p-4 md:p-5">
@@ -242,12 +244,12 @@ async function Lists() {
   );
 }
 
-/** 優先 50 家的其中一家，內容跟檔案裡同一列 */
+/** 優先 30 家的其中一家，內容跟檔案裡同一列 */
 function Example() {
   const x = FUNDER_LIST_EXAMPLE;
   return (
     <>
-      <p className={`mt-2 ${BODY}`}>「{x.field}」優先開發 50 家的其中一家</p>
+      <p className={`mt-2 ${BODY}`}>「{x.field}」優先開發 30 家的其中一家</p>
       <div className="surface mt-5 p-5 md:p-6">
         <h3 className={H3}>
           <TextLink href={`/donors/${x.donorId}`}>{x.name}</TextLink>
@@ -257,11 +259,13 @@ function Example() {
           <ExampleRow label="推薦原因" className="md:col-span-2">{x.reason}</ExampleRow>
           <ExampleRow label="建議開口金額">{x.ask}</ExampleRow>
           <ExampleRow label="聯絡窗口">{x.contact}</ExampleRow>
-          <ExampleRow label="怎麼送件">
+          <ExampleRow label="怎麼申請" className="md:col-span-2">
             {x.apply}。<TextLink href={x.applyUrl} target="_blank" rel="noopener noreferrer">
               對方的申請頁<span aria-hidden="true"> ↗</span><span className="sr-only">（另開新視窗）</span>
             </TextLink>
           </ExampleRow>
+          <ExampleRow label="收件時間">{x.deadline}</ExampleRow>
+          <ExampleRow label="資格限制">{x.eligibility}</ExampleRow>
           <ExampleRow label="檔案裡還有">Email、聯絡方式出處、查證日期、捐款年份、合計與最高一筆</ExampleRow>
         </dl>
         <p className="mt-4 text-sm text-ink-600">窗口 {x.checkedOn} 查證，寄出前請再確認。</p>
@@ -314,32 +318,61 @@ function Compare() {
 }
 
 const PICKED_BY = [
-  ["捐得廣", "捐過幾個這個領域的組織"],
-  ["還在捐", "近 3 年有捐，捐越多年越前面"],
-  ["金額夠談", "常見一筆是多少錢"],
-  ["找得到人", "每家都有公開窗口，上市櫃公司與基金會加分"],
+  ["捐給沒有關係的團體", "捐自家基金會、同產業、大學或智庫的不算。"],
+  ["近年還在支持", "2024 年以後還在捐、正在公開收提案，或查得到和這類團體合作。"],
+  ["找得到窗口", "有公益、永續或基金會的公開窗口，或公開的申請辦法。"],
+  ["有機會談成合作", "看捐過幾個團體、捐了幾年、一筆大約多少。"],
+  ["同一集團原則上只留一家", "各自有獨立窗口或申請辦法的，才分開列。"],
 ] as const;
 
-/** 50 家怎麼挑、檔案裡有多少家：要寫在正文，不能只放常見問題（LK-383） */
+/** 30 家怎麼挑、檔案裡有多少家：要寫在正文，不能只放常見問題（LK-383） */
 function HowPicked() {
   return (
     <section aria-labelledby="how" className="scroll-mt-24">
-      <h2 id="how" className={H2}>這 50 家怎麼挑出來的</h2>
-      <p className={`mt-2 ${BODY}`}>用公開捐款紀錄計分，由高到低排。</p>
-      <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <h2 id="how" className={H2}>這 30 家怎麼挑出來的</h2>
+      <p className={`mt-2 ${BODY}`}>先看公開捐款紀錄，再回對方官網與永續報告書逐家查證。</p>
+      <ol className="mt-5 grid gap-3 md:grid-cols-6">
         {PICKED_BY.map(([t, d], i) => (
-          <li key={t} className="rounded-xl bg-brand-50 p-4">
-            <span aria-hidden className="font-num text-sm font-bold text-brand-600">{i + 1}</span>
-            <h3 className="font-bold text-ink-900">{t}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-ink-700">{d}</p>
+          <li key={t} className={`flex gap-3 rounded-xl bg-brand-50 p-4 ${i < 3 ? "md:col-span-2" : "md:col-span-3"}`}>
+            <span aria-hidden className="w-3 shrink-0 font-num text-lg leading-snug font-bold text-brand-600">{i + 1}</span>
+            <div>
+              <h3 className="font-bold text-ink-900">{t}</h3>
+              <p className="mt-1 text-[0.9375rem] leading-relaxed text-ink-700">{d}</p>
+            </div>
           </li>
         ))}
-      </ul>
-      <p className={`mt-4 ${BODY}`}>只捐自家基金會的、自己也在對外勸募的，以及查不到公開聯絡方式的不挑。</p>
+      </ol>
+      <p className={`mt-4 ${BODY}`}>只收個人急難救助或獎助學金、又沒有洽談窗口的，以及只有客服專線的，不放進來。</p>
       <p className="mt-3 border-l-4 border-brand-400 pl-4 text-[0.9375rem] leading-relaxed font-bold text-ink-900">
-        你拿到的是優先開發 50 家，加上捐款金額前 200 大，不是上面的全部家數。兩份名單會有重複的企業。
+        你拿到的是優先開發 30 家，加上捐款金額前 200 大，不是上面的全部家數。兩份名單會有重複的企業。
       </p>
+      <Limits />
     </section>
+  );
+}
+
+/** 買之前要看得到的限制：寫在正文，不能只放常見問題（LK-388） */
+function Limits() {
+  return (
+    <div className="mt-8">
+      <h3 className={H3}>買之前先知道</h3>
+      <ul className={`mt-3 list-disc space-y-3 pl-5 ${BODY}`}>
+        <li>
+          有些企業列進來，是因為它公開收提案，或官網、報導查得到它支持這類團體，但在 NPOFile 的捐款紀錄裡還沒有捐給這個領域的資料。檔案裡每一家都有寫明。30 家裡的家數：
+          <ul className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 sm:max-w-xl sm:grid-cols-4">
+            {FUNDER_LIST_NO_RECORD.map(([label, n]) => (
+              <li key={label} className="flex justify-between gap-2 border-b border-ink-200 py-1">
+                {label}
+                <b className="text-ink-900 tabular-nums">{n} 家</b>
+              </li>
+            ))}
+          </ul>
+        </li>
+        <li>各份名單會有重複的企業。兒童少年、身心障礙、長者、弱勢家庭、教育、醫療健康這 6 份，任兩份約有 17 到 23 家相同。買兩份以上之前，請先想好是不是都需要。</li>
+        <li>環境保護、動物保護的企業捐款比較少，前 200 大後段的金額也比較小。</li>
+        <li>前 200 大不計入捐給自家、同產業、大學或智庫的。捐給醫院的會列，看得出可能是醫院廠商的已經拿掉。</li>
+      </ul>
+    </div>
   );
 }
 
@@ -399,8 +432,8 @@ function Buy() {
       )}
       <ul className={`space-y-1.5 ${BODY}`}>
         {[
-          "優先開發 50 家：推薦原因，以及逐家查證的聯絡窗口（附出處與查證日期）",
-          "捐款金額前 200 大：捐給誰、哪幾年、多少錢",
+          "優先開發 30 家：推薦原因，以及逐家查證的聯絡窗口（附出處與查證日期）；有公開申請辦法的，寫明怎麼申請",
+          "捐款金額前 200 大：捐給誰、哪幾年、多少錢。捐給自家、同產業、大學或智庫的不計入",
           "另附該領域的企業提案模板（Word 檔）",
           `Excel 與 Word 檔，付款後 ${FUNDER_LIST_DELIVERY_DAYS} 個工作天內寄到你的 Email`,
         ].map((t) => (
@@ -414,7 +447,7 @@ function Buy() {
         <b className="text-ink-900">{FUNDER_LIST_EDITION}：</b>捐款紀錄整理到 {FUNDER_LIST_DATA_TO}，聯絡窗口 {FUNDER_LIST_CHECKED_ON}查證。{FUNDER_LIST_EDITION_NOTE}
       </p>
       <p className="text-sm leading-relaxed text-ink-700">
-        檔案是精選 50 家加前 200 大，不是該領域的全部企業。聯絡方式都是對方公開的部門或公司窗口，不含個人姓名與私人信箱。捐過不代表會再捐。
+        檔案是精選 30 家加前 200 大，不是該領域的全部企業。聯絡方式都是對方公開的部門或公司窗口，不含個人姓名與私人信箱；{FUNDER_LIST_CONTACT_NOTE}捐過不代表會再捐。
       </p>
       {/* 不適用 7 日解除權要在付款前單獨告知（消保法第 18、19 條），不能收進常見問題，同一處要寫明寄出後不退款；詳細退款規則放常見問題與條款（LK-383） */}
       <div className="rounded-xl border border-ink-300 p-4 text-sm leading-relaxed text-ink-700">
@@ -447,8 +480,8 @@ function Buy() {
 
 const QA: readonly (readonly [string, ReactNode])[] = [
   ["資料從哪裡來？", "衛生福利部勸募的捐贈人清冊、財團法人的捐贈名單清冊、組織自己公開的徵信與年報，以及附公開佐證的當事方資料。檔案裡會寫資料截至哪一天。捐款紀錄由程式整理，沒有逐筆人工核對，有出入時以原始來源為準。公開資訊觀測站與保險業公開資訊觀測站的紀錄不放進名單，可以在本站免費查。"],
-  ["怎麼分領域？", "看組織名稱，或近 5 年至少 2 個勸募活動名稱有寫到，才算這個領域，再整理近 5 年捐給這些組織的企業與法人。同一家企業可能出現在好幾份名單。"],
-  ["聯絡方式從哪裡來？", "企業官網、永續報告、政府開放資料與公開名錄，逐家查證，檔案裡寫明出處與查證日期。查到永續或公益窗口就列那一個，沒有就列總機、表單或公司信箱。可能異動，寄出前請再確認。"],
+  ["怎麼分領域？", "看組織名稱，或近 5 年至少 2 個勸募活動名稱有寫到，才算這個領域，再整理近 5 年捐給這些組織的企業與法人。優先開發 30 家另外補上公開收提案，或查得到支持這類團體的企業。同一家企業可能出現在好幾份名單。"],
+  ["聯絡方式從哪裡來？", `企業官網、永續報告、政府開放資料與公開名錄，逐家查證，檔案裡寫明出處與查證日期。公開收提案的列申請辦法，其他列公益、永續或基金會窗口。${FUNDER_LIST_CONTACT_NOTE}可能異動，寄出前請再確認。`],
   ["有哪些不列？", "不列個人捐款人（企業或法人的名稱本身可能含人名），也不列事務所、診所、商行、員工社團與一般社團。"],
   ["可以免費看嗎？", <>每家企業捐給誰、捐多少，可以在網站上一家一家免費查。同類組織的企業資助者，組織頁上看得到前 3 家，認領你們的組織頁後看得到前 10 家。付費買的是挑好、整理好的檔案。<TextLink href="/for-orgs#claim" className="ml-1">怎麼認領</TextLink></>],
   ["「2026 年版」是什麼意思？", <>捐款紀錄整理到 {FUNDER_LIST_DATA_TO}，聯絡窗口在 {FUNDER_LIST_CHECKED_ON}查證。{FUNDER_LIST_EDITION_NOTE}</>],
