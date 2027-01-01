@@ -55,6 +55,7 @@ class Row:
     year: int  # 民國年；不知道是 0
     kind: str
     duplicate: bool = False  # 年度清冊、每月徵信那一層已經判成重複
+    confirmed: bool = False  # 人看過公告、確認是哪一家捐的（DonationCorrection）：不再跟集團裡別家、名稱相近的配
     core: str = ""
     entity: str = ""
 
@@ -234,10 +235,13 @@ def _match_entity(rows: list[Row], used: dict[int, set[str]]) -> list[Match]:
             left = [r for r in left if r not in hit]
             free.remove(k)
         # 同一年兩邊都有、金額對不齊：可能一邊包含另一邊
-        for year in sorted({r.year for r in left}):
-            mine = [r for r in left if r.year == year]
-            months = {_month(r) for r in mine}
-            theirs = [k for k in free if k.year == year and (kind != MONTHLY or (k.on and _month(k) in months))]
+        # 每月徵信一個月一個月比：整年放一起的話，下個月的名單一進來，已經決定過的那個月就認不得了
+        def span(r: Row, kind=kind):
+            return _month(r) or () if kind == MONTHLY else r.year
+
+        for when in sorted({span(r) for r in left}):
+            mine = [r for r in left if span(r) == when]
+            theirs = [k for k in free if span(k) == when and (kind != MONTHLY or k.on)]
             if not theirs or (kind in DATED and all(k.kind in DATED for k in theirs)):
                 continue  # 兩邊都有日期又對不上：不同筆
             if kind != MOPS and sum(r.amount for r in mine) > sum(k.amount for k in theirs):
@@ -268,7 +272,7 @@ def find_matches(rows: list[Row]) -> list[Match]:
     # 金控公告、保險子公司也列同額，而子公司自己沒有公告：可能是同一筆
     same_amount: dict[int, list[Row]] = defaultdict(list)
     for r in rows:
-        if r.amount >= MIN_CROSS_DONOR_AMOUNT and not r.duplicate and r.kind in (INS, MOPS) and r.on:
+        if r.amount >= MIN_CROSS_DONOR_AMOUNT and not r.duplicate and not r.confirmed and r.kind in (INS, MOPS) and r.on:
             same_amount[r.amount].append(r)
     for members in same_amount.values():
         for a, b in itertools.combinations(sorted(members, key=lambda r: PRIORITY.index(r.kind)), 2):
@@ -278,7 +282,7 @@ def find_matches(rows: list[Row]) -> list[Match]:
                 done.add(b.id)
     same_amount.clear()
     for r in rows:
-        if r.amount >= MIN_SIMILAR_AMOUNT and not r.duplicate and r.id not in done:
+        if r.amount >= MIN_SIMILAR_AMOUNT and not r.duplicate and not r.confirmed and r.id not in done:
             same_amount[r.amount].append(r)
     for members in same_amount.values():
         for a, b in itertools.combinations(sorted(members, key=lambda r: PRIORITY.index(r.kind)), 2):

@@ -24,7 +24,7 @@ from npofile_crawler.orgsite import is_crawlable_site as orgsite_is_crawlable
 from npofile_crawler.sources import SOURCES
 from npofile_crawler.website import clean as clean_website
 
-from orgs import annual_lists, donation_code_orgs, period, scoring
+from orgs import annual_lists, corrections, donation_code_orgs, period, scoring
 from orgs import logo as org_logo
 from orgs import mission as org_mission
 from orgs import aliases as org_aliases
@@ -810,6 +810,10 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
     on = _date(d.get("donated_on"))
     amount = d.get("amount") or 0
     note = "" if d.get("amount") else (d.get("amount_text") or "未列金額")[:100]
+    # 人看過公告決定的更正（LK-357）：改到實際捐款人名下，或不計入。重讀同一則公告照樣套用
+    fix = corrections.find_for_gift(org_id=org.id, donor_id=donor.id, on=on, amount=amount, source_name=source_name)
+    if fix is not None and fix.to_donor is not None:
+        donor = fix.to_donor
     # 同一份表上同一天、同一對象、同金額列兩次＝兩筆真的捐款（爬蟲給第二筆的編號加「-2」）：各自保留；
     # 第一筆不帶序號，才能跟別的來源的同一筆對上
     seq = m.group(1) if (m := re.search(r"-(\d+)$", rec.external_id or "")) else ""
@@ -832,7 +836,8 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         values["year"] = d["year"]
     existing = Donation.objects.filter(organization=org, external_id=key).first()
     if existing is None:
-        Donation.objects.create(organization=org, external_id=key, **values)
+        excluded = fix is not None and fix.to_donor is None
+        Donation.objects.create(organization=org, external_id=key, duplicate=excluded, **values)
         changed = True
     elif existing.source_name == source_name:
         changed = any(getattr(existing, k) != v for k, v in values.items())

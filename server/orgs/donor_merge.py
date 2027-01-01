@@ -27,6 +27,10 @@ def merge_donors(Donor, Donation) -> dict[str, int]:
         aliases = Donor._meta.apps.get_model("orgs", "DonorAlias")
     except LookupError:  # 舊的 migration（0008）跑的時候還沒有這張表
         aliases = None
+    try:
+        corrections = Donor._meta.apps.get_model("orgs", "DonationCorrection")
+    except LookupError:
+        corrections = None
     groups: dict[str, list] = defaultdict(list)
     for d in donors:
         groups[identity_key(d.name)[:200]].append(d)
@@ -47,6 +51,9 @@ def merge_donors(Donor, Donation) -> dict[str, int]:
                     changes.update({f: getattr(source, f) for f in REGISTRY_FIELDS})
             if aliases is not None:
                 aliases.objects.filter(donor_id__in=other_ids).update(donor_id=keep.pk)  # 不然刪捐款人時別名跟著消失（LK-357）
+            if corrections is not None:  # 單筆更正也一樣
+                corrections.objects.filter(from_donor_id__in=other_ids).update(from_donor_id=keep.pk)
+                corrections.objects.filter(to_donor_id__in=other_ids).update(to_donor_id=keep.pk)
             Donor.objects.filter(pk__in=other_ids).delete()
             merged += len(others)
         name = normalize(keep.name)[:200]
@@ -170,7 +177,7 @@ def merge_candidate(candidate, recompute: bool = True) -> bool:
 
     from news.models import NewsGift
 
-    from .models import CompanyESG, DisasterDonation, Donation, Donor, DonorMergeCandidate, OrgPartner
+    from .models import CompanyESG, DisasterDonation, Donation, DonationCorrection, Donor, DonorMergeCandidate, OrgPartner
 
     source, target = candidate.source, candidate.target
     if source is None or candidate.status == DonorMergeCandidate.Status.MERGED:
@@ -187,6 +194,8 @@ def merge_candidate(candidate, recompute: bool = True) -> bool:
     DonorMergeCandidate.objects.filter(pk=candidate.pk).update(
         status=DonorMergeCandidate.Status.MERGED, decided_at=timezone.now()
     )
+    for field in ("from_donor", "to_donor"):  # 單筆更正跟著換，不然刪捐款人時會一起消失
+        DonationCorrection.objects.filter(**{field: source}).update(**{field: target})
     source.delete()
     if recompute:
         from .annual_lists import mark_duplicates
