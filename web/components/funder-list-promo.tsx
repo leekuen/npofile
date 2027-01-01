@@ -9,18 +9,14 @@ import { taipeiTodayIso } from "@/lib/give";
 /** 企業捐款名單的價格（LK-383）：照台灣今天的日期算，所以要在請求時才算，用的地方包 Suspense */
 export async function FunderListPriceTag({ dark, className = "" }: { dark?: boolean; className?: string }) {
   await connection();
-  const { price, listPrice } = funderListOffer(taipeiTodayIso());
+  const { price, laterPrice } = funderListOffer(taipeiTodayIso());
   return (
     <span className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${dark ? "text-white/85" : "text-ink-600"} ${className}`}>
-      {listPrice !== null && (
+      {laterPrice !== null && (
         <span className="rounded-full bg-amber-300 px-2 py-0.5 text-xs font-bold text-amber-950">新年優惠到 1/31</span>
       )}
       <span className={`font-bold ${dark ? "text-white" : "text-ink-900"}`}>{formatNumber(price)} 元</span>
-      {listPrice !== null && (
-        <span>
-          定價 <s>{formatNumber(listPrice)} 元</s>
-        </span>
-      )}
+      {laterPrice !== null && <span>2/1 起 {formatNumber(laterPrice)} 元</span>}
     </span>
   );
 }
