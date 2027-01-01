@@ -146,7 +146,6 @@ class ScopedRematchTests(TestCase):
     def setUp(self):
         ensure_sources()
         self.mol = CrawlerSource.objects.get(key="mol_labor")
-        ingest._org_matchers.clear()
 
     def test_only_records_matching_this_org_are_linked(self):
         run_source(self.mol, items=[penalty("財團法人申請測試基金會", "p1"), penalty("財團法人別的基金會", "p2")])
@@ -228,7 +227,6 @@ class EndToEndTests(TestCase):
 
     def setUp(self):
         ensure_sources()
-        ingest._org_matchers.clear()
 
     def test_flow(self):
         run_source(CrawlerSource.objects.get(key="mol_labor"), items=[penalty("財團法人申請測試基金會", "p1")])
