@@ -225,7 +225,7 @@ DATASETS: tuple[Dataset, ...] = (
             F("ubn", "統一編號", "string", "受處分組織。"),
             F("decided_on", "處分日期", "date", "ISO 日期；來源沒寫的留空。"),
             F("authority", "處分機關", "string", "公告機關。"),
-            F("category", "類型", "string", "公益勸募、勞動法令、環境保護、政府採購停權、社福補助停止、兒少權益、長期照顧。"),
+            F("category", "類型", "string", "公益勸募、勞動法令、環境保護、政府採購停權、社福補助停止、兒少權益、長期照顧、教保服務。"),
             F("level", "等級", "string", "重大或一般，分法見「裁罰怎麼分級」。"),
             F("summary", "摘要", "string", f"處分內容，超過 {SUMMARY_MAX} 字截斷；完整內容與裁罰以原機關公告為準。"),
             F("source_url", "來源網址", "string", "原機關公告或資料集。"),
