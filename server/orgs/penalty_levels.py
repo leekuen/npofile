@@ -124,6 +124,18 @@ def child_welfare_level(content: str, reason: str, law: str) -> tuple[str, str]:
     return GENERAL, ""
 
 
+# 長期照顧（LK-350）：只看條號。第 44 條（沒有適當照顧與保護、傷害或侵害服務對象權益）→ 重大；
+# 第 23 條（沒有許可就設立、擴充、遷移）與其他 → 一般。
+# 說明只講法條管的事：名冊的事由常照抄整條條文（「遺棄、身心虐待、歧視…」），看不出是哪一種，不能寫成虐待。
+LTC_ARTICLE_44 = re.compile(r"第\s*44\s*條")
+
+
+def long_term_care_level(law: str) -> tuple[str, str]:
+    if LTC_ARTICLE_44.search(law or ""):
+        return MAJOR, "沒有妥善照顧或保護服務對象（長期照顧服務法第 44 條）"
+    return GENERAL, ""
+
+
 def fundraising_notes(content: str, reason: str) -> list[str]:
     text = f"{content}\n{reason}"
     return [label for label, field, rx in FUNDRAISING_MAJOR if re.search(rx, content if field == "content" else text)]
@@ -138,6 +150,8 @@ def classify(category: str, content: str = "", reason: str = "", fine_text: str 
         return MAJOR, subsidy_stop_note(content)
     if category == "child_welfare":
         return child_welfare_level(content, reason, law)
+    if category == "long_term_care":
+        return long_term_care_level(law)
     if category == "fundraising":
         notes = fundraising_notes(content, reason)
         return (MAJOR, "、".join(notes)) if notes else (GENERAL, "")

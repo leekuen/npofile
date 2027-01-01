@@ -80,6 +80,14 @@ class RuleTests(SimpleTestCase):
         self.assertEqual(self.level("subsidy_stop", "停止補助：薪資回捐"), ("major", "薪資回捐，被停止政府補助"))
         self.assertEqual(self.level("subsidy_stop", ""), ("major", "被停止政府補助"))
 
+    def test_long_term_care(self):
+        """LK-350：只看條號；事由照抄的條文（含「身心虐待」）不寫進說明。"""
+        text = "長照人員違反第44條規定(遺棄、身心虐待、歧視、傷害)"
+        level, note = self.level("long_term_care", text, law="長期照顧服務法第44條")
+        self.assertEqual((level, note), ("major", "沒有妥善照顧或保護服務對象（長期照顧服務法第 44 條）"))
+        self.assertEqual(self.level("long_term_care", "未經許可遷移", law="長期照顧服務法第23條"), ("general", ""))
+        self.assertEqual(self.level("long_term_care", text, law="長期照顧服務法第23條"), ("general", ""))
+
     def test_child_welfare(self):
         """LK-172：第 107 條、第 108 條第 2 項、處分寫到停辦 → 重大；評鑑丙丁等未改善（法定說明含「停辦」字樣）、未立案 → 一般。"""
         law = "兒童及少年福利與權益保障法第{}（違反{}）"
