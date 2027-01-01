@@ -53,7 +53,7 @@ HEADERS = (
 )
 SAMPLE_KEY = "children"  # 介紹頁範例用哪個領域
 SAMPLE_SIZE = 3
-CACHE_VERSION = "v1"  # 口徑一改就升版
+CACHE_VERSION = "v2"  # 口徑一改就升版
 
 _EXCLUDED_NAMES = frozenset((MOPS_SOURCE_NAME, INS_SOURCE_NAME))
 _EXCLUDED_HOSTS = ("//mops.twse.com.tw", "//mopsov.twse.com.tw", "//ins-info.ib.gov.tw")

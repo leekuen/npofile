@@ -166,10 +166,59 @@ _PRACTICE_RE = re.compile(r"事務所|診所")
 _STAFF_GROUP_RE = re.compile(r"福利(委員)?會|福委會|愛心(社|會)$|工會|聯誼會|同仁|員工|全體|家長會|校友會")
 
 
+# 名稱裡有「公司」還不夠：清冊常把人名跟公司寫在同一格（「某公司＋幾位姓名連寫」「姓名(某公司)」），
+# 所以整串要就是一個公司或法人。寧可少列幾家，也不能把個人放進付費名單（LK-354，2027-01-01 逐筆核對 12/25 正式站資料）
+_ENTITY_END_RE = re.compile(r"公司|基金會|銀行|合作社|農會|漁會|人壽|產險|證券|投信")
+# 公司字樣後面可以接的單位：「某公司台北廠」「某銀行信託業務處」
+_UNIT_END_RE = re.compile(r"(店|廠|工場|分行|郵局|[處部所課科]|門市|門市部|中心|機構|補習班|分班|團隊|專戶|基金|產物館|超市|專賣店)$")
+# 「財團法人」「社團法人」後面沒有基金會字樣的，結尾要是組織
+_BODY_END_RE = re.compile(r"([會寺宮廟堂院校學園社觀團庵殿]|中心|教區|聯盟|家庭|中會|精舍|道場|家園|支會|據點|[區] ?)$")
+_TAIL_NOISE_RE = re.compile(r"統.?編(號碼|號)?|編號?|現金捐款收入|捐款收入|捐款|贈書?|[^一-鿿A-Za-z]+")
+_LATIN_NAME_RE = re.compile(r"[A-Za-z]{3,}\W*$")
+_NAME_ALONE_RE = re.compile(rf"^[{_SURNAMES}][一-鿿{_MASK}]{{1,3}}$")
+_NAME_CHAIN_RE = re.compile(rf"([{_SURNAMES}][一-鿿]{{2}}){{3,}}")
+# 結尾括號裡只有兩三個字，多半是聯絡人的名字：「某公司(美美)」
+_SHORT_PAREN_RE = re.compile(r"[(（][一-鿿]{2,3}[)）]?\s*$")
+# 英文姓名接公司：「Amy Wang-某公司」
+_LATIN_FIRST_RE = re.compile(r"^[A-Za-z]+ [A-Za-z]+\s*[-－、,，/／]")
+# 姓名直接接著公司簡稱：「王測試範例公司」。寫全名「有限公司」的多半是公司用負責人取名，照收
+_NAME_THEN_SHORT_RE = re.compile(rf"^[{_SURNAMES}][一-鿿]{{4,}}(?<![限份股有分])公司$")
+
+
+def _is_one_entity(name: str) -> bool:
+    """整串就是一個公司或法人，前後、括號裡都沒有另外接著人名。"""
+    name = re.sub(r"[(（](股份?|有限?)[)）]", r"\1", name)
+    if _SHORT_PAREN_RE.search(name) or _LATIN_FIRST_RE.match(name):
+        return False
+    for inside in re.findall(r"[(（]([^()（）]*)(?![)）](?:股份|有限|商業))", name):
+        if _NAME_ALONE_RE.match(inside.strip()):
+            return False
+    name = re.sub(r"[(（][^()（）]*([)）]|$)", "", name).strip()
+    name = re.sub(r"(?<=[一-鿿]) (?=(股份|有限|公司|基金會))", "", name)
+    ends = list(_ENTITY_END_RE.finditer(name))
+    body = re.search(r"法人", name)
+    if not ends and not body:  # 公司字樣只在括號裡：「姓名(某公司)」
+        return False
+    first = (ends[0] if ends else body).start()
+    *before, _own = re.split(r"[\s、,，;；/／+＋&＆-]+", name[:first]) or [""]
+    if any(_NAME_ALONE_RE.match(re.sub(r"[^一-鿿]", "", part)) for part in before):
+        return False
+    if _NAME_CHAIN_RE.search(re.sub(r"(股份)?有限公司", " ", name)) or _NAME_THEN_SHORT_RE.match(name):
+        return False
+    tail = name[(ends[-1] if ends else body).end():]
+    if _LATIN_NAME_RE.search(tail):
+        return False
+    tail = _TAIL_NOISE_RE.sub("", tail)
+    tail = re.sub(r"[A-Za-z]", "", tail)
+    if not tail:
+        return bool(ends) or len(name) > len("財團法人")
+    return bool(_UNIT_END_RE.search(tail) or (body and _BODY_END_RE.search(tail)))
+
+
 def is_sellable_name(name: str) -> bool:
-    """能不能放進付費名單。夾著姓名、遮字、政府機關在 public_donations 就擋掉了，這裡只多收窄到企業與法人。"""
+    """能不能放進付費名單。遮字、政府機關在 public_donations 就擋掉了，這裡只多收窄到企業與法人。"""
     name = name or ""
-    return bool(_LEGAL_ENTITY_RE.search(name)) and not (
+    return bool(_LEGAL_ENTITY_RE.search(name)) and _is_one_entity(name) and not (
         _PRACTICE_RE.search(name) or _STAFF_GROUP_RE.search(name) or names_a_person(name)
     )
 

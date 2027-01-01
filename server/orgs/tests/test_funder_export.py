@@ -27,6 +27,24 @@ class SellableNameTests(SimpleTestCase):
         ):
             self.assertFalse(donor_rules.is_sellable_name(name), name)
 
+    def test_person_written_next_to_company(self):
+        """清冊把人名跟公司寫在同一格的，整筆不收（名字都是假的）。"""
+        for name in (
+            "測試有限公司王大明李小華陳小美", "王大明李小華陳小美測試工程有限公司", "王大明李小華陳小美林大同有限公司",
+            "測試股份有限公司、王測試美", "王測試、測試股份有限公司", "王測試美(測試有限公司)", "測試有限公司(王小美)", "測試有限公司(小美)",
+            "測試公司王", "測試股份有限公司小美", "王大明Amy Wang 測試有限公司", "Amy Wang-測試有限公司", "財團法人測試學校Amy Wang",
+            "王大明歐吉公司", "測試有限公司王大明測試講堂測試國中",
+        ):
+            self.assertFalse(donor_rules.is_sellable_name(name), name)
+
+    def test_unit_or_number_after_company_is_kept(self):
+        for name in (
+            "測試銀行信義分行", "測試股份有限公司台北廠", "測試股份有限公司和春分公司", "測試(股)公司", "金測試實業(股)公司", "測試（股）公司",
+            "測試有限公司 12345678", "測試有限公司(統編:12345678)", "測試商業銀行受託公益信託測試慈善基金專戶",
+            "財團法人測試醫院", "社團法人測試協會-測試據點", "測試股份 有限公司", "香港商測試(香港)有限公司台灣分公司",
+        ):
+            self.assertTrue(donor_rules.is_sellable_name(name), name)
+
 
 class FunderExportTests(PeerFunderTests):
     """沿用同類資助者的情境資料，把同議題的組織改成名稱看得出在服務兒童。"""
