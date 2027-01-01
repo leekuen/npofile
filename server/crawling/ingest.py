@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import logging
 import re
 import time
@@ -16,6 +17,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
+from npofile_crawler import corporate_gifts
 from npofile_crawler import child_welfare, control_yuan, drive, five_ten, judicial, labor, orgsite, preschool
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
@@ -70,6 +72,8 @@ from .models import CrawlerSource, CrawlRecord, CrawlRun
 from .progress import DbActivityPlan
 
 log = logging.getLogger(__name__)
+
+MOPS_KEY = "mops_donations"  # 公開資訊觀測站重大訊息（企業捐贈）
 
 BATCH = 500
 STORE_EVERY = 60  # 秒
@@ -140,6 +144,7 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
     touched: set[str] = set()
     batch: list[Item] = []
     known = set(CrawlRecord.objects.filter(source=source).values_list("content_hash", flat=True))
+    known |= _read_announcements(source)
     skipped = 0
     values: dict = {}
 
@@ -391,12 +396,37 @@ def _no_nul(value):
     return value
 
 
+# 從公告主旨判讀出來的欄位：判讀規則改了會變，但還是同一則公告（LK-357）
+_DERIVED_GIFT_FIELDS = ("subsidiary", "donor_name")
+
+
+def _announcement_key(payload: dict, ubn: str) -> str:
+    """重大訊息一則公告的識別：原文的欄位都一樣就是同一則，不管是用哪一版規則判讀子公司的。
+    統編也算在內：以前對不到組織、現在對到了的，照舊當成新的收進來。"""
+    raw = {k: v for k, v in payload.items() if k not in _DERIVED_GIFT_FIELDS}
+    return f"gift:{ubn}:" + hashlib.sha256(json.dumps(raw, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def _read_announcements(source: CrawlerSource) -> set[str]:
+    """已經收過的公告。規則改了之後重讀舊公告，判讀結果跟以前不同也不能當成新的一則，
+    不然母公司名下原本那筆還在、子公司名下又多一筆，金額就加倍；退回過的也不會再跑回審核清單。"""
+    if source.key != MOPS_KEY:
+        return set()
+    return {_announcement_key(p, ubn) for p, ubn in CrawlRecord.objects.filter(source=source, kind=CrawlRecord.Kind.GIFT)
+            .values_list("payload", "ubn").iterator(chunk_size=2000)}
+
+
 def _store_batch(source: CrawlerSource, run: CrawlRun, batch: list[Item], known: set[str], touched: set[str]) -> None:
     fresh: list[CrawlRecord] = []
     for item in batch:
         h = item.content_hash(source.key)
         if h in known:
             continue
+        if source.key == MOPS_KEY and item.kind == "gift":
+            key = _announcement_key(_no_nul(item.payload()), item.ubn)
+            if key in known:
+                continue
+            known.add(key)
         known.add(h)
         fresh.append(
             CrawlRecord(
@@ -802,9 +832,47 @@ def _full_name_company(name: str) -> Donor | None:
     return found[0] if len(found) == 1 else None
 
 
+def _fill_subsidiary(rec: CrawlRecord) -> None:
+    """還沒上架過的舊公告（審核清單裡的），上架時用現在的規則補認子公司（LK-357）。上架過的照當時的，不改。"""
+    d = rec.payload
+    if rec.status != CrawlRecord.Status.PENDING or not d.get("company_code") or d.get("subsidiary"):
+        return
+    if name := corporate_gifts.subsidiary_name(d.get("subject") or ""):
+        rec.payload = {**d, "subsidiary": name, "donor_name": name[:200]}
+        if rec.pk:
+            CrawlRecord.objects.filter(pk=rec.pk).update(payload=rec.payload)
+
+
+def _under_old_rule(rec: CrawlRecord, org: Organization, on: date | None, source_name: str) -> Donation | None:
+    """同一則公告以前用舊規則認成別人（多半是認不得子公司、算在母公司名下），而且那筆還在：回那一筆（LK-357）。
+    公告更正重發、內容差幾個字時會走到這裡；人決定要不要改到子公司，這裡不搬、也不再記一筆。
+    母公司自己另外公告的捐款（主旨不是代那家子公司）不算。"""
+    d = rec.payload
+    me = donor_names.identity_key(d["subsidiary"])
+    olds = CrawlRecord.objects.filter(
+        source_id=rec.source_id, kind=CrawlRecord.Kind.GIFT, organization=org,
+        status__in=[CrawlRecord.Status.AUTO, CrawlRecord.Status.APPROVED],
+        payload__company_code=d["company_code"],
+    ).exclude(pk=rec.pk)
+    for old in olds:
+        p = old.payload
+        if (_date(p.get("donated_on")) != on or p.get("amount") != d.get("amount")
+                or p.get("amount_text") != d.get("amount_text")
+                or donor_names.identity_key(p.get("subsidiary") or "") == me
+                or donor_names.identity_key(corporate_gifts.subsidiary_name(p.get("subject") or "")) != me):
+            continue
+        found = Donation.objects.filter(
+            organization=org, donor=_gift_donor(p), donated_on=on, amount=p.get("amount") or 0, source_name=source_name,
+        ).first()
+        if found is not None:
+            return found
+    return None
+
+
 def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
     """一則企業捐贈公告＝一筆捐款（LK-49）。同捐款者、同受捐組織、同日期、同金額已經有一筆（別的來源先收到、
     或同一則換了寫法重發）就不再建；金額讀不出確定數字的存 0、原文進 amount_note，不算進加總（口徑見 tickets/LK-49）。"""
+    _fill_subsidiary(rec)
     d = rec.payload
     donor = _gift_donor(d)
     on = _date(d.get("donated_on"))
@@ -835,6 +903,10 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
     if d.get("year"):  # 國營事業的表有年度（LK-109）：「近 5 年」看年度
         values["year"] = d["year"]
     existing = Donation.objects.filter(organization=org, external_id=key).first()
+    if existing is None and d.get("subsidiary") and d.get("company_code") and (
+            old := _under_old_rule(rec, org, on, source_name)) is not None:
+        rec.review_note = f"同一則公告之前算在「{old.donor.name}」名下，沒有再記一筆；要改到「{donor.name}」請用後台〈捐款更正〉"[:300]
+        return
     if existing is None:
         excluded = fix is not None and fix.to_donor is None
         Donation.objects.create(organization=org, external_id=key, duplicate=excluded, **values)

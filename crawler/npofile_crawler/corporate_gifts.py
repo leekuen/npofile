@@ -135,7 +135,31 @@ _FORM_RE = re.compile(r"<form\b[^>]*>(.*?)</form>", re.S | re.I)
 _HIDDEN_RE = re.compile(r"<input type='hidden' name='(h\d+)' value='([^']*)'", re.S)
 _TYPEK_RE = re.compile(r'TYPEK\.value="(\w+)"')
 _FIELD_RE = re.compile(r"(?:^|\n)\s*\d+\s*[.．、]\s*([^:：\n]{2,20})[:：]\s*(.*?)(?=\n\s*\d+\s*[.．、]\s*[^:：\n]{2,20}[:：]|\Z)", re.S)
-SUBSIDIARY_RE = re.compile(r"代(?:重要)?子公司(.+?)公告")
+# 母公司代子公司發的公告（LK-357）。主旨每 30 字左右會硬換行，比對前先拿掉中文旁邊的空白。
+# 1.「代子公司〇〇公告」「代重要子公司〇〇董事會通過…」「代本公司之子公司〇〇公告其董事會…」「代本公司重要子公司〇〇公告…」
+_SUB_NAMED_RE = re.compile(r"代(?:本公司)?之?(?:重要)?之?子公司(.+?)(?:補?公告|(?:經)?董事會|捐贈)")
+# 2. 沒寫「子公司」的：「〇〇金控代〇〇銀行公告」「本公司代〇〇公司公告」。「代」前面要是公司（「新代科技」的代不算），
+#    後面不能是代理、代表、代收這些詞；名稱要長得像公司（_COMPANY_END_RE）
+_SUB_PARENT_RE = re.compile(r"^(?:本公司|[^代]{1,15}?(?:金控|控股|投控|公司))代(?![理表收付墊辦銷售工號為替母])(.+?)(?:補?公告|(?:經)?董事會|捐贈)")
+_COMPANY_END_RE = re.compile(r"(?:公司|合夥|銀行|人壽|產險|證券|票券|投信|投顧|期貨|保代|保經|創投|租賃)$")
+_ALIAS_NOTE_RE = re.compile(r"[(（]\s*(?:以下|下稱|簡稱)[^)）]*[)）]")
+# 兩家以上一起寫的（「永豐銀行與永豐金證券」）：看不出各捐多少，不拆
+_SEVERAL_RE = re.compile(r"[、]|(?:公司|銀行|人壽|產險|證券|票券|投信)[及與和暨]")
+_CJK_SPACE_RE = re.compile(r"(?<=[^\x00-\x7f])\s+|\s+(?=[^\x00-\x7f])")
+
+
+def subsidiary_name(subject: str) -> str:
+    """公告主旨 → 實際捐款的子公司名稱；不是代子公司發的、或看不出是哪一家的回空字串（照舊算在發公告的公司）。"""
+    text = _ALIAS_NOTE_RE.sub("", _CJK_SPACE_RE.sub("", _clean(subject)))
+    m = _SUB_NAMED_RE.search(text)
+    if m is None:
+        m = _SUB_PARENT_RE.search(text)
+        if m is not None and not _COMPANY_END_RE.search(m.group(1).strip("「」『』 ")):
+            m = None
+    if m is None:
+        return ""
+    name = _clean(m.group(1)).strip("「」『』 ")
+    return "" if not name or name.startswith("公告") or _SEVERAL_RE.search(name) else name
 
 
 def detail_fields(text: str) -> dict[str, str]:
@@ -161,10 +185,9 @@ def parse_mops_day(page: str) -> tuple[int, list[dict]]:
         if not (fields.get("捐贈金額") is not None and fields.get("受贈對象") is not None):
             continue
         m = _TYPEK_RE.search(form)
-        sub = SUBSIDIARY_RE.search(subject)
         gifts.append({
             "company_code": code.strip(), "company_short": short.strip(), "market": m.group(1) if m else "",
-            "subsidiary": _clean(sub.group(1)) if sub else "",
+            "subsidiary": subsidiary_name(subject),
             "subject": _clean(subject), "spoke_on": spoke.strip(), "clause": clause.strip(),
             "fact_on": fields.get("事實發生日", ""), "purpose": _clean(fields.get("捐贈原由", "")),
             "amount_text": _clean(fields.get("捐贈金額", "")), "recipient": _clean(fields.get("受贈對象", "")),
