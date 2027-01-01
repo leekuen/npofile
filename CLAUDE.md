@@ -28,6 +28,9 @@ hook 附上的即時狀態只當「這段時間變了什麼」的參考。
 - **framework** — 改協作框架本身：豁免功能票，但必寫 `docs/FRAMEWORK.md` 決策紀錄＋bump 版號。
 - **無票不開發**：產品程式碼（`scripts/framework-config.sh` 的 `PRODUCT_DIRS`）的行為變更
   必須有 `tickets/` 的票，PreToolUse 閘門會機制化攔截；被擋時走開票流程，不繞過。
+- **動工與上線要不要先問，看是誰交代的**（框架 v7.0.0）：專案擁有者 Leekuen 交代的工作全自動——不問「現在開發嗎」「上線嗎」，
+  檢查全過就合流、推 `prod`、自己確認正式站、白話回報（改了什麼、在哪裡看、怎麼退回）；檢查一項都不能少，沒人交代的待辦不自己挑來做。
+  其他協作者交代的照舊兩道確認閘。仍要先問的幾類事、怎麼認是誰交代的：AGENTS.md「Ticket 工作流」的〈動工與上線要不要先問〉。
 - **一 session 一工作區**：使用者可能同時開多條 session。開發前先 `make worktree n=<票號>`
   進自己的隔離工作區，**主目錄只做合流**（merge／push／盯部署），不在主目錄開發或 `checkout -b`
   ——同一棵工作樹被兩條 session 寫，會互相掃掉未提交的工作。收工 `make worktree-clean n=<票號>`。
@@ -70,7 +73,7 @@ SessionStart 注入開場規則與即時狀態；PreToolUse 有六道閘門：�
   完整論述在 `docs/harness/archive/`
 
 30 秒版：大量讀取/掃描/批次改檔派 subagent、派工附三件套（目標動機/驗收/回報格式）、
-完成要 fresh-context 驗收＋證據、錯兩輪就升級或問人、對外/不可逆動作先問。
+完成要 fresh-context 驗收＋證據、錯兩輪就升級或問人、對外/不可逆動作先問（merge／推 `prod` 照上面〈動工與上線要不要先問〉）。
 
 skills 由 harness 自動從 `.claude/skills/` 列出（不在此重複）；canonical 在 `.agents/skills/`，
 改 workflow 先改 canonical 再同步 adapter。
