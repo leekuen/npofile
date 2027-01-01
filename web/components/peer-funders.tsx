@@ -264,12 +264,16 @@ export function PeerFunders({ ubn }: { ubn: string }) {
           ))}
           {data.locked && data.locked.private + data.locked.government > 0 && <UnlockCard ubn={ubn} locked={data.locked} />}
           {data.locked && data.locked.private > 0 && (
-            <p className="text-sm text-ink-600">
-              想要整理好的檔案？看各領域的
-              <TextLink href="/funder-list" className="ml-1 max-md:inline-flex max-md:min-h-11 max-md:items-center">
-                企業捐款名單
-              </TextLink>
-            </p>
+            <Link
+              href="/funder-list"
+              className="group flex min-h-11 items-center justify-between gap-3 rounded-xl bg-brand-900 px-4 py-3 text-white"
+            >
+              <span>
+                <span className="block font-bold">正在找企業贊助？</span>
+                <span className="mt-0.5 block text-sm text-white/85">各領域挑好 50 家優先開發的對象，附聯絡方式與提案模板</span>
+              </span>
+              <span aria-hidden className="shrink-0 font-bold text-brand-400 transition-transform group-hover:translate-x-1">→</span>
+            </Link>
           )}
         </div>
       </div>
