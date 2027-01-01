@@ -316,7 +316,7 @@ function Compare() {
 }
 
 const PICKED_BY = [
-  ["捐給沒有關係的團體", "捐自家基金會、同產業、大學或智庫的，不算。"],
+  ["捐給沒有關係的團體", "捐自家基金會、同產業、大學或智庫的不算。"],
   ["近兩年還在捐", "或正在公開收這個領域的提案。"],
   ["找得到窗口", "有公益、永續或基金會的公開窗口，或公開的申請辦法。"],
   ["有機會談成合作", "看捐過幾個團體、捐了幾年、一筆大約多少。"],
@@ -332,7 +332,7 @@ function HowPicked() {
       <ol className="mt-5 grid gap-3 md:grid-cols-6">
         {PICKED_BY.map(([t, d], i) => (
           <li key={t} className={`flex gap-3 rounded-xl bg-brand-50 p-4 ${i < 3 ? "md:col-span-2" : "md:col-span-3"}`}>
-            <span aria-hidden className="font-num text-lg leading-snug font-bold text-brand-600">{i + 1}</span>
+            <span aria-hidden className="w-3 shrink-0 font-num text-lg leading-snug font-bold text-brand-600">{i + 1}</span>
             <div>
               <h3 className="font-bold text-ink-900">{t}</h3>
               <p className="mt-1 text-[0.9375rem] leading-relaxed text-ink-700">{d}</p>
