@@ -136,7 +136,7 @@ class ExcludeTests(CorrectionBase):
         c = self.correction()
         self.client.force_login(get_user_model().objects.create_superuser("boss", "boss@example.org", "x"))
         self.assertContains(self.client.get(f"/admin/orgs/donation/{self.d.pk}/change/"), "不計入總額：公告寫明")
-        self.assertContains(self.client.get("/admin/orgs/donationcorrection/"), "公告寫明")
+        self.assertContains(self.client.get("/admin/orgs/donationcorrection/"), "不計入總額")
         self.assertEqual(self.client.get(f"/admin/orgs/donationcorrection/{c.pk}/change/").status_code, 200)
         self.client.post("/admin/orgs/donationcorrection/", {"action": "undo_selected", "_selected_action": [c.pk]})
         self.assertEqual(self.marked(), set())

@@ -439,7 +439,7 @@ class DuplicateReviewAdmin(admin.ModelAdmin):
 class DonationCorrectionAdmin(admin.ModelAdmin):
     """單筆捐款的更正（LK-357）：人看過來源後決定不計入、或改到實際捐款人名下。由 `apply_corrections` 指令寫入，這裡可以改回。"""
 
-    list_display = ("donated_on", "from_donor", "organization", "amount_text", "action", "to_donor", "reason", "active")
+    list_display = ("donated_on", "what", "amount_text", "active")
     list_filter = ("active", "action")
     search_fields = ("from_donor__name", "to_donor__name", "organization__name", "reason")
     list_select_related = ("organization", "from_donor", "to_donor")
@@ -453,6 +453,11 @@ class DonationCorrectionAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False  # 刪掉紀錄不會把捐款改回來；要改回用下面的動作
+
+    @admin.display(description="改了什麼")
+    def what(self, obj):
+        change = f"改到「{obj.to_donor.name}」名下" if obj.to_donor_id else "不計入總額"
+        return format_html("{} → {}<br>{}", obj.from_donor.name, obj.organization.name, change)
 
     @admin.display(description="金額（元）", ordering="amount")
     def amount_text(self, obj):
