@@ -90,8 +90,11 @@ async function renderRecommendCard(ubn: string, sloganKey: RecommendSloganKey): 
   ]);
   const wordmarkSrc = `data:image/svg+xml;base64,${wordmark.toString("base64")}`;
 
-  const statBlock = (label: string, value: string, color = INK, note = "") => (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+  // LK-352：重大、一般都有時，「重大 1 筆・一般 3 筆」剛好比半欄寬，「筆」會被擠到下一行；裁罰欄分寬一點就放得下
+  const major = org.penalty_major_count ?? 0;
+  const penaltyFlex = major > 0 && org.penalty_count_5y > major ? 1.6 : 1;
+  const statBlock = (label: string, value: string, color = INK, note = "", flex = 1) => (
+    <div style={{ display: "flex", flexDirection: "column", flex }}>
       <div style={{ fontSize: 23, fontWeight: 500, color: MUTED }}>{label}</div>
       <div style={{ fontSize: 44, fontWeight: 700, color, marginTop: 6, lineHeight: 1.15 }}>{value}</div>
       {note && <div style={{ fontSize: 22, fontWeight: 500, color: MUTED, marginTop: 4 }}>{note}</div>}
@@ -312,7 +315,7 @@ async function renderRecommendCard(ubn: string, sloganKey: RecommendSloganKey): 
               }}
             >
               {raised && statBlock("近 5 年公開募款", raised)}
-              {statBlock("裁罰紀錄", penaltyValue, penaltyColor, penaltyCategory)}
+              {statBlock("裁罰紀錄", penaltyValue, penaltyColor, penaltyCategory, penaltyFlex)}
             </div>
           </div>
 

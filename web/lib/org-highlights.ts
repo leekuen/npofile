@@ -249,6 +249,8 @@ export function penaltyNote(p: Pick<Penalty, "content" | "level_note">): string 
 export type PenaltySummary = {
   /** 有重大就是 major（深紅），只有一般是 general（警示色） */
   tone: "major" | "general";
+  /** 標題（LK-352）：重大不論多久以前都會列，有重大就不寫「近 5 年」；只有一般的本來就只列近 5 年 */
+  title: "裁罰紀錄" | "近 5 年裁罰";
   /** 「一般 1 筆・勞動法令」「重大 1 筆・一般 2 筆・勞動法令等 2 類」 */
   text: string;
   /** 只有 1 筆時的事由摘要；其他情況 null */
@@ -263,7 +265,7 @@ export function penaltySummary(org: Pick<Org, "penalty_count_5y" | "penalty_majo
   const shown = (org.penalties ?? []).filter((p) => p.shown);
   const text = [penaltyLevelText(count, major), penaltyCategoryText(shownPenaltyCategories(shown))].filter(Boolean).join("・");
   const note = count === 1 && shown.length === 1 ? penaltyNote(shown[0]) || null : null;
-  return { tone: major > 0 ? "major" : "general", text, note };
+  return major > 0 ? { tone: "major", title: "裁罰紀錄", text, note } : { tone: "general", title: "近 5 年裁罰", text, note };
 }
 
 // ── 深色數字帶 ─────────────────────────────────────────────────────────
@@ -291,7 +293,7 @@ export function statCells(org: Org, today = todayIso()): StatCell[] {
     cells.push({
       key: "penalty",
       tab: "penalties",
-      label: "近 5 年裁罰",
+      label: penalty.title,
       value: formatNumber(org.penalty_count_5y),
       unit: "筆",
       sub: penalty.text,
