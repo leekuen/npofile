@@ -1,0 +1,3 @@
+{% extends "admin/change_list.html" %}
+{% comment %}LK-354：右上角多一個「企業捐款名單」，到各領域的下載頁{% endcomment %}
+{% block object-tools-items %}{% if perms.orgs.change_organization %}<li><a href="{% url 'admin:orgs_funder_lists' %}">企業捐款名單</a></li>{% endif %}{{ block.super }}{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "admin/base_site.html" %}
+{% load humanize %}
+{% comment %}LK-354：付費的企業捐款名單，一個領域一份，下載後手動寄給買家{% endcomment %}
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+<li><a href="{% url 'admin:index' %}">首頁</a></li>
+<li><a href="{% url 'admin:orgs_organization_changelist' %}">組織</a></li>
+<li aria-current="page">企業捐款名單</li>
+</ol>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  <p>買家付款後，下載對方買的領域，寄到對方結帳時填的 Email。有企業要求不列入的，寄出前先從檔案刪掉。</p>
+  <table>
+    <thead><tr><th>領域</th><th>企業與法人</th><th>近 3 年有捐</th><th>檔案</th></tr></thead>
+    <tbody>
+      {% for x in lists %}
+        <tr>
+          <th>{{ x.label }}</th>
+          <td>{{ x.total|intcomma }} 家</td>
+          <td>{{ x.recent|intcomma }} 家</td>
+          <td>{% if x.total %}<a href="{% url 'admin:orgs_funder_list_csv' x.key %}">下載 CSV</a>{% else %}目前沒有資料{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
