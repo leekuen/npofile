@@ -24,7 +24,8 @@ make worktree n=<票號>（從最新 origin/prod 開 feature/<票號> 到自己�
    → 合流前跑 make confirm-lint 與 make walkthrough-lint
    → 合回 prod（在主目錄 merge，同一次把變更寫進 docs/SPEC.md；走網頁 PR 合併的專案，
      SPEC 那一筆在要按合併前補進 PR 的最後一個 commit——網頁上合併不會跑本機的 pre-push，兩項檢查要自己先跑）
-   → 推上去約 5 分鐘自動上線 → 正式站驗收（有問題：小的開修正再上；嚴重的對 prod 做 git revert 推上去）
+   → 推上去、CI 綠燈後約 5 分鐘自動上線 → 自己確認正式站是新版而且正常
+   → 正式站驗收（有問題：小的開修正再上；嚴重的對 prod 做 git revert 推上去——要等多久、什麼情況不能直接退，見 AGENTS.md〈部署〉的「回滾」）
 ```
 
 > ⚠️ 推 `prod` 就是上線：本機驗證與走查是上線前最後一關；推之前要不要先取得使用者確認，照 AGENTS.md〈動工與上線要不要先問〉
