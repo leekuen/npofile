@@ -23,3 +23,17 @@ test("formatBytes：檔案大小", async () => {
   assert.equal(formatBytes(3 * 1024 * 1024), "3.0 MB");
   assert.equal(formatBytes(30 * 1024 * 1024), "30 MB");
 });
+
+test("formatRankMoney：排行金額（LK-320）", async () => {
+  const { formatRankMoney } = await import("./format.ts");
+  assert.equal(formatRankMoney(3_019_648_417), "30.2 億元");
+  assert.equal(formatRankMoney(123_456_789_000), "1,234.6 億元");
+  assert.equal(formatRankMoney(100_000_000), "1.0 億元");
+  assert.equal(formatRankMoney(99_996_000), "1.0 億元"); // 不寫 10,000 萬元
+  assert.equal(formatRankMoney(99_994_999), "9,999 萬元");
+  assert.equal(formatRankMoney(52_500_000), "5,250 萬元");
+  assert.equal(formatRankMoney(10_000), "1 萬元");
+  assert.equal(formatRankMoney(9_999), "9,999 元");
+  assert.equal(formatRankMoney(0), "0 元");
+  assert.equal(formatRankMoney(null), "—");
+});

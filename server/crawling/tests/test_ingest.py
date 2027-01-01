@@ -32,9 +32,10 @@ class SourceSeedTests(TestCase):
              "mohw_care_eval": True,  # LK-174
              "einvoice_codes": True, "swft": True, "tpe_foundations": True, "twnpos": True, "moenv_penalties": True,
              "pcc_debarment": True, "mops_donations": True, "insurer_donations": True, "fia_business": True, "mohw_subsidy_stop": True, "sfaa_child_welfare": True, "org_websites": True,
-             "moe_donor_lists": True, "donor_list_urls": True, "bank_donations": True, "mohw_relief": True, "worldvision": True,
+             "moe_donor_lists": True, "donor_list_urls": True, "bank_donations": True, "mohw_relief": True, "worldvision": True, "monthly_statements": True,
              "tpe_permits": True, "moi_temples": True, "moi_religious_foundations": True, "moi_national_groups": True,
              "local_groups": True,  # LK-240
+             "510_agencies": True, "510_reports": True,  # LK-270、LK-271
              "control_yuan": False},  # LK-173：監察院案件一律待審核
         )
 

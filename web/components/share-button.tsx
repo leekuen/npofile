@@ -6,6 +6,7 @@ import { gaEvent } from "@/lib/ga";
 import { isMobileBrowser } from "@/lib/in-app-browser";
 import { SHARE_CHANNELS, sharePageUrl, shareHref, type ShareChannel } from "@/lib/share-links";
 
+import { PopLabel } from "./button-feedback";
 import { RecommendCardDialog } from "./recommend-card-modal";
 
 function noopSubscribe() {
@@ -215,7 +216,7 @@ function ShareDialog({
                 aria-live="polite"
                 className="min-h-11 shrink-0 rounded-xl bg-brand-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-800"
               >
-                {copied ? "✓ 已複製" : "複製連結"}
+                <PopLabel pop={copied}>{copied ? "✓ 已複製" : "複製連結"}</PopLabel>
               </button>
             </div>
             {copyFailed && (

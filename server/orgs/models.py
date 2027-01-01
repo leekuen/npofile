@@ -119,6 +119,9 @@ class Donor(models.Model):
     name = models.CharField("名稱", max_length=200, unique=True)
     # 判斷是不是同一位用的寫法（npofile_crawler.donors.identity_key）：台／臺、空白、(股) 不同也算同一位（LK-16）
     name_key = models.CharField("比對用名稱", max_length=200, unique=True, editable=False)
+    # 名稱被遮住、認不出是誰（npofile_crawler.donors.is_masked；LK-332）：排行與搜尋是資料庫查詢，不能逐筆跑程式判斷，所以存起來。
+    # 存檔與匯入時寫入，每天的 recompute_scores 再核對一次。db_default：換版時舊程式可能還在匯入，它不知道這一欄
+    name_masked = models.BooleanField("名稱被遮", default=False, db_default=False, editable=False)
     kind = models.CharField("類型", max_length=12, choices=Kind.choices, db_index=True)
     kind_manual = models.BooleanField(
         "類型由管理員指定", default=False, help_text="管理員改過類型就會勾起；重新分類時不會改掉。"
@@ -144,8 +147,9 @@ class Donor(models.Model):
     def save(self, *args, **kwargs):
         self.name = donor_names.normalize(self.name)[:200]
         self.name_key = donor_names.identity_key(self.name)[:200]
+        self.name_masked = donor_names.is_masked(self.name)
         if kwargs.get("update_fields") and "name" in kwargs["update_fields"]:
-            kwargs["update_fields"] = {*kwargs["update_fields"], "name_key"}
+            kwargs["update_fields"] = {*kwargs["update_fields"], "name_key", "name_masked"}
         super().save(*args, **kwargs)
 
     def clean(self):
@@ -157,9 +161,16 @@ class Donor(models.Model):
 
     @property
     def is_public(self) -> bool:
+        """有沒有捐款人頁（近 5 年有捐款的前提下）：名稱能寫出來，而且不是政府機關（LK-335）。"""
+        return self.name_is_public and not donor_names.is_agency(self.name)
+
+    @property
+    def name_is_public(self) -> bool:
+        """名稱能不能對外寫出來。政府機關可以，只是沒有捐款人頁。"""
         from . import donor_rules  # donor_rules 會 import 這個模組，放這裡避免循環
 
-        return (self.kind in self.PUBLIC_KINDS and not self.hidden and not donor_rules.names_a_person(self.name)
+        return (self.kind in self.PUBLIC_KINDS and not self.hidden and not self.name_masked
+                and not donor_rules.names_a_person(self.name)
                 and not donor_rules.has_account_number(self.name))
 
 
@@ -235,7 +246,8 @@ class Donation(SourceMixin):
 
     @property
     def public_donor_name(self) -> str:
-        """前台與 API 一律走這裡：匿名、被隱藏、或沒填名字就是「匿名」；個人只寫「個人」，不寫姓名（LK-281）。"""
+        """前台與 API 一律走這裡：匿名、被隱藏、或沒填名字就是「匿名」；個人只寫「個人」，不寫姓名（LK-281）；
+        企業與團體的名稱被清冊遮住的寫「名稱被遮住」，不寫原文（LK-332）。"""
         if self.is_anonymous or (self.donor_id and self.donor.hidden):
             return "匿名"
         from . import donor_rules
@@ -243,7 +255,11 @@ class Donation(SourceMixin):
         name = (self.donor.name if self.donor_id else self.donor_name).strip()
         if not name or donor_rules.has_account_number(name):  # 帶銀行帳號的整個名稱不寫（LK-286）
             return "匿名"
-        return name if self.donor_id and self.donor.is_public else "個人"
+        if self.donor_id and self.donor.name_is_public:
+            return name
+        if self.donor_id and self.donor.name_masked and self.donor.kind in Donor.PUBLIC_KINDS and not donor_rules.names_a_person(name):
+            return "名稱被遮住"
+        return "個人"
 
 
 class DisasterDonation(SourceMixin):
@@ -821,10 +837,11 @@ class OrgMission(models.Model):
         MANUAL = "manual", "管理員填寫"
 
     class Origin(models.TextChoices):
-        """原文從哪來（LK-65）；同一個組織，前面的有了就不被後面的蓋掉：名冊 > 會員頁 > 官網。"""
+        """原文從哪來（LK-65）；同一個組織，前面的有了就不被後面的蓋掉：名冊 > 會員頁 > 官網 > 一起夢想機構頁。"""
         REGISTRY = "registry", "主管機關名冊"
         TWNPOS = "twnpos", "台灣公益資訊中心會員頁"
         WEBSITE = "website", "組織官網"
+        FIVE_TEN = "five_ten", "台灣一起夢想公益協會機構頁"  # LK-270
 
     organization = models.OneToOneField(
         Organization, on_delete=models.CASCADE, related_name="mission", verbose_name="組織"
@@ -847,6 +864,38 @@ class OrgMission(models.Model):
 
     def __str__(self):
         return f"{self.organization_id} {self.summary}"
+
+
+class AgencyReport(models.Model):
+    """一起夢想代募款的微型社福，每月的款項使用報告（LK-271）：一個組織一個月一份，金額是組織自己填報的。
+    這些錢已經算在一起夢想自己的勸募實募裡，所以不進「近 5 年公開募款」、不進任何全站加總。
+    讀不出來的欄位留空（不是 0）；2021 年只有連結。隱藏的月份任何公開出口與層級判斷都不算，統一用 visible()。"""
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="agency_reports", verbose_name="組織")
+    year = models.PositiveSmallIntegerField("西元年")
+    month = models.PositiveSmallIntegerField("月份")
+    raised = models.BigIntegerField("本月捐款", null=True, blank=True)
+    topped_up = models.BigIntegerField("一起夢想填補", null=True, blank=True, help_text="募不足時一起夢想補上的錢，不算捐款；2025 年 4 月起才有。")
+    spent = models.BigIntegerField("本月支出", null=True, blank=True, help_text="捐款＋填補－支出要等於本月餘款才存；2025 年 4 月起才有。")
+    balance = models.BigIntegerField("本月餘款", null=True, blank=True)
+    total_balance = models.BigIntegerField("累計餘款", null=True, blank=True)
+    url = HttpURLField("報告網址", max_length=500)
+    source_name = models.CharField("來源", max_length=100, blank=True)
+    hidden = models.BooleanField("隱藏", default=False, help_text="勾起來前台不顯示這個月、合計也不算；重新抓取不會取消隱藏。")
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "一起夢想月報"
+        verbose_name_plural = "一起夢想月報"
+        ordering = ["-year", "-month"]
+        constraints = [models.UniqueConstraint(fields=["organization", "year", "month"], name="uniq_agency_report_month")]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.year}-{self.month:02d}"
+
+    @classmethod
+    def visible(cls):
+        return cls.objects.filter(hidden=False)
 
 
 class OrgAlias(models.Model):

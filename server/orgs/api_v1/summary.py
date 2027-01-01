@@ -28,8 +28,8 @@ PENALTY_SOURCE_COUNT = 7
 def no_penalty_text(has_data: bool) -> str:
     """沒有直接顯示的裁罰時的說法（同前台 noPenaltyText）：查不到不等於沒有，寫查了幾個來源、不寫成斷言。"""
     if has_data:
-        return f"本站查的 {PENALTY_SOURCE_COUNT} 個裁罰來源沒有近 5 年重大或一般紀錄"
-    return f"本站查的 {PENALTY_SOURCE_COUNT} 個裁罰來源都沒有找到紀錄"
+        return f"本站查的 {PENALTY_SOURCE_COUNT} 個行政裁罰來源沒有近 5 年重大或一般紀錄"
+    return f"本站查的 {PENALTY_SOURCE_COUNT} 個行政裁罰來源都沒有找到紀錄"
 
 
 def money(value: int) -> str:

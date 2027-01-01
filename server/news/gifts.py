@@ -22,6 +22,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
 from npofile_crawler import news as feeds
@@ -218,11 +219,11 @@ def process(reader: ng.Reader, limit: int | None = None, dry_run: bool = False, 
 def _visible():
     from orgs import donor_rules  # orgs.serializers 會 import 這個模組，放這裡避免循環
 
-    hidden_name = donor_rules.HIDDEN_NAME
+    hidden_name_q = donor_rules.hidden_name_q
     # 個人捐款人不寫出姓名（LK-281）、帶銀行帳號的名稱不寫出（LK-286）；政治人物是公眾人物，照列（LK-227）
     return (NewsGift.objects.filter(hidden=False).exclude(donor__hidden=True).exclude(politician__hidden=True)
-            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(donor__name__regex=hidden_name)
-            .exclude(politician__isnull=True, donor_name__regex=hidden_name))
+            .exclude(donor__kind=Donor.Kind.INDIVIDUAL).exclude(hidden_name_q("donor__name"))
+            .exclude(Q(politician__isnull=True) & hidden_name_q("donor_name")))
 
 
 def _common(g: NewsGift) -> dict:

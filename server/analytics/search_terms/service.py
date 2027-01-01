@@ -12,6 +12,7 @@ from django.db.models import Count
 from django.utils import timezone
 
 from analytics.models import SearchQuery, SearchTermReview
+from crawling import site_watch
 from orgs import name_search, search_suggest
 from orgs.aliases import create_alias
 from orgs.models import OrgAlias, Organization
@@ -73,7 +74,7 @@ def find_org(query: str, hidden: str = "") -> list[dict]:
         if hidden and (hidden in asked or asked in hidden) and asked not in o.name_key and any(
                 name_key(n) == hidden for n in names.get(o.pk, [])):
             continue
-        out.append({"ubn": o.ubn, "name": o.name, "website": o.website or "",
+        out.append({"ubn": o.ubn, "name": o.name, "website": site_watch.public_website(o),
                     "aliases": [n for n in names.get(o.pk, []) if name_key(n) != hidden][:10]})
     return out
 

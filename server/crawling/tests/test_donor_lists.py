@@ -1,3 +1,4 @@
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
@@ -172,7 +173,7 @@ class ReclassifyTests(TestCase):
         church = Donor.objects.create(name="Great Commission Church International", kind=Donor.Kind.INDIVIDUAL,
                                       kind_manual=True)
         platform = Donor.objects.create(name="MOMO", kind=Donor.Kind.INDIVIDUAL)
-        call_command("reclassify_donors")
+        call_command("reclassify_donors", "--apply")
         platform.refresh_from_db()
         self.assertTrue(platform.hidden)  # 平台彙總：隱藏，金額併入匿名
         auto.refresh_from_db()
@@ -181,6 +182,62 @@ class ReclassifyTests(TestCase):
         self.assertEqual(auto.kind, Donor.Kind.COMPANY)
         self.assertEqual(manual.kind, Donor.Kind.COMPANY)  # 新規則會判成個人，但管理員指定過
         self.assertEqual(church.kind, Donor.Kind.INDIVIDUAL)
+
+    def _run(self, *args) -> str:
+        out = StringIO()
+        call_command("reclassify_donors", *args, stdout=out)
+        return out.getvalue()
+
+    def _snapshot(self) -> list[tuple]:
+        return list(Donor.objects.order_by("pk").values_list("pk", "name", "kind", "hidden", "kind_manual"))
+
+    def test_companies_and_groups_are_never_changed(self):
+        """名稱認不出來不代表是個人：類型是匯入時靠名冊、公告決定的，重跑不能蓋掉（LK-339）。"""
+        for name, kind, ubn in (
+            ("範例牛肉麵店", Donor.Kind.COMPANY, "12345675"),
+            ("甲乙人壽", Donor.Kind.COMPANY, ""),  # 沒有統編，名稱也沒有公司字樣
+            ("範例便利商店股份有限公司", Donor.Kind.COMPANY, "12345675"),  # 規則當成平台彙總，但它是真公司
+            ("財團法人範例工業研究中心", Donor.Kind.GROUP, "12345675"),
+            ("範例青年創作體", Donor.Kind.GROUP, ""),
+        ):
+            Donor.objects.create(name=name, kind=kind, ubn=ubn)
+        before = self._snapshot()
+        out = self._run("--apply")
+        self.assertEqual(self._snapshot(), before)
+        review = out.split("待人工確認", 1)[1]
+        for name in ("範例牛肉麵店", "甲乙人壽", "範例便利商店股份有限公司", "範例青年創作體"):
+            self.assertIn(name, review)
+        self.assertNotIn("財團法人範例工業研究中心", out)  # 規則認得，沒有不同意見
+
+    def test_default_run_only_lists(self):
+        Donor.objects.create(name="範例股份有限公司", kind=Donor.Kind.INDIVIDUAL)
+        Donor.objects.create(name="社團法人範例聯盟", kind=Donor.Kind.INDIVIDUAL)
+        Donor.objects.create(name="MOMO", kind=Donor.Kind.INDIVIDUAL)
+        Donor.objects.create(name="範例牛肉麵店", kind=Donor.Kind.COMPANY)
+        before = self._snapshot()
+        out = self._run()
+        self.assertEqual(self._snapshot(), before)
+        for word in ("範例股份有限公司", "社團法人範例聯盟", "MOMO", "範例牛肉麵店", "--apply"):
+            self.assertIn(word, out)
+
+    def test_apply_changes_only_individuals(self):
+        company = Donor.objects.create(name="範例股份有限公司", kind=Donor.Kind.INDIVIDUAL)
+        group = Donor.objects.create(name="社團法人範例聯盟", kind=Donor.Kind.INDIVIDUAL)
+        platform = Donor.objects.create(name="MOMO", kind=Donor.Kind.INDIVIDUAL)
+        person = Donor.objects.create(name="王小明", kind=Donor.Kind.INDIVIDUAL)
+        self._run("--apply")
+        for d in (company, group, platform, person):
+            d.refresh_from_db()
+        self.assertEqual((company.kind, group.kind), (Donor.Kind.COMPANY, Donor.Kind.GROUP))
+        self.assertEqual((platform.kind, platform.hidden), (Donor.Kind.INDIVIDUAL, True))
+        self.assertEqual((person.kind, person.hidden), (Donor.Kind.INDIVIDUAL, False))
+        before = self._snapshot()
+        self._run("--apply")  # 再跑一次不會再變
+        self.assertEqual(self._snapshot(), before)
+
+    def test_admin_choice_is_not_listed(self):
+        Donor.objects.create(name="陳大宮", kind=Donor.Kind.INDIVIDUAL, kind_manual=True)  # 規則會判成團體
+        self.assertNotIn("陳大宮", self._run())
 
     def test_admin_kind_change_marks_manual(self):
         from django.contrib.auth import get_user_model

@@ -10,20 +10,34 @@ import re
 from dataclasses import dataclass, field
 
 
+ANIMAL_CONTEXT = r"動物|犬|貓|狗|毛孩|寵物|浪浪|浪貓|浪犬|吉娃娃"
+INTL_CONTEXT = r"國際|世界|全球|海外|跨國|亞洲|非洲"
+
+
 @dataclass(frozen=True)
 class Rule:
-    """pattern 命中、而且（有 requires 的話）requires 也命中、unless 沒命中，才算。"""
+    """pattern 命中、而且（有 requires 的話）requires 也命中、unless 沒命中，才算。
+    weak 是太廣的字（LK-336）：同一段文字沒有 weak_unless 的線索，文字與組織名稱也都看不出是動物，才當成 pattern 命中。"""
 
     pattern: str
     requires: str = ""
     unless: str = ""
+    weak: str = ""
+    weak_unless: str = ""
 
-    def match(self, text: str) -> bool:
-        if not re.search(self.pattern, text):
+    def match(self, text: str, org_name: str = "") -> bool:
+        if not re.search(self.pattern, text) and not self._weak_match(text, org_name):
             return False
         if self.requires and not re.search(self.requires, text):
             return False
         return not (self.unless and re.search(self.unless, text))
+
+    def _weak_match(self, text: str, org_name: str) -> bool:
+        if not self.weak or not re.search(self.weak, text):
+            return False
+        if self.weak_unless and re.search(self.weak_unless, text):
+            return False
+        return not re.search(ANIMAL_CONTEXT, f"{org_name} {text}")
 
 
 @dataclass(frozen=True)
@@ -34,15 +48,23 @@ class Category:
     subs: tuple["Category", ...] = field(default_factory=tuple)
 
 
-ANIMAL_CONTEXT = r"動物|犬|貓|狗|毛孩|寵物|浪浪|浪貓|浪犬"
-INTL_CONTEXT = r"國際|世界|全球|海外|跨國|亞洲|非洲"
+# 「照顧服務」「安養」「養護」講的是別種照顧，不是長期照顧（LK-336）。「平安養生」「養護救援」是字剛好連在一起或另有所指。
+# 身心障礙者的照顧服務與養護算長期照顧（使用者 2026-12-26 決定），所以不列在這裡
+NOT_LONGTERM = (
+    r"課後|兒童|兒少|少年|幼兒|婦幼|產後|月子|月嫂|移工|癌友|家庭(支持)?照顧服務|學習照顧|美髮|皮膚|平安養生|養護救援")
 
 FIELDS: tuple[Category, ...] = (
-    Category("welfare", "社會福利", Rule(r"社會福利|社福|慈善|福利基金會|關懷協會|救助協會"), (
+    # 「弱勢族群」講的是服務對象：算社會福利，不算下面的族群文化（LK-328）
+    # 「照顧服務」不一定是長期照顧，但都是社會福利；兒童課後照顧算教育（LK-336）
+    Category("welfare", "社會福利", Rule(
+        r"社會福利|社福|慈善|福利基金會|關懷協會|救助協會|弱勢族群", weak=r"照顧服務", weak_unless=r"課後"), (
         Category("welfare.economic", "經濟扶助", Rule(r"扶貧|濟貧|脫貧|食物銀行|實物銀行|物資|助貧")),
         # 「家扶輪社」是扶輪社（綠家／客家／皇家／大航海家＋扶輪社），不是家扶（LK-139）
         Category("welfare.family", "家庭支持", Rule(r"家庭|家扶(?!輪)|親職|單親")),
-        Category("welfare.longterm", "長期照顧", Rule(r"長照|長期照顧|安養|養護|護理之家|日間照顧|日照中心|照顧服務")),
+        # 「延長照顧」「專長照顧」是字剛好連在一起；產後護理之家算醫療健康（LK-336）
+        Category("welfare.longterm", "長期照顧", Rule(
+            r"(?<![延專])長照|長期照顧|(?<!產後)護理之家|日間照顧|日照中心", unless=ANIMAL_CONTEXT,
+            weak=r"照顧服務|安養|養護", weak_unless=NOT_LONGTERM)),
         Category("welfare.emergency", "急難救助", Rule(r"急難|救難|救援隊|搜救|賑災|災民|災後", unless=ANIMAL_CONTEXT)),
         # 「培力」單獨出現太廣（志工培力、教師培力、音樂藝術培力、環權培力都會中）：只認跟就業有關的寫法（LK-285）
         Category("welfare.employment", "就業與培力", Rule(r"就業|庇護工場|職訓|職業重建|自立培力")),
@@ -57,14 +79,15 @@ FIELDS: tuple[Category, ...] = (
             r"學術|研究(院|中心|所)", unless=r"醫|癌|臨床|病|藥|命理|紫微|斗數|風水|易經|五術|姓名學|卜卦")),
     )),
     Category("culture", "文化藝術", Rule(r"文化|藝文|藝術|文史"), (
-        Category("culture.ethnic", "族群文化", Rule(r"原住民.*(文化|藝術|傳統|語言|歌舞|樂舞)|客家|族群|部落.*文化|族語|新住民文化")),
+        Category("culture.ethnic", "族群文化", Rule(
+            r"原住民.*(文化|藝術|傳統|語言|歌舞|樂舞)|客家|(?<!弱勢|特殊|障礙)族群|部落.*文化|族語|新住民文化")),
         Category("culture.heritage", "傳統文化與文資", Rule(r"文化資產|古蹟|文資|傳統|民俗|陣頭|宗祠")),
         Category("culture.local", "在地文史", Rule(r"文史|地方文化|社區營造|鄉土|地方學")),
         Category("culture.performing", "表演藝術", Rule(r"劇團|劇場|劇坊|舞團|舞蹈|音樂|合唱|樂團|國樂|管樂|弦樂|戲曲|布袋戲|歌仔戲|京劇|說唱")),
         Category("culture.visual", "視覺藝術", Rule(r"美術|攝影|書畫|書法|畫會|繪畫|雕塑|陶藝")),
         Category("culture.literature", "文學出版", Rule(r"文學|出版|詩社|作家")),
     )),
-    Category("health", "醫療健康", Rule(r"醫療|醫學|醫院|健康|保健|病友"), (
+    Category("health", "醫療健康", Rule(r"醫療|醫學|醫院|健康|保健|病友|產後護理"), (
         Category("health.disease", "疾病照護", Rule(r"癌|罕見|罕病|腎|糖尿|失智|病友|血友|肝病|心臟|愛滋|安寧|帕金森|漸凍|地中海")),
         Category("health.mental", "心理健康", Rule(r"心理|精神|自殺防治|憂鬱|生命線|張老師")),
         Category("health.rural", "偏鄉醫療", Rule(r"偏鄉醫療|醫療服務隊|巡迴醫療|離島醫療")),
@@ -78,7 +101,7 @@ FIELDS: tuple[Category, ...] = (
         Category("environment.climate", "氣候與能源", Rule(r"氣候|能源|減碳|節能|再生能源|淨零")),
         Category("environment.education", "環境教育", Rule(r"環境教育|自然教育|生態教育")),
     )),
-    Category("animal", "動物保護", Rule(r"動物|寵物|毛孩|浪浪"), (
+    Category("animal", "動物保護", Rule(r"動物|寵物|毛孩|浪浪|吉娃娃"), (
         Category("animal.stray", "流浪動物救援", Rule(r"流浪|浪浪|浪犬|浪貓|毛孩|救援", requires=ANIMAL_CONTEXT)),
         Category("animal.shelter", "收容與送養", Rule(r"收容|送養|認養|中途", requires=ANIMAL_CONTEXT)),
         Category("animal.wildlife", "野生動物保育", Rule(r"野生動物|海龜|鯨|豚|石虎|黑熊|猛禽|穿山甲")),
@@ -104,7 +127,8 @@ FIELDS: tuple[Category, ...] = (
 
 TARGETS: tuple[Category, ...] = (
     Category("target.children", "兒童少年", Rule(r"兒童|少年|兒少|青少年|學童|孩童|幼兒|育幼|孤兒|孩子")),
-    Category("target.elderly", "長者", Rule(r"老人|長者|銀髮|長青|高齡|樂齡|安養|老年")),
+    Category("target.elderly", "長者", Rule(
+        r"老人|長者|銀髮|長青|高齡|樂齡|老年", weak=r"安養", weak_unless=r"平安養生")),
     Category("target.disability", "身心障礙", Rule(
         r"身心障礙|身障|視障|聽障|智障|智能障礙|自閉|唐氏|脊髓損傷|肢障|心智障礙|啟智|啟聰|啟明|植物人|腦性麻痺|腦麻|盲人|聾|手語")),
     Category("target.women", "婦女", Rule(r"婦女|女性|媽媽|母親|單親媽")),
@@ -155,8 +179,10 @@ NAME_ONLY_FIELDS = {"other"}  # 「這是哪種組織」只看組織名稱：活
 
 
 def infer_codes(texts: list[str]) -> set[str]:
-    """名稱類的短文字逐段比對（不把好幾段串起來，避免跨段湊出關鍵字）。texts[0] 是組織名稱。"""
+    """名稱類的短文字逐段比對（不把好幾段串起來，避免跨段湊出關鍵字）。texts[0] 是組織名稱。
+    活動名稱裡太廣的字（Rule.weak）會連組織名稱一起看：動物團體的「安養中心」不是長期照顧。"""
     codes: set[str] = set()
+    org_name = (texts[0] or "") if texts else ""
     for i, text in enumerate(texts):
         text = (text or "").strip()
         if not text:
@@ -165,13 +191,13 @@ def infer_codes(texts: list[str]) -> set[str]:
             if i > 0 and f.code in NAME_ONLY_FIELDS:
                 continue
             for s in f.subs:
-                if s.rule and s.rule.match(text):
+                if s.rule and s.rule.match(text, org_name):
                     codes.add(s.code)
                     codes.add(f.code)
-            if f.rule and f.rule.match(text):
+            if f.rule and f.rule.match(text, org_name):
                 codes.add(f.code)
         for t in TARGETS:
-            if t.rule.match(text):
+            if t.rule.match(text, org_name):
                 codes.add(t.code)
     return codes
 

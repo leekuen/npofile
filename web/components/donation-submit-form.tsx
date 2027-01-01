@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/client-api";
+import { BusyLabel, DoneTick } from "./button-feedback";
 import { useTurnstile } from "./turnstile";
 
 /**
@@ -157,7 +158,10 @@ export function DonationSubmitForm() {
   if (sent) {
     return (
       <div role="status" className="space-y-2 text-sm text-emerald-800">
-        <p className="font-semibold">收到了，謝謝。</p>
+        <p className="font-semibold">
+          <DoneTick />
+          收到了，謝謝。
+        </p>
         <p>管理員會對照佐證核對，通過後就會出現在捐款企業頁與組織頁，出處標「當事方提供」。有問題會寫信到你留的 Email。</p>
         <button type="button" onClick={reset} className="text-brand-800 underline underline-offset-2">
           再提供一筆
@@ -265,7 +269,7 @@ export function DonationSubmitForm() {
           disabled={!canSend}
           className="min-h-11 rounded-xl bg-brand-400 px-5 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-300 disabled:cursor-not-allowed disabled:bg-ink-300 disabled:text-ink-600"
         >
-          {sending ? "送出中…" : "送出"}
+          {sending ? <BusyLabel>送出中…</BusyLabel> : "送出"}
         </button>
       </div>
       {error && (

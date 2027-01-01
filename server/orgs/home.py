@@ -69,8 +69,6 @@ PENALTY_KINDS = (
     ("公開的資料不實", r"資料不實|內容不實"),
     ("沒有按時公開收支與成果", r"公開徵信|成果報告|期滿之翌日起"),
 )
-# 清冊上被遮住的名字（「米〇國際」「米O國際」）：同一家可能另外有完整名字，列出來像重複
-MASKED_NAME = re.compile(r"[一-鿿][O○〇Ｏ*＊][一-鿿]")
 
 
 def penalty_kind(penalty: Penalty) -> str:
@@ -110,14 +108,15 @@ def latest_penalties() -> list[dict]:
 
 
 def recent_company_gifts() -> list[dict]:
-    qs = (Donation.objects.filter(donor__kind=Donor.Kind.COMPANY, donor__hidden=False, amount__gte=GIFT_MIN_AMOUNT,
-                                  donated_on__isnull=False, project__isnull=False)
+    # 政府機關（戶政、地政事務所會被分成企業）與名稱被遮住的都不列（public_donations）：看不出是誰，同一家也可能另外有完整名稱、列出來像重複
+    qs = (donor_rules.public_donations(Donation.objects.all())
+          .filter(donor__kind=Donor.Kind.COMPANY, donor__hidden=False, amount__gte=GIFT_MIN_AMOUNT,
+                  donated_on__isnull=False, project__isnull=False)
           .filter(period.donation_q())
-          .exclude(donor__name__regex=donor_rules.HIDDEN_NAME)
           .select_related("donor", "organization").order_by("-donated_on", "-amount", "id"))
     rows, seen = [], set()
     for d in qs.iterator(chunk_size=200):
-        if d.organization_id in seen or MASKED_NAME.search(d.donor.name):
+        if d.organization_id in seen:
             continue
         seen.add(d.organization_id)
         rows.append({

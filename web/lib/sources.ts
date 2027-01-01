@@ -121,10 +121,12 @@ export const DATA_SOURCES: DataSource[] = [
   },
 ];
 
-/** 裁罰來源（LK-183）：沒有裁罰時寫「本站查的 N 個裁罰來源」，N 與清單都從 DATA_SOURCES 數，加來源只改上面那份。
+/** 裁罰來源（LK-183）：沒有裁罰時寫「本站查的 N 個行政裁罰來源」，N 與清單都從 DATA_SOURCES 數，加來源只改上面那份。
  * 後端 API 的一句話摘要（server/orgs/api_v1/summary.py 的 PENALTY_SOURCE_COUNT）要跟著改，共用案例檔會擋 */
 export const PENALTY_SOURCES = DATA_SOURCES.filter((s) => s.penalty);
 export const PENALTY_SOURCE_COUNT = PENALTY_SOURCES.length;
+/** 「7 個行政裁罰來源」（LK-348：寫明是行政裁罰）：noPenaltyText 與總覽卡的連結文字共用，總覽卡靠它把整句切開放連結 */
+export const PENALTY_SOURCE_PHRASE = `${PENALTY_SOURCE_COUNT} 個行政裁罰來源`;
 /** 來源清單在資料說明頁的位置 */
 export const PENALTY_SOURCES_HREF = "/about#sources";
 
@@ -133,6 +135,6 @@ export const PENALTY_SOURCES_HREF = "/about#sources";
  * 沒資料的組織一筆裁罰都沒有，寫「都沒有找到紀錄」；有資料的可能有輕微或更早的一般，只說沒有近 5 年重大或一般 */
 export function noPenaltyText(hasData: boolean): string {
   return hasData
-    ? `本站查的 ${PENALTY_SOURCE_COUNT} 個裁罰來源沒有近 5 年重大或一般紀錄`
-    : `本站查的 ${PENALTY_SOURCE_COUNT} 個裁罰來源都沒有找到紀錄`;
+    ? `本站查的 ${PENALTY_SOURCE_PHRASE}沒有近 5 年重大或一般紀錄`
+    : `本站查的 ${PENALTY_SOURCE_PHRASE}都沒有找到紀錄`;
 }

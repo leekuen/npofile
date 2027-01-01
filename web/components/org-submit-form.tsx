@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { api } from "@/lib/client-api";
+import { BusyLabel, DoneTick } from "./button-feedback";
 import { useTurnstile } from "./turnstile";
 
 /**
@@ -69,7 +70,10 @@ export function OrgSubmitForm({ ubn, defaultKind = "work" }: { ubn: string; defa
   if (sent) {
     return (
       <div role="status" className="space-y-2 text-sm text-emerald-800">
-        <p>收到了。系統幾分鐘內會讀完這個網址，管理員確認後就會上架，層級跟著更新。</p>
+        <p>
+          <DoneTick />
+          收到了。系統幾分鐘內會讀完這個網址，管理員確認後就會上架，層級跟著更新。
+        </p>
         <button type="button" onClick={() => setSent(false)} className="text-brand-800 underline underline-offset-2">
           再送一份
         </button>
@@ -140,7 +144,7 @@ export function OrgSubmitForm({ ubn, defaultKind = "work" }: { ubn: string; defa
           disabled={!canSend}
           className="rounded-xl bg-brand-400 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-300 disabled:cursor-not-allowed disabled:bg-ink-300 disabled:text-ink-600"
         >
-          {sending ? "送出中…" : "送出"}
+          {sending ? <BusyLabel>送出中…</BusyLabel> : "送出"}
         </button>
       </div>
       {error && (

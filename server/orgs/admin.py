@@ -8,6 +8,7 @@ from . import logo as org_logo
 
 from .models import (
     CRAWLABLE_FIELDS,
+    AgencyReport,
     AnnualDonorList,
     DonorListUrl,
     AnnualFundraising,
@@ -462,6 +463,31 @@ class OrgMetricAdmin(_LockOnEdit):
     search_fields = _LockOnEdit.search_fields + ("label", "quote")
     fields = ("organization", "label", "value_text", "value", "unit", "as_of", "quote", "source_url", "position", "hidden",
               "locked", "source_name", "fetched_on")
+
+
+@admin.register(AgencyReport)
+class AgencyReportAdmin(admin.ModelAdmin):
+    """一起夢想月報（LK-271）：金額以一起夢想公開的原文為準、不能改；讀錯的月份勾「隱藏」，重新抓取不會取消。"""
+
+    list_display = ("organization", "month_label", "raised", "topped_up", "spent", "balance", "total_balance", "report_link", "hidden")
+    list_editable = ("hidden",)
+    list_filter = ("hidden", "year", "month")
+    list_select_related = ("organization",)
+    search_fields = ("organization__name", "organization__ubn")
+    readonly_fields = ("organization", "year", "month", "raised", "topped_up", "spent", "balance", "total_balance", "report_link",
+                       "source_name", "updated_at")
+    fields = (*readonly_fields, "hidden")
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="年月", ordering="year")
+    def month_label(self, obj):
+        return f"{obj.year}-{obj.month:02d}"
+
+    @admin.display(description="原文")
+    def report_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">看報告</a>', obj.url)
 
 
 class CodeMatchedFilter(admin.SimpleListFilter):

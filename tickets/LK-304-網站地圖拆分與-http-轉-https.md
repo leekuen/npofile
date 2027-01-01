@@ -7,7 +7,7 @@ owner: Claude
 depends: []
 spec: docs/SPEC.md#3-功能細節
 created: 2026-12-18
-updated: 2026-12-25
+updated: 2027-01-01
 ---
 
 ## 目的（要解決什麼問題）
@@ -94,3 +94,4 @@ http 版網址又沒轉 https，讓 Google 收了一堆重複頁、浪費檢索�
 ## 正式站驗收（2026-12-25）
 
 - 搜尋控制台：/sitemap.xml 讀取成功、共 9,746 頁；orgs-1.xml 讀取成功、4,852 頁（都是 12/24 讀取）。數量比 12/19 少是 LK-305 薄頁不收錄造成的。
+- 2027-01-01 合流前在正式站重驗：索引列 pages／orgs-1／donors-1，各 241／4,769／4,058 個網址，都回 200；nope.xml、orgs-99.xml 回 404；robots.txt、llms.txt 的網站地圖連結照舊；`http://npofile.com/orgs/20009253` 回 301，`http://www.npofile.com/` 一路轉到 `https://npofile.com/`。搜尋控制台這次沒有再看。

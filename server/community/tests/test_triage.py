@@ -6,6 +6,7 @@ import json
 import tempfile
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -13,11 +14,14 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from npofile_crawler.orgsite import ROBOTS_UNREAD
 
 from community.models import DataReport, OrgSubmission, SubmissionTriage
 from community.triage import apply as triage_apply
 from community.triage import claude, fetch, service, validate
 from crawling.models import CrawlerSource, CrawlRecord
+from crawling.orgsite_targets import ROBOTS_NOTE
+from crawling.tests.http_fakes import http_error
 from orgs import period
 from orgs.models import FinancialYear, OrgDocument, Organization
 
@@ -98,6 +102,71 @@ class FetchTests(Base):
         client.get.assert_not_called()
         client.request.assert_not_called()
         self.assertTrue(all(f["error"].startswith("讀不到") for f in col.files))
+
+    def test_drive_fallback_only_without_a_key(self):
+        """LK-337：有雲端硬碟金鑰時，下載不到也不改用舊的下載網址；沒設金鑰照舊。"""
+        url = "https://drive.google.com/file/d/1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X/view"
+        for key, tried in (("test-key", False), ("", True)):
+            client = mock.Mock()
+            client.get.return_value = SimpleNamespace(content=b"%PDF-1.4")
+            with mock.patch.dict("os.environ", {"GOOGLE_DRIVE_API_KEY": key}), \
+                    mock.patch.object(fetch.orgsite, "download_pdf", return_value=None):
+                body = fetch.download_pdf(client, url)
+            self.assertEqual((client.get.called, body), (tried, b"%PDF-1.4" if tried else None))
+
+    def gather(self, pages, rules="/files/", moved=None, **kw):
+        """假連線：網址 → 內容，沒列的當作 404；moved：轉到哪裡。回傳（檔案清單 {網址: 說明}, 連過哪些檔）。"""
+        opened = []
+        pages = {"https://org.example.tw/robots.txt": f"User-agent: *\n\nDisallow: {rules}\n", **pages}
+
+        def get(url, **_):
+            opened.append(url)
+            url = (moved or {}).get(url, url)
+            if url not in pages:
+                raise http_error(url)
+            body = pages[url]
+            if isinstance(body, Exception):
+                raise body
+            text = body if isinstance(body, str) else ""
+            return SimpleNamespace(url=url, text=text, content=text.encode() or body, headers={"content-type": "text/html"})
+
+        client = SimpleNamespace(get=get, request=lambda method, url, **k: get(url, **k))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fetch, "check_public"), \
+                mock.patch.object(fetch, "pdf_text", return_value=""):
+            col = fetch.gather(Path(tmp), self.org, client, **kw)
+        return {f["url"]: f["error"] for f in col.files}, [u for u in opened if "/files/" in u]
+
+    def test_url_in_report_follows_the_rules(self):
+        """LK-329：訪客回報貼的檔，網站規則檔不准程式打開的不開，寫明請人工看；准的照開。"""
+        url = "https://org.example.tw/files/a.pdf"
+        for rules, error, opened in (("/files/", ROBOTS_NOTE, []), ("/private/", "", [url])):
+            got = self.gather({url: b"%PDF-1"}, rules, report_message=f"見 {url}")
+            self.assertEqual(got, ({url: error}, opened), rules)
+
+    def test_unread_rules_file_is_not_called_off_limits(self):
+        """LK-338：這次讀不到規則檔：訪客回報貼的檔、頁上找到的檔都不開，說明寫讀不到；組織送的那一個照開。"""
+        url, page = "https://org.example.tw/files/a.pdf", "https://org.example.tw/files/list"
+        down = {"https://org.example.tw/robots.txt": http_error("https://org.example.tw/robots.txt", 503)}
+        self.assertEqual(self.gather({**down, url: b"%PDF-1"}, report_message=f"見 {url}"), ({url: ROBOTS_UNREAD}, []))
+        files, opened = self.gather({**down, url: b"%PDF-1", page: f'<html><a href="{url}">{YEAR}年度財務報告</a></html>'},
+                                    submission_url=page)
+        self.assertEqual((files, set(opened)), ({page: "", url: ROBOTS_UNREAD}, {page}))
+
+    def test_submitted_url_opens_but_files_found_from_it_follow_the_rules(self):
+        """LK-329：組織送的那一個網址照開；從那頁、從登記官網找到的檔照規則檔走。"""
+        page, on_page, on_site = (f"https://org.example.tw/files/{n}" for n in ("list", "p.pdf", "s.pdf"))
+        links = {page: f'<html><a href="{on_page}">{YEAR}年度財務報告</a></html>',
+                 "https://org.example.tw/": f'<html><a href="{on_site}">{YEAR - 1}年度財務報告</a></html>'}
+        files, opened = self.gather({**links, on_page: b"%PDF-1", on_site: b"%PDF-1"}, submission_url=page)
+        self.assertEqual(files, {page: "", on_page: ROBOTS_NOTE, on_site: ROBOTS_NOTE})
+        self.assertEqual(set(opened), {page})
+        pdf = "https://org.example.tw/files/direct.pdf"
+        files, opened = self.gather({pdf: b"%PDF-1"}, submission_url=pdf)
+        self.assertEqual((files, opened), ({pdf: ""}, [pdf]))
+        short = "https://org.example.tw/r/1"  # 送來的網址轉到不准的那一頁：那一頁照開，頁上的檔照規則檔走
+        files, opened = self.gather(links, moved={short: page}, submission_url=short)
+        self.assertEqual(files, {short: "", on_page: ROBOTS_NOTE, on_site: ROBOTS_NOTE})
+        self.assertEqual(set(opened), {page})
 
     def test_identify(self):
         self.assertEqual(fetch.identify("x" * 120 + "統一編號：20094899", self.org)[0], "match")

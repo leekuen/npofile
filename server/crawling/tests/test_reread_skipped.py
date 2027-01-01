@@ -5,9 +5,11 @@ from unittest import mock
 
 from django.core.management import call_command
 from django.test import TestCase
+from npofile_crawler import drive, financials, orgsite
 
 from crawling import reread_skipped
-from crawling.models import CrawlerSource, CrawlRecord
+from crawling.models import CrawlerSource, CrawlRecord, CrawlRun, ReportReadAttempt
+from crawling.tests.http_fakes import no_rules_client
 from orgs import period
 from orgs.models import FinancialYear, Organization
 
@@ -34,7 +36,7 @@ class RereadSkippedTests(TestCase):
     def run_it(self, parsed=OCR_OK, extractor=None, **kw):
         with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=b"%PDF-1.4"), \
                 mock.patch("crawling.reread_skipped.twnpos.parse_report", return_value=parsed):
-            return reread_skipped.reread(extractor=extractor, client=mock.MagicMock(), out=lambda *_: None, **kw)
+            return reread_skipped.reread(extractor=extractor, client=no_rules_client(), out=lambda *_: None, **kw)
 
     def test_new_rule_reads_the_numbers(self):
         skipped(self.src)
@@ -54,6 +56,61 @@ class RereadSkippedTests(TestCase):
         fy = FinancialYear.objects.get(organization=self.org, year=YEAR)
         self.assertEqual((fy.document_url, fy.total_revenue), (VIEW, None))
 
+    def test_drive_not_available_now_is_picked_again(self):
+        """LK-337：雲端硬碟暫時下載不到的不算重讀過，下次還會挑到。"""
+        rec = skipped(self.src)
+        client = no_rules_client()
+        drive.usage(client).later.add(orgsite.drive_id(VIEW))
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=None):
+            result = reread_skipped.reread(client=client, out=lambda *_: None)
+        self.assertEqual((result["later"], result["link"]), (1, 0))
+        self.assertEqual([r.pk for r in reread_skipped.targets()], [rec.pk])
+        self.assertFalse(FinancialYear.objects.exists())
+
+    def test_later_does_not_use_up_the_limit(self):
+        """LK-337：有份數上限時，暫時下載不到的不佔名額，不然每次都卡在同幾份。"""
+        skipped(self.src)
+        skipped(self.src, url="https://drive.google.com/file/d/1SecondFile_abcdefghijk/view", hash_="h2")
+        first, second = [r.payload["document_url"] for r in reread_skipped.targets()]
+        client, tried = no_rules_client(), []
+        drive.usage(client).later.add(orgsite.drive_id(first))
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf", side_effect=lambda c, u: tried.append(u)):
+            result = reread_skipped.reread(limit=1, client=client, out=lambda *_: None)
+        self.assertEqual(tried, [first, second])
+        self.assertEqual((result["later"], result["done"]), (1, 1))
+
+    def test_off_limits_report_only_keeps_the_link(self):
+        """LK-329：網站規則檔不准程式打開的不下載，只留報告連結。"""
+        url = "https://npo.example.org/files/r.pdf"
+        skipped(self.src, url=url)
+        client = mock.MagicMock()
+        client.get.return_value.text = "User-agent: *\n\nDisallow: /files/\n"
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf") as download:
+            result = reread_skipped.reread(extractor=mock.Mock(), client=client, out=lambda *_: None)
+        download.assert_not_called()
+        self.assertEqual((result["done"], result["link"]), (1, 1))
+        fy = FinancialYear.objects.get(organization=self.org, year=YEAR)
+        self.assertEqual((fy.document_url, fy.total_revenue), (url, None))
+
+    def test_unread_rules_file_is_tried_again_next_time(self):
+        """LK-338：這次讀不到規則檔：不標成處理過、不佔份數，後面的照讀，下次再來。"""
+        url = "https://npo.example.org/files/r.pdf"
+        skipped(self.src)
+        skipped(self.src, url=url, year=YEAR - 1, ext=f"F0366-{YEAR - 1}", hash_="h2")
+        client = mock.MagicMock()
+
+        def get(u, **_):
+            if "npo.example.org" in u:
+                raise OSError("連不上")
+            return mock.Mock(text="")
+        client.get.side_effect = get
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=b"%PDF-1.4") as download, \
+                mock.patch("crawling.reread_skipped.twnpos.parse_report", return_value=OCR_OK):
+            result = reread_skipped.reread(limit=1, client=client, out=lambda *_: None)
+        self.assertEqual((result["done"], result["ocr"], result["link"]), (1, 1, 0))
+        self.assertEqual([c.args[1] for c in download.call_args_list], [VIEW])
+        self.assertEqual([r.payload["document_url"] for r in reread_skipped.targets()], [url])
+
     def test_claude_reads_when_ocr_fails(self):
         skipped(self.src)
         ai = mock.Mock(return_value={"year": YEAR, "contributions": 18_632_832, "total_revenue": 19_745_769,
@@ -61,6 +118,20 @@ class RereadSkippedTests(TestCase):
         result = self.run_it(parsed=EMPTY, extractor=ai)
         self.assertEqual(result["ai"], 1)
         self.assertEqual(FinancialYear.objects.get(organization=self.org).method, "ai")
+
+    def test_not_whole_report_leaves_no_link_and_is_not_read_again(self):
+        """LK-323：不是整個組織整年的，連結也不留（留了那一年會算成有公開財報）；記下來之後不再挑。"""
+        skipped(self.src)
+
+        def ex(pdf, year, title, org):
+            ex.last_outcome, ex.last_note = financials.PARTIAL, "是預算，不是決算"
+            return None
+        ex.last_outcome = ex.last_note = ""
+        result = self.run_it(parsed=EMPTY, extractor=ex)
+        self.assertEqual((result["done"], result["partial"], result["link"], result["ai"]), (1, 1, 0, 0))
+        self.assertFalse(FinancialYear.objects.exists())
+        self.assertEqual(ReportReadAttempt.objects.get().note, "是預算，不是決算")
+        self.assertEqual(reread_skipped.targets(ai=True), [])
 
     def test_claude_answer_for_another_year_is_not_used(self):
         skipped(self.src)
@@ -112,3 +183,55 @@ class RereadSkippedTests(TestCase):
         self.assertEqual((result["done"], result["link"]), (1, 1))
         nothing.assert_called_once()
         self.assertEqual(reread_skipped.targets(ai=True), [])
+
+    def link_only_before_claude(self, url=VIEW):
+        """之前沒帶 Claude 重讀過、只留了連結：帶 Claude 時會再挑出來（LK-340 的起點，跟正式站一樣）。"""
+        skipped(self.src, url=url)
+        self.run_it(parsed=EMPTY)
+        self.assertEqual(len(reread_skipped.targets(ai=True)), 1)
+
+    def assert_handled_once(self, client):
+        """Claude 在、但沒有檔可讀：這次只留連結，下次不再挑，也不再多一筆執行紀錄（LK-340）。"""
+        ai = mock.Mock()
+        with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=None):
+            first = reread_skipped.reread(extractor=ai, client=client, out=lambda *_: None)
+            runs = CrawlRun.objects.count()
+            again = reread_skipped.reread(extractor=ai, client=client, out=lambda *_: None)
+        ai.assert_not_called()
+        self.assertEqual((first["done"], first["link"]), (1, 1))
+        self.assertEqual(reread_skipped.targets(ai=True), [])
+        self.assertEqual((again["total"], again["done"]), (0, 0))
+        self.assertEqual(CrawlRun.objects.count(), runs)
+        newest = CrawlRecord.objects.order_by("-id").first()
+        self.assertIs(newest.payload["reread_ai"], False)  # 不是 Claude 讀過，之後查得出來
+        self.assertTrue(FinancialYear.objects.get(organization=self.org, year=YEAR).document_url)  # 連結還在
+
+    def test_missing_file_is_handled_once_with_claude(self):
+        self.link_only_before_claude()
+        self.assert_handled_once(no_rules_client())
+
+    def test_off_limits_file_is_handled_once_with_claude(self):
+        self.link_only_before_claude(url="https://npo.example.org/files/r.pdf")
+        client = mock.MagicMock()
+        client.get.return_value.text = "User-agent: *\nDisallow: /files/\n"
+        self.assert_handled_once(client)
+
+    def test_temporary_failures_are_still_picked_with_claude(self):
+        """雲端硬碟暫時不行（LK-337）、讀不到規則檔（LK-338）：不能標成處理過，下次還會挑到。"""
+        self.link_only_before_claude()
+        busy = no_rules_client()
+        drive.usage(busy).later.add(orgsite.drive_id(VIEW))
+        no_rules = mock.MagicMock()
+        no_rules.get.side_effect = OSError("連不上")
+        for client in (busy, no_rules):
+            with mock.patch("crawling.reread_skipped.orgsite.download_pdf", return_value=None):
+                result = reread_skipped.reread(extractor=mock.Mock(), client=client, out=lambda *_: None)
+            self.assertEqual((result["total"], result["done"]), (1, 0))
+            self.assertEqual(len(reread_skipped.targets(ai=True)), 1)
+
+    def test_dry_run_with_ai_lists_what_ai_would_read(self):
+        self.link_only_before_claude()
+        for args, count in (((), 0), (("--ai",), 1)):
+            out = StringIO()
+            call_command("reread_skipped", "--dry-run", *args, stdout=out)
+            self.assertIn(f"要重讀的財報：{count} 份", out.getvalue())

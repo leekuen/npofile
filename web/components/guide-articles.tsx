@@ -4,8 +4,9 @@ import type { ReactNode } from "react";
 import { DocSection } from "@/components/doc-page";
 import { HeroSearch } from "@/components/page-hero";
 import { TextLink } from "@/components/ui";
+import { PENALTY_SCOPE } from "@/lib/disclaimers";
 import { POPULAR_GROUPS } from "@/lib/guide-orgs";
-import { formatGuideDate, type Guide, guidePath, GUIDES, LAWS, type LawKey, lawUrl, MOHW_CHARITY_SYSTEM, NTBNA_E_RECEIPT } from "@/lib/guides";
+import { formatGuideDate, type Guide, guidePath, GUIDES, JUDGMENT_SEARCH, LAWS, type LawKey, lawUrl, MOHW_CHARITY_SYSTEM, NTBNA_E_RECEIPT } from "@/lib/guides";
 
 import { GuideCausePicks, GuideGroup } from "./guide-cards";
 
@@ -92,13 +93,20 @@ function CheckBeforeDonating() {
         <p>
           看財報時先看收入從哪裡來、錢花到哪裡去，再對照年報看實際做了什麼。怎麼讀見<G slug="read-financial-reports">怎麼看非營利組織的財務報表</G>。
         </p>
-        <OnSite>組織頁「財務與年報」分頁整理了收入、支出、淨資產，並附上組織官網公開的原始報告。</OnSite>
+        <OnSite>組織頁「財務與年報」分頁整理了收入、支出、淨資產，並附上組織公開的原始報告。</OnSite>
       </DocSection>
 
       <DocSection id="penalties" title="4. 查裁罰紀錄">
         <p>
           主管機關會公告違規事實與處罰，例如未經許可勸募、經制止仍不遵從的（<Law law="charity" n={24} />
           ）；勞動、環保等法令的裁罰也各有公告。晚繳滯納金這類小額紀錄和勸募許可被廢止，嚴重程度差很多，看的時候先看處分事由與日期。
+        </p>
+        <p>
+          裁罰只有行政機關的處分，{PENALTY_SCOPE}。法院判決要到
+          <TextLink href={JUDGMENT_SEARCH.url}>{JUDGMENT_SEARCH.label}</TextLink>
+          另外查，用組織名稱當檢索字詞。還沒判決的案件查不到；性侵害案件的判決書不會寫出能認出被害人的資訊（
+          <Law law="sexualAssault" n={15} />
+          ），機構名稱也可能被遮掉。所以查不到，不代表沒有。
         </p>
         <OnSite>
           組織頁「受裁罰紀錄」分頁依重大、一般、輕微分級列出，分法見<TextLink href="/penalty-levels">裁罰怎麼分級</TextLink>。
@@ -112,7 +120,7 @@ function CheckBeforeDonating() {
           <Law law="foundations" n={25} />）。清冊可以看出捐款主要來自少數大戶還是很多小額捐款人，也能找到你自己的捐款有沒有入帳。
         </p>
         <OnSite>
-          組織頁「募款與捐款人」分頁列出企業與團體捐款人、捐贈人清冊摘要；個人捐款只列人次與金額，不列姓名（見<TextLink href="/about#donors">資料說明</TextLink>）。
+          組織頁「募款與捐款人」分頁列出企業與團體捐款人、捐贈人清冊摘要；個人捐款只列人次與金額，不列姓名。勸募清冊合計只算公益勸募活動的清冊，個人捐款另外算進年度捐贈清冊（見<TextLink href="/about#donors">資料說明</TextLink>）。
         </OnSite>
       </DocSection>
     </>
@@ -219,7 +227,7 @@ function ReadFinancialReports() {
             有勸募活動的：每次勸募的收支報告與使用情形，會在主管機關網站公告（<Law law="charity" n={20} />）。
           </li>
         </Bullets>
-        <OnSite>組織頁「財務與年報」分頁最下面列出組織官網公開的原始報告，依年度排列。</OnSite>
+        <OnSite>組織頁「財務與年報」分頁最下面列出組織公開的原始報告，依年度排列。</OnSite>
       </DocSection>
 
       <DocSection id="income" title="收入從哪裡來">
@@ -455,7 +463,7 @@ function ReadCard() {
           <strong>揭露層級</strong>：右上角的獎牌，依組織公開了哪些資料評分，算法見<TextLink href="/about">資料說明</TextLink>。
         </li>
         <li>
-          <strong>重大裁罰</strong>：衛福部、環境部、勞動部、工程會公告的裁罰裡有沒有重大的，點了看紀錄；分級方式見
+          <strong>重大行政裁罰</strong>：衛福部、環境部、勞動部、工程會公告的裁罰裡有沒有重大的，{PENALTY_SCOPE}；點了看紀錄，分級方式見
           <TextLink href="/penalty-levels">裁罰怎麼分級</TextLink>。
         </li>
         <li>

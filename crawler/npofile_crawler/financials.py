@@ -5,6 +5,9 @@
 
 讀法兩種：ClaudeExtractor 走 API（要 ANTHROPIC_API_KEY，按用量付費）；ClaudeCodeExtractor 叫本機的 `claude -p`
 （ANTHROPIC_API_KEY 或 CLAUDE_CODE_OAUTH_TOKEN 都能跑）。兩種都沒設時後端不建立 extractor，爬蟲只收報告清單。
+
+抄數字之前先問這份報告是誰的、涵蓋多久（LK-323）：單一據點、單一勸募活動、幾個月的月報、預算、別家的報表，
+都不是這個組織整年的財報。模型只回答看到什麼，收不收由 coverage() 決定。
 """
 
 from __future__ import annotations
@@ -13,8 +16,10 @@ import base64
 import json
 import logging
 import os
+import re
 import subprocess
 import tempfile
+from datetime import date
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -50,28 +55,78 @@ _DESCRIPTIONS = {
     "net_assets": "年底淨值合計（基金及累積餘絀、淨資產合計）",
 }
 
+# 報告涵蓋的範圍（LK-323）：只有整個組織的才是這個組織的財報
+SCOPE_LABELS = {
+    "organization": "整個組織",
+    "unit": "附設機構或據點",
+    "project": "單一專案或勸募活動",
+    "other": "別的單位",
+    "unclear": "看不出來",
+}
+NOT_WHOLE = ("unit", "project", "other")
+
 _NULLABLE_INT = {"type": ["integer", "null"]}
+
+# 先判斷範圍與期間、再抄數字：模型照欄位順序填。這幾欄看不出來就填空字串，不用「可為 null」：
+# API 的結構化輸出對可為 null 的欄位數有上限，金額那些已經很多了
+COVERAGE_PROPERTIES = {
+    "entity": {"type": "string"},
+    "scope": {"type": "string", "enum": list(SCOPE_LABELS)},
+    "period_start": {"type": "string"},
+    "period_end": {"type": "string"},
+    "is_budget": {"type": "boolean"},
+    "first_year": {"type": "boolean"},
+}
 
 SCHEMA = {
     "type": "object",
     "properties": {
         "has_statement": {"type": "boolean"},
+        **COVERAGE_PROPERTIES,
         "fiscal_year_roc": _NULLABLE_INT,
         "audited": {"type": ["boolean", "null"]},
         **{f: _NULLABLE_INT for f in AMOUNT_FIELDS},
         "notes": {"type": "string"},
     },
-    "required": ["has_statement", "fiscal_year_roc", "audited", *AMOUNT_FIELDS, "notes"],
+    "required": ["has_statement", *COVERAGE_PROPERTIES, "fiscal_year_roc", "audited", *AMOUNT_FIELDS, "notes"],
     "additionalProperties": False,
 }
 
 _FIELD_LINES = "\n".join(f"- {f}：{d}" for f, d in _DESCRIPTIONS.items())
 
-PROMPT = f"""這是一個台灣非營利組織公開的報告（標題：{{title}}，網站上標示的年度：民國 {{year}} 年）。
-請從裡面的收支餘絀表（或收支營運表、收支決算表、損益表）與資產負債表，讀出「本年度」的數字。
+PROMPT = f"""這是在一個台灣非營利組織的網站上公開的報告（標題：{{title}}，網站上標示的年度：民國 {{year}} 年）。
+這個組織是：{{org}}
 
-規則：
+請先判斷這份報告是誰的、涵蓋多久，再從裡面的收支餘絀表（或收支營運表、收支決算表、損益表）與資產負債表，
+讀出這個組織整體「本年度」的數字。網站上常常同時放附設機構、單一勸募活動、每月或預算的報表，不要當成整個組織整年的。
+
+先回答是誰的、涵蓋多久：
+- entity：報表抬頭印的單位全名，照抄；沒有印就填空字串。
+- scope：跟上面的組織比，這份報表是
+  - organization：整個組織的。舊名、簡稱、少寫「財團法人／社團法人」、「臺」寫成「台」都算同一個組織；
+    組織本身就是機構、學校、醫院的，它自己的報表也算。
+  - unit：組織底下某一個附設機構、據點、分會、分事務所，或它受政府委託經營的單位的；
+    抬頭在組織名稱後面又接了這類單位名稱的也是。
+  - project：單一勸募活動、募款專案、計畫、專款或基金的收支（例：有勸募許可文號或活動期間的收支報告、
+    所得使用情形、收支一覽表；只有「基金收支表」的）。
+  - other：別的組織、公司、母會、總會、政府機關，或整個產業的。
+  - unclear：看不出來是上面哪一種。
+- 一份檔案裡有好幾個單位的報表時，只看這個組織整體的那一份，scope 填 organization；同時有整個組織的和單一專案的，
+  也看整個組織的。沒有這個組織整體的報表，才照實際內容填 unit、project 或 other。
+- period_start、period_end：你抄的那一欄數字涵蓋的第一天與最後一天，寫西元 YYYY-MM-DD。
+  - 報表只印「114 年度」就是 2025-01-01 到 2025-12-31；會計年度不是一月到十二月的，照報表寫的填。
+  - 有本年度、上年度兩欄或兩年度比較的，只填你抄的本年度那一欄，不要把兩年接起來。
+  - 月報、季報有「累計」欄的，金額抄累計欄，期間填累計的起訖；沒有累計欄就填那一個月或那一季。
+  - 只有資產負債表的，period_end 填表上的日期，period_start 填那個會計年度的第一天。
+  - 報表上找不到年度或日期就填空字串，不要因為網站標示了年度就當成整年。
+- is_budget：數字是預算、預計、估計的填 true；預算和決算並列時抄決算，填 false。
+- first_year：報告看得出這個組織是在這段期間中間才成立的填 true，其他一律填 false。
+
+抄數字的規則：
 - 合計類欄位（total_revenue、total_expenses、surplus、total_assets、total_liabilities、net_assets）只抄報告上印出來的數字，不要自己推算。
+  只有一種例外：損益表、營運活動表把營業（營運）和營業外分開列、沒有印收入總額或支出總額時，把報表印的小計加起來——
+  total_revenue＝營業收入淨額＋營業外收入，total_expenses＝營業成本＋營業費用＋營業外支出；
+  兩者相減要等於報表印的本期餘絀才填，對不上就填 null。這樣加總的寫進 notes。
 - 分類欄位報告沒有小計時，可以把同一類的明細加總：例如支出只列「教育推廣、日間作業、社區家園、管理費用」，
   program_expenses 就是管理費用、募款費用以外各項業務／服務計畫支出的和（評價損失、兌換損失這類業務外支出不算）；
   利息、股利、處分投資利益、兌換利益加總成 investment_income。有加總的寫進 notes。
@@ -82,6 +137,7 @@ PROMPT = f"""這是一個台灣非營利組織公開的報告（標題：{{title
 - 報告沒有列、也加不出來的欄位填 null，不要填 0。
 - 表格常同時有「本年度」與「上年度」兩欄，只取本年度。
 - 單位換算成新臺幣「元」：表頭寫「單位：千元」就乘以 1000，寫「萬元」就乘以 10000。
+- 金額是外幣、又沒有附新臺幣金額的，金額全部填 null。
 - 短絀、虧損寫負數。
 - has_statement：報告裡有收支表或資產負債表才填 true；只有文字成果、照片、捐款名單就填 false，金額全部 null。
 - fiscal_year_roc：報表所屬的會計年度（民國）。西元 2024 年＝民國 113 年。
@@ -93,10 +149,75 @@ PROMPT = f"""這是一個台灣非營利組織公開的報告（標題：{{title
 
 MIN_YEAR, MAX_YEAR = 90, 130
 
+# 讀一份報告的結果（LK-218）：讀過卻沒讀出數字（EMPTY）、不是這個組織整年的財報（PARTIAL，LK-323）的檔記下來不再讀；
+# 讀取出錯（ERROR：逾時、API／CLI 錯誤、回答讀不懂）與名額用完（QUOTA）下次再試
+OK, EMPTY, PARTIAL, ERROR, QUOTA = "ok", "empty", "partial", "error", "quota"
+UNCLEAR = "unclear"  # coverage() 看不出來：數字照收，留給管理員看
 
-def clean(raw: dict, hint_year: int) -> dict | None:
-    """把模型的回答整理成要存的資料；沒有報表、或數字明顯不合理就不收。"""
+# 一年的財報大約多長：少於 11 個月是期中的，多於 13 個月多半是把兩年接在一起
+MIN_DAYS, MAX_DAYS = 330, 400
+
+
+def prompt(year: int, title: str, org: str = "") -> str:
+    return PROMPT.format(year=year, title=title, org=org or "（沒有提供名稱，看報表抬頭判斷是不是一個組織整體的）")
+
+
+def _date(value) -> date | None:
+    """模型回的日期；寫成民國年的（114-12-31）換成西元，讀不懂回 None。"""
+    m = re.fullmatch(r"(\d{2,4})[-/.](\d{1,2})[-/.](\d{1,2})", str(value or "").strip())
+    if not m:
+        return None
+    year, month, day = (int(x) for x in m.groups())
+    try:
+        return date(year + 1911 if year < 200 else year, month, day)
+    except ValueError:
+        return None
+
+
+def _entity(raw: dict) -> str:
+    return " ".join(str(raw.get("entity") or "").split())[:100]
+
+
+def _scope(raw: dict) -> str:
+    scope = str(raw.get("scope") or "").strip().lower()  # 結構化輸出不保證大小寫
+    return scope if scope in SCOPE_LABELS else UNCLEAR
+
+
+def coverage(raw: dict, today: date | None = None) -> tuple[str, str]:
+    """這份報告能不能當成這個組織整年的財報（LK-323）→（結果, 原因）。
+
+    OK：可以。PARTIAL：不行，整份不收（據點、單一專案、別的單位、預算、不滿一年、期末還沒到）。
+    UNCLEAR：看不出來，數字照收但留給管理員看（含期間超過一年：多半是兩年度比較式，模型把兩年都算進去）。"""
+    scope, entity = _scope(raw), _entity(raw)
+    if scope in NOT_WHOLE:
+        return PARTIAL, f"{SCOPE_LABELS[scope]}的報告" + (f"：{entity}" if entity else "")
+    if raw.get("is_budget") is True:
+        return PARTIAL, "是預算，不是決算"
+    start, end = _date(raw.get("period_start")), _date(raw.get("period_end"))
+    if end is not None and end > (today or date.today()):
+        return PARTIAL, f"期間還沒結束（到 {end}）"
+    if start is None or end is None or start > end:
+        return UNCLEAR, "看不出報告涵蓋的期間"
+    days = (end - start).days + 1
+    if days < MIN_DAYS:
+        if raw.get("first_year") is not True:
+            return PARTIAL, f"不滿一年（{start}～{end}）"
+        if (end.month, end.day) != (12, 31):  # 成立第一年本來就不滿一年，但要做到年底才算整年的財報
+            return UNCLEAR, f"成立第一年，看不出是不是做到年底（{start}～{end}）"
+    if days > MAX_DAYS:
+        return UNCLEAR, f"期間超過一年（{start}～{end}）"
+    if scope != "organization":
+        return UNCLEAR, "看不出是不是整個組織的報告"
+    return OK, ""
+
+
+def clean(raw: dict, hint_year: int, today: date | None = None) -> dict | None:
+    """把模型的回答整理成要存的資料；沒有報表、不是這個組織整年的（coverage）、或數字明顯不合理就不收。
+    看不出範圍或期間的照收，原因放在 coverage_note，伺服器會留給管理員看。"""
     if not raw.get("has_statement"):
+        return None
+    verdict, why = coverage(raw, today)
+    if verdict == PARTIAL:
         return None
     amounts = {f: raw.get(f) for f in AMOUNT_FIELDS}
     amounts = {f: (int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None) for f, v in amounts.items()}
@@ -117,12 +238,34 @@ def clean(raw: dict, hint_year: int) -> dict | None:
         **amounts,
         "notes": str(raw.get("notes") or "")[:300],
         "method": "ai",
+        # 報告是誰的、涵蓋多久（LK-323）：只給後台審核看，不寫進年度財務
+        "entity": _entity(raw),
+        "scope": _scope(raw),
+        "period_start": str(_date(raw.get("period_start")) or ""),
+        "period_end": str(_date(raw.get("period_end")) or ""),
+        **({"coverage_note": why} if verdict == UNCLEAR else {}),
     }
 
 
-# 讀一份報告的結果（LK-218）：讀過卻沒讀出數字（EMPTY）的檔記下來不再讀；
-# 讀取出錯（ERROR：逾時、API／CLI 錯誤、回答讀不懂）與名額用完（QUOTA）下次再試
-OK, EMPTY, ERROR, QUOTA = "ok", "empty", "error", "quota"
+def _finish(extractor, raw: dict, year: int, model: str) -> dict | None:
+    """模型的回答 → 要存的資料；同時記下這次的結果與原因，給呼叫的人決定要不要再讀（LK-218、LK-323）。"""
+    today = date.today()
+    result = clean(raw, year, today)
+    extractor.last_outcome, extractor.last_note = OK, ""
+    if result is not None:
+        result["model"] = model
+        return result
+    verdict, why = coverage(raw, today) if raw.get("has_statement") else (EMPTY, "")
+    if verdict == PARTIAL:
+        extractor.last_outcome, extractor.last_note = PARTIAL, why
+    else:
+        extractor.last_outcome = EMPTY
+    return None
+
+
+def reason(extractor) -> str:
+    """上一份報告不收的原因（結果是 PARTIAL 時才有）。"""
+    return getattr(extractor, "last_note", "")
 
 
 def outcome(extractor, data) -> str:
@@ -136,7 +279,8 @@ def exhausted(extractor) -> bool:
 
 
 class ClaudeExtractor:
-    """extractor(pdf_bytes, 年度, 標題) → dict | None。讀不到、被拒絕、API 出錯都回 None，不中斷爬蟲。"""
+    """extractor(pdf_bytes, 年度, 標題, 組織名稱) → dict | None。讀不到、不是這個組織整年的財報、被拒絕、API 出錯都回 None，
+    不中斷爬蟲；是哪一種看 last_outcome，不收的原因在 last_note。"""
 
     def __init__(self, client=None, model: str = DEFAULT_MODEL, max_calls: int | None = None):
         if client is None:
@@ -147,13 +291,15 @@ class ClaudeExtractor:
         self.model = model
         self.max_calls = max_calls  # 一次爬取最多讀幾份（LK-160：照用量付費，夜間爬取不會一次讀幾百份）
         self.calls = 0
-        self.last_outcome = ""  # 上一次的結果（LK-218）：見 OUTCOMES
+        self.last_outcome = ""  # 上一次的結果（LK-218）：OK、EMPTY、PARTIAL、ERROR、QUOTA
+        self.last_note = ""  # 不收的原因（LK-323）
 
     @property
     def exhausted(self) -> bool:
         return self.max_calls is not None and self.calls >= self.max_calls
 
-    def __call__(self, pdf: bytes, year: int, title: str) -> dict | None:
+    def __call__(self, pdf: bytes, year: int, title: str, org: str = "") -> dict | None:
+        self.last_note = ""
         if self.exhausted:
             self.last_outcome = QUOTA
             return None  # 這次的份量用完了；沒讀的下次再讀
@@ -173,7 +319,7 @@ class ClaudeExtractor:
                             "type": "base64", "media_type": "application/pdf",
                             "data": base64.standard_b64encode(pdf).decode("ascii"),
                         }},
-                        {"type": "text", "text": PROMPT.format(title=title, year=year)},
+                        {"type": "text", "text": prompt(year, title, org)},
                     ],
                 }],
             )
@@ -188,11 +334,7 @@ class ClaudeExtractor:
             raw = json.loads(text)
         except ValueError:
             return None
-        result = clean(raw, year)
-        self.last_outcome = OK if result is not None else EMPTY
-        if result is not None:
-            result["model"] = response.model
-        return result
+        return _finish(self, raw, year, response.model)
 
 
 # 交給 `claude -p` 子行程的環境變數（LK-155）：只帶它跑得起來、登得進去需要的；
@@ -235,7 +377,8 @@ class ClaudeCodeExtractor:
         self.max_calls = max_calls  # 一次爬取最多讀幾份：訂閱額度有上限，讀太多會卡住你自己用 Claude
         self.run = run or subprocess.run
         self.calls = 0
-        self.last_outcome = ""  # 上一次的結果（LK-218）：見 OUTCOMES
+        self.last_outcome = ""  # 上一次的結果（LK-218）：OK、EMPTY、PARTIAL、ERROR、QUOTA
+        self.last_note = ""  # 不收的原因（LK-323）
 
     @property
     def exhausted(self) -> bool:
@@ -253,7 +396,8 @@ class ClaudeCodeExtractor:
             "--no-session-persistence",
         ]
 
-    def __call__(self, pdf: bytes, year: int, title: str) -> dict | None:
+    def __call__(self, pdf: bytes, year: int, title: str, org: str = "") -> dict | None:
+        self.last_note = ""
         if self.exhausted:
             self.last_outcome = QUOTA
             return None  # 這次的份量用完了；沒讀的下次再讀
@@ -263,7 +407,7 @@ class ClaudeCodeExtractor:
             (Path(folder) / "report.pdf").write_bytes(pdf)
             try:
                 proc = self.run(
-                    self.args(), cwd=folder, input=PROMPT.format(title=title, year=year) + CLI_NOTE,
+                    self.args(), cwd=folder, input=prompt(year, title, org) + CLI_NOTE,
                     capture_output=True, text=True, encoding="utf-8", timeout=self.timeout, env=cli_env(),
                 )
             except (OSError, subprocess.TimeoutExpired) as exc:
@@ -283,8 +427,4 @@ class ClaudeCodeExtractor:
                 raw = json.loads(out.get("result") or "")
             except ValueError:
                 return None
-        result = clean(raw, year)
-        self.last_outcome = OK if result is not None else EMPTY
-        if result is not None:
-            result["model"] = self.model
-        return result
+        return _finish(self, raw, year, self.model)

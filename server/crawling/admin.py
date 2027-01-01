@@ -1,27 +1,42 @@
 import json
+from urllib.parse import unquote, urlencode
 
 from django.conf import settings
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.views.main import ORDER_VAR, ChangeList
+from django.db.models import Exists, OuterRef
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
-from npofile_crawler.financials import AMOUNT_FIELDS
+from django.utils.text import Truncator
+from npofile_crawler.financials import AMOUNT_FIELDS, SCOPE_LABELS
 
 from orgs.models import ControlYuanCase, FinancialYear, OrgDocument, Organization, OrgMetric, OrgMission, OrgProgram
 
-from . import progress
+from . import health, orgsite_targets, progress, site_watch
 from .ingest import apply_records, recompute_ubns, run_source
 from .models import (ActivityProgress, BankDisclosurePage, CrawlerSource, CrawlRecord, CrawlRequest, CrawlRun, OrgImpactCheck, OrgLogoCheck, OrgPartnerCheck,
-                     OrgMissionCheck, OrgSiteCheck, ReportReadAttempt)
+                     OrgMissionCheck, OrgSiteCheck, OrgSiteWatch, ReportReadAttempt, ReportToRead)
 
 TRIAL_LIMIT = 5
 
 
+class SourceChangeList(ChangeList):
+    """沒有點欄位排序時，需要注意的來源排最上面（LK-342）。
+    不寫在 ModelAdmin.get_ordering：審核頁的「來源」篩選與下拉選單也會拿那個排序去排，那裡沒有 needs_attention 這一欄。"""
+
+    def get_ordering(self, request, queryset):
+        if ORDER_VAR in self.params:
+            return super().get_ordering(request, queryset)
+        return ["-needs_attention", "key"]
+
+
 @admin.register(CrawlerSource)
 class CrawlerSourceAdmin(admin.ModelAdmin):
-    list_display = ("name", "key", "enabled", "auto_approve", "max_items", "max_minutes", "last_run_at")
+    list_display = ("name", "key", "enabled", "auto_approve", "max_items", "max_minutes", "last_run_at",
+                    "last_success", "failing")
     list_editable = ("enabled", "auto_approve", "max_items", "max_minutes")
     readonly_fields = ("key", "last_run_at", "activity_progress")
     actions = ["queue_full_crawl", "trial_run"]
@@ -29,6 +44,30 @@ class CrawlerSourceAdmin(admin.ModelAdmin):
     @admin.display(description="抓取進度")
     def activity_progress(self, obj):
         return progress.summary_text() if obj.key == "mohw_activities" else "—"
+
+    def get_queryset(self, request):
+        return health.with_health(super().get_queryset(request))
+
+    def get_changelist(self, request, **kwargs):
+        return SourceChangeList
+
+    @admin.display(description="最後一次成功", ordering="last_success_at")
+    def last_success(self, obj):
+        if obj.last_success_at:
+            return timezone.localtime(obj.last_success_at).strftime("%Y-%m-%d")
+        return "從來沒有" if obj.fail_streak else "—"
+
+    @admin.display(description="連續失敗", ordering="fail_streak")
+    def failing(self, obj):
+        if not obj.fail_streak:
+            return ""
+        text = f"連續 {obj.fail_streak} 次（{timezone.localtime(obj.fail_since):%m-%d} 起）"
+        if not obj.needs_attention:
+            return text
+        # 顏色用後台自己的錯誤色，深色模式也看得清楚
+        # 給最小寬度：列表欄位多，窄螢幕會把這欄擠到一行只剩兩三個字
+        return format_html('<div style="min-width: 13em"><strong style="color: var(--error-fg)">{}</strong><br>{}</div>',
+                           text, health.plain_reason(obj.last_error))
 
     def has_add_permission(self, request):
         return False
@@ -163,7 +202,10 @@ def _ext_link(url, text):
 def _financial_table(rec):
     """年度財務：一個欄位一列，金額加千分位，旁邊放原始報告連結，方便對照 PDF 核准。"""
     p = rec.payload
-    rows = [("年度", f"民國 {p.get('year')} 年"), ("報告", p.get("document_title") or "—")]
+    period = f"{p['period_start']}～{p['period_end']}" if p.get("period_start") and p.get("period_end") else "—"
+    rows = [("年度", f"民國 {p.get('year')} 年"), ("報告", p.get("document_title") or "—"),
+            # LK-323：先看是不是整個組織、整年的，再看數字
+            ("報表抬頭", p.get("entity") or "—"), ("涵蓋範圍", SCOPE_LABELS.get(p.get("scope"), "—")), ("涵蓋期間", period)]
     rows += [(FIELD_LABELS[f], "—（報告沒列）" if p.get(f) is None else f"{p[f]:,} 元") for f in AMOUNT_FIELDS]
     audited = {True: "有", False: "沒有", None: "看不出來"}[p.get("audited")]
     rows += [("經會計師查核", audited), ("AI 備註", p.get("notes") or "—")]
@@ -462,6 +504,117 @@ class CrawlRequestAdmin(admin.ModelAdmin):
                           messages.SUCCESS)
 
 
+class _WatchStateFilter(admin.SimpleListFilter):
+    """預設只看等你決定的。"""
+
+    title = "狀態"
+    parameter_name = "state"
+
+    def lookups(self, request, model_admin):
+        S = OrgSiteWatch.State
+        return [(S.CONFIRMED.value, S.CONFIRMED.label), (S.CLEARED.value, S.CLEARED.label), ("all", "全部")]
+
+    def choices(self, changelist):
+        yield {"selected": self.value() is None, "query_string": changelist.get_query_string(remove=[self.parameter_name]),
+               "display": OrgSiteWatch.State.OPEN.label}
+        for value, label in self.lookup_choices:
+            yield {"selected": self.value() == value, "display": label,
+                   "query_string": changelist.get_query_string({self.parameter_name: value})}
+
+    def queryset(self, request, queryset):
+        if self.value() == "all":
+            return queryset
+        return queryset.filter(state=self.value() or OrgSiteWatch.State.OPEN)
+
+
+@admin.register(OrgSiteWatch)
+class OrgSiteWatchAdmin(admin.ModelAdmin):
+    """官網疑似換人（LK-317）：每週檢查的結果。疑似換人、網域查不到的，在決定之前前台不放官網、爬蟲不讀。
+
+    標題與網址是外部網站來的字，一律跳脫，連結只給 http(s)。"""
+
+    list_display = ("org_link", "kind", "state", "is_stopped", "site_link", "why", "found_at", "checked_at")
+    list_filter = (_WatchStateFilter, "kind")
+    search_fields = ("organization__name", "organization__ubn", "website")
+    list_select_related = ("organization",)
+    list_per_page = 50
+    actions = ("confirm_changed", "mark_fine", "undo_confirm")
+    fields = ("org_link", "kind", "state", "is_stopped", "site_link", "final_link", "title", "reason", "dns_misses",
+              "found_at", "checked_at", "leftover_list", "decided_at", "decided_by")
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    # 不關掉刪除權限：後台刪組織時會連這筆一起刪，這裡不准就整個刪不掉；只拿掉清單上的整批刪除
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+    def has_decide_permission(self, request):
+        return request.user.has_perm("crawling.change_orgsitewatch") and request.user.has_perm("orgs.change_organization")
+
+    def get_queryset(self, request):
+        held = OrgSiteWatch.objects.filter(pk=OuterRef("pk"), pk__in=site_watch.held().values("pk"))
+        return super().get_queryset(request).annotate(stopped=Exists(held))
+
+    @admin.display(description="組織", ordering="organization__name")
+    def org_link(self, obj):
+        url = reverse("admin:orgs_organization_change", args=[obj.organization_id])
+        return format_html('<a href="{}">{}</a>（{}）', url, obj.organization.name, obj.organization.ubn)
+
+    @admin.display(description="已停止顯示與抓取", boolean=True)
+    def is_stopped(self, obj):
+        return obj.stopped
+
+    def _link(self, url):
+        if not url.lower().startswith(("http://", "https://")):
+            return url or "－"
+        return format_html('<a href="{}" target="_blank" rel="noopener noreferrer nofollow">{}</a>', url, url[:60])
+
+    @admin.display(description="檢查的官網")
+    def site_link(self, obj):
+        return self._link(obj.website)
+
+    @admin.display(description="最後停在")
+    def final_link(self, obj):
+        return self._link(obj.final_url)
+
+    @admin.display(description="頁面標題與判斷原因")
+    def why(self, obj):
+        return format_html('<div style="min-width:18em">{}<br>{}</div>', obj.title or "（沒有標題）", obj.reason)
+
+    @admin.display(description="確認換人時不會自動移除")
+    def leftover_list(self, obj):
+        rows = site_watch.leftovers(obj)
+        return "、".join(f"{k} {n} 筆" for k, n in rows.items()) + "（多半是換人之前收的，請自己看過）" if rows else "－"
+
+    def _run(self, request, queryset, func, done: str):
+        ok = 0
+        for row in queryset.select_related("organization"):
+            why = func(row, request.user)
+            if why:
+                self.message_user(request, f"{row.organization.name}沒有處理：{why}", messages.WARNING)
+            else:
+                self.log_change(request, row, done)
+                ok += 1
+        if ok:
+            self.message_user(request, f"{done} {ok} 個組織。", messages.SUCCESS)
+
+    @admin.action(description="確認換人（清空並鎖定官網，移除從那裡抓來的標誌、文章、社群連結與介紹）", permissions=["decide"])
+    def confirm_changed(self, request, queryset):
+        self._run(request, queryset, site_watch.confirm, "已確認換人")
+
+    @admin.action(description="沒問題（恢復顯示與抓取）", permissions=["decide"])
+    def mark_fine(self, request, queryset):
+        self._run(request, queryset, site_watch.clear, "已標成沒問題")
+
+    @admin.action(description="復原「確認換人」（資料放回去，回到等你決定）", permissions=["decide"])
+    def undo_confirm(self, request, queryset):
+        self._run(request, queryset, site_watch.restore, "已復原")
+
+
 @admin.register(OrgSiteCheck)
 class OrgSiteCheckAdmin(admin.ModelAdmin):
     list_display = ("ubn", "website", "checked_at", "unreadable", "unreadable_at")
@@ -475,14 +628,86 @@ class OrgSiteCheckAdmin(admin.ModelAdmin):
 
 @admin.register(ReportReadAttempt)
 class ReportReadAttemptAdmin(admin.ModelAdmin):
-    """讀過沒讀出數字的報告（LK-218）：刪掉一筆，下次爬取會再讀那份檔。"""
+    """未採用報告（LK-218、LK-323）：刪掉一筆，下次爬取會再讀那份檔。"""
 
-    list_display = ("ubn", "url", "result", "tried_at")
+    list_display = ("ubn", "file", "result", "note", "tried_at")
+    list_filter = ("result",)
     search_fields = ("ubn", "url")
-    readonly_fields = ("ubn", "url", "result", "tried_at")
+    readonly_fields = ("ubn", "url", "result", "note", "tried_at")
 
     def has_add_permission(self, request):
         return False
+
+    @admin.display(description="檔案網址", ordering="url")
+    def file(self, obj):
+        """中文檔名編碼後的網址常有上百字，照原樣放會把原因擠出畫面：解碼、截短，點了打開原檔。"""
+        return format_html('<div style="min-width:16em;overflow-wrap:anywhere">{}</div>',
+                           _ext_link(obj.url, Truncator(unquote(obj.url)).chars(80)))
+
+
+@admin.register(ReportToRead)
+class ReportToReadAdmin(admin.ModelAdmin):
+    """要人工看的報告（LK-329）：網站規則檔不准程式打開的報告。管理員打開看過，去填那一年的數字，或標成沒有數字；
+    處理完就不在清單上（列哪幾筆寫在 orgsite_targets.reports_to_read()）。
+    標錯了：到〈未採用報告〉刪掉那一筆，下次爬到會再列。"""
+
+    list_display = ("org_link", "report_year", "report_title", "file_link", "fill_link")
+    list_display_links = None
+    list_per_page = 50
+    actions = ("mark_read",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_decide_permission(self, request):
+        return request.user.has_perm("crawling.change_reporttoread")
+
+    def get_queryset(self, request):
+        return orgsite_targets.reports_to_read()
+
+    def get_ordering(self, request):  # 欄位是查的時候算的，不能寫在 ordering
+        return ("org_name", "-year")
+
+    @admin.display(description="組織", ordering="org_name")
+    def org_link(self, obj):
+        return format_html("{}（{}）", _ext_link(reverse("admin:orgs_organization_change", args=[obj.org_id]), obj.org_name), obj.ubn)
+
+    @admin.display(description="年度（民國）", ordering="year")
+    def report_year(self, obj):
+        return obj.year
+
+    @admin.display(description="標題", ordering="title")
+    def report_title(self, obj):
+        return obj.title
+
+    @admin.display(description="檔案")
+    def file_link(self, obj):
+        return _ext_link(obj.url, "打開原始報告")
+
+    @admin.display(description="年度財務")
+    def fill_link(self, obj):
+        if obj.financial_id:  # 那一年已經建了、只是沒有數字：一個組織一年只有一筆，去改那一筆
+            return _ext_link(reverse("admin:orgs_financialyear_change", args=[obj.financial_id]), "去填數字")
+        filled = urlencode({"organization": obj.org_id, "year": obj.year, "document_url": obj.url, "document_title": obj.title})
+        return _ext_link(f"{reverse('admin:orgs_financialyear_add')}?{filled}", "去填數字")
+
+    @admin.action(description="看過，沒有數字", permissions=["decide"])
+    def mark_read(self, request, queryset):
+        rows = list(queryset)  # 標了就不在清單上，先取出來
+        for attempt in ReportReadAttempt.objects.filter(pk__in=[row.pk for row in rows]):
+            orgsite_targets.record_read(attempt.ubn, attempt.url, ReportReadAttempt.Result.EMPTY, "人工看過")
+            self.log_change(request, attempt, "看過，沒有數字")
+        self.message_user(request, f"{len(rows)} 份已標成看過，沒有數字", messages.SUCCESS)
+        left = {(row.ubn, row.year) for row in self.get_queryset(request)}
+        more = "、".join(f"{row.org_name} {row.year} 年度" for row in rows if (row.ubn, row.year) in left)
+        if more:
+            self.message_user(request, f"同一年還有另一份，已換上：{more}", messages.INFO)
 
 
 @admin.register(OrgMissionCheck)

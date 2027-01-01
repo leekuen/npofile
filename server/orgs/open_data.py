@@ -117,8 +117,11 @@ def _target_labels() -> dict[int, str]:
 
 
 def organizations_rows() -> Iterator[dict]:
+    from crawling import site_watch  # crawling 依賴 orgs，這裡晚一點才載入
+
     primary, targets = _primary_fields(), _target_labels()
     status = dict(Organization.Status.choices)
+    held = set(site_watch.held_ids().values_list("organization_id", flat=True))  # 官網疑似換人的先留空（LK-317）
     qs = Organization.objects.order_by("ubn").values_list(
         "id", "ubn", "name", "org_type", "city", "status", "disclosure_level", "website", "updated_at"
     )
@@ -128,7 +131,7 @@ def organizations_rows() -> Iterator[dict]:
             "ubn": ubn, "name": name, "org_type": org_type, "city": city, "status": status.get(st, st),
             "primary_field_code": code, "primary_field": label, "service_targets": targets.get(oid, ""),
             "disclosure_level": level, "disclosure_level_name": scoring.LEVEL_NAMES.get(level, ""),
-            "website": website, "url": _site(f"/orgs/{ubn}"), "updated_on": _iso(updated),
+            "website": "" if oid in held else website, "url": _site(f"/orgs/{ubn}"), "updated_on": _iso(updated),
         }
 
 
@@ -305,7 +308,7 @@ def readme_text(data_date: str, infos: dict[str, dict]) -> str:
         "## 限制",
         "",
         f"- 公開募款不是全部捐款：fundraising 只有申請勸募許可的公開募款，定期定額、會員、企業指定捐贈等不在內（{_site('/about#public-raised')}）。",
-        f"- 裁罰以原機關公告為準：penalties 只放組織頁直接顯示的（重大與近 5 年一般），摘要可能被截斷（分級見 {_site('/penalty-levels')}）。",
+        f"- 裁罰以原機關公告為準：penalties 只收行政機關的處分，不含刑事案件與法院判決；只放組織頁直接顯示的（重大與近 5 年一般），摘要可能被截斷（分級見 {_site('/penalty-levels')}）。",
         "- 募款、補助只收近 5 年（民國年度）；裁罰不受年限。",
         "- 揭露層級只代表資料公開了多少，不是組織好壞的評價。",
         "- 不含：捐款明細與捐款企業（企業與團體的捐款請看各組織頁與捐款企業頁，不提供整批下載）、群眾集資專案、組織官網的財報與年報內容、AI 整理的介紹、使用者留言。",

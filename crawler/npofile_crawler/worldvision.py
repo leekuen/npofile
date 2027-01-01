@@ -142,8 +142,9 @@ def registry_from_fia(client) -> RegistryLookup:
 
 
 def match_rows(candidates: list[tuple[str, int]], orgs: Iterable[tuple[str, str]],
-               registry: RegistryLookup) -> list[dict]:
-    """名稱像法人的列 → 對得到站上組織或企業名冊的才留下（附統編與對到哪裡）。對不到的不回傳。"""
+               registry: RegistryLookup, self_ubn: str = ORG_UBN) -> list[dict]:
+    """名稱像法人的列 → 對得到站上組織或企業名冊的才留下（附統編與對到哪裡）。對不到的不回傳。
+    self_ubn：收到捐款的組織自己（不當成捐款人對到的組織）。"""
     matcher = OrgMatcher(orgs, loose_prefix=True)
     kept: list[dict] = []
     rest: list[tuple[str, int]] = []
@@ -152,7 +153,7 @@ def match_rows(candidates: list[tuple[str, int]], orgs: Iterable[tuple[str, str]
         if kind == donors.ANONYMOUS:  # 「便利商店」「LINE PAY」：通路併成的小額捐款，不是誰捐的
             continue
         hit = matcher.match(name)
-        if hit and hit[0] != ORG_UBN:
+        if hit and hit[0] != self_ubn:
             kept.append({"name": name, "amount": amount, "kind": donors.GROUP if kind == donors.INDIVIDUAL else kind,
                          "ubn": hit[0], "matched": "org"})
         else:

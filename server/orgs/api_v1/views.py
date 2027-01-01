@@ -26,6 +26,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from crawling import site_watch
 from npofile.ratelimit import V1DayThrottle, V1DonorDayThrottle, V1MinuteThrottle
 
 from .. import category_api, donor_merge, donor_rules, name_search, period, scoring, taxonomy
@@ -333,7 +334,7 @@ class OrgDetail(V1View):
             "org_type": org.org_type,
             "county": org.city,
             "registered_address": org.registered_address,
-            "website": org.website,
+            "website": site_watch.public_website(org),
             "purposes": org.purposes,
             "status": org.status,
             "status_label": org.get_status_display(),

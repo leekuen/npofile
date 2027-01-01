@@ -14,6 +14,7 @@ from npofile import ai
 
 from orgs.models import Organization, Project
 
+from . import site_watch
 from .models import CrawlerSource, CrawlRecord, OrgImpactCheck
 
 log = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ def targets(only: list[str] | None = None) -> Iterator[tuple[str, str, str]]:
     last = OrgImpactCheck.objects.filter(ubn=OuterRef("ubn")).values("checked_at")[:1]
     qs = (
         Organization.objects.filter(has_data=True).exclude(website="")
+        .exclude(id__in=site_watch.held_ids())  # 官網疑似換人的先不讀（LK-317）
         .annotate(last_checked=Subquery(last))
         .order_by(F("last_checked").asc(nulls_first=True), "-disclosure_level", "ubn")
         .values_list("ubn", "name", "website")

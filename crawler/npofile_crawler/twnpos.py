@@ -11,8 +11,8 @@
 網站前台資料來源：
 - 會員清單：`https://api.oen.tw/api/donee/twnpos/articles?tags=…&limit=500`（網站自己一次要 500 筆）
 - 會員頁：`https://twnpos.org.tw/team/{id}?_data=routes/team.$articleId`（Remix 的頁面資料）
-- 雲端資料夾檔案清單：`https://drive.google.com/embeddedfolderview?id={資料夾}`（Google 給公開資料夾嵌入用的頁面）
-- 下載：`https://drive.google.com/uc?export=download&id={檔案}`
+- 雲端資料夾檔案清單、下載：Google 官方服務（drive.py，LK-337）。沒設金鑰時照舊用
+  `https://drive.google.com/embeddedfolderview?id={資料夾}` 與 `https://drive.google.com/uc?export=download&id={檔案}`
 
 會員桑基圖背後的試算表不公開，不從那裡取資料。
 """
@@ -29,6 +29,7 @@ from pdfminer.high_level import extract_pages
 from pdfminer.pdfparser import PDFSyntaxError
 from pdfminer.psparser import PSException
 
+from . import drive
 from .grants import OrgMatcher
 from .http import PoliteClient
 from .items import Item
@@ -136,15 +137,22 @@ def report_link(client: PoliteClient, member: Member) -> str | None:
     return None
 
 
+def _folder_files(client: PoliteClient, folder_id: str) -> list[tuple[str, str]]:
+    """資料夾裡的檔案 [(檔案編號, 檔名)]；讀不到回空的，原因在執行紀錄（drive.note）。"""
+    if drive.api_key():
+        return drive.list_folder(client, folder_id) or []
+    drive.used_old_way(client)
+    html = client.get("https://drive.google.com/embeddedfolderview", params={"id": folder_id}).text
+    ids = re.findall(r'href="https://drive\.google\.com/file/d/([\w-]+)/view', html)
+    return list(zip(ids, re.findall(r'class="flip-entry-title">([^<]+)<', html)))
+
+
 def list_reports(client: PoliteClient, link: str) -> list[ReportFile]:
     m = DRIVE_ID_RE.search(link or "")
     if not m:
         return []
-    html = client.get("https://drive.google.com/embeddedfolderview", params={"id": m.group(1)}).text
-    ids = re.findall(r'href="https://drive\.google\.com/file/d/([\w-]+)/view', html)
-    names = re.findall(r'class="flip-entry-title">([^<]+)<', html)
     best: dict[int, tuple[int, ReportFile]] = {}
-    for name, fid in zip(names, ids):
+    for fid, name in _folder_files(client, m.group(1)):
         f = FILE_RE.match(name.strip())
         if not f:
             continue
@@ -300,7 +308,12 @@ def download(client: PoliteClient, file_id_or_url: str) -> bytes | None:
     """下載雲端檔（給檔案編號或 /file/d/… 網址）；不是 PDF 或太大的回 None。"""
     m = DRIVE_ID_RE.search(file_id_or_url)
     file_id = m.group(1) if m else file_id_or_url
-    pdf = client.get("https://drive.google.com/uc", params={"export": "download", "id": file_id}).content
+    if drive.api_key():
+        resp = drive.fetch_file(client, file_id, MAX_PDF_BYTES)
+        pdf = resp.content if resp is not None else b""
+    else:
+        drive.used_old_way(client)
+        pdf = client.get("https://drive.google.com/uc", params={"export": "download", "id": file_id}).content
     return pdf if len(pdf) <= MAX_PDF_BYTES and pdf[:4] == b"%PDF" else None
 
 
@@ -328,7 +341,10 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
         link = report_link(client, m)
         if not link:
             continue
-        for rf in list_reports(client, link):
+        reports = list_reports(client, link)
+        if drive.usage(client).stopped:
+            return
+        for rf in reports:
             if since_roc is not None and rf.year < since_roc:
                 continue
             if report_id(m, rf.year) in done:
@@ -337,6 +353,11 @@ def fetch(client: PoliteClient, limit: int | None = None, since_roc: int | None 
                 return
             count += 1
             pdf = download(client, rf.file_id)
+            if pdf is None and drive.is_later(client, rf.file_id):
+                # 暫時下載不到：記了就算收過、以後不再下載，所以先不記（LK-337）
+                if drive.usage(client).stopped:
+                    return  # 雲端硬碟這次不能用了，其他會員也讀不到
+                continue
             values = parse_report(pdf) if pdf else dict(EMPTY)
             yield Item(
                 kind="financial",

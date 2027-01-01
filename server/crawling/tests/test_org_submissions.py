@@ -7,12 +7,14 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
+from npofile_crawler import drive, financials, orgsite
 from rest_framework.test import APIClient
 
 from community.models import OrgSubmission
 from crawling import org_submissions
 from crawling.ingest import apply_records
-from crawling.models import CrawlerSource, CrawlRecord, CrawlRun
+from crawling.models import CrawlerSource, CrawlRecord, CrawlRun, ReportReadAttempt
+from crawling.tests.http_fakes import http_error
 from orgs import period
 from orgs.models import OrgDocument, Organization
 
@@ -34,8 +36,10 @@ class FakeClient:
 
     def request(self, method, url, **kw):
         self.calls.append((method, url))
-        if url.endswith("/robots.txt") or url not in self.pages:
-            raise RuntimeError("404")
+        if url not in self.pages:
+            raise http_error(url)
+        if isinstance(self.pages[url], Exception):
+            raise self.pages[url]
         ctype, text = self.pages[url]
         return FakeResp(url=url, text=text, headers={"content-type": ctype})
 
@@ -181,7 +185,7 @@ class ReadTests(TestCase):
                 f'<a href="/files/{YEAR}-work.pdf">{YEAR}年度工作報告</a></body></html>')
         calls = []
 
-        def extractor(pdf, year, title):
+        def extractor(pdf, year, title, org):
             calls.append(title)
             return {"year": year, "total_revenue": 24_372_487, "total_expenses": 32_122_819}
 
@@ -197,6 +201,96 @@ class ReadTests(TestCase):
             self.submit(page, kind="work")  # 再送一次：那份讀過了，不再花一次讀
             self.run_queue({page: ("text/html", html)})
             self.assertEqual(len(calls), 1)
+
+    def test_not_whole_report_keeps_document_and_says_why(self):
+        """LK-323：組織貼的是據點的報表：報告照樣送審，數字不帶，結果寫明原因；之後官網爬蟲也不再讀這份。"""
+        pdf = f"{SITE}/files/unit.pdf"
+
+        def extractor(content, year, title, org):
+            extractor.last_outcome, extractor.last_note = financials.PARTIAL, "附設機構或據點的報告：某日照中心"
+            return None
+        extractor.last_outcome = extractor.last_note = ""
+        sub = self.submit(pdf, kind="financial")
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4"):
+            self.run_queue({pdf: ("application/pdf", "")})
+        sub.refresh_from_db()
+        self.assertEqual(list(CrawlRecord.objects.values_list("kind", flat=True)), ["document"])
+        self.assertEqual(sub.result, f"讀到 1 筆，1 筆進待審核；「{YEAR}年度財務報告」的數字沒採用（附設機構或據點的報告：某日照中心）")
+        self.assertEqual(list(ReportReadAttempt.objects.values_list("ubn", "url", "result")), [(self.org.ubn, pdf, "partial")])
+
+    def test_pasted_drive_download_link_is_checked_on_the_share_page(self):
+        """LK-337：有金鑰時，貼來的 /uc 下載網址改從分享頁確認，不碰規則檔不准的下載網址。"""
+        file_id = "1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X"
+        share = f"https://drive.google.com/file/d/{file_id}/view"
+        sub = mock.Mock(url=f"https://drive.google.com/uc?export=download&id={file_id}", year=YEAR, kind="financial",
+                        organization=self.org, get_kind_display=lambda: "財務報告")
+        for key, opened in (("test-key", share), ("", sub.url)):
+            with mock.patch.dict("os.environ", {"GOOGLE_DRIVE_API_KEY": key}), \
+                    mock.patch("crawling.org_submissions.check_public"), \
+                    mock.patch("crawling.org_submissions.orgsite._final_url", return_value=share) as final:
+                org_submissions.read(sub, mock.Mock())
+            self.assertEqual(final.call_args.args[1], opened)
+
+    def test_drive_file_not_available_now_says_so(self):
+        """LK-337：雲端硬碟暫時下載不到：報告照樣送審，結果寫明數字還沒讀。"""
+        url = "https://drive.google.com/file/d/1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X/view"
+        sub = self.submit(url, kind="financial")
+
+        def later(client, _url):
+            drive.usage(client).later.add("1PCjZCfi01ZCTmwDKlndQJ4fAbIWNWH4X")
+
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=mock.Mock()), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", side_effect=later):
+            self.run_queue({url: ("text/html", "")})
+        sub.refresh_from_db()
+        self.assertEqual(list(CrawlRecord.objects.values_list("kind", flat=True)), ["document"])
+        self.assertIn("在雲端硬碟，暫時下載不到，還沒讀數字", sub.result)
+
+    def test_pasted_file_is_opened_whatever_the_rules_say(self):
+        """LK-329：貼上的那一個網址是請我們看的，照開、照讀數字。"""
+        pdf = f"{SITE}/files/fin.pdf"
+        sub = self.submit(pdf, kind="financial")
+        extractor = mock.Mock(return_value={"year": YEAR, "total_revenue": 5})
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4") as download:
+            self.run_queue({f"{SITE}/robots.txt": ("text/plain", "User-agent: *\n\nDisallow: /\n"), pdf: ("application/pdf", "")})
+        sub.refresh_from_db()
+        self.assertEqual((sub.status, sub.found), ("read", 2))
+        self.assertEqual([c.args[1] for c in download.call_args_list], [pdf])
+
+    def test_pasted_page_opens_but_files_on_it_follow_the_rules(self):
+        """LK-329：貼上的網頁照開；從那頁找到的檔，不准程式打開的只列標題和連結，同一年准的那份照讀。"""
+        page = f"{SITE}/files/disclosure"
+        html = (f'<html><head><title>資訊公開</title></head><body><a href="/files/fin.pdf">{YEAR}年度財務報告</a>'
+                f'<a href="/open/annual.pdf">{YEAR}年度年報</a></body></html>')
+        self.submit(page, kind="financial")
+        extractor = mock.Mock(return_value={"year": YEAR, "total_revenue": 5})
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4") as download:
+            fake = self.run_queue({f"{SITE}/robots.txt": ("text/plain", "User-agent: *\n\nDisallow: /files/\n"),
+                                   page: ("text/html", html)})
+        self.assertIn(("GET", page), fake.calls)
+        self.assertEqual(sorted(r.payload["url"] for r in CrawlRecord.objects.filter(kind="document")),
+                         [f"{SITE}/files/fin.pdf", f"{SITE}/open/annual.pdf"])
+        self.assertEqual([c.args[1] for c in download.call_args_list], [f"{SITE}/open/annual.pdf"])
+        self.assertEqual([u for _, u in fake.calls if u.endswith("fin.pdf")], [])
+
+    def test_files_on_a_host_whose_rules_cannot_be_read_wait(self):
+        """LK-338：貼上的網頁照開；頁裡的檔放在這次讀不到規則檔的主機：照收、不下載，也不改讀同一年的別份。"""
+        page, host = f"{SITE}/files/disclosure", "https://files.example.org"
+        html = (f'<html><head><title>資訊公開</title></head><body><a href="{host}/fin.pdf">{YEAR}年度財務報告</a>'
+                f'<a href="/open/annual.pdf">{YEAR}年度年報</a></body></html>')
+        sub = self.submit(page, kind="financial")
+        extractor = mock.Mock(return_value={"year": YEAR, "total_revenue": 5})
+        with mock.patch("crawling.org_submissions.orgsite_targets.extractor", return_value=extractor), \
+                mock.patch("crawling.org_submissions.orgsite.download_pdf", return_value=b"%PDF-1.4") as download:
+            self.run_queue({f"{host}/robots.txt": http_error(host, 500), page: ("text/html", html)})
+        download.assert_not_called()
+        sub.refresh_from_db()
+        self.assertEqual(sorted(r.payload["url"] for r in CrawlRecord.objects.all()), [f"{host}/fin.pdf", f"{SITE}/open/annual.pdf"])
+        self.assertIn(orgsite.ROBOTS_UNREAD, sub.result)
+        self.assertFalse(ReportReadAttempt.objects.exists())
 
     def test_web_report_page_itself(self):
         page = f"{SITE}/{YEAR}-impact"

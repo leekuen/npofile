@@ -3,6 +3,7 @@ import Link from "next/link";
 /**
  * 捐款企業頁的資料範圍說明（LK-149）：只收得到依法必須公開、或當事方自己公開的捐贈，
  * 「名單上沒有」不等於「沒捐」。附連結請捐款方、受贈方提供公開資料。
+ * LK-320：整張卡在排行後面，排行上方只留一句（DonorCoverageLink）連過來。
  */
 const SOURCES = [
   "衛福部勸募捐贈人清冊：只涵蓋有辦公益勸募的組織",
@@ -11,11 +12,21 @@ const SOURCES = [
   "保險業公開的捐贈情形表",
 ];
 
+/** 排行上方那一句（LK-320）：點了跳到下面整張說明卡。用一般錨點，搜尋條件與頁碼留在網址上 */
+export function DonorCoverageLink() {
+  return (
+    <a href="#coverage" className="inline-flex min-h-11 items-center gap-1 text-sm text-brand-800 underline underline-offset-2 hover:text-brand-950 md:min-h-0">
+      只列公開紀錄，名單上沒有不代表沒捐
+      <span aria-hidden className="inline-block">↓</span>
+    </a>
+  );
+}
+
 export function DonorCoverageNote() {
   return (
     <section aria-labelledby="coverage" className="surface grid gap-5 p-4 sm:p-5 md:grid-cols-[1fr_1fr_auto] md:items-start">
       <div>
-        <h2 id="coverage" className="font-display text-lg font-bold text-ink-900">
+        <h2 id="coverage" className="font-display max-md:scroll-mt-14 text-lg font-bold text-ink-900">
           這份名單不是全部
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-700">

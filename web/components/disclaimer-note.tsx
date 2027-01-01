@@ -11,7 +11,7 @@ export function LevelPenaltyNote({ className = "" }: { className?: string }) {
 export function PenaltyNote({ ubn, className = "" }: { ubn: string; className?: string }) {
   return (
     <p className={`text-xs text-ink-600 ${className}`}>
-      {PENALTY_DISCLAIMER}；
+      本站{PENALTY_DISCLAIMER}；
       <TextLink href={penaltyReportHref(ubn)} scroll={false}>
         {PENALTY_REPORT_TEXT}
       </TextLink>

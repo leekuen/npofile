@@ -3,7 +3,7 @@ from news import services as news_services
 from updates import services as updates_services
 from rest_framework import serializers
 
-from . import category_api, company_esg, donor_rules, name_search, period, policy_funding, scoring, spending
+from . import agency_reports, category_api, company_esg, donor_rules, name_search, period, policy_funding, scoring, spending
 from . import impact as org_impact
 from . import logo as org_logo
 from . import mission as org_mission
@@ -275,6 +275,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     donations = serializers.SerializerMethodField()
     corporate_donors = serializers.SerializerMethodField()
     individual_donations = serializers.SerializerMethodField()
+    # 政府機關給的錢（LK-335）：不算捐款人、不在 corporate_donors 裡，只給筆數與合計；沒有是 null
+    agency_donations = serializers.SerializerMethodField()
+    masked_donations = serializers.SerializerMethodField()
     donor_summary = serializers.SerializerMethodField()
     annual_donor_lists = serializers.SerializerMethodField()
     # 給搜尋引擎收錄嗎（LK-305）：False 時前台組織頁加 noindex；只有薄頁是 False（scoring.thin_org_q，同網站地圖）
@@ -292,6 +295,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     news_gifts = serializers.SerializerMethodField()
     # 政治人物以政治獻金捐贈（LK-226）：監察院賸餘政治獻金會計報告書的公益捐贈，自成一類、不併進捐款金額與趨勢圖
     fund_gifts = serializers.SerializerMethodField()
+    agency_reports = serializers.SerializerMethodField()
     # 近期動態（LK-69）：官網上的社群帳號與近 12 個月的官網文章標題；都沒有是 null
     updates = serializers.SerializerMethodField()
     # 標誌（LK-68）：{url, width, height, page_url, manual}；沒有、下架、不再抓取是 null
@@ -301,6 +305,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     # 官網無法自動讀取（LK-146）："blocked"（擋自動讀取）、"unreachable"（連不上）、讀得到或沒爬過是空字串。
     # 只給檢核表多一行提示句；日期與技術細節只在後台。不影響層級。
     site_unreadable = serializers.SerializerMethodField()
+    # 官網疑似換人、等管理員決定的先給空字串（LK-317）；為什麼是空的只在後台看得到
+    website = serializers.SerializerMethodField()
+    donate_url = serializers.SerializerMethodField()
     # 常用簡稱（LK-302）：組織頁標題、摘要、問答與 JSON-LD 用，讓用簡稱問 AI 的人對得到這頁。
     # 跟搜尋結果卡的「又稱」同一份資料（原本就公開）；申請時的舊名稱不算簡稱、不列。
     aliases = serializers.SerializerMethodField()
@@ -312,8 +319,8 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "website", "donate_url", "city", "purposes", "status", "status_label", "source_links", "disclosure_level",
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
-            "corporate_donors", "individual_donations", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "aliases", "wikidata_qid", "updated_at", "has_data",
+            "corporate_donors", "individual_donations", "agency_donations", "masked_donations", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
+            "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "agency_reports", "updates", "logo", "photos", "site_unreadable", "aliases", "wikidata_qid", "updated_at", "has_data",
             "indexable",
         )
 
@@ -346,6 +353,12 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
 
     def get_individual_donations(self, obj):
         return donor_rules.individual_donations(obj, donor_rules.org_summary(obj))
+
+    def get_agency_donations(self, obj):
+        return donor_rules.agency_donations(obj)
+
+    def get_masked_donations(self, obj):
+        return donor_rules.masked_donations(obj)
 
     def get_donor_summary(self, obj):
         return donor_rules.org_summary(obj)
@@ -384,8 +397,18 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             names.append(a.name)
         return names
 
+    def get_website(self, obj):
+        from crawling import site_watch  # crawling 依賴 orgs，這裡晚一點才載入
+
+        return site_watch.public_website(obj)
+
+    def get_donate_url(self, obj):
+        from crawling import site_watch
+
+        return site_watch.public_donate_url(obj)
+
     def get_site_unreadable(self, obj):
-        if not obj.website:
+        if not self.get_website(obj):
             return ""
         from crawling.models import OrgSiteCheck  # crawling 依賴 orgs，這裡晚一點才載入
 
@@ -405,6 +428,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         from politicians import funds  # politicians 會 import orgs.models，放這裡避免循環
 
         return funds.for_org(obj)
+
+    def get_agency_reports(self, obj):
+        return agency_reports.for_org(obj)
 
     def get_updates(self, obj):
         return updates_services.for_org(obj)

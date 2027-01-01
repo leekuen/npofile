@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 from npofile_crawler import impact
 
+from http_fakes import http_error
+
 SITE = "https://npo.example.org/"
 
 HOME = """<html><body>
@@ -41,7 +43,7 @@ class FakeClient:
     def get(self, url, **kwargs):
         self.requested.append(url)
         if url not in self.pages:
-            raise RuntimeError(f"404 {url}")
+            raise http_error(url)
         page = self.pages[url]
         return page if isinstance(page, FakeResponse) else FakeResponse(url, text=page)
 
@@ -190,6 +192,18 @@ class FetchTests(unittest.TestCase):
         client = FakeClient({url: FakeResponse(url, content=b"%PDF-1.7")})
         list(impact.fetch(client, impact_targets=[], mohw_probe=url, impact_counts=counts))
         self.assertIn("成功", counts["probe"])
+
+    def test_mohw_probe_sends_activity_page_as_referer(self):
+        # 不帶活動頁當來源頁，衛福部回 404（LK-343）
+        seen = {}
+
+        class Client:
+            def get(self, url, **kw):
+                seen.update(kw.get("headers") or {})
+                return FakeResponse(url, content=b"%PDF-1.7")
+
+        impact.probe_mohw_report(Client(), "https://sasw.mohw.gov.tw/app39/fundactivity/exportResultReport?P_ID=123")
+        self.assertEqual(seen, {"Referer": "https://sasw.mohw.gov.tw/app39/fundactivity/fundactivityDetails/123"})
 
 
 class ExtractorTests(unittest.TestCase):

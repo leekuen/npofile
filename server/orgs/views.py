@@ -200,7 +200,7 @@ def organization_peer_funders(request, ubn):
     資料不足（同領域有資助紀錄的其他組織少於 3 家、或組織沒有分類）回 {"peer_funders": null}。"""
     from community.claims import can_manage
 
-    org = get_object_or_404(Organization.objects.only("id", "ubn"), ubn=ubn)
+    org = get_object_or_404(Organization.objects.only("id", "ubn", "name"), ubn=ubn)
     resp = Response({"peer_funders": peer_funders.for_org(org, full=can_manage(request.user, org))})
     _private(resp)
     return resp
@@ -219,7 +219,7 @@ def organization_peer_funder_records(request, ubn):
     """展開一個資助者的逐筆（哪家、哪年、多少、出處）。funder 是上一支回的 key；不認得回 404。"""
     from community.claims import can_manage
 
-    org = get_object_or_404(Organization.objects.only("id", "ubn"), ubn=ubn)
+    org = get_object_or_404(Organization.objects.only("id", "ubn", "name"), ubn=ubn)
     funder = request.query_params.get("funder", "").strip()
     data = peer_funders.records_for(org, funder)
     if data is None:

@@ -14,6 +14,7 @@ export function PageHero({
   title,
   lead,
   top,
+  compact,
   children,
 }: {
   id?: string;
@@ -22,19 +23,23 @@ export function PageHero({
   eyebrow?: string;
   title: ReactNode;
   lead?: ReactNode;
+  /** 手機收緊上下留白與說明文字，讓底下的內容早一點出現（LK-320 捐款企業頁）；768px 以上不變 */
+  compact?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className={`${heroBand} pt-9 pb-10 md:pt-14 md:pb-14`}>
+    <section aria-labelledby={id} className={`${heroBand} ${compact ? "pt-5 pb-5" : "pt-9 pb-10"} md:pt-14 md:pb-14`}>
       {top}
       <div className="animate-rise">
         {eyebrow && <HeroEyebrow>{eyebrow}</HeroEyebrow>}
-        <h1 id={id} className={`${heroTitle} ${eyebrow ? "mt-3" : ""}`}>
+        <h1 id={id} className={`${heroTitle} ${eyebrow ? `mt-3 ${compact ? "max-md:mt-1.5" : ""}` : ""}`}>
           {title}
         </h1>
-        {lead && <p className="mt-3 max-w-2xl text-base leading-[1.8] text-white/85 md:text-[1.0625rem]">{lead}</p>}
+        {lead && (
+          <p className={`mt-3 max-w-2xl text-base leading-[1.8] text-white/85 md:text-[1.0625rem] ${compact ? "max-md:mt-1.5 max-md:text-sm max-md:leading-relaxed" : ""}`}>{lead}</p>
+        )}
       </div>
-      {children && <div className="mt-6">{children}</div>}
+      {children && <div className={compact ? "mt-3.5 md:mt-6" : "mt-6"}>{children}</div>}
     </section>
   );
 }

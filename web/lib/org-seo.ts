@@ -110,7 +110,7 @@ export function orgFaq(org: FaqOrg): FaqItem[] {
       a:
         org.penalty_count_5y > 0
           ? `有，${penalty}。${recentPenaltiesText(org.penalties ?? []) || "處分日期、機關與事由列在本頁「受裁罰紀錄」。"}`
-          : `${n}：${penalty}${org.has_data ? "（輕微的行政手續類不列）" : ""}。本站沒有收錄的機關公告不在內，查了哪些來源見本站「資料從哪來」。`,
+          : `${n}：${penalty}${org.has_data ? "（輕微的行政手續類不列）" : ""}。刑事案件、法院判決與本站沒有收錄的機關公告不在內，查了哪些來源見本站「資料從哪來」。`,
     },
     {
       q: `${qn}近 5 年募了多少錢？`,

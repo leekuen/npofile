@@ -218,7 +218,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     </Link>
                   </div>
                 </div>
-                <nav aria-label="頁尾" className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:gap-x-14">
+                {/* 三組並排（LK-318）：手機兩欄時第三組單獨一列、右半全空，每頁多出兩百多 px */}
+                <nav aria-label="頁尾" className="grid grid-cols-3 gap-x-4 gap-y-6 sm:gap-x-6 md:gap-x-14">
                   {FOOTER_GROUPS.map((group) => (
                     <div key={group.title}>
                       <h2 className="text-xs font-semibold tracking-wider text-ink-500">{group.title}</h2>

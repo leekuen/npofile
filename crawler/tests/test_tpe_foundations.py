@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
-from npofile_crawler import financials
+from npofile_crawler import financials, orgsite
 from npofile_crawler import tpe_foundations as tpe
 
 FX = Path(__file__).parent / "fixtures"
@@ -70,8 +70,8 @@ class FakeExtractor:
         self.calls = []
         self.year = year
 
-    def __call__(self, pdf, year, title):
-        self.calls.append((len(pdfium.PdfDocument(pdf)), year, title))
+    def __call__(self, pdf, year, title, org):
+        self.calls.append((len(pdfium.PdfDocument(pdf)), year, title, org))
         return {"year": self.year, "audited": None, "total_revenue": 100, "total_expenses": 80, "total_assets": 500,
                 "notes": "", "method": "ai"}
 
@@ -108,10 +108,10 @@ class FetchTests(unittest.TestCase):
 
     def test_financial_merges_two_statements_and_marks_audited(self):
         ex = FakeExtractor()
-        stats = {"read": 0, "found": 0, "empty": 0, "error": 0, "download_failed": 0}
+        stats = orgsite.new_read_stats()
         _, items = run(extractor=ex, read_stats=stats)
         pages = len(pdfium.PdfDocument(PAY_PDF))
-        self.assertEqual(ex.calls, [(pages * 2, 114, f"{LIN} 114 年度收支餘絀表、資產負債表")])
+        self.assertEqual(ex.calls, [(pages * 2, 114, f"{LIN} 114 年度收支餘絀表、資產負債表", LIN)])  # 帶基金會名稱（LK-323）
         fin = [i for i in items if i.kind == "financial"]
         self.assertEqual(len(fin), 1)
         self.assertEqual((fin[0].ubn, fin[0].external_id, fin[0].data["year"], fin[0].data["audited"]),
@@ -131,6 +131,19 @@ class FetchTests(unittest.TestCase):
         self.assertFalse([i for i in items if i.kind == "financial"])
         self.assertEqual(seen[0][0], "11111111")
         self.assertEqual(seen[0][2], financials.EMPTY)
+
+    def test_not_whole_foundation_recorded_with_reason(self):
+        """LK-323：讀到附設機構或期中的報表：不收數字，記下原因之後不再讀；報告文件照收。"""
+        def ex(pdf, year, title, org):
+            ex.last_outcome, ex.last_note = financials.PARTIAL, "不滿一年（2025-01-01～2025-06-30）"
+            return None
+        ex.last_outcome = ex.last_note = ""
+        seen, stats = [], orgsite.new_read_stats()
+        _, items = run(extractor=ex, on_read=lambda *a: seen.append(a), read_stats=stats)
+        self.assertFalse([i for i in items if i.kind == "financial"])
+        self.assertTrue([i for i in items if i.kind == "document" and i.data["doc_kind"] == "financial"])
+        self.assertEqual((seen[0][0], *seen[0][2:]), ("11111111", financials.PARTIAL, "不滿一年（2025-01-01～2025-06-30）"))
+        self.assertEqual((stats["read"], stats["partial"], stats["found"]), (1, 1, 0))
 
     def test_no_extractor_counts_skipped(self):
         skipped = [0]

@@ -33,6 +33,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
+from itertools import islice
 from urllib.parse import unquote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
@@ -41,7 +42,7 @@ from . import donors, gcis
 from .http import PoliteClient
 from .impact import _loads, parse_number
 from .items import Item
-from .orgsite import _clean, _host, _Robots, _same_org_site, download_pdf, is_crawlable_site, url_id
+from .orgsite import _clean, _host, _Robots, _RobotsByHost, _same_org_site, download_pdf, is_crawlable_site, url_id
 
 log = logging.getLogger(__name__)
 
@@ -452,6 +453,7 @@ def fetch(client: PoliteClient, limit: int | None = None,
     for key in ("skipped", "sources", "partners", "not_in_text", "person", "unmatched"):
         counts.setdefault(key, 0)
     seen = partner_seen or {}
+    robots = _RobotsByHost(client)
     resolver = with_gcis(client, partner_resolver) if partner_gcis else partner_resolver
     done = 0
     for ubn, name, website, docs in partner_targets:
@@ -474,7 +476,8 @@ def fetch(client: PoliteClient, limit: int | None = None,
             except Exception as exc:  # 某個網站整個掛掉不影響其他組織
                 log.warning("partners: %s %s failed: %s", ubn, website, exc)
         empty_docs: list[Source] = []
-        for doc in [d for d in docs if d.url not in known][:MAX_DOCS]:
+        # 規則檔不准打開的先拿掉再算名額，不然會一直佔住（LK-329）
+        for doc in islice((d for d in docs if d.url not in known and robots.file_allowed(d.url)), MAX_DOCS):
             src = read_doc(client, doc)
             if src is None:
                 continue

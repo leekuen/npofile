@@ -8,7 +8,7 @@ import { pressDate } from "@/lib/press";
 import { formatPct, formatYi, reportAmount, purposeShare,
   reportPath, reportTitle, type YearReport } from "@/lib/report";
 import { REPORT_PHOTOS } from "@/lib/report-photos";
-import { ApiUnavailableError, getPressIndex, getStats, getTopics, getYearReport, listPoliticians } from "@/lib/server-api";
+import { ApiUnavailableError, getPressIndex, getStats, getYearReport, latestReportYear, listPoliticians } from "@/lib/server-api";
 import { SITE_INSTAGRAM_URL } from "@/lib/site";
 
 import { CountUp } from "./count-up";
@@ -17,6 +17,7 @@ import { HeroCarousel, type HeroSlide } from "./hero-carousel";
 import { InstagramIcon } from "./instagram-icon";
 import { order, Skeleton } from "./ui";
 import { ReportChips, shortOrgName } from "./year-report";
+import { RecentOrgs } from "./recent-orgs";
 
 /**
  * 首頁登陸頁（LK-123）：第一次進站的人先看到「這個站在做什麼」，再分流。
@@ -84,6 +85,7 @@ export function LandingHero() {
               </button>
             </div>
           </form>
+          <RecentOrgs />
           <MobileFieldPicker />
         </div>
         {/* LK-310：手機不出功能輪播，同樣的內容改到下面的「最新整理」「更多查法」 */}
@@ -453,7 +455,8 @@ const STATS = [
   { key: "diamond", label: "鑽石級組織", href: "/diamond" },
 ] as const;
 
-const statsBand = "bleed py-11 text-brand-900 [--bleed:var(--color-brand-400)] md:py-14";
+// 手機下緣留白較小：「鑽石級組織」連結的點擊區 44px 高，已經在數字下面撐出一段（LK-318）
+const statsBand = "bleed py-11 text-brand-900 [--bleed:var(--color-brand-400)] max-sm:pt-9 max-sm:pb-4 md:py-14";
 
 /** 數字帶：收錄規模三個數字（和查資料庫那一行同一份 /api/stats）。讀不到就整條不出現——它只是背景資訊 */
 export async function LandingStats() {
@@ -499,20 +502,6 @@ export function LandingStatsSkeleton() {
 
 // LK-305：首頁導向本站自己整理的內容（年度報告、捐款指南、新聞室），不只是資料庫入口
 const READ_GUIDES = ["check-before-donating", "read-financial-reports", "donation-tax-deduction"] as const;
-
-/** 最近一個已經過完的年度（今年的報告數字還在變）；沒有就用最新一年；讀不到年份回 null，報告那一格不出現 */
-async function latestReportYear(): Promise<number | null> {
-  try {
-    const years = (await getTopics()).ranking_years.map((y) => y.year);
-    if (!years.length) return null;
-    const thisRocYear = new Date().getFullYear() - 1911;
-    const done = years.filter((y) => y < thisRocYear);
-    return Math.max(...(done.length ? done : years));
-  } catch (e) {
-    if (e instanceof ApiUnavailableError) return null;
-    throw e;
-  }
-}
 
 /** 讀報告資料；讀不到（後端沒回應、這年沒有）回 null，首頁改回只放一行連結 */
 async function latestReport(year: number | null): Promise<YearReport | null> {
@@ -630,19 +619,17 @@ export async function LandingReads() {
   ];
   return (
     // LK-310：手機不出這一段，報告、指南、新聞室改列在「最新整理」「更多查法」
-    <section aria-labelledby="landing-reads" className="grid items-start gap-6 pt-14 max-md:hidden md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-12 md:pt-20">
+    // LK-318：文章清單放標題這一欄，兩欄一樣高；原本都疊在報告卡下面，左欄空了一大塊
+    <section
+      aria-labelledby="landing-reads"
+      className={`grid items-start gap-6 pt-14 max-md:hidden md:gap-12 md:pt-20 ${report ? "md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]" : ""}`}
+    >
       <div>
         <h2 id="landing-reads" className="font-display text-[1.6rem] leading-tight font-extrabold text-ink-900 md:text-4xl">
           讀懂捐款
         </h2>
         <p className="mt-2.5 text-base leading-relaxed text-ink-600">我們把公開資料整理成年度報告與指南：錢流向哪些領域、捐款前查什麼、收據怎麼報稅。</p>
-        <Link href="/guides" className="mt-2 inline-flex min-h-11 items-center font-bold text-brand-800 underline underline-offset-4 hover:text-brand-950">
-          看全部捐款指南 →
-        </Link>
-      </div>
-      <div className="space-y-4">
-        {report && <ReportPreviewCard r={report} />}
-        <ul className="border-t border-ink-200">
+        <ul className="mt-6 border-t border-ink-200">
           {items.map((item) => (
             <li key={item.href} className="reveal-row border-b border-ink-200">
               <Link href={item.href} className="group block py-3 text-[0.9375rem] text-ink-900">
@@ -652,7 +639,11 @@ export async function LandingReads() {
             </li>
           ))}
         </ul>
+        <Link href="/guides" className="mt-3 inline-flex min-h-11 items-center font-bold text-brand-800 underline underline-offset-4 hover:text-brand-950">
+          看全部捐款指南 →
+        </Link>
       </div>
+      {report && <ReportPreviewCard r={report} />}
     </section>
   );
 }

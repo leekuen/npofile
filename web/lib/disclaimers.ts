@@ -4,8 +4,14 @@
 /** 揭露層級旁邊那一句 */
 export const LEVEL_DISCLAIMER = "層級只代表公開了多少資料，不代表本站背書或評價";
 
-/** 裁罰紀錄旁邊那一句；後面接「對紀錄有疑義請回報」與回報連結（PENALTY_REPORT_TEXT） */
-export const PENALTY_DISCLAIMER = "依各機關公告整理，處分可能仍在救濟中或已撤銷，以原機關公告為準";
+/** 裁罰收什麼、不收什麼（LK-348）：來源都是行政機關，查不到裁罰不等於沒有刑事案件。
+ * 後端給 API、開放資料的說明（server/orgs）寫同一句，改字要一起改 */
+export const PENALTY_SCOPE = "不含刑事案件與法院判決";
+/** 分享圖、推薦圖的小字位置小，用短的 */
+export const PENALTY_SCOPE_SHORT = "不含刑事案件";
+
+/** 裁罰紀錄旁邊那一句，前面要有主詞（裁罰、裁罰紀錄、本站）；後面接「對紀錄有疑義請回報」與回報連結（PENALTY_REPORT_TEXT） */
+export const PENALTY_DISCLAIMER = `只收行政機關的處分，${PENALTY_SCOPE}；處分可能仍在救濟中或已撤銷，以原機關公告為準`;
 
 /** 裁罰說明後面的回報入口文字 */
 export const PENALTY_REPORT_TEXT = "對紀錄有疑義請回報";

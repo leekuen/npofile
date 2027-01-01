@@ -7,6 +7,7 @@ import { formatDateTime } from "@/lib/format";
 import type { CommentRow } from "@/lib/types";
 
 import { useAuth } from "./auth-provider";
+import { BusyLabel, DoneTick } from "./button-feedback";
 import { DisplayNameForm } from "./display-name-form";
 import { GOOGLE_CLIENT_ID, GoogleSignIn, LegalNotice } from "./google-sign-in";
 
@@ -127,7 +128,7 @@ export function Comments({ ubn }: { ubn: string }) {
               disabled={!canSend}
               className="rounded-xl bg-brand-400 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-300 disabled:cursor-not-allowed disabled:bg-ink-300 disabled:text-ink-600"
             >
-              {sending ? "送出中…" : "送出留言"}
+              {sending ? <BusyLabel>送出中…</BusyLabel> : "送出留言"}
             </button>
           </div>
           {formError && (
@@ -137,6 +138,7 @@ export function Comments({ ubn }: { ubn: string }) {
           )}
           {notice && (
             <p role="status" className="text-sm text-emerald-800">
+              <DoneTick />
               {notice}
             </p>
           )}

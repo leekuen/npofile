@@ -68,6 +68,10 @@ x-ai-env: &ai-env
   SEARCH_REVIEW_MAX_PER_RUN: ${SEARCH_REVIEW_MAX_PER_RUN:-60}
   SEARCH_REVIEW_AUTO_APPLY: ${SEARCH_REVIEW_AUTO_APPLY:-false}
 
+# Google 雲端硬碟的官方下載服務（LK-337）：只給 scheduler（下載報告都在那裡跑）；沒設就照舊下載
+x-drive-env: &drive-env
+  GOOGLE_DRIVE_API_KEY: ${GOOGLE_DRIVE_API_KEY:-}
+
 # 異地備份（LK-161）：只給 scheduler（備份在那裡跑）。R2 金鑰與加密密碼都在 .env，沒設就只留本機備份。
 # 每晚 02:00 備份完用 rclone crypt 邊讀邊加密上傳（不在主機另存加密檔），結果寫進後台「爬蟲執行紀錄」來源「資料庫備份」。
 x-backup-env: &backup-env
@@ -190,7 +194,7 @@ services:
     image: npofile-backend
     restart: unless-stopped
     environment:
-      <<: [*app-env, *ai-env, *backup-env]
+      <<: [*app-env, *ai-env, *drive-env, *backup-env]
       RUN_CLASSIFY: "1"
     # 記憶體上限（LK-155）：夜間爬蟲要讀 PDF、跑 OCR、叫 claude -p（node），是最吃記憶體的；
     # 單一下載另有上限（官網報告 20MB、其他 128MB，npofile_crawler.http），3g 是給尖峰的寬鬆值（夜間爬蟲被砍的代價大，寧可寬）。

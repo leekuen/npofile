@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
 import { api } from "@/lib/client-api";
+import { BusyLabel, DoneTick } from "./button-feedback";
 import { useTurnstile } from "./turnstile";
 
 /** 資料有誤回報（LK-61）：資料直接上架、沒有人工逐筆核對，靠看到的人告訴我們。不用登入。 */
@@ -102,7 +103,10 @@ export function ReportForm({
   if (sent) {
     return (
       <div role="status" className="space-y-2 text-sm text-emerald-800">
-        <p>已收到，謝謝你。我們會對照原始來源修正{sent === "with-contact" ? "，需要時會聯絡你" : ""}。</p>
+        <p>
+          <DoneTick />
+          已收到，謝謝你。我們會對照原始來源修正{sent === "with-contact" ? "，需要時會聯絡你" : ""}。
+        </p>
         <button type="button" onClick={() => setSent("")} className="text-brand-800 underline underline-offset-2">
           再回報一筆
         </button>
@@ -159,7 +163,7 @@ export function ReportForm({
           disabled={!canSend}
           className="rounded-xl bg-brand-400 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-300 disabled:cursor-not-allowed disabled:bg-ink-300 disabled:text-ink-600"
         >
-          {sending ? "送出中…" : "送出回報"}
+          {sending ? <BusyLabel>送出中…</BusyLabel> : "送出回報"}
         </button>
       </div>
       {error && (

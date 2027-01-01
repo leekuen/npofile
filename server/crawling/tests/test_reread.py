@@ -6,9 +6,11 @@ from unittest import mock
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
+from npofile_crawler import financials, orgsite
 
-from crawling import reread
+from crawling import orgsite_targets, reread
 from crawling.models import CrawlerSource, CrawlRecord
+from crawling.tests.http_fakes import no_rules_client
 from orgs import period
 from orgs.models import FinancialYear, Organization
 
@@ -18,7 +20,7 @@ YEAR = period.since_roc_year() + 2
 M = FinancialYear.Method
 
 
-def read_ok(pdf, year, title):
+def read_ok(pdf, year, title, org):
     return {"year": year, "audited": True, "total_revenue": 38_375_174, "contributions": 36_608_275,
             "total_expenses": 37_029_761, "surplus": 1_345_413, "personnel_expenses": 17_806_166,
             "office_expenses": 3_135_937, "activity_expenses": 9_166_989, "notes": "第 5 頁", "method": "ai"}
@@ -38,7 +40,7 @@ class RereadTests(TestCase):
 
     def run_reread(self, extractor=read_ok, **kw):
         with mock.patch("crawling.reread.orgsite.download_pdf", return_value=b"%PDF-1.4"):
-            return reread.reread(extractor, client=mock.MagicMock(), out=lambda *_: None, **kw)
+            return reread.reread(extractor, client=no_rules_client(), out=lambda *_: None, **kw)
 
     def test_ocr_year_replaced_with_split(self):
         result = self.run_reread()
@@ -60,10 +62,49 @@ class RereadTests(TestCase):
         self.assertEqual(reread.targets(), [])  # 讀過但沒有分類：同一份不再花一次讀
 
     def test_other_year_or_unreadable_left_alone(self):
-        result = self.run_reread(extractor=lambda pdf, year, title: {**read_ok(pdf, year, title), "year": year - 1})
+        result = self.run_reread(extractor=lambda pdf, year, title, org: {**read_ok(pdf, year, title, org), "year": year - 1})
         self.assertEqual(result["found"], 0)
         self.fy.refresh_from_db()
         self.assertEqual(self.fy.method, "ocr")
+
+    def test_not_whole_report_left_alone_and_printed(self):
+        """LK-323：重讀發現不是整個組織整年的：站上先不動，印出原因讓人看。"""
+        asked, printed = [], []
+
+        def ex(pdf, year, title, org):
+            asked.append(org)
+            ex.last_outcome, ex.last_note = financials.PARTIAL, "單一專案或勸募活動的報告"
+            return None
+        ex.last_outcome = ex.last_note = ""
+        with mock.patch("crawling.reread.orgsite.download_pdf", return_value=b"%PDF-1.4"):
+            result = reread.reread(ex, client=no_rules_client(), out=printed.append)
+        self.assertEqual((result["read"], result["found"], asked), (1, 0, [self.fy.organization.name]))
+        self.assertIn("範圍或期間不合（單一專案或勸募活動的報告），這次先不動", printed[0])
+        self.fy.refresh_from_db()
+        self.assertEqual((self.fy.method, self.fy.contributions), ("ocr", 36_608_275))
+
+    def test_off_limits_file_is_not_opened(self):
+        """LK-329：網站規則檔不准程式打開的不下載、不算份數，印出來請人工看；准的照讀。"""
+        FinancialYear.objects.filter(pk=self.fy.pk).update(document_url="https://npo.example.org/files/r.pdf")
+        for rules, read, printed_note in (("/files/", 0, True), ("/private/", 1, False)):
+            client, printed = mock.MagicMock(), []
+            client.get.return_value.text = f"User-agent: *\n\nDisallow: {rules}\n"
+            with mock.patch("crawling.reread.orgsite.download_pdf", return_value=b"%PDF-1.4") as download:
+                result = reread.reread(read_ok, client=client, out=printed.append)
+            self.assertEqual((result["read"], download.call_count), (read, read), rules)
+            self.assertEqual(any(orgsite_targets.ROBOTS_NOTE in line for line in printed), printed_note, rules)
+
+    def test_unread_rules_file_waits(self):
+        """LK-338：這次讀不到規則檔：不下載，說明不能寫成「規則檔不准」。"""
+        FinancialYear.objects.filter(pk=self.fy.pk).update(document_url="https://npo.example.org/files/r.pdf")
+        client, printed = mock.MagicMock(), []
+        client.get.side_effect = OSError("連不上")
+        with mock.patch("crawling.reread.orgsite.download_pdf") as download:
+            result = reread.reread(read_ok, client=client, out=printed.append)
+        download.assert_not_called()
+        self.assertEqual(result["read"], 0)
+        self.assertTrue(any(orgsite.ROBOTS_UNREAD in line for line in printed))
+        self.assertFalse(any(orgsite_targets.ROBOTS_NOTE in line for line in printed))
 
     def test_limit(self):
         self.assertEqual(self.run_reread(limit=0)["read"], 0)

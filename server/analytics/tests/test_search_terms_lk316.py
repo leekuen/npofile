@@ -8,6 +8,7 @@ from types import SimpleNamespace as NS
 from unittest import mock
 
 import anthropic
+import httpx
 import httpx2
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -19,6 +20,7 @@ from npofile_crawler import orgsite
 
 from analytics.models import SearchQuery, SearchTermReview
 from analytics.search_terms import claude, service, validate
+from crawling.tests.http_fakes import http_error
 from orgs.models import OrgAlias, Organization
 
 S = SearchTermReview.Status
@@ -62,8 +64,10 @@ class FakeClaude:
 
 
 class FakeWeb:
-    def __init__(self, html=HTML, final=None, content_type="text/html"):
-        self.html, self.final, self.type, self.urls = html, final, content_type, []
+    """robots：規則檔內容，放例外就丟出來；沒給就是沒有規則檔（404）。"""
+
+    def __init__(self, html=HTML, final=None, content_type="text/html", robots=None):
+        self.html, self.final, self.type, self.urls, self.robots = html, final, content_type, [], robots
 
     def __enter__(self):
         return self
@@ -73,6 +77,10 @@ class FakeWeb:
 
     def get(self, url, **kw):
         self.urls.append(url)
+        if url.endswith("/robots.txt"):
+            if isinstance(self.robots, str):
+                return NS(url=url, text=self.robots, headers={"content-type": "text/plain"})
+            raise self.robots or http_error(url)
         if isinstance(self.html, Exception):
             raise self.html
         return NS(url=self.final or url, text=self.html, headers={"content-type": self.type})
@@ -279,6 +287,18 @@ class CheckTests(Base):
                 self.assertIn(label, self.failed(**kw))
         self.assertEqual(self.failed(evidence_url=other), [])
 
+    def test_rules_file_checked_before_opening_the_page(self):
+        """LK-338：不准、或這次讀不到規則檔就不打開那一頁，停在這一項（沒看過，不能說頁面上沒有這個字）。"""
+        rules = SITE + "robots.txt"
+        for robots in ("User-agent: *\n\nDisallow: /about\n", http_error(rules, 500), httpx.ConnectError("連不上"), httpx.ReadTimeout("逾時")):
+            with self.subTest(robots):
+                self.assertEqual(self.failed(web=FakeWeb(robots=robots)), ["出處網頁的規則檔准程式打開"])
+                self.assertEqual(self.web.urls, [rules])
+        for robots in ("User-agent: *\nDisallow: /private\n", http_error(rules, 403), http_error(rules, 404), httpx.TooManyRedirects("x")):
+            with self.subTest(robots):
+                self.assertEqual(self.failed(web=FakeWeb(robots=robots)), [])
+                self.assertEqual(self.web.urls, [rules, PAGE])
+
     def test_unsuitable_terms(self):
         for term in ("52004800", "台內社字第8189471號", "基金會", "臺北市", "社團法人", "字" * 51):
             self.assertFalse(validate.term_ok(term), term)
@@ -326,6 +346,17 @@ class CommandTests(Base):
         self.assertEqual((row["ubn"], row["matched_aliases"]), ("11111111", ["毛毛花園"]))
         self.assertIn("已自動生效 1 個", out)
         self.assertIn("約 0.02 美元", out)  # Sonnet：2 次各 1000 進 100 出＝0.006，加 1 次搜尋 0.01
+
+    def test_off_limits_evidence_waits_for_a_person(self):
+        """LK-338：其他都過、只有出處網頁不准程式打開：列「等你看」，不加別名。"""
+        for robots in ("User-agent: *\nDisallow: /\n", httpx.ConnectError("連不上")):
+            SearchTermReview.objects.all().delete()
+            self.run_cmd(FakeClaude(*good()), web=FakeWeb(robots=robots))
+            r = SearchTermReview.objects.get()
+            self.assertEqual((r.status, r.alias, r.checks_ok), (S.PENDING, None, False))
+            self.assertEqual([c["label"] for c in r.checks if not c["ok"]], ["出處網頁的規則檔准程式打開"])
+            self.assertNotIn(PAGE, self.web.urls)
+        self.assertFalse(OrgAlias.objects.filter(organization=self.org).exists())
 
     @override_settings(SEARCH_REVIEW_AUTO_APPLY=False)
     def test_switch_off_leaves_it_pending(self):

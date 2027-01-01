@@ -39,7 +39,7 @@ class FakeMohw:
         if "fundgroupDetails" in url:
             return Resp(read("group_clean.html"))
         if "fundactivityIndex" in url:
-            return Resp(read("activity_index.html") if "qyyy=114" in url and "offset=0&" in url else "")
+            return Resp(read("activity_index.html") if "qdt1=114/01/01&" in url and "offset=0&" in url else "")
         if "fundactivityDetails" in url:
             self.details += 1
             if self.fail_on_detail and self.details == self.fail_on_detail:
@@ -120,7 +120,7 @@ class RunTests(TestCase):
         self.run_once(c2)
         self.assertEqual((c2.count("fundactivityDetails"), c2.count("downloadDonors"), c2.count("qdisplayName")), (0, 0, 0))
         # 過去的年度（114）7 天內不重翻列表；今年、明年照翻
-        self.assertEqual((c2.count("qyyy=114"), c2.count("qyyy=115") > 0, c2.count("qyyy=116") > 0), (0, True, True))
+        self.assertEqual((c2.count("qdt1=114/"), c2.count("qdt1=115/") > 0, c2.count("qdt1=116/") > 0), (0, True, True))
 
         row = ActivityProgress.objects.first()
         ActivityProgress.objects.filter(pk=row.pk).update(checked_raised=1, donors_raised=1)  # 列表上的金額跟上次不同
@@ -136,12 +136,69 @@ class RunTests(TestCase):
         ActivityProgress.objects.update(listed_at=timezone.now() - timedelta(days=8))
         c = FakeMohw()
         self.run_once(c)
-        self.assertGreater(c.count("qyyy=114"), 0)
+        self.assertGreater(c.count("qdt1=114/"), 0)
         self.assertEqual(c.count("fundactivityDetails"), 0)  # 金額沒變：只翻列表，不開活動頁
+
+    def test_mislabelled_rows_do_not_hide_other_years(self):
+        """LK-343：年度篩選失效那幾晚，所有活動都被記成 114 年度。修好後 114 年重翻過、當晚卻中斷，
+        隔天用記下的 114 年卡片時不能把這些舊列也算進去，否則別的年度會被當成「這次看過了」而跳過。"""
+        html = read("activity_index.html")
+        old = [c.aid for c in mohw.parse_activity_cards(html, 114)]
+        for aid in old:
+            ActivityProgress.objects.create(activity_id=aid, org_name=ORG, roc_year=114,
+                                            listed_at=timezone.now() - timedelta(days=13))
+
+        class TwoYears(FakeMohw):
+            broken = True
+
+            def get(self, url, **kw):
+                if "fundactivityIndex" in url and "offset=0&" in url:
+                    if "qdt1=114/" in url:
+                        self.log.append(url)
+                        return Resp(html.replace("/fundactivityDetails/", "/fundactivityDetails/9"))
+                    if "qdt1=113/" in url:
+                        self.log.append(url)
+                        if self.broken:
+                            raise RuntimeError("網站暫時連不上")
+                        return Resp(html)
+                return super().get(url, **kw)
+
+        class In2026(date):
+            @classmethod
+            def today(cls):
+                return date(2026, 12, 26)
+
+        with mock.patch.object(mohw, "date", In2026):
+            self.assertEqual(self.run_once(TwoYears()).status, CrawlRun.Status.FAILED)
+            site = TwoYears()
+            site.broken = False
+            self.run_once(site)
+        self.assertEqual(site.count("qdt1=114/"), 0)  # 114 年剛翻過，用記下的卡片
+        rows = ActivityProgress.objects.filter(activity_id__in=old)
+        self.assertEqual(set(rows.values_list("roc_year", flat=True)), {113})
+        self.assertFalse(rows.filter(checked_at=None).exists())
+
+    def test_summary_skips_activities_that_ended_before_the_window(self):
+        since = period.since_roc_year()
+        start = period.window_start()
+        ActivityProgress.objects.create(activity_id="old", org_name="x", roc_year=since + 1, end_date=start - timedelta(days=1))
+        ActivityProgress.objects.create(activity_id="new", org_name="x", roc_year=since + 1, end_date=start)
+        ActivityProgress.objects.create(activity_id="unknown", org_name="x", roc_year=since + 1)
+        self.assertEqual(progress.summary()["total"], 2)
 
     def test_short_time_limit_still_fetches_first_year(self):
         # 列完一年就先抓那一年：上限很短，也不會整段時間都花在翻列表。
         # 假網站：列表一頁 25 秒、其他 1 秒；上限 60 秒。先翻完 6 個年度（7 頁＝175 秒）再抓的話一個都抓不到。
+        # 爬蟲從「去年」開始列，假網站只有 114 年度有活動：爬蟲看到的「今天」固定在 2026 年。
+        # 不然元旦後先花時間翻空的 115 年度，上限內一個都抓不到（LK-326）。
+        class In2026(date):
+            @classmethod
+            def today(cls):
+                return date(2026, 12, 6)
+
+        crawler_today = mock.patch.object(mohw, "date", In2026)
+        crawler_today.start()
+        self.addCleanup(crawler_today.stop)
         self.source.max_minutes = 1
         self.source.save()
         site = FakeMohw()
@@ -252,7 +309,7 @@ class RunTests(TestCase):
 
             def get(self, url, **kw):
                 if "fundactivityIndex" in url:
-                    hit = f"qyyy={this_roc}&" in url and "offset=0&" in url
+                    hit = f"qdt1={this_roc}/01/01&" in url and "offset=0&" in url
                     return Resp(read("activity_index.html") if hit else "")
                 return super().get(url, **kw)
 

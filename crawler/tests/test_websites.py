@@ -9,6 +9,8 @@ from npofile_crawler import moe_foundations as M
 from npofile_crawler import websites as W
 from npofile_crawler.grants import OrgMatcher
 
+from http_fakes import http_error
+
 ORGS = [("11111111", "財團法人中華太極館"), ("22222222", "社團法人台灣自立生活復能協會"), ("33333333", "財團法人青年和平團")]
 
 
@@ -159,7 +161,7 @@ class FetchTests(unittest.TestCase):
             if url == W.WIKIDATA_ENDPOINT:
                 return Resp(url, data={"results": {"bindings": []}})
             if url.endswith("robots.txt"):
-                raise RuntimeError("404")
+                raise http_error(url)
             for spec in W.LISTS:
                 if url == spec.url:
                     body = "名稱,網站\n財團法人中華太極館,http://www.ctcitw.org.tw\n" if spec.key == "sports" else ""

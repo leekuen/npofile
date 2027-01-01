@@ -8,6 +8,7 @@ import { ApiError, api } from "@/lib/client-api";
 import type { OrgApplicationDetail, OrgSuggestion } from "@/lib/types";
 
 import { useAuth } from "./auth-provider";
+import { BusyLabel } from "./button-feedback";
 import { DisplayNameForm } from "./display-name-form";
 import { GoogleSignIn, LegalNotice } from "./google-sign-in";
 import { TextLink } from "./ui";
@@ -346,7 +347,7 @@ function ApplyForm({ onSubmitted, edit }: { onSubmitted: (s: Submitted) => void;
               />
             </label>
             <button type="submit" disabled={checking || !digits} className={PRIMARY}>
-              {checking ? "查詢中…" : "查詢"}
+              {checking ? <BusyLabel>查詢中…</BusyLabel> : "查詢"}
             </button>
           </form>
           <PrecheckResult check={check && check.ubn === digits ? check : null} error={checkError} />
@@ -531,7 +532,7 @@ function ApplyForm({ onSubmitted, edit }: { onSubmitted: (s: Submitted) => void;
             {err("confirm") && <p className="text-xs text-red-800">{err("confirm")}</p>}
             <div className="flex justify-end">
               <button type="submit" disabled={!canSend} className={PRIMARY}>
-                {sending ? "送出中…" : edit ? "重新送出" : "送出申請"}
+                {sending ? <BusyLabel>送出中…</BusyLabel> : edit ? "重新送出" : "送出申請"}
               </button>
             </div>
             {error && (
@@ -711,7 +712,7 @@ function CodeForm({ app, onChange }: { app: Submitted; onChange: (s: Submitted) 
           />
         </label>
         <button type="submit" disabled={!canSend} className={PRIMARY}>
-          {busy ? "確認中…" : "確認"}
+          {busy ? <BusyLabel>確認中…</BusyLabel> : "確認"}
         </button>
       </form>
       {error && (
