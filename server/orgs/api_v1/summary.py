@@ -19,12 +19,13 @@ PENALTY_CATEGORY_LABELS = {
     "subsidy_stop": "社福補助停止",
     "child_welfare": "兒少權益",
     "long_term_care": "長期照顧",
+    "preschool": "教保服務",
 }
 
 
 # 本站的裁罰來源有幾個（LK-183）：跟前台 web/lib/sources.ts 的 PENALTY_SOURCE_COUNT（DATA_SOURCES 標 penalty 的）同一個數，
 # 加裁罰來源兩邊一起改；共用案例檔（org_summary_cases.json）會擋住兩邊不一致
-PENALTY_SOURCE_COUNT = 8
+PENALTY_SOURCE_COUNT = 9
 
 
 def no_penalty_text(has_data: bool) -> str:

@@ -16,7 +16,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
-from npofile_crawler import child_welfare, control_yuan, drive, five_ten, judicial, labor, orgsite
+from npofile_crawler import child_welfare, control_yuan, drive, five_ten, judicial, labor, orgsite, preschool
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -1306,6 +1306,9 @@ def _gift_hit(matcher: OrgMatcher, d: dict):
 def _penalty_hit(matcher: OrgMatcher, d: dict):
     """勞動裁罰的受處分名稱：同爬蟲的規則（LK-37），整個名稱對不到再試括號裡寫的委託／承辦經營組織。"""
     name = d.get("org_name") or ""
+    if d.get("category") == "preschool":  # 園名的比對規則跟爬蟲同一份（LK-349）：分不出是哪一手承辦的不掛
+        ubn = preschool.match(matcher, name) if name else ""
+        return (ubn, "") if ubn else None
     hit = matcher.match(name) if name else None
     if hit is None and (op := labor.operator_name(name)):
         hit = matcher.match(op)
