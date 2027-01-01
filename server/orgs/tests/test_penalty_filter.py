@@ -47,7 +47,7 @@ class PenaltyFilterTests(TestCase):
         return {o["ubn"] for o in self.client.get(f"/api/orgs?{qs}").json()["results"]}
 
     def test_any_matches_site_count(self):
-        """「有重大或一般」跟首頁「近 5 年受裁罰」同口徑、同一個數"""
+        """「有重大或一般」跟查資料庫上方「受裁罰的組織」同口徑、同一個數"""
         any_ = self.ubns("penalty=any")
         self.assertEqual(any_, {"10000001", "10000002", "10000003"})
         self.assertEqual(len(any_), self.client.get("/api/stats").json()["penalized_5y"])
