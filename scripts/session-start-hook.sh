@@ -64,7 +64,7 @@ cat <<'EOF'
    ③ 跟本 repo 無關、或改個人設定（~/.claude/、CLAUDE.local.md、.claude/settings.local.json）→ 不進入口，直接做
    ④ 要改本 repo 的協作方式（.agents/skills/、.claude/agents/、.claude/settings.json、scripts/*-hook.sh、.githooks/、開場、票的流程、AGENTS.md／CLAUDE.md 規則）→ framework
    ⑤ 其他 → pm；沒寫入口的「開發 <票號>」也進 pm，票是待開發／開發中就從 pm〈5.〉開始、不重新 grill，
-      動工前照常問「現在開發？還是先留著？」
+      動工前要不要先問，照 AGENTS.md〈動工與上線要不要先問〉
    同一句話有兩段 → 依序走，最後一行講清楚哪段走哪個入口。
    只有沒有任務（只打招呼）、或分不出要改功能還是改協作規則時，才用 AskUserQuestion 問。
 3. 簡報最後一行寫「用〈入口〉入口：接下來〈白話寫要做什麼〉。不對請直接說。」
