@@ -32,12 +32,12 @@ export default function PrivacyPage() {
       eyebrow="你的資料怎麼被使用"
       title="隱私權政策"
       lead="本站只收經營網站必要的資料，不賣資料、不放廣告追蹤。以下依個人資料保護法說明收什麼、做什麼用、放多久，以及怎麼申請查詢、更正或刪除。"
-      updated="2026 年 12 月 24 日"
+      updated="2026 年 12 月 31 日"
       toc={TOC}
     >
       <DocSection id="who" title="誰在收集">
         <p>
-          收集與使用這些資料的是「非營利檔案 NPOFile」（網址 npofile.com，以下稱本站），一個個人經營、不以營利為目的的公開資料整理專案。
+          收集與使用這些資料的是「非營利檔案 NPOFile」（網址 npofile.com，以下稱本站），一個個人經營的公開資料整理專案。
           對這份政策有疑問，或要行使下面說的權利，請用本頁最下面的表單，或寫信到
           <TextLink href={`mailto:${SITE_EMAIL}`} className="mx-1">
             {SITE_EMAIL}
@@ -84,6 +84,12 @@ export default function PrivacyPage() {
             what="「資料有誤回報」、組織貼連結、捐款資料提供等表單填的內容、送出時所在的頁面，以及你選填（或該表單要求）的聯絡 Email。"
             why="處理回報與送件，需要時回覆你。"
             keep="處理完後留作紀錄，可申請刪除。"
+          />
+          <DataRow
+            name="購買企業捐款名單"
+            what="你在 Portaly 結帳時填的 Email 與要買的領域，Portaly 提供給本站的訂單資料，以及你寫給本站的信。"
+            why="確認付款、把名單寄給你、處理退款。"
+            keep="寄出後留作紀錄，可申請刪除。"
           />
           <DataRow
             name="安全紀錄"
@@ -168,7 +174,7 @@ export default function PrivacyPage() {
           )}
           {ADSENSE_CLIENT && (
             <li>
-              Google AdSense 廣告 Cookie：搜尋結果最下方有一格廣告，由 Google 決定播哪則廣告，可能用 Cookie 記錄你在各網站看過的廣告、依興趣挑選。廣告不影響組織的排序、揭露層級或任何資料；本站不收組織的錢。
+              Google AdSense 廣告 Cookie：搜尋結果最下方有一格廣告，由 Google 決定播哪則廣告，可能用 Cookie 記錄你在各網站看過的廣告、依興趣挑選。廣告不影響組織的排序、揭露層級或任何資料；組織不能付費改變它們。
             </li>
           )}
         </ul>
@@ -227,7 +233,7 @@ export default function PrivacyPage() {
             </li>
           )}
           <li>
-            <strong className="font-semibold">Portaly</strong>：贊助頁的按鈕會連到 Portaly 的贊助頁，付款、發票都在 Portaly 完成；你在那裡填的資料與卡號都留在 Portaly，本站拿不到。
+            <strong className="font-semibold">Portaly</strong>：贊助頁與企業捐款名單頁的按鈕會連到 Portaly，付款、發票都在 Portaly 完成；卡號只留在 Portaly，本站拿不到。
           </li>
           <li>
             <strong className="font-semibold">司法或主管機關</strong>：依法律規定、法院或檢察機關的正式要求時。
