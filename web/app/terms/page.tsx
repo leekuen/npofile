@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
 import { DocPage, DocSection } from "@/components/doc-page";
+import { FunderListRefund } from "@/components/funder-list-promo";
 import { TextLink } from "@/components/ui";
 import { PENALTY_SCOPE } from "@/lib/disclaimers";
-import { FUNDER_LIST_NO_WITHDRAWAL, FUNDER_LIST_REFUND_RULE } from "@/lib/funder-list";
+import { FUNDER_LIST_NO_WITHDRAWAL } from "@/lib/funder-list";
 import { SITE_EMAIL } from "@/lib/site";
 
 // LK-157：網址固定 /terms——已填在 Google Cloud OAuth 品牌頁，不要改名
@@ -32,7 +33,7 @@ export default function TermsPage() {
       eyebrow="使用本站之前"
       title="服務條款與免責聲明"
       lead="使用本站，即表示同意以下條款。這裡說明本站整理的資料能怎麼用、不能怎麼解讀，以及留言、更正與下架的規則。"
-      updated="2026 年 12 月 31 日"
+      updated="2027 年 1 月 1 日"
       toc={TOC}
     >
       <DocSection id="role" title="本站是什麼">
@@ -154,10 +155,10 @@ export default function TermsPage() {
             <strong className="font-semibold">資料來源：</strong>名單整理自政府機關與各組織公開的捐款徵信、捐贈清冊等資料。本站不保證名單完整、正確或即時，跟原始來源不一致時，以原始來源為準。
           </li>
           <li>
-            <strong className="font-semibold">內容：</strong>只有企業與法人的名稱、類型、查得到的統一編號與捐款紀錄摘要，不含聯絡方式。捐過不代表會再捐，本站不保證募款成效。
+            <strong className="font-semibold">內容：</strong>名單有企業與法人的名稱、類型、查得到的統一編號與捐款紀錄摘要，分成優先開發 50 家與捐款金額前 200 大，不是該領域的全部企業；優先 50 家附推薦原因與對方公開的公司或部門聯絡方式（可能異動），不含個人姓名與私人信箱。另外附一份該領域的企業提案模板（Word 檔）。捐過不代表會再捐，本站不保證募款成效。
           </li>
           <li>
-            <strong className="font-semibold">使用範圍：</strong>名單檔案只能用在購買者自己組織的募款研究與開發，不得轉售、轉交他人或公開散布。這項限制只針對購買的檔案，不影響上面的〈引用方式〉與本站的開放資料。
+            <strong className="font-semibold">使用範圍：</strong>名單檔案只能用在購買者自己組織的募款研究與開發，不得轉售、轉交他人或公開散布。提案模板可以自己改，用在購買者自己組織的提案。這項限制只針對購買的檔案，不影響上面的〈引用方式〉與本站的開放資料。
           </li>
           <li>
             <strong className="font-semibold">聯繫企業：</strong>請遵守個人資料保護法等相關法規。因使用名單產生的糾紛，由購買者自行負責。
@@ -167,8 +168,9 @@ export default function TermsPage() {
             {FUNDER_LIST_NO_WITHDRAWAL}結帳時會請你填「同意」，沒有你的同意，本站不會寄出名單。
           </li>
           <li>
-            <strong className="font-semibold">本站另外提供的退款：</strong>
-            {FUNDER_LIST_REFUND_RULE}這是本站自己提供的，不是法定的 7 日解除權，也不影響你依其他法律可以主張的權利（例如檔案有瑕疵）。付款即表示同意這份退款規則與條款，並以付款當時的版本為準。
+            <strong className="font-semibold">取消與退款：</strong>
+            <FunderListRefund />
+            這不影響你依其他法律可以主張的權利（例如檔案有瑕疵）。付款即表示同意這份退款規則與條款，並以付款當時的版本為準。
           </li>
           <li>
             <strong className="font-semibold">發票：</strong>這是購買名單，不是捐款，不開捐款收據。電子發票由 Portaly 開立。

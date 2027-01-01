@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { DonorCoverageNote } from "@/components/donor-coverage-note";
 import { DonorTabs } from "@/components/donor-tabs";
 import { DonorSearch, DonorSearchForm, DonorSearchFormSkeleton, DonorSearchSkeleton } from "@/components/donor-search";
+import { FunderListPromo } from "@/components/funder-list-promo";
 import { NextReads } from "@/components/next-reads";
 import { PageHero } from "@/components/page-hero";
 import { searchResultRobots } from "@/lib/page-seo";
@@ -32,6 +33,7 @@ export default function DonorsPage({ searchParams }: PageProps<"/donors">) {
       <Suspense fallback={<DonorSearchSkeleton />}>
         <DonorSearch searchParams={searchParams} />
       </Suspense>
+      <FunderListPromo />
       {/* LK-149：資料範圍與限制＋請當事方提供資料；LK-320 移到排行後面 */}
       <DonorCoverageNote />
       <Suspense fallback={null}>

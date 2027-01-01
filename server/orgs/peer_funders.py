@@ -36,8 +36,8 @@ RECENT_YEARS = 3  # 「近 3 年有沒有」：今年往前 2 個民國年度
 CACHE_SECONDS = 24 * 3600
 STAMP_SECONDS = 300
 # 不列的規則、誰算同類一改就要升版，舊快取不能再拿出來用：夾著個人（LK-281、LK-324）、整串就是姓名（LK-330）、銀行帳號（LK-286）、
-# 連續遮字（LK-322）、代收款（LK-325）、政府機關與同類怎麼認（LK-328）、數字中間的 * 不算遮（LK-332）
-CACHE_VERSION = "v10"
+# 連續遮字（LK-322）、代收款（LK-325）、政府機關與同類怎麼認（LK-328）、數字中間的 * 不算遮（LK-332）、姓名連寫（LK-356）
+CACHE_VERSION = "v11"
 PUBLIC_SHOWN = 3  # 公開版每組列幾名（LK-255）
 
 PRIVATE, GOVERNMENT = "private", "government"

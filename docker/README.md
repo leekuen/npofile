@@ -135,7 +135,8 @@ Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」�
 - **有排程工作在跑就先不更新**（LK-44）：`scheduler` 或 `backend` 裡有 `run-job.sh`（每晚爬蟲、備份、重算）
   或 `manage.py crawl`、`run_crawl_requests` 在跑時，重建會把它砍掉，所以延後到下一輪再看，log 寫
   「有新版，但排程工作還在跑，先不更新」。每晚的爬蟲常跑到早上，這段時間推的 `prod` 會等它跑完才上線。
-  最多等 12 小時（`AUTO_UPDATE_MAX_WAIT`，秒），超過就照樣更新。急著上線又不在乎中斷：手動更新（見下）。
+  最多等 12 小時（`AUTO_UPDATE_MAX_WAIT`，秒），超過就照樣更新。正式站壞了要退回、被爬蟲擋住時：手動更新（見下），
+  什麼時候可以、之後怎麼補跑，照 `AGENTS.md`〈部署〉的「回滾」；平常不要為了趕上線這樣做（除非使用者明說要）。
 - **只部署 CI 綠燈的版本**（LK-202）：
   - 伺服器上的程式檔（CI 會跑的那些路徑）跟要更新到的版本一模一樣（例如只改票、只改文件）→ 不問 GitHub，直接更新。
   - 有差別 → 問 GitHub 這條分支（`prod`）最新一筆 CI 執行紀錄（公開 repo 不用金鑰，每輪問一次）。程式要進 `prod`
@@ -160,7 +161,7 @@ Django 本身另有「同一個帳號 15 分鐘失敗 5 次就鎖 15 分鐘」�
   要還原成 GitHub 上的版本：`git fetch origin && git reset --hard origin/prod`。
 - 不想自動更新：`COMPOSE_PROFILES` 拿掉 `autoupdate`，`docker compose up -d --remove-orphans`。
 
-手動更新（沒開自動更新時）：
+手動更新（沒開自動更新時，或上面說的退回被爬蟲擋住時；會中斷正在跑的排程工作，也不會替你看 CI）：
 
 ```bash
 git pull
@@ -179,6 +180,7 @@ docker compose up -d --build
 | 每分鐘 | 看有沒有後台按的「排入完整爬取」，有就在背景跑完（紀錄在 `crawl-requests.log`；進度看後台「完整爬取請求」） |
 
 手動跑一次：`docker compose exec -u app scheduler /app/deploy/run-job.sh backup /app/deploy/backup-db.sh`
+（其他工作換成 `docker/crontab` 上那一行的工作名稱與指令）
 
 **不用下指令也能立即完整爬取**：後台 → 爬蟲來源設定 → 勾選來源 → 動作「排入完整爬取」。scheduler 一分鐘內開始，跑完會清舊資料並重算揭露指數；同一時間只跑一個，排隊中的可以在「完整爬取請求」取消。
 

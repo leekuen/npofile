@@ -88,6 +88,12 @@ class RuleTests(SimpleTestCase):
         self.assertEqual(self.level("long_term_care", "未經許可遷移", law="長期照顧服務法第23條"), ("general", ""))
         self.assertEqual(self.level("long_term_care", text, law="長期照顧服務法第23條"), ("general", ""))
 
+    def test_preschool(self):
+        """LK-349：不當對待幼兒 → 重大；收費、師生比、停止招生 → 一般。"""
+        self.assertEqual(self.level("preschool", "教保服務機構有教保服務人員對幼兒不當對待行為。"), ("major", "園所人員不當對待幼兒"))
+        for text in ("幼兒園收費超過備查數額及項目。", "停止招生：2022/11/10～2023/01/31。教保服務機構違反衛生保健強制規定。"):
+            self.assertEqual(self.level("preschool", text), ("general", ""))
+
     def test_child_welfare(self):
         """LK-172：第 107 條、第 108 條第 2 項、處分寫到停辦 → 重大；評鑑丙丁等未改善（法定說明含「停辦」字樣）、未立案 → 一般。"""
         law = "兒童及少年福利與權益保障法第{}（違反{}）"

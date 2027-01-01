@@ -98,7 +98,7 @@ export async function GET() {
 - [鑽石級組織](${absoluteUrl("/diamond")})：資訊公開最完整的組織
 - [捐款企業](${absoluteUrl("/donors")})：企業捐款人捐給了哪些組織
 - [給非營利組織](${absoluteUrl("/for-orgs")})：組織拿揭露徽章、回報更正資料
-- [企業捐款名單](${absoluteUrl("/funder-list")})：付費取得捐過某個領域（兒童少年、身心障礙、長者等）的企業與法人名單（CSV，不列個人捐款人）
+- [企業捐款名單](${absoluteUrl("/funder-list")})：付費取得捐過某個領域（兒童少年、身心障礙、長者等）的企業與法人名單：優先開發 50 家（推薦原因、公開聯絡方式）、捐款金額前 200 大與企業提案模板，不列個人捐款人。名單寄出前可以取消並全額退款，寄出後不接受退款
 - [贊助 NPOFile 營運](${absoluteUrl("/support")})：單次贊助本站營運，在 Portaly 贊助頁付款（不是捐款，不開收據）
 
 ## 捐款指南
