@@ -18,4 +18,4 @@ Use these supporting references:
 
 Work in your own worktree (`make worktree n=<ticket>`); the main checkout stays on `prod` and is for merging only. Stage files by name (`git add path/to/file`, never `-A`, `.`, a directory, or `git commit -a`), and name a commit hash for reset/revert/rebase instead of `HEAD^`/`HEAD~n`. The Claude Code hooks that enforce these rules do not run in Cursor, so follow them by discipline.
 
-Keep all user-facing interfaces in sync unless the user explicitly scopes the work to one interface. Do not read or commit real env files, backups, or secrets. Do not run destructive restore/reset/deploy operations without explicit confirmation.
+Keep all user-facing interfaces in sync unless the user explicitly scopes the work to one interface. Do not read or commit real env files, backups, or secrets. Do not run destructive restore/reset operations without explicit confirmation. For starting work on a ticket and for merging or pushing to `prod` (which deploys), follow the paragraph 「動工與上線要不要先問」 in `AGENTS.md`: work assigned by the project owner ships without asking once every check passes; for any other collaborator, ask first.

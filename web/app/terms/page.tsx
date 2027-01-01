@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { DocPage, DocSection } from "@/components/doc-page";
 import { TextLink } from "@/components/ui";
 import { PENALTY_SCOPE } from "@/lib/disclaimers";
+import { FUNDER_LIST_NO_WITHDRAWAL, FUNDER_LIST_REFUND_RULE } from "@/lib/funder-list";
 import { SITE_EMAIL } from "@/lib/site";
 
 // LK-157：網址固定 /terms——已填在 Google Cloud OAuth 品牌頁，不要改名
@@ -20,6 +21,7 @@ const TOC = [
   ["comments", "留言規範"],
   ["corrections", "更正與下架"],
   ["citing", "引用方式"],
+  ["funder-list", "購買企業捐款名單"],
   ["liability", "免責聲明"],
   ["law", "條款更新與準據法"],
 ] as const;
@@ -30,12 +32,12 @@ export default function TermsPage() {
       eyebrow="使用本站之前"
       title="服務條款與免責聲明"
       lead="使用本站，即表示同意以下條款。這裡說明本站整理的資料能怎麼用、不能怎麼解讀，以及留言、更正與下架的規則。"
-      updated="2026 年 12 月 27 日"
+      updated="2026 年 12 月 31 日"
       toc={TOC}
     >
       <DocSection id="role" title="本站是什麼">
         <p>
-          非營利檔案 NPOFile（以下稱本站）是個人經營、不以營利為目的的公開資料整理專案。本站把政府機關公開的資料，以及組織自己公開的報告，整理成方便查詢的頁面。
+          非營利檔案 NPOFile（以下稱本站）是個人經營的公開資料整理專案。本站把政府機關公開的資料，以及組織自己公開的報告，整理成方便查詢的頁面。
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>本站不是政府機關，也不代表任何機關或組織發言。</li>
@@ -136,6 +138,42 @@ export default function TermsPage() {
           </li>
           <li>公開資訊觀測站、保險業公開資訊觀測站、群眾集資平台等非政府開放資料，著作權屬原網站，引用請依原網站的規定。</li>
           <li>請不要把本站的揭露層級寫成「評分」「評鑑」或「本站推薦」。</li>
+        </ul>
+      </DocSection>
+
+      <DocSection id="funder-list" title="購買企業捐款名單">
+        <p>
+          這一段只適用於付費的
+          <TextLink href="/funder-list" className="mx-1">
+            企業捐款名單
+          </TextLink>
+          檔案，跟網站上免費查的資料分開。其他條款照樣適用。
+        </p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong className="font-semibold">資料來源：</strong>名單整理自政府機關與各組織公開的捐款徵信、捐贈清冊等資料。本站不保證名單完整、正確或即時，跟原始來源不一致時，以原始來源為準。
+          </li>
+          <li>
+            <strong className="font-semibold">內容：</strong>只有企業與法人的名稱、類型、查得到的統一編號與捐款紀錄摘要，不含聯絡方式。捐過不代表會再捐，本站不保證募款成效。
+          </li>
+          <li>
+            <strong className="font-semibold">使用範圍：</strong>名單檔案只能用在購買者自己組織的募款研究與開發，不得轉售、轉交他人或公開散布。這項限制只針對購買的檔案，不影響上面的〈引用方式〉與本站的開放資料。
+          </li>
+          <li>
+            <strong className="font-semibold">聯繫企業：</strong>請遵守個人資料保護法等相關法規。因使用名單產生的糾紛，由購買者自行負責。
+          </li>
+          <li>
+            <strong className="font-semibold">不適用 7 日解除權：</strong>
+            {FUNDER_LIST_NO_WITHDRAWAL}結帳時會請你填「同意」，沒有你的同意，本站不會寄出名單。
+          </li>
+          <li>
+            <strong className="font-semibold">本站另外提供的退款：</strong>
+            {FUNDER_LIST_REFUND_RULE}這是本站自己提供的，不是法定的 7 日解除權，也不影響你依其他法律可以主張的權利（例如檔案有瑕疵）。付款即表示同意這份退款規則與條款，並以付款當時的版本為準。
+          </li>
+          <li>
+            <strong className="font-semibold">發票：</strong>這是購買名單，不是捐款，不開捐款收據。電子發票由 Portaly 開立。
+          </li>
+          <li>買不買名單，都不影響組織的揭露層級、裁罰紀錄與排序。</li>
         </ul>
       </DocSection>
 

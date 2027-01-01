@@ -16,6 +16,7 @@ import type {
   ListCards,
   OpenData,
   OrgDetail,
+  FunderLists,
   OrgShareCard,
   OrgSuggestion,
   PoliticianDetail,
@@ -55,6 +56,11 @@ async function get<T>(path: string): Promise<T | null> {
 
 export async function getStats() {
   return (await get<Stats>("/api/stats"))!;
+}
+
+/** 付費名單介紹頁（LK-354）：上架的領域、各有幾家，加上一個領域前 3 家的範例；口徑同匯出檔 */
+export async function getFunderLists() {
+  return get<FunderLists>("/api/funder-list");
 }
 
 /** 開放資料目前這一版（LK-175）；還沒產生過回 null */
