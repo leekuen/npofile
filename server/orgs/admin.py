@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
-from . import annual_lists, company_esg, donor_merge, funder_export, period, taxonomy
+from . import annual_lists, company_esg, corrections, donor_merge, funder_export, period, taxonomy
 from . import logo as org_logo
 
 from .models import (
@@ -29,6 +29,7 @@ from .models import (
     DisasterDonation,
     Donation,
     DonationCode,
+    DonationCorrection,
     Donor,
     DonorListSummary,
     DonorMergeCandidate,
@@ -434,6 +435,52 @@ class DuplicateReviewAdmin(admin.ModelAdmin):
         self._decide(request, queryset, DuplicateReview.Verdict.NONE, "已清掉決定，回到程式的判斷")
 
 
+@admin.register(DonationCorrection)
+class DonationCorrectionAdmin(admin.ModelAdmin):
+    """單筆捐款的更正（LK-357）：人看過來源後決定不計入、或改到實際捐款人名下。由 `apply_corrections` 指令寫入，這裡可以改回。"""
+
+    list_display = ("donated_on", "from_donor", "organization", "amount_text", "action", "to_donor", "reason", "active")
+    list_filter = ("active", "action")
+    search_fields = ("from_donor__name", "to_donor__name", "organization__name", "reason")
+    list_select_related = ("organization", "from_donor", "to_donor")
+    actions = ["undo_selected", "apply_selected"]
+    fields = ("donated_on", "from_donor", "organization", "amount_text", "source_name", "action", "to_donor", "reason",
+              "evidence_url", "active", "decided_at")
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # 刪掉紀錄不會把捐款改回來；要改回用下面的動作
+
+    @admin.display(description="金額（元）", ordering="amount")
+    def amount_text(self, obj):
+        return f"{obj.amount:,}"
+
+    def _run(self, request, queryset, run, done):
+        org_ids, n = set(), 0
+        for c in queryset.select_related("organization", "from_donor", "to_donor"):
+            try:
+                run(c)
+            except corrections.CorrectionError as e:
+                self.message_user(request, f"沒有處理「{c}」：{e}", messages.ERROR)
+                continue
+            org_ids.add(c.organization_id)
+            n += 1
+        annual_lists.mark_duplicates(org_ids)
+        if n:
+            self.message_user(request, f"{n} 筆{done}", messages.SUCCESS)
+
+    @admin.action(description="改回來源原本的寫法", permissions=["change"])
+    def undo_selected(self, request, queryset):
+        self._run(request, queryset, corrections.undo, "已改回來源原本的寫法")
+
+    @admin.action(description="重新套用", permissions=["change"])
+    def apply_selected(self, request, queryset):
+        self._run(request, queryset, corrections.apply, "已重新套用")
+
+
 @admin.register(DonorAlias)
 class DonorAliasAdmin(admin.ModelAdmin):
     """合併掉的名稱（LK-357）：之後匯入同一個名稱，直接歸到保留的那一位。合併時自動記，這裡只看。"""
@@ -807,7 +854,15 @@ class DonationAdmin(admin.ModelAdmin):
     list_filter = ("donor__kind", "source_name", "duplicate")
     search_fields = ("donor_name", "donor__name", "receipt_no", "organization__name", "organization__ubn")
     autocomplete_fields = ("organization", "donor", "project")
+    readonly_fields = ("why_not_counted",)
     list_select_related = ("organization", "donor", "project")
+
+    @admin.display(description="為什麼不算、或改過捐款人")
+    def why_not_counted(self, obj):
+        fix = corrections.for_donation(obj) if obj.pk else None
+        if fix is not None:
+            return f"{fix.get_action_display()}：{fix.reason}"
+        return "跟別的來源列到的是同一筆，只算一次" if obj.duplicate else "照算"
 
     @admin.display(description="捐款人")
     def donor_display(self, obj):

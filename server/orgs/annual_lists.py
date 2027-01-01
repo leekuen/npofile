@@ -18,7 +18,7 @@ from django.db.models import Q
 from django.db.models.functions import ExtractYear
 from django.utils import timezone
 
-from . import cross_source, period
+from . import corrections, cross_source, period
 from .models import AnnualDonorList, DedupeSwitch, Donation, Donor, DuplicateReview, Organization
 
 RANK_MOHW, RANK_MONTHLY, RANK_RECEIVE, RANK_PAY = 0, 1, 2, 3
@@ -132,9 +132,12 @@ def _cross_donations():
 
 
 def cross_source_matches(org_ids: Iterable[int], flags: dict[int, tuple[bool, bool]],
-                         remap: dict[int, tuple] | None = None) -> dict[int, list[cross_source.Match]]:
-    """每個受贈組織找到的同一筆；只讀不寫（`apply_dedupe` 的唯讀試算也用這支）。"""
+                         remap: dict[int, tuple] | None = None,
+                         decided: Iterable[DuplicateReview] = ()) -> dict[int, list[cross_source.Match]]:
+    """每個受贈組織找到的同一筆；只讀不寫（`apply_dedupe` 的唯讀試算也用這支）。
+    decided：人決定過「是同一筆」的。來源後來多列了幾筆，程式重新分組會認不得原本那一對；兩邊的紀錄都還在就照原本的決定。"""
     by_org: dict[int, list[cross_source.Row]] = defaultdict(list)
+    confirmed = corrections.moved_ids(org_ids)
     fields = ("id", "organization_id", "donor_id", "donor__name", "donor__ubn", "donor__kind", "amount", "donated_on", "year",
               "source_name", "project_id", "project__period_year", "month_only", "annual_list__direction")
     for (pk, org_id, donor_id, name, ubn, kind, amount, on, year, source, project_id, project_year, month_only,
@@ -145,7 +148,7 @@ def cross_source_matches(org_ids: Iterable[int], flags: dict[int, tuple[bool, bo
             id=pk, donor_id=donor_id, name=name, ubn=ubn, donor_kind=kind, amount=amount, on=on,
             year=year or (on.year - 1911 if on else project_year or 0),
             kind=cross_source.source_kind(source, project_id is not None, month_only, direction),
-            duplicate=flags.get(pk, (False, False))[0],
+            duplicate=flags.get(pk, (False, False))[0], confirmed=pk in confirmed,
         ))
     by_org = {k: v for k, v in by_org.items() if len(v) > 1}
     if not by_org:
@@ -155,7 +158,51 @@ def cross_source_matches(org_ids: Iterable[int], flags: dict[int, tuple[bool, bo
     )
     for rows in by_org.values():
         same.fill(rows)
-    return {org_id: cross_source.find_matches(rows) for org_id, rows in by_org.items()}
+    found = {org_id: cross_source.find_matches(rows) for org_id, rows in by_org.items()}
+    kept_decisions: dict[int, list[DuplicateReview]] = defaultdict(list)
+    for d in decided:
+        if d.organization_id in found and d.key not in {m.key for m in found[d.organization_id]}:
+            kept_decisions[d.organization_id].append(d)
+    for org_id, missing in kept_decisions.items():
+        found[org_id] = _with_decisions(by_org[org_id], missing, found[org_id])
+    return found
+
+
+def _with_decisions(rows: list[cross_source.Row], missing: list[DuplicateReview],
+                    found: list[cross_source.Match]) -> list[cross_source.Match]:
+    """把認不得的人工決定接回來：照核對表上寫的兩邊紀錄找回同樣的捐款，標掉的那邊先拿開，剩下的再重新比一次。"""
+    pool: dict[tuple, list[cross_source.Row]] = defaultdict(list)
+    for r in rows:
+        if not r.duplicate:
+            pool[_line_key(_describe([r]))].append(r)
+    again: list[cross_source.Match] = []
+    for d in missing:
+        sides = []
+        taken: set[int] = set()
+        for text in (d.marked_text, d.kept_text):
+            side = []
+            for line in text.split("\n"):
+                hit = next((r for r in pool.get(_line_key(line), []) if r.id not in taken), None)
+                if hit is not None:
+                    taken.add(hit.id)
+                    side.append(hit)
+            sides.append(side if len(side) == len(text.split("\n")) else [])
+        if not all(sides):
+            continue  # 有一邊的紀錄不在了、或金額改了：不能再當同一筆，回到程式的判斷
+        for r in sides[0]:
+            pool[_line_key(_describe([r]))].remove(r)
+        again.append(cross_source.Match(d.level, d.rule, sides[0], sides[1], key=d.key))
+    if not again:
+        return found
+    gone = {r.id for m in again for r in m.marked}
+    return [*cross_source.find_matches([r for r in rows if r.id not in gone]), *again]
+
+
+def _line_key(line: str) -> tuple:
+    """核對表上的一行（來源｜名稱｜日期｜金額）→ 比對用；名稱取公司主體，捐款人改成登記全名也認得。"""
+    label, _, rest = line.partition("｜")
+    name, on, amount = rest.rsplit("｜", 2) if rest.count("｜") >= 2 else (rest, "", "")
+    return label, cross_source.company_core(name), on, amount
 
 
 @transaction.atomic
@@ -163,8 +210,10 @@ def _mark_with_cross_source(org_ids: set[int]) -> int:
     # 鎖住這幾個組織：兩支匯入同時重算時，後面那支等前面寫完再算
     list(Organization.objects.select_for_update(no_key=True).filter(id__in=org_ids).order_by("id").values_list("id", flat=True))
     flags = _annual_flags(org_ids) or {}
-    matches = cross_source_matches(org_ids, flags)
+    decided = list(DuplicateReview.objects.filter(organization_id__in=org_ids, verdict=DuplicateReview.Verdict.DUPLICATE))
+    matches = cross_source_matches(org_ids, flags, decided=decided)
     marked = _sync_reviews(org_ids, matches)
+    marked |= corrections.excluded_ids(org_ids)  # 人決定不計入的：不是重複，但一樣不算，重算不能改回來
     now = {pk: (pk in marked, True) for pk in Donation.objects.filter(
         organization_id__in=org_ids, duplicate=True).values_list("id", flat=True)}
     final = {pk: (should or pk in marked, is_dup) for pk, (should, is_dup) in flags.items()}

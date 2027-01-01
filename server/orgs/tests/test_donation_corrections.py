@@ -1,0 +1,277 @@
+"""LK-357 單筆捐款的更正與人工決定的保存：重讀來源、來源多列幾筆、捐款人合併之後都要還在，也都改得回來。名稱都是虛構的。"""
+
+import json
+import tempfile
+from datetime import date, timedelta
+from io import StringIO
+from pathlib import Path
+
+from django.contrib.auth import get_user_model
+from django.core.management import CommandError, call_command
+from npofile_crawler.corporate_gifts import INS_SOURCE_NAME, MOPS_SOURCE_NAME
+
+from crawling.ingest import apply_records, run_source
+from crawling.models import CrawlerSource, CrawlRecord
+from crawling.tests.test_corporate_gifts import INSURER_UBN, insurer, mops
+from orgs import annual_lists, corrections, donor_merge
+from orgs.models import CompanyESG, Donation, DonationCorrection, Donor, DonorMergeCandidate, DuplicateReview, Project
+from orgs.tests.test_cross_source import LIFE, Base
+
+ACTION = DonationCorrection.Action
+
+
+class CorrectionBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+        CompanyESG.objects.create(market="listed", code="2327", name="範例金融控股股份有限公司", short_name="範例", ubn="12345678",
+                                  report_year=113)
+        self.source = CrawlerSource.objects.get(key="mops_donations")
+        self.read()
+        self.d = Donation.objects.get()
+        self.holding = self.d.donor
+        self.sub = self.donor("範例票券金融股份有限公司", "00000099")
+
+    def read(self, amount=1_000_000):
+        run_source(self.source, items=[mops(self.org.ubn, amount=amount, on=self.day)])
+
+    def reread_all(self):
+        apply_records(list(CrawlRecord.objects.all()), CrawlRecord.Status.APPROVED)
+        annual_lists.mark_all_duplicates()
+
+    def correction(self, to=None):
+        c = DonationCorrection(organization=self.org, from_donor=self.holding, to_donor=to, donated_on=self.day, amount=1_000_000,
+                               source_name=MOPS_SOURCE_NAME, reason="公告寫明", action=ACTION.DONOR if to else ACTION.EXCLUDE)
+        corrections.apply(c)
+        annual_lists.mark_duplicates({self.org.pk})
+        return c
+
+    def state(self):
+        return list(Donation.objects.order_by("pk").values_list("donor_id", "amount", "duplicate"))
+
+
+class DonorCorrectionTests(CorrectionBase):
+    def test_rereading_keeps_the_real_donor_and_adds_nothing(self):
+        self.correction(self.sub)
+        want = [(self.sub.pk, 1_000_000, False)]
+        self.assertEqual(self.state(), want)
+        self.reread_all()
+        self.assertEqual(self.state(), want)
+        self.read()
+        self.assertEqual(self.state(), want)
+
+    def test_survives_the_row_being_deleted_and_rebuilt(self):
+        self.correction(self.sub)
+        Donation.objects.all().delete()
+        self.reread_all()
+        self.assertEqual(self.state(), [(self.sub.pk, 1_000_000, False)])
+
+    def test_other_amounts_from_the_same_company_are_untouched(self):
+        self.correction(self.sub)
+        self.read(amount=2_000_000)
+        self.assertEqual(Donation.objects.get(amount=2_000_000).donor, self.holding)
+
+    def test_undo_goes_back_and_rereading_keeps_it_back(self):
+        c = self.correction(self.sub)
+        corrections.undo(c)
+        want = [(self.holding.pk, 1_000_000, False)]
+        self.assertEqual(self.state(), want)
+        self.reread_all()
+        self.assertEqual(self.state(), want)
+        corrections.apply(c)
+        self.assertEqual(self.state(), [(self.sub.pk, 1_000_000, False)])
+
+    def test_refuses_when_the_real_donor_already_has_it(self):
+        self.gift(self.sub, 1_000_000, INS_SOURCE_NAME)
+        before = self.state()
+        with self.assertRaises(corrections.CorrectionError):
+            self.correction(self.sub)
+        self.assertEqual(self.state(), before)
+        self.assertFalse(DonationCorrection.objects.exists())
+
+    def test_merging_either_donor_keeps_the_correction(self):
+        self.correction(self.sub)
+        for old in (self.sub, self.holding):
+            new = self.donor(f"{old.name}（新）")
+            c = DonorMergeCandidate.objects.create(source=old, source_old_id=old.pk, source_name=old.name, target=new, rule="x")
+            donor_merge.merge_candidate(c)
+        fix = DonationCorrection.objects.get()
+        self.assertEqual(self.state(), [(fix.to_donor_id, 1_000_000, False)])
+        CompanyESG.objects.update(ubn="")
+        self.reread_all()
+        self.assertEqual(self.state(), [(fix.to_donor_id, 1_000_000, False)])
+
+    def test_tidying_names_keeps_the_correction(self):
+        self.correction(self.sub)
+        twin = self.donor("範例票券金融 股份有限公司x")
+        Donor.objects.filter(pk=twin.pk).update(name="範例票券金融 股份有限公司", kind_manual=True)
+        donor_merge.merge_donors(Donor, Donation)
+        self.assertEqual(DonationCorrection.objects.get().to_donor_id, twin.pk)
+
+
+class ExcludeTests(CorrectionBase):
+    def test_not_counted_after_recompute_and_rereading(self):
+        c = self.correction()
+        want = [(self.holding.pk, 1_000_000, True)]
+        self.assertEqual(self.state(), want)
+        self.reread_all()
+        self.assertEqual(self.state(), want)
+        Donation.objects.all().delete()
+        self.reread_all()
+        self.assertEqual(self.state(), want)
+        corrections.undo(c)
+        self.reread_all()
+        self.assertEqual(self.state(), [(self.holding.pk, 1_000_000, False)])
+
+    def test_twin_marked_against_it_stays_marked(self):
+        """後來又公告一次（暫緩）的那則標成重複，留下的那則不計入：兩則都不算。"""
+        later = self.gift(self.holding, 1_000_000, days=19)
+        annual_lists.mark_duplicates({self.org.pk})
+        DuplicateReview.objects.update(verdict="dup")
+        self.correction()
+        self.reread_all()
+        self.assertEqual(self.marked(), {self.d.pk, later.pk})
+
+    def test_admin_says_why_and_can_undo(self):
+        c = self.correction()
+        self.client.force_login(get_user_model().objects.create_superuser("boss", "boss@example.org", "x"))
+        self.assertContains(self.client.get(f"/admin/orgs/donation/{self.d.pk}/change/"), "不計入總額：公告寫明")
+        self.assertContains(self.client.get("/admin/orgs/donationcorrection/"), "公告寫明")
+        self.assertEqual(self.client.get(f"/admin/orgs/donationcorrection/{c.pk}/change/").status_code, 200)
+        self.client.post("/admin/orgs/donationcorrection/", {"action": "undo_selected", "_selected_action": [c.pk]})
+        self.assertEqual(self.marked(), set())
+        self.client.post("/admin/orgs/donationcorrection/", {"action": "apply_selected", "_selected_action": [c.pk]})
+        self.assertEqual(self.marked(), {self.d.pk})
+
+
+class DecisionSurvivesTests(Base):
+    """「一邊包含另一邊」由人決定之後，來源又多列了幾筆。"""
+
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+        self.who = self.donor("範例展覽股份有限公司")
+        self.project = Project.objects.create(organization=self.org, name="範例勸募", period_year=self.year)
+        self.end = date(self.day.year, self.day.month, 28)
+
+    def receipt(self, amount, on):
+        return Donation.objects.create(organization=self.org, donor=self.who, donor_name=self.who.name, amount=amount,
+                                       donated_on=on, project=self.project, source_name="勸募")
+
+    def month(self, amount, on):
+        return Donation.objects.create(organization=self.org, donor=self.who, donor_name=self.who.name, amount=amount,
+                                       donated_on=on, month_only=True, source_name="徵信")
+
+    def decide(self):
+        annual_lists.mark_all_duplicates()
+        self.assertEqual(DuplicateReview.objects.filter(active=True).update(verdict="dup"), 1)
+        annual_lists.mark_all_duplicates()
+
+    def test_next_month_does_not_undo_this_month(self):
+        rows = [self.receipt(a, self.end - timedelta(days=9)) for a in (2000, 200_000)]
+        self.month(212_000, self.end)
+        self.decide()
+        want = {r.pk for r in rows}
+        self.assertEqual(self.marked(), want)
+        nxt = (self.end + timedelta(days=10)).replace(day=20)
+        self.receipt(5000, nxt)
+        self.month(7000, nxt)
+        annual_lists.mark_all_duplicates()
+        self.assertEqual(self.marked(), want)
+
+    def test_a_late_receipt_does_not_undo_the_decision(self):
+        rows = [self.receipt(a, self.end - timedelta(days=9)) for a in (2000, 200_000)]
+        self.month(212_000, self.end)
+        self.decide()
+        late = self.receipt(300, self.end - timedelta(days=2))
+        annual_lists.mark_all_duplicates()
+        self.assertEqual(self.marked(), {r.pk for r in rows})
+        self.assertNotIn(late.pk, self.marked())
+        before = self.snapshot()
+        annual_lists.mark_all_duplicates()
+        self.assertEqual(self.snapshot(), before)
+
+    def test_changed_amount_goes_back_to_a_person(self):
+        self.receipt(2000, self.end - timedelta(days=9))
+        whole = self.month(212_000, self.end)
+        self.decide()
+        Donation.objects.filter(pk=whole.pk).update(amount=100_000)
+        annual_lists.mark_all_duplicates()
+        self.assertEqual(self.marked(), set())
+        self.assertTrue(DuplicateReview.objects.filter(active=True, verdict="").exists())
+
+
+class CommandTests(CorrectionBase):
+    def setUp(self):
+        super().setUp()
+        self.later = self.gift(self.holding, 1_000_000, days=19)
+        annual_lists.mark_all_duplicates()
+        row = DuplicateReview.objects.get(active=True)
+        self.plan = {
+            "verdicts": [{"org": self.org.pk, "key": row.key, "amount": row.amount, "verdict": "dup"}],
+            "corrections": [{"donation": self.d.pk, "org": self.org.pk, "from": self.holding.pk, "amount": 1_000_000,
+                             "on": self.day.isoformat(), "reason": "公告要終止"}],
+            "expect": {"marked": 2, "unmarked": 0, "amount": 2_000_000},
+        }
+
+    def run_plan(self, *args):
+        out = StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plan.json"
+            path.write_text(json.dumps(self.plan), encoding="utf-8")
+            call_command("apply_corrections", "--plan", str(path), *args, stdout=out)
+        return json.loads(out.getvalue())
+
+    def everything(self):
+        return self.snapshot(), list(DonationCorrection.objects.values())
+
+    def test_dry_run_writes_nothing_then_write_matches(self):
+        before = self.everything()
+        dry = self.run_plan()
+        self.assertEqual((dry["marked"], dry["unmarked"], dry["amount"]), (2, 0, 2_000_000))
+        self.assertEqual(self.everything(), before)
+        self.run_plan("--write")
+        self.assertEqual(self.marked(), {self.d.pk, self.later.pk})
+        with self.assertRaises(CommandError):  # 做過的不會再做一次
+            self.run_plan("--write")
+
+    def test_anything_different_writes_nothing(self):
+        before = self.everything()
+        for change in (lambda p: p["expect"].update(amount=1), lambda p: p["verdicts"][0].update(amount=5),
+                       lambda p: p["corrections"][0].update(amount=5), lambda p: p["corrections"][0].update(reason=""),
+                       lambda p: p["corrections"][0].update(to=self.sub.pk, to_name="別家"),
+                       lambda p: p["verdicts"][0].update(verdict="hold")):
+            good = json.dumps(self.plan)
+            change(self.plan)
+            with self.assertRaises(CommandError):
+                self.run_plan("--write")
+            self.plan = json.loads(good)
+            self.assertEqual(self.everything(), before)
+
+    def test_moving_to_the_real_donor_keeps_the_total(self):
+        self.plan["corrections"][0].update(to=self.sub.pk, to_name=self.sub.name)
+        self.plan["verdicts"] = []
+        self.plan["expect"] = {"marked": 0, "unmarked": 0, "amount": 0}
+        self.run_plan("--write")
+        self.assertEqual(self.state(), [(self.sub.pk, 1_000_000, False), (self.holding.pk, 1_000_000, False)])
+        self.assertFalse(DuplicateReview.objects.filter(active=True).exists())  # 不同公司，不再當成重發
+
+    def test_confirmed_company_is_not_paired_with_a_sister_company(self):
+        """改到投信名下之後，不再跟同集團產險、同一天前後、同金額的那筆配成「要看」。"""
+        sister, real = self.donor("範例產物保險股份有限公司"), self.donor("範例投信股份有限公司")
+        self.gift(sister, 1_000_000, INS_SOURCE_NAME, days=1)
+        self.later.delete()
+        self.plan["corrections"][0].update(to=real.pk, to_name=real.name)
+        self.plan["verdicts"], self.plan["expect"] = [], {"marked": 0, "unmarked": 0, "amount": 0}
+        self.run_plan("--write")
+        self.assertFalse(DuplicateReview.objects.filter(active=True).exists())
+
+    def test_second_source_of_the_real_donor_is_marked_later(self):
+        """先改到實際捐款人名下，之後另一個來源也列到同一筆：照規則只算一次。"""
+        life = self.donor(LIFE, INSURER_UBN)
+        self.plan["corrections"][0].update(to=life.pk, to_name=life.name)
+        self.plan["verdicts"], self.plan["expect"] = [], {"marked": 0, "unmarked": 0, "amount": 0}
+        self.run_plan("--write")
+        run_source(CrawlerSource.objects.get(key="insurer_donations"),
+                   items=[insurer(self.org.ubn, amount=1_000_000, on=self.day + timedelta(days=9))])
+        self.assertEqual(self.marked(), {self.d.pk})

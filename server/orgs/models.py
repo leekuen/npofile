@@ -313,7 +313,8 @@ class Donation(SourceMixin):
     month_only = models.BooleanField("日期只到月份", default=False, help_text="徵信只公開月份：日期是該月最後一天，前台只顯示年月。")
     duplicate = models.BooleanField(
         "重複（不計）", default=False, editable=False, db_index=True,
-        help_text="同一年、同一對捐款者與受捐組織、同金額已經在別份清冊算過（衛福部清冊＞接受清冊＞支付清冊），這筆不算（LK-48）。",
+        help_text="同一年、同一對捐款者與受捐組織、同金額已經在別份清冊算過（衛福部清冊＞接受清冊＞支付清冊），這筆不算（LK-48）。"
+                  "人決定不計入的也標在這裡（LK-357，原因見「捐款更正」）。",
     )
 
     class Meta:
@@ -342,6 +343,42 @@ class Donation(SourceMixin):
         if self.donor_id and self.donor.name_masked and self.donor.kind in Donor.PUBLIC_KINDS and not donor_rules.names_a_person(name):
             return "名稱被遮住"
         return "個人"
+
+
+class DonationCorrection(models.Model):
+    """單筆捐款的更正（LK-357）：人看過來源之後，決定不計入、或改到實際捐款人名下。規則在 `orgs.corrections`。
+
+    重讀來源會把捐款紀錄寫回原樣、清冊重讀還會換編號，所以用來源、組織、原本的捐款人、日期、金額認是哪一筆。
+    改回時不刪，標成停用，留著誰、何時、為什麼。"""
+
+    class Action(models.TextChoices):
+        EXCLUDE = "exclude", "不計入總額"
+        DONOR = "donor", "改到實際捐款人名下"
+
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="donation_corrections", verbose_name="受贈組織")
+    from_donor = models.ForeignKey(
+        Donor, on_delete=models.CASCADE, related_name="corrections_from", verbose_name="來源原本對到的捐款人")
+    to_donor = models.ForeignKey(
+        Donor, on_delete=models.CASCADE, null=True, blank=True, related_name="corrections_to", verbose_name="實際捐款人")
+    donated_on = models.DateField("捐款日期")
+    amount = models.BigIntegerField("金額")
+    source_name = models.CharField("來源", max_length=200)
+    action = models.CharField("怎麼處理", max_length=8, choices=Action.choices)
+    reason = models.TextField("為什麼")
+    evidence_url = models.URLField("依據網址", max_length=1000, blank=True)
+    active = models.BooleanField("目前套用中", default=True, db_index=True)
+    decided_at = models.DateTimeField("決定時間", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "捐款更正"
+        verbose_name_plural = "捐款更正"
+        ordering = ["-donated_on", "id"]
+        constraints = [models.UniqueConstraint(
+            fields=["organization", "from_donor", "donated_on", "amount", "source_name"], name="uniq_donation_correction")]
+
+    def __str__(self):
+        return f"{self.from_donor} → {self.organization} {self.donated_on} {self.amount:,} 元（{self.get_action_display()}）"
 
 
 class DisasterDonation(SourceMixin):
