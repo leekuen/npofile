@@ -132,10 +132,34 @@ def list_candidates(Donor, DonorMergeCandidate) -> dict[str, int]:
     return {"created": created, "existing": existing}
 
 
+def _rekey_donations(source, target) -> None:
+    """企業捐贈的來源編號裡有捐款人編號（ingest 的 `_apply_gift`、`_partner_donation`）：跟著換成保留的那位，
+    不然下次重讀同一則公告會認不得、再建一筆，金額就加倍（LK-357）。保留的那位已經有同一個編號的就不換。"""
+    from crawling.ingest import PARTNER_DONATION_PREFIX
+
+    from .models import Donation
+
+    for prefix in ("", "p|", PARTNER_DONATION_PREFIX):
+        old, new = f"{prefix}{source.pk}|", f"{prefix}{target.pk}|"
+        for d in Donation.objects.filter(donor=source, external_id__startswith=old).only("id", "organization_id", "external_id"):
+            key = (new + d.external_id[len(old):])[:60]
+            if not Donation.objects.filter(organization_id=d.organization_id, external_id=key).exists():
+                Donation.objects.filter(pk=d.pk).update(external_id=key)
+
+
+def _remember_alias(source, target) -> None:
+    """記下併掉的名稱；之前併進這一筆的別名也改指向保留的那筆。"""
+    from .models import DonorAlias
+
+    DonorAlias.objects.filter(donor=source).update(donor=target)
+    DonorAlias.objects.update_or_create(name_key=source.name_key, defaults={"name": source.name, "donor": target})
+
+
 @transaction.atomic
-def merge_candidate(candidate) -> bool:
+def merge_candidate(candidate, recompute: bool = True) -> bool:
     """管理員按「確認合併」：把要併掉那筆的捐款、災害捐款、夥伴、新聞捐贈、ESG 都改掛到保留的那筆，再刪掉它。
-    不刪任何捐款紀錄。要併掉的已經不在（被別的候選合掉了）就不動、回 False。"""
+    不刪任何捐款紀錄。要併掉的已經不在（被別的候選合掉了）就不動、回 False。
+    recompute：合併後重算受影響組織的重複；一次合很多組時最後再一起算（`apply_dedupe`）。"""
     from django.utils import timezone
 
     from news.models import NewsGift
@@ -145,6 +169,9 @@ def merge_candidate(candidate) -> bool:
     source, target = candidate.source, candidate.target
     if source is None or candidate.status == DonorMergeCandidate.Status.MERGED:
         return False
+    org_ids = set(Donation.objects.filter(donor=source).values_list("organization_id", flat=True))
+    _rekey_donations(source, target)
+    _remember_alias(source, target)
     for model in (Donation, DisasterDonation, OrgPartner, NewsGift, CompanyESG):
         model.objects.filter(donor=source).update(donor=target)
     if source.hidden and not target.hidden:
@@ -155,6 +182,10 @@ def merge_candidate(candidate) -> bool:
         status=DonorMergeCandidate.Status.MERGED, decided_at=timezone.now()
     )
     source.delete()
+    if recompute:
+        from .annual_lists import mark_duplicates
+
+        mark_duplicates(org_ids)
     return True
 
 

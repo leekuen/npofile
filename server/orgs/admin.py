@@ -4,16 +4,21 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Sum
 from django.http import Http404, HttpResponse
 from django.template.response import TemplateResponse
-from django.urls import path
-from django.utils.html import format_html
+from django.urls import path, reverse
+from django.utils import timezone
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import mark_safe
 
-from . import company_esg, donor_merge, funder_export, period, taxonomy
+from . import annual_lists, company_esg, donor_merge, funder_export, period, taxonomy
 from . import logo as org_logo
 
 from .models import (
     CRAWLABLE_FIELDS,
     AgencyReport,
     AnnualDonorList,
+    DedupeSwitch,
+    DonorAlias,
+    DuplicateReview,
     DonorListUrl,
     AnnualFundraising,
     CareEvaluation,
@@ -313,6 +318,133 @@ class DonorMergeCandidateAdmin(admin.ModelAdmin):
             status=DonorMergeCandidate.Status.REJECTED, decided_at=timezone.now()
         )
         self.message_user(request, f"已標 {n} 組不合併", messages.SUCCESS)
+
+
+class DuplicateTodoFilter(admin.SimpleListFilter):
+    """預設只列還要人看的；看全部選「全部」。"""
+
+    title = "要做的事"
+    parameter_name = "todo"
+
+    def lookups(self, request, model_admin):
+        return (("held", "先不標的"), ("marked", "已標成重複的"), ("decided", "人決定過的"), ("all", "全部"))
+
+    def choices(self, changelist):
+        yield {"selected": self.value() is None, "query_string": changelist.get_query_string(remove=[self.parameter_name]),
+               "display": "等你決定的"}
+        for value, title in self.lookup_choices:
+            yield {"selected": self.value() == value, "display": title,
+                   "query_string": changelist.get_query_string({self.parameter_name: value})}
+
+    def queryset(self, request, queryset):
+        verdict = DuplicateReview.Verdict
+        if self.value() == "all":
+            return queryset
+        queryset = queryset.filter(active=True)
+        if self.value() == "held":
+            return queryset.filter(verdict=verdict.HOLD)
+        if self.value() == "marked":
+            return queryset.filter(applied=True)
+        if self.value() == "decided":
+            return queryset.exclude(verdict=verdict.NONE)
+        return queryset.filter(verdict=verdict.NONE, level=DuplicateReview.Level.REVIEW)
+
+
+@admin.register(DuplicateReview)
+class DuplicateReviewAdmin(admin.ModelAdmin):
+    """跨來源的重複捐款（LK-357）：兩邊並排，管理員逐筆決定。決定之後每天重算不會改掉。"""
+
+    list_display = ("who", "both_sides", "amount_text", "rule", "verdict")
+    list_filter = (DuplicateTodoFilter, "level")
+    search_fields = ("donor_name", "organization__name", "organization__ubn")
+    list_select_related = ("organization",)
+    list_per_page = 50
+    actions = ["same", "different", "hold", "undo"]
+    fields = ("donor_name", "organization", "amount_text", "marked_lines", "kept_lines", "rule", "level", "verdict", "applied",
+              "active", "decided_by", "decided_at", "updated_at")
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        if request.method == "GET" and not DedupeSwitch.is_on():
+            self.message_user(request, "跨來源判重還沒打開，這裡先是空的；目前網站的數字沒有受影響。", messages.INFO)
+        return super().changelist_view(request, extra_context)
+
+    @admin.display(description="標了會少算（元）", ordering="amount")
+    def amount_text(self, obj):
+        return f"{obj.amount:,}"
+
+    @staticmethod
+    def _lines(text, ids):
+        rows = text.split("\n") if text else []
+        return format_html_join(mark_safe("<br>"), '<a href="{}">{}</a>', [
+            (reverse("admin:orgs_donation_change", args=[pk]), text) for pk, text in zip(ids, rows)])
+
+    @admin.display(description="誰捐給誰", ordering="donor_name")
+    def who(self, obj):
+        return format_html("{}<br>→ {}", obj.donor_name, obj.organization.name)
+
+    @admin.display(description="兩邊的紀錄")
+    def both_sides(self, obj):
+        """清單上兩邊疊著看，一邊最多列 3 筆；全部的在點進去的那一頁。"""
+        def few(text, ids):
+            more = len(ids) - 3
+            return format_html("{}{}", self._lines("\n".join(text.split("\n")[:3]), ids[:3]),
+                               format_html("<br>…還有 {} 筆", more) if more > 0 else "")
+        return format_html("<b>多出來的</b><br>{}<br><b>留下的</b><br>{}",
+                           few(obj.marked_text, obj.marked_ids), few(obj.kept_text, obj.kept_ids))
+
+    @admin.display(description="多出來的（標了就不算）")
+    def marked_lines(self, obj):
+        return self._lines(obj.marked_text, obj.marked_ids)
+
+    @admin.display(description="留下的（照算）")
+    def kept_lines(self, obj):
+        return self._lines(obj.kept_text, obj.kept_ids)
+
+    def _decide(self, request, queryset, verdict, done):
+        org_ids = set(queryset.values_list("organization_id", flat=True))
+        decided = verdict != DuplicateReview.Verdict.NONE
+        n = queryset.update(
+            verdict=verdict, decided_by=request.user if decided else None, decided_at=timezone.now() if decided else None,
+        )
+        if DedupeSwitch.is_on():
+            annual_lists.mark_duplicates(org_ids)
+        self.message_user(request, f"{n} 筆{done}", messages.SUCCESS)
+
+    @admin.action(description="是同一筆：只算一次", permissions=["change"])
+    def same(self, request, queryset):
+        self._decide(request, queryset, DuplicateReview.Verdict.DUPLICATE, "已標成重複，總額只算一次")
+
+    @admin.action(description="不是同一筆：兩筆都算", permissions=["change"])
+    def different(self, request, queryset):
+        self._decide(request, queryset, DuplicateReview.Verdict.DIFFERENT, "照舊兩筆都算，之後不會再問")
+
+    @admin.action(description="先不標，等核對來源", permissions=["change"])
+    def hold(self, request, queryset):
+        self._decide(request, queryset, DuplicateReview.Verdict.HOLD, "先不標，列在「先不標的」")
+
+    @admin.action(description="清掉決定，回到程式的判斷", permissions=["change"])
+    def undo(self, request, queryset):
+        self._decide(request, queryset, DuplicateReview.Verdict.NONE, "已清掉決定，回到程式的判斷")
+
+
+@admin.register(DonorAlias)
+class DonorAliasAdmin(admin.ModelAdmin):
+    """合併掉的名稱（LK-357）：之後匯入同一個名稱，直接歸到保留的那一位。合併時自動記，這裡只看。"""
+
+    list_display = ("name", "donor", "created_at")
+    search_fields = ("name", "donor__name", "donor__ubn")
+    list_select_related = ("donor",)
+    readonly_fields = ("name", "donor", "created_at")
+
+    def has_add_permission(self, request):
+        return False
 
 
 class MatchedFilter(admin.SimpleListFilter):

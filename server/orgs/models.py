@@ -206,6 +206,88 @@ class DonorMergeCandidate(models.Model):
         return f"{self.source_name} → {self.target}"
 
 
+class DonorAlias(models.Model):
+    """合併掉的捐款人名稱（LK-357）：之後匯入同一個名稱，直接歸到保留的那一位，不再長出一位新的。
+    合併時就記下來；`DedupeSwitch` 打開之後匯入才會查。"""
+
+    name = models.CharField("併掉的名稱", max_length=200)
+    name_key = models.CharField("比對用名稱", max_length=200, unique=True, editable=False)
+    donor = models.ForeignKey(Donor, on_delete=models.CASCADE, related_name="aliases", verbose_name="保留的捐款人")
+    created_at = models.DateTimeField("建立時間", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "捐款人別名"
+        verbose_name_plural = "捐款人別名"
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} → {self.donor}"
+
+
+class DedupeSwitch(models.Model):
+    """跨來源判重與別名的開關（LK-357），只有一列；沒有這一列就是關。
+    放資料庫不放環境變數：打開、合併、標記要在同一個交易裡一起生效。只由 `apply_dedupe` 指令改。"""
+
+    enabled = models.BooleanField("已打開", default=False)
+    changed_at = models.DateTimeField("最後改動", auto_now=True)
+
+    class Meta:
+        verbose_name = "跨來源判重開關"
+        verbose_name_plural = "跨來源判重開關"
+
+    @classmethod
+    def is_on(cls) -> bool:
+        return cls.objects.filter(pk=1, enabled=True).exists()
+
+
+class DuplicateReview(models.Model):
+    """跨來源判重的每一對（LK-357）：哪幾筆跟哪幾筆是同一筆、為什麼、誰決定的。
+
+    內容每次重算都會更新；`verdict`（人的決定）只有管理員與 `apply_dedupe` 會改，重算不動。
+    清冊重讀時捐款會刪掉重建、編號會變，所以用 `key`（來源、公司、日期、金額算出來的）認是不是同一對。
+    """
+
+    class Level(models.TextChoices):
+        SURE = "sure", "確定"
+        REVIEW = "review", "要人看"
+
+    class Verdict(models.TextChoices):
+        NONE = "", "還沒決定"
+        DUPLICATE = "dup", "是同一筆，只算一次"
+        DIFFERENT = "diff", "不是同一筆，兩筆都算"
+        HOLD = "hold", "先不標，等核對來源"
+
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="duplicate_reviews", verbose_name="受贈組織"
+    )
+    key = models.CharField("識別碼", max_length=40, editable=False)
+    level = models.CharField("程式判斷", max_length=8, choices=Level.choices, db_index=True)
+    rule = models.CharField("為什麼", max_length=100)
+    donor_name = models.CharField("捐款人", max_length=200)
+    amount = models.BigIntegerField("標了會少算")
+    marked_ids = models.JSONField("多出來的捐款編號", default=list)
+    kept_ids = models.JSONField("留下的捐款編號", default=list)
+    marked_text = models.TextField("多出來的")
+    kept_text = models.TextField("留下的")
+    verdict = models.CharField("決定", max_length=8, choices=Verdict.choices, default=Verdict.NONE, blank=True, db_index=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="誰決定的"
+    )
+    decided_at = models.DateTimeField("決定時間", null=True, blank=True)
+    applied = models.BooleanField("目前已標成重複", default=False, db_index=True)
+    active = models.BooleanField("目前還有這一對", default=True, db_index=True)
+    updated_at = models.DateTimeField("最後重算", auto_now=True)
+
+    class Meta:
+        verbose_name = "重複捐款核對"
+        verbose_name_plural = "重複捐款核對"
+        ordering = ["-amount", "id"]
+        constraints = [models.UniqueConstraint(fields=["organization", "key"], name="uniq_duplicate_review")]
+
+    def __str__(self):
+        return f"{self.donor_name} → {self.organization}（{self.amount:,} 元）"
+
+
 class Donation(SourceMixin):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="donations", verbose_name="組織")
     donor = models.ForeignKey(Donor, on_delete=models.CASCADE, null=True, blank=True, related_name="donations", verbose_name="捐款人")
