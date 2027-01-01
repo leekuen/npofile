@@ -3,8 +3,11 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { formatNumber } from "@/lib/format";
-import { funderListOffer } from "@/lib/funder-list";
+import { FUNDER_LIST_REFUND_AFTER, FUNDER_LIST_REFUND_BEFORE, funderListOffer } from "@/lib/funder-list";
 import { taipeiTodayIso } from "@/lib/give";
+import { SITE_EMAIL } from "@/lib/site";
+
+import { TextLink } from "./ui";
 
 /** 企業捐款名單的價格（LK-383）：照台灣今天的日期算，所以要在請求時才算，用的地方包 Suspense */
 export async function FunderListPriceTag({ dark, className = "" }: { dark?: boolean; className?: string }) {
@@ -18,6 +21,16 @@ export async function FunderListPriceTag({ dark, className = "" }: { dark?: bool
       <span className={`font-bold ${dark ? "text-white" : "text-ink-900"}`}>{formatNumber(price)} 元</span>
       {laterPrice !== null && <span>2/1 起 {formatNumber(laterPrice)} 元</span>}
     </span>
+  );
+}
+
+/** 退款規則全文：介紹頁的常見問題與服務條款共用，不要各寫各的 */
+export function FunderListRefund() {
+  return (
+    <>
+      {FUNDER_LIST_REFUND_BEFORE}請寫信到 <TextLink href={`mailto:${SITE_EMAIL}`}>{SITE_EMAIL}</TextLink>
+      ，附上購買時的 Email，以我們寄出名單前收到信為準。{FUNDER_LIST_REFUND_AFTER}
+    </>
   );
 }
 

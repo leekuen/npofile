@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
 
 import { FieldIcon } from "@/components/field-icon";
-import { FunderListPriceTag, ListToProposalArt } from "@/components/funder-list-promo";
+import { FunderListPriceTag, FunderListRefund, ListToProposalArt } from "@/components/funder-list-promo";
 import { heroBand, HeroEyebrow, heroTitle } from "@/components/page-hero";
 import { TextLink } from "@/components/ui";
 import {
   FUNDER_LIST_BUY_URL,
   FUNDER_LIST_DELIVERY_DAYS,
   FUNDER_LIST_NAME,
+  FUNDER_LIST_NO_REFUND_AFTER,
   FUNDER_LIST_NO_WITHDRAWAL,
   FUNDER_LIST_OPEN,
-  FUNDER_LIST_REFUND_RULE,
   PITCH_ANGLES,
 } from "@/lib/funder-list";
 import { formatMoney, formatNumber } from "@/lib/format";
@@ -333,10 +333,11 @@ function Buy() {
       <p className="text-sm leading-relaxed text-ink-700">
         檔案是精選 50 家加前 200 大，不是該領域的全部企業。聯絡方式都是對方公開的部門或公司窗口，不含個人姓名與私人信箱。捐過不代表會再捐。
       </p>
-      {/* 不適用 7 日解除權要在付款前單獨告知（消保法第 18、19 條），不能收進常見問題；退款規則放常見問題與條款（LK-383） */}
+      {/* 不適用 7 日解除權要在付款前單獨告知（消保法第 18、19 條），不能收進常見問題，同一處要寫明寄出後不退款；詳細退款規則放常見問題與條款（LK-383） */}
       <div className="rounded-xl border border-ink-300 p-4 text-sm leading-relaxed text-ink-700">
         <h3 className="font-bold text-ink-900">付款前請確認：名單不適用 7 日解除權</h3>
         <p className="mt-1">{FUNDER_LIST_NO_WITHDRAWAL}</p>
+        <p className="mt-2 font-bold text-ink-900">{FUNDER_LIST_NO_REFUND_AFTER}</p>
       </div>
       <p className="text-sm text-ink-700">
         付款就代表你同意<TextLink href="/terms#funder-list">購買條款</TextLink>。
@@ -369,7 +370,7 @@ const QA: readonly (readonly [string, ReactNode])[] = [
   ["可以免費看嗎？", <>認領你們的組織頁後，可以在網站上免費看同類組織的完整資助者名單。付費買的是整理好的檔案與提案模板。<TextLink href="/for-orgs#claim" className="ml-1">怎麼認領</TextLink></>],
   ["買了可以怎麼用？", <>用在你們自己組織的募款研究與提案，不得轉售、轉交他人或公開散布；聯繫企業請遵守個人資料保護法。名單與模板不保證募到款，買不買也不影響組織在本站的揭露層級與排序。完整內容見<TextLink href="/terms#funder-list" className="ml-1">購買條款</TextLink>。</>],
   ["發票怎麼開？", "電子發票由 Portaly 開立，寄到你結帳時填的 Email。組織要報帳，結帳時選三聯式發票並填統一編號。這是購買名單，不是捐款，不開捐款收據。"],
-  ["可以退款嗎？", <>{FUNDER_LIST_REFUND_RULE}請寫信到 <TextLink href={`mailto:${SITE_EMAIL}`}>{SITE_EMAIL}</TextLink>，附上購買時的 Email。這是本站自己提供的，不是 7 日解除權。</>],
+  ["可以退款嗎？", <FunderListRefund key="refund" />],
   ["企業不想列在名單上？", <>寫信到 <TextLink href={`mailto:${SITE_EMAIL}`}>{SITE_EMAIL}</TextLink>，告訴我們是哪一家。</>],
 ];
 
