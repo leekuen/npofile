@@ -23,6 +23,10 @@ def _keep_order(donor, donation_count: dict[int, int]):
 def merge_donors(Donor, Donation) -> dict[str, int]:
     donors = list(Donor.objects.all())
     counts = dict(Donation.objects.filter(donor__isnull=False).values_list("donor").annotate(n=Count("id")))
+    try:
+        aliases = Donor._meta.apps.get_model("orgs", "DonorAlias")
+    except LookupError:  # 舊的 migration（0008）跑的時候還沒有這張表
+        aliases = None
     groups: dict[str, list] = defaultdict(list)
     for d in donors:
         groups[identity_key(d.name)[:200]].append(d)
@@ -41,6 +45,8 @@ def merge_donors(Donor, Donation) -> dict[str, int]:
                 source = next((d for d in others if d.ubn), None)
                 if source is not None:
                     changes.update({f: getattr(source, f) for f in REGISTRY_FIELDS})
+            if aliases is not None:
+                aliases.objects.filter(donor_id__in=other_ids).update(donor_id=keep.pk)  # 不然刪捐款人時別名跟著消失（LK-357）
             Donor.objects.filter(pk__in=other_ids).delete()
             merged += len(others)
         name = normalize(keep.name)[:200]

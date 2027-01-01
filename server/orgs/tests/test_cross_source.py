@@ -301,6 +301,18 @@ class SwitchedOnTests(Base):
         self.assertEqual(Donation.objects.get().donor, full)
 
 
+class AliasSurvivesRenamingTests(Base):
+    def test_tidying_names_keeps_the_alias(self):
+        """日後名稱規則改了跑 `merge_donors`：被合掉的那位身上的別名要改掛到留下的，不能跟著刪掉。"""
+        keep = Donor.objects.create(name="臺灣範例股份有限公司", kind=Donor.Kind.COMPANY, ubn="12345675")
+        gone = Donor.objects.create(name="範例暫名", kind=Donor.Kind.COMPANY)
+        Donor.objects.filter(pk=gone.pk).update(name="台灣範例(股)公司", name_key="舊規則的比對名稱")
+        DonorAlias.objects.create(name="範例舊名", name_key="範例舊名", donor=gone)
+        donor_merge.merge_donors(Donor, Donation)
+        self.assertFalse(Donor.objects.filter(pk=gone.pk).exists())
+        self.assertEqual(DonorAlias.objects.get(name="範例舊名").donor_id, keep.pk)
+
+
 def expect(marked: int, amount: int) -> dict:
     return {"marked": marked, "amount": amount, "annual_to_mark": 0, "annual_to_unmark": 0}
 
