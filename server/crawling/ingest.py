@@ -7,11 +7,12 @@ import hashlib
 import logging
 import re
 import time
+import zlib
 from collections.abc import Iterable
 from datetime import date, timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
@@ -822,12 +823,36 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         rec.review_note = f"同一筆捐款已經從「{existing.source_name}」收過，沒有重複記"
 
 
-_esg_cache: dict[str, tuple[int, dict[str, str]]] = {}
+def _fingerprint(model, *fields: str) -> tuple:
+    """名冊指紋（LK-355）：筆數、最大編號、每一筆指定欄位的雜湊加總。新增、刪除、改到任何一個指定欄位都會變。
+
+    原本的快取只看筆數：組織改名、或一筆刪掉又新增一筆（筆數剛好一樣）時，會繼續拿舊名冊去比對。
+    PostgreSQL 在資料庫裡算（掃一次表，不把十萬筆名稱搬出來）；其他資料庫（本機沒設 DATABASE_URL 時的 SQLite，資料量小）讀出來算。
+    加總跟讀到的順序無關，所以不用排序。"""
+    meta = model._meta
+    if connection.vendor == "postgresql":
+        qn = connection.ops.quote_name
+        text = " || chr(31) || ".join(f"coalesce({qn(meta.get_field(f).column)}::text, '')" for f in fields)
+        with connection.cursor() as cur:
+            cur.execute(
+                f"SELECT count(*), coalesce(max({qn(meta.pk.column)}), 0), coalesce(sum(hashtext({text})::bigint), 0)"
+                f" FROM {qn(meta.db_table)}"
+            )
+            n, top, total = cur.fetchone()
+        return n, top, int(total)
+    n = top = total = 0
+    for pk, *values in model.objects.values_list("pk", *fields).iterator(chunk_size=5000):
+        n, top = n + 1, max(top, pk)
+        total += zlib.crc32("\x1f".join("" if v is None else str(v) for v in values).encode("utf-8"))
+    return n, top, total
+
+
+_esg_cache: dict[str, tuple[tuple, dict[str, str]]] = {}
 
 
 def _esg_ubns() -> dict[str, str]:
-    """上市櫃公司名冊（LK-39）：比對用名稱 → 統編。公司數變了才重建。"""
-    n = CompanyESG.objects.count()
+    """上市櫃公司名冊（LK-39）：比對用名稱 → 統編。名冊內容變了才重建（LK-355：原本只看公司數）。"""
+    n = _fingerprint(CompanyESG, "name", "ubn", "report_year")
     cached = _esg_cache.get("esg")
     if cached is None or cached[0] != n:
         names: dict[str, str] = {}
@@ -1256,13 +1281,14 @@ def _donors_for(rows: list[dict]) -> dict[str, Donor]:
     return donors
 
 
-_org_matchers: dict[bool, tuple[int, OrgMatcher]] = {}
+_org_matchers: dict[bool, tuple[tuple, OrgMatcher]] = {}
 
 
 def org_matcher(loose_prefix: bool = True) -> OrgMatcher:
-    """名稱對組織：規則同政府補助（名稱正規化後完全相同且唯一；「X附設Y」歸 X）。組織數變了才重建。
+    """名稱對組織：規則同政府補助（名稱正規化後完全相同且唯一；「X附設Y」歸 X）。
+    組織名冊（統編、名稱）有任何變動才重建（LK-355：原本只看組織數，改名或一增一減時會拿到舊的）。
     loose_prefix=True（預設）給支付清冊與企業捐贈：受捐名稱常省略「財團法人」（LK-58）；裁罰用嚴格的（LK-63）。"""
-    n = Organization.objects.count()
+    n = _fingerprint(Organization, "ubn", "name")
     cached = _org_matchers.get(loose_prefix)
     if cached is None or cached[0] != n:
         cached = (n, OrgMatcher(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000),

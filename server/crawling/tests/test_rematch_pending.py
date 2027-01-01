@@ -8,7 +8,6 @@ from django.test import TestCase
 from npofile_crawler import fia_business
 from npofile_crawler.items import Item
 
-from crawling import ingest
 from crawling.ingest import rematch_pending, run_source
 from crawling.models import CrawlerSource, CrawlRecord
 from orgs.models import Organization, Penalty
@@ -28,7 +27,6 @@ class RematchPendingTests(TestCase):
     def setUp(self):
         self.mol = CrawlerSource.objects.get(key="mol_labor")
         self.mops = CrawlerSource.objects.get(key="mops_donations")
-        ingest._org_matchers.clear()
 
     def status(self, ext):
         return CrawlRecord.objects.get(external_id=ext).status
