@@ -3,6 +3,7 @@
 名單含真實企業名稱，不進版控；用 `--plan` 給檔案路徑，或 `--plan -` 從標準輸入讀（正式站用這個，名單不落在伺服器上）：
 
     {"merges": [{"source": 2, "source_name": "範例銀行", "target": 1, "target_name": "範例商業銀行股份有限公司"}],
+     "renames": [{"donor": 1, "name": "範例銀行彰化分行", "to": "範例銀行股份有限公司"}],   # 保留的那位改成登記全名
      "holds": [[受贈組織編號, "識別碼"]],                       # 來源還沒核對到的，不標
      "expect": {"marked": 268, "amount": 123,                   # 唯讀試算看到的數字；寫入時對不上就整批退回
                 "annual_to_mark": 0, "annual_to_unmark": 0}}   # 名稱合併後，年度清冊那一層多標、改回的筆數
@@ -18,8 +19,10 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from npofile_crawler.donors import identity_key, normalize
+
 from orgs import annual_lists, cross_source, donor_merge
-from orgs.models import DedupeSwitch, Donation, Donor, DonorMergeCandidate, DuplicateReview
+from orgs.models import DedupeSwitch, Donation, Donor, DonorAlias, DonorMergeCandidate, DuplicateReview
 
 RULE = "管理員同意的合併名單（LK-357）"
 EXPECT = ("marked", "amount", "annual_to_mark", "annual_to_unmark")
@@ -36,15 +39,16 @@ class Command(BaseCommand):
     def handle(self, *args, plan, write, off, **opts):
         if off:
             return self._off(write)
-        data = {"merges": [], "holds": []}
+        data = {}
         if plan == "-":
             data = json.load(sys.stdin)
         elif plan:
             with open(plan, encoding="utf-8") as f:
                 data = json.load(f)
         merges = self._check_merges(data.get("merges", []))
+        renames = self._check_renames(data.get("renames", []), merges)
         holds = {(int(org_id), key) for org_id, key in data.get("holds", [])}
-        result = self._simulate(merges, holds)
+        result = self._simulate(merges, renames, holds)
         if not write:
             self.stdout.write(json.dumps(result, ensure_ascii=False))
             return None
@@ -58,8 +62,8 @@ class Command(BaseCommand):
         if wrong := [f"{k}：現在 {result[k]:,}、名單 {expect[k]:,}" for k in EXPECT if result[k] != expect[k]]:
             raise CommandError("跟名單對不上，沒有寫入：" + "；".join(wrong))
         with transaction.atomic():
-            self._write(merges, holds, result)
-        self.stdout.write(f"已合併 {len(merges)} 位、標記 {result['marked']} 筆（{result['amount']:,} 元），開關已打開")
+            self._write(merges, renames, holds, result)
+        self.stdout.write(f"已合併 {len(merges)} 位、改名 {len(renames)} 位、標記 {result['marked']} 筆（{result['amount']:,} 元），開關已打開")
         return None
 
     def _check_merges(self, rows: list[dict]) -> list[tuple[Donor, Donor]]:
@@ -84,9 +88,27 @@ class Command(BaseCommand):
             raise CommandError("這幾組管理員決定過不合併：\n" + "\n".join(map(str, rejected)))
         return out
 
-    def _simulate(self, merges, holds) -> dict:
+    def _check_renames(self, rows: list[dict], merges) -> dict[int, str]:
+        """合併後要改成登記全名的那幾位 → 新名稱。現在的名稱要一樣；新名稱不能是另一位（這次要併進來的除外）。"""
+        kept = {t.pk: {s.pk for s, x in merges if x.pk == t.pk} for _, t in merges}
+        donors = Donor.objects.in_bulk([r["donor"] for r in rows])
+        taken = {d.name_key: d.pk for d in Donor.objects.filter(name_key__in=[identity_key(r["to"])[:200] for r in rows])}
+        wrong = []
+        for r in rows:
+            owner = taken.get(identity_key(r["to"])[:200])
+            if (r["donor"] not in kept or donors[r["donor"]].name != r["name"]
+                    or (owner is not None and owner != r["donor"] and owner not in kept[r["donor"]])):
+                wrong.append(f"{r['donor']} {r['name']} → {r['to']}")
+        if wrong or len({r["donor"] for r in rows}) != len(rows):
+            raise CommandError("這幾個改名不能做（不是保留的那位、現在的名稱不同，或新名稱是另一位），沒有寫入：\n" + "\n".join(wrong))
+        return {r["donor"]: normalize(r["to"])[:200] for r in rows}
+
+    def _simulate(self, merges, renames, holds) -> dict:
         """只讀：假裝已經合併，算出會標哪些。"""
-        remap = {s.pk: (t.pk, t.name, t.kind, t.ubn or s.ubn) for s, t in merges}
+        ubns = {t.pk: t.ubn for _, t in merges}
+        for s, t in merges:
+            ubns[t.pk] = ubns[t.pk] or s.ubn
+        remap = {d.pk: (t.pk, renames.get(t.pk, t.name), t.kind, ubns[t.pk]) for s, t in merges for d in (s, t)}
         org_ids = annual_lists.orgs_to_check(True)
         if merges:
             org_ids |= set(Donation.objects.filter(donor_id__in=remap).values_list("organization_id", flat=True))
@@ -112,12 +134,12 @@ class Command(BaseCommand):
             raise CommandError(f"名單裡有 {len(missing)} 對「先不標」的現在找不到，沒有寫入：{sorted(missing)[:5]}")
         annual = [(should, now) for should, now in flags.values() if should != now]
         return {
-            "merges": len(merges), "marked": len(marked), "amount": amount, "holds": len(holds),
+            "merges": len(merges), "renames": len(renames), "marked": len(marked), "amount": amount, "holds": len(holds),
             "review": sum(p["level"] == cross_source.REVIEW for p in pairs),
             "annual_to_mark": sum(s for s, _ in annual), "annual_to_unmark": sum(n for _, n in annual), "pairs": pairs,
         }
 
-    def _write(self, merges, holds, result) -> None:
+    def _write(self, merges, renames, holds, result) -> None:
         for source, target in merges:
             if source.ubn and not target.ubn:
                 Donor.objects.filter(pk=target.pk).update(**{f: getattr(source, f) for f in donor_merge.REGISTRY_FIELDS})
@@ -127,11 +149,13 @@ class Command(BaseCommand):
             )
             if not donor_merge.merge_candidate(candidate, recompute=False):
                 raise CommandError(f"合併失敗，整批退回：{candidate}")
+        for pk, name in renames.items():  # 原本的名稱留成別名，之後匯入還是歸到這一位
+            donor = Donor.objects.get(pk=pk)
+            DonorAlias.objects.update_or_create(name_key=donor.name_key, defaults={"name": donor.name, "donor": donor})
+            key = identity_key(name)[:200]
+            DonorAlias.objects.filter(name_key=key).delete()  # 新名稱是捐款人自己的名稱，不再是別名
+            Donor.objects.filter(pk=pk).update(name=name, name_key=key)
         # 以前在後台合併掉的名稱也補上別名（那時候還沒有別名這張表）
-        from npofile_crawler.donors import identity_key
-
-        from orgs.models import DonorAlias
-
         for name, target_id in DonorMergeCandidate.objects.filter(
                 status=DonorMergeCandidate.Status.MERGED).values_list("source_name", "target_id"):
             key = identity_key(name)[:200]
