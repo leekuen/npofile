@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { FunderListPromo } from "@/components/funder-list-promo";
 import { LevelBadge, PageHeader, SectionHeading, TextLink } from "@/components/ui";
 import { CHECK_GUIDE, LEVEL_CHECKS, LEVEL_SUMMARY } from "@/lib/level-guide";
 import { jsonLdString } from "@/lib/org-seo";
@@ -101,14 +102,9 @@ export default function ForOrgsPage() {
         <p className="text-sm text-ink-600">
           在上面找到你們的組織頁，點「你是這個組織？」，在組織工具包按「前往組織管理」。認領免費，用 Google 帳號登入、填單位信箱確認是承辦人。
         </p>
-        <p className="text-sm text-ink-600">
-          想要整理好的檔案，看各領域的
-          <TextLink href="/funder-list" className="ml-1 max-md:inline-flex max-md:min-h-11 max-md:items-center">
-            企業捐款名單
-          </TextLink>
-          。
-        </p>
       </section>
+
+      <FunderListPromo />
 
       {/* LK-220：站上查不到的組織從這裡申請收錄 */}
       <section aria-labelledby="apply" className="surface space-y-3 p-4 sm:p-5">

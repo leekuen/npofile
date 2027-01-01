@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { BadgeEmbed } from "@/components/badge-embed";
+import { FunderListPromo } from "@/components/funder-list-promo";
 import { HashHighlight } from "@/components/hash-highlight";
 import { OrgSubmitForm, type SubmitKind } from "@/components/org-submit-form";
 import { ErrorBox, LevelBadge, PageHeader, SectionHeading, TextLink, PageLoader } from "@/components/ui";
@@ -68,6 +69,8 @@ async function KitView({ params }: { params: Promise<{ ubn: string }> }) {
           前往組織管理
         </TextLink>
       </section>
+
+      <FunderListPromo />
 
       <section aria-labelledby="fix" className="space-y-3">
         <SectionHeading id="fix">資料有錯？</SectionHeading>
