@@ -115,6 +115,12 @@ export const DATA_SOURCES: DataSource[] = [
     what: "各縣市政府依兒童及少年福利與權益保障法處分兒少福利機構（安置機構、育幼院、托嬰中心等）的紀錄（處分機關、裁罰日期、裁罰依據與違法條文、事實摘要），附設機構歸到母法人，標示為「兒少權益」；只收對象是機構的，負責人與行為人姓名不收，事實摘要裡的姓名以○○○代替",
   },
   {
+    name: "衛生福利部長照機構裁處名冊",
+    penalty: true,
+    url: "https://1966.gov.tw/LTC/cp-6443-84735-207.html",
+    what: "各縣市政府依長期照顧服務法處分長照機構的紀錄（處分機關、裁處日期、違反條文、事由、罰鍰），由衛福部彙整公布；附設機構歸到母法人，只收非營利組織的，標示為「長期照顧」；負責人姓名不收",
+  },
+  {
     name: "挖貝 WaBay 群眾集資平台",
     url: "https://wabay.tw",
     what: "非營利組織提的集資專案（非政府資料，另外標示，不算進揭露層級與任何加總）",
@@ -125,7 +131,7 @@ export const DATA_SOURCES: DataSource[] = [
  * 後端 API 的一句話摘要（server/orgs/api_v1/summary.py 的 PENALTY_SOURCE_COUNT）要跟著改，共用案例檔會擋 */
 export const PENALTY_SOURCES = DATA_SOURCES.filter((s) => s.penalty);
 export const PENALTY_SOURCE_COUNT = PENALTY_SOURCES.length;
-/** 「7 個行政裁罰來源」（LK-348：寫明是行政裁罰）：noPenaltyText 與總覽卡的連結文字共用，總覽卡靠它把整句切開放連結 */
+/** 「N 個行政裁罰來源」（LK-348：寫明是行政裁罰）：noPenaltyText 與總覽卡的連結文字共用，總覽卡靠它把整句切開放連結 */
 export const PENALTY_SOURCE_PHRASE = `${PENALTY_SOURCE_COUNT} 個行政裁罰來源`;
 /** 來源清單在資料說明頁的位置 */
 export const PENALTY_SOURCES_HREF = "/about#sources";
