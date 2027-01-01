@@ -7,15 +7,16 @@ import hashlib
 import logging
 import re
 import time
+import zlib
 from collections.abc import Iterable
 from datetime import date, timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from npofile_crawler import donors as donor_names
-from npofile_crawler import child_welfare, control_yuan, drive, judicial, labor, orgsite
+from npofile_crawler import child_welfare, control_yuan, drive, five_ten, judicial, labor, orgsite
 from npofile_crawler.grants import OrgMatcher
 from npofile_crawler.http import PoliteClient
 from npofile_crawler.items import Item
@@ -25,11 +26,13 @@ from npofile_crawler.website import clean as clean_website
 
 from orgs import annual_lists, donation_code_orgs, period, scoring
 from orgs import logo as org_logo
+from orgs import mission as org_mission
 from orgs import aliases as org_aliases
 from orgs.categorize import categorize
 from community.models import OrgApplication
 from orgs.models import (
     CRAWLABLE_FIELDS,
+    AgencyReport,
     AnnualDonorList,
     AnnualFundraising,
     CompanyESG,
@@ -58,7 +61,7 @@ from orgs.models import (
 )
 from orgs.signals import suspend_scoring
 
-from . import bank_targets, impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, partner_targets, progress
+from . import bank_targets, five_ten_targets, impact_targets, logo_targets, mission_targets, orgsite_targets, out_of_scope, partner_targets, progress
 from .checks import METHOD_RANK, nothing_to_show
 from .financial_checks import batch_problems
 from .models import CrawlerSource, CrawlRecord, CrawlRun
@@ -71,7 +74,7 @@ STORE_EVERY = 60  # 秒
 KIND_ORDER = {"org": 0, "annual": 1, "project": 2, "penalty": 3, "donor_list": 4, "grant": 5, "document": 6, "financial": 7,
               "court_reg": 8, "registry": 9, "einvoice": 10, "annual_list": 11, "gift": 12,
               "mission": 13, "impact": 14, "logo": 15, "website": 16, "relief": 17, "partner": 18, "monthly_donations": 19,
-              "cy_case": 20, "care_eval": 21}
+              "cy_case": 20, "care_eval": 21, "agency_report": 22}
 PROJECT_FIELDS = (
     "category", "start_date", "end_date", "target", "raised", "permit_no", "authority", "region",
     "result_filed_on", "closed_filed_on", "description", "channel", "monthly_raised", "backers",
@@ -93,11 +96,13 @@ def record_source_name(source: CrawlerSource) -> str:
 # orgsite_impact：每週日一次，每次 90 分鐘，接著上次最久沒找的組織（LK-59）
 # org_websites：每週一次，下載幾份公開名冊、逐一連上候選官網驗證（LK-121）
 # tpe_foundations：每週一次，兩百多家明細＋少量下載與讀財報，30 分鐘封頂（LK-236）
+# 510_agencies：每 30 天一次，約 300 頁＋整理介紹（LK-270）
+# 510_reports：每天 08:20，第一輪約一萬份、每秒一份，每次 50 分鐘接著補（LK-271；監控服務的寬限是 1 小時，不要超過）
 # orgsite_partners：每週日 13:30 一次，每次 90 分鐘，接著上次最久沒找的組織（LK-115；排在理念 07:00、成果 11:00 之後）
 # orgsite_logo：每週六一次，每次 180 分鐘（約兩千家、每家三到五個請求、每秒一個），沒跑完的下週接著（LK-68）
 DEFAULT_MINUTES = {"mohw_activities": 120, "moe_donor_lists": 120, "judicial": 120, "twnpos": 120, "orgsite_mission": 180, "orgsite": 120,
                    "orgsite_impact": 90, "orgsite_logo": 180, "orgsite_partners": 90,
-                   "org_websites": 60, "tpe_foundations": 30}
+                   "org_websites": 60, "tpe_foundations": 30, "510_agencies": 60, "510_reports": 50}
 
 
 def ensure_sources() -> None:
@@ -207,6 +212,10 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                         values.update(orgsite_targets.read_options())
                     if source.key == "orgsite_mission":
                         values.update(mission_targets.options(source, only_ubns))
+                    if source.key == "510_agencies":
+                        values.update(five_ten_targets.options(source))
+                    if source.key == "510_reports":
+                        values.update(five_ten_targets.report_options())
                     if source.key == "orgsite_impact":
                         values.update(impact_targets.options(source, only_ubns))
                     if source.key == "orgsite_logo":
@@ -249,6 +258,9 @@ def run_source(source: CrawlerSource, limit: int | None = None, items: Iterable[
                 run.note = "；".join(x for x in (run.note, f"跳過 {skipped} 筆（提案者不是收錄的組織）") if x)[:300]
             if values.get("stats") is not None:
                 run.note = "；".join(x for x in (run.note, values["stats"].note()) if x)[:300]
+            if values.get("unmatched"):  # 一起夢想的機構站上沒有這個統編（LK-270），給管理員看
+                run.note = "；".join(x for x in (run.note, f"站上沒有 {len(values['unmatched'])} 家："
+                                    + "、".join(values["unmatched"])) if x)[:300]
             if values.get("skipped"):
                 run.note = "；".join(x for x in (run.note, "略過：" + "、".join(values["skipped"])) if x)[:300]
             if source.key in ("orgsite", "tpe_foundations") and (note := orgsite_targets.skipped_note(values)):
@@ -629,6 +641,12 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         # 團體頁與活動頁各有一部分欄位：只寫有值的，不拿空值蓋掉另一頁抓到的
         values = {f: (_date(d.get(f)) if f in DATE_FIELDS else d.get(f)) for f in PROJECT_FIELDS}
         values = {f: v for f, v in values.items() if v not in (None, "")}
+        if values.get("channel") == Project.Channel.CROWDFUNDING:
+            # LK-346：群眾集資的專案會改型態，頁面寫明的才清掉舊值；單純沒讀到的照樣留著
+            if d.get("long_term"):
+                values["end_date"] = None  # 改成長期集資，沒有結束日
+            if values.get("monthly_raised") is not None:
+                values["target"] = None  # 有定期定額的，目標是每月的，不能留著以前的總目標
         if values.get("authority") and _same_as_mohw(org, d["name"], values):
             # LK-170：地方核准的活動跟衛福部的同組織、同期間、同名＝同一檔，只留衛福部那筆
             Project.objects.filter(organization=org, source_name=source_name, external_id=rec.external_id).delete()
@@ -704,6 +722,12 @@ def _apply_child(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         _apply_partner(rec, org, source_name)
     elif rec.kind == "cy_case":
         _apply_cy_case(rec, org, source_name)
+    elif rec.kind == "agency_report":
+        AgencyReport.objects.update_or_create(  # 隱藏是管理員設的，重抓不動它
+            organization=org, year=d["year"], month=d["month"],
+            defaults={**{f: d.get(f) for f in ("raised", "topped_up", "spent", "balance", "total_balance")},
+                      "url": rec.source_url, "source_name": source_name},
+        )
 
 
 REPORT_KINDS = (OrgDocument.Kind.ANNUAL, OrgDocument.Kind.WORK)
@@ -799,12 +823,36 @@ def _apply_gift(rec: CrawlRecord, org: Organization, source_name: str) -> None:
         rec.review_note = f"同一筆捐款已經從「{existing.source_name}」收過，沒有重複記"
 
 
-_esg_cache: dict[str, tuple[int, dict[str, str]]] = {}
+def _fingerprint(model, *fields: str) -> tuple:
+    """名冊指紋（LK-355）：筆數、最大編號、每一筆指定欄位的雜湊加總。新增、刪除、改到任何一個指定欄位都會變。
+
+    原本的快取只看筆數：組織改名、或一筆刪掉又新增一筆（筆數剛好一樣）時，會繼續拿舊名冊去比對。
+    PostgreSQL 在資料庫裡算（掃一次表，不把十萬筆名稱搬出來）；其他資料庫（本機沒設 DATABASE_URL 時的 SQLite，資料量小）讀出來算。
+    加總跟讀到的順序無關，所以不用排序。"""
+    meta = model._meta
+    if connection.vendor == "postgresql":
+        qn = connection.ops.quote_name
+        text = " || chr(31) || ".join(f"coalesce({qn(meta.get_field(f).column)}::text, '')" for f in fields)
+        with connection.cursor() as cur:
+            cur.execute(
+                f"SELECT count(*), coalesce(max({qn(meta.pk.column)}), 0), coalesce(sum(hashtext({text})::bigint), 0)"
+                f" FROM {qn(meta.db_table)}"
+            )
+            n, top, total = cur.fetchone()
+        return n, top, int(total)
+    n = top = total = 0
+    for pk, *values in model.objects.values_list("pk", *fields).iterator(chunk_size=5000):
+        n, top = n + 1, max(top, pk)
+        total += zlib.crc32("\x1f".join("" if v is None else str(v) for v in values).encode("utf-8"))
+    return n, top, total
+
+
+_esg_cache: dict[str, tuple[tuple, dict[str, str]]] = {}
 
 
 def _esg_ubns() -> dict[str, str]:
-    """上市櫃公司名冊（LK-39）：比對用名稱 → 統編。公司數變了才重建。"""
-    n = CompanyESG.objects.count()
+    """上市櫃公司名冊（LK-39）：比對用名稱 → 統編。名冊內容變了才重建（LK-355：原本只看公司數）。"""
+    n = _fingerprint(CompanyESG, "name", "ubn", "report_year")
     cached = _esg_cache.get("esg")
     if cached is None or cached[0] != n:
         names: dict[str, str] = {}
@@ -872,7 +920,8 @@ def _apply_relief(rec: CrawlRecord, source_name: str) -> None:
     )
 
 
-MISSION_RANK = {OrgMission.Origin.REGISTRY: 3, OrgMission.Origin.TWNPOS: 2, OrgMission.Origin.WEBSITE: 1}
+MISSION_RANK = {OrgMission.Origin.REGISTRY: 3, OrgMission.Origin.TWNPOS: 2, OrgMission.Origin.WEBSITE: 1,
+                OrgMission.Origin.FIVE_TEN: 0}
 
 
 def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> None:
@@ -894,7 +943,9 @@ def _apply_mission(rec: CrawlRecord, org: Organization, source_name: str) -> Non
     if existing and existing.locked:
         rec.review_note = "、".join(notes + ["這個組織的理念管理員改過，沒有覆蓋"])
         return
-    if existing and MISSION_RANK.get(existing.origin, 0) > MISSION_RANK[origin]:
+    # 一起夢想的介紹（LK-270）只補前台還沒有介紹的：前面來源只取了原文第一句、沒顯示的，讓它先補上；之後整理過照樣蓋回來
+    fills_blank = origin == OrgMission.Origin.FIVE_TEN and not org_mission.shown(existing)
+    if existing and not fills_blank and MISSION_RANK.get(existing.origin, 0) > MISSION_RANK[origin]:
         rec.review_note = "、".join(notes + [f"已有{existing.get_origin_display()}的介紹，沒有覆蓋"])
         return
     method = d.get("summary_method")
@@ -1158,6 +1209,9 @@ def _apply_financial(rec: CrawlRecord, org: Organization, source_name: str) -> N
         if new < have:
             rec.review_note = f"這一年已有{existing.get_method_display()}的數字（{existing.source_name}），沒有覆蓋"
             return
+    # 官網來源每晚會順便讀別處收到的報告檔；一起夢想機構頁的（LK-270），出處照那份文件，不寫成組織官網
+    if OrgDocument.objects.filter(organization=org, url=(d.get("document_url") or "")[:1000], source_name=five_ten.SOURCE_NAME).exists():
+        source_name = five_ten.SOURCE_NAME
     values = {f: d.get(f) for f in FINANCIAL_FIELDS}
     values.update(
         document_url=(d.get("document_url") or "")[:1000], document_title=(d.get("document_title") or "")[:200],
@@ -1227,13 +1281,14 @@ def _donors_for(rows: list[dict]) -> dict[str, Donor]:
     return donors
 
 
-_org_matchers: dict[bool, tuple[int, OrgMatcher]] = {}
+_org_matchers: dict[bool, tuple[tuple, OrgMatcher]] = {}
 
 
 def org_matcher(loose_prefix: bool = True) -> OrgMatcher:
-    """名稱對組織：規則同政府補助（名稱正規化後完全相同且唯一；「X附設Y」歸 X）。組織數變了才重建。
+    """名稱對組織：規則同政府補助（名稱正規化後完全相同且唯一；「X附設Y」歸 X）。
+    組織名冊（統編、名稱）有任何變動才重建（LK-355：原本只看組織數，改名或一增一減時會拿到舊的）。
     loose_prefix=True（預設）給支付清冊與企業捐贈：受捐名稱常省略「財團法人」（LK-58）；裁罰用嚴格的（LK-63）。"""
-    n = Organization.objects.count()
+    n = _fingerprint(Organization, "ubn", "name")
     cached = _org_matchers.get(loose_prefix)
     if cached is None or cached[0] != n:
         cached = (n, OrgMatcher(Organization.objects.values_list("ubn", "name").iterator(chunk_size=5000),

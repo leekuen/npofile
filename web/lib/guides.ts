@@ -58,6 +58,7 @@ export const LAWS = {
   civilAssociations: { name: "人民團體法", pcode: "D0050091" },
   civilCode: { name: "民法", pcode: "B0000001" },
   socialGroupFinance: { name: "社會團體財務處理辦法", pcode: "D0050097" },
+  sexualAssault: { name: "性侵害犯罪防治法", pcode: "D0080079" },
 } as const;
 
 export type LawKey = keyof typeof LAWS;
@@ -68,6 +69,7 @@ export function lawSource(law: LawKey, article: number): GuideSource {
 }
 
 export const MOHW_CHARITY_SYSTEM: GuideSource = { label: "衛生福利部公益勸募管理系統", url: "https://sasw.mohw.gov.tw/app39/" };
+export const JUDGMENT_SEARCH: GuideSource = { label: "司法院裁判書系統", url: "https://judgment.judicial.gov.tw/FJUD/default.aspx" };
 export const NTBNA_E_RECEIPT: GuideSource = {
   label: "財政部北區國稅局：綜合所得稅捐贈扣除額單據電子化",
   url: "https://www.ntbna.gov.tw/singlehtml/374fe8c4b18e48c691a6806ac02b9984?cntId=451ecf2257904fbb9f2b33d8194b74f3",
@@ -86,7 +88,7 @@ export const GUIDES: Guide[] = [
     eyebrow: "捐款指南",
     lead: "想捐給一個沒聽過的組織，可以照這五步查一遍。每一步都是公開資料，查完再決定要不要捐。",
     published: PUBLISHED,
-    checked: CHECKED,
+    checked: "2026-12-27",
     toc: [
       ["identity", "1. 確認是哪一家"],
       ["permit", "2. 有沒有勸募許可"],
@@ -119,7 +121,9 @@ export const GUIDES: Guide[] = [
       lawSource("charity", 24),
       lawSource("foundations", 25),
       lawSource("socialGroupFinance", 11),
+      lawSource("sexualAssault", 15),
       MOHW_CHARITY_SYSTEM,
+      JUDGMENT_SEARCH,
     ],
   },
   {
@@ -303,11 +307,11 @@ export const GUIDES: Guide[] = [
     slug: "popular-charities",
     title: `捐款機構推薦：網路常推薦的 ${POPULAR_COUNT} 家，公開資料一次比`,
     description:
-      "家扶、創世、世界展望會、伊甸、勵馨、綠色和平……網路上常被推薦的捐款機構，依兒少、老人與身障、婦女、醫療、環境、動物、教育分類，每家附揭露層級、捐款用途、經費去向與有沒有重大裁罰。",
+      "家扶、創世、世界展望會、伊甸、勵馨、綠色和平……網路上常被推薦的捐款機構，依兒少、老人與身障、婦女、醫療、環境、動物、教育分類，每家附揭露層級、捐款用途、經費去向與有沒有重大行政裁罰。",
     eyebrow: "捐款指南",
     lead: "網路上的捐款推薦文章多半只列名字和官網。這裡把常被推薦的機構分類整理，每家附上公開資料，比較完再決定捐給誰。",
     published: "2026-12-08",
-    checked: "2026-12-08",
+    checked: "2026-12-27",
     toc: [
       ["how", "這份名單怎麼來"],
       ...POPULAR_GROUPS.map((g) => [g.id, g.title] as const),
@@ -346,11 +350,11 @@ export const GUIDES: Guide[] = [
     slug: "donate-by-cause",
     title: "各議題捐款推薦：社福、教育、醫療、環境、動物保護怎麼挑",
     description:
-      "依你關心的議題找捐款對象：每個領域列出資料公開最齊、沒有重大裁罰、近 5 年有公開募款的三個組織，附理念、捐款用途與經費去向，資料每天跟著更新。",
+      "依你關心的議題找捐款對象：每個領域列出資料公開最齊、沒有重大行政裁罰、近 5 年有公開募款的三個組織，附理念、捐款用途與經費去向，資料每天跟著更新。",
     eyebrow: "捐款指南",
     lead: "不知道要捐給誰，可以先從關心的議題開始。每個領域先列三個資料公開最齊的組織，挑法寫在最前面。",
     published: "2026-12-08",
-    checked: "2026-12-08",
+    checked: "2026-12-27",
     toc: [
       ["how", "怎麼挑的"],
       ...CAUSE_FIELDS.map(([code, label]) => [`field-${code}`, label] as const),

@@ -837,10 +837,11 @@ class OrgMission(models.Model):
         MANUAL = "manual", "管理員填寫"
 
     class Origin(models.TextChoices):
-        """原文從哪來（LK-65）；同一個組織，前面的有了就不被後面的蓋掉：名冊 > 會員頁 > 官網。"""
+        """原文從哪來（LK-65）；同一個組織，前面的有了就不被後面的蓋掉：名冊 > 會員頁 > 官網 > 一起夢想機構頁。"""
         REGISTRY = "registry", "主管機關名冊"
         TWNPOS = "twnpos", "台灣公益資訊中心會員頁"
         WEBSITE = "website", "組織官網"
+        FIVE_TEN = "five_ten", "台灣一起夢想公益協會機構頁"  # LK-270
 
     organization = models.OneToOneField(
         Organization, on_delete=models.CASCADE, related_name="mission", verbose_name="組織"
@@ -863,6 +864,38 @@ class OrgMission(models.Model):
 
     def __str__(self):
         return f"{self.organization_id} {self.summary}"
+
+
+class AgencyReport(models.Model):
+    """一起夢想代募款的微型社福，每月的款項使用報告（LK-271）：一個組織一個月一份，金額是組織自己填報的。
+    這些錢已經算在一起夢想自己的勸募實募裡，所以不進「近 5 年公開募款」、不進任何全站加總。
+    讀不出來的欄位留空（不是 0）；2021 年只有連結。隱藏的月份任何公開出口與層級判斷都不算，統一用 visible()。"""
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="agency_reports", verbose_name="組織")
+    year = models.PositiveSmallIntegerField("西元年")
+    month = models.PositiveSmallIntegerField("月份")
+    raised = models.BigIntegerField("本月捐款", null=True, blank=True)
+    topped_up = models.BigIntegerField("一起夢想填補", null=True, blank=True, help_text="募不足時一起夢想補上的錢，不算捐款；2025 年 4 月起才有。")
+    spent = models.BigIntegerField("本月支出", null=True, blank=True, help_text="捐款＋填補－支出要等於本月餘款才存；2025 年 4 月起才有。")
+    balance = models.BigIntegerField("本月餘款", null=True, blank=True)
+    total_balance = models.BigIntegerField("累計餘款", null=True, blank=True)
+    url = HttpURLField("報告網址", max_length=500)
+    source_name = models.CharField("來源", max_length=100, blank=True)
+    hidden = models.BooleanField("隱藏", default=False, help_text="勾起來前台不顯示這個月、合計也不算；重新抓取不會取消隱藏。")
+    updated_at = models.DateTimeField("更新時間", auto_now=True)
+
+    class Meta:
+        verbose_name = "一起夢想月報"
+        verbose_name_plural = "一起夢想月報"
+        ordering = ["-year", "-month"]
+        constraints = [models.UniqueConstraint(fields=["organization", "year", "month"], name="uniq_agency_report_month")]
+
+    def __str__(self):
+        return f"{self.organization_id} {self.year}-{self.month:02d}"
+
+    @classmethod
+    def visible(cls):
+        return cls.objects.filter(hidden=False)
 
 
 class OrgAlias(models.Model):

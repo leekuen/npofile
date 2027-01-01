@@ -193,6 +193,18 @@ class FetchTests(unittest.TestCase):
         list(impact.fetch(client, impact_targets=[], mohw_probe=url, impact_counts=counts))
         self.assertIn("成功", counts["probe"])
 
+    def test_mohw_probe_sends_activity_page_as_referer(self):
+        # 不帶活動頁當來源頁，衛福部回 404（LK-343）
+        seen = {}
+
+        class Client:
+            def get(self, url, **kw):
+                seen.update(kw.get("headers") or {})
+                return FakeResponse(url, content=b"%PDF-1.7")
+
+        impact.probe_mohw_report(Client(), "https://sasw.mohw.gov.tw/app39/fundactivity/exportResultReport?P_ID=123")
+        self.assertEqual(seen, {"Referer": "https://sasw.mohw.gov.tw/app39/fundactivity/fundactivityDetails/123"})
+
 
 class ExtractorTests(unittest.TestCase):
     def test_api_extractor_uses_json_schema(self):

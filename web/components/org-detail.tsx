@@ -38,6 +38,7 @@ import { FinancialSourceLine } from "./source-line";
 import { IncomeSources, latestIncomeYear } from "./income-sources";
 import { HashHighlight } from "./hash-highlight";
 import { ImpactTab, MetricCard } from "./impact-tab";
+import { AgencyReportsCard } from "./agency-reports";
 import { OrgFundGifts } from "./fund-gifts";
 import { OrgNewsGifts } from "./news-gifts";
 import { OrgNews } from "./org-news";
@@ -125,7 +126,8 @@ export async function OrgDetailView({
         !org.corporate_donors.length &&
         !org.individual_donations &&
         !org.agency_donations &&
-        !org.masked_donations,
+        !org.masked_donations &&
+        !org.agency_reports,
     },
     impact: { count: null, dim: !org.impact?.metrics.length && !org.impact?.programs.length },
     finance: {
@@ -865,6 +867,12 @@ function DonationsTab({ org }: { org: OrgDetail }) {
           </Card>
         </section>
       )}
+      {org.agency_reports && (
+        <section>
+          <SectionTitle>經一起夢想募得</SectionTitle>
+          <AgencyReportsCard reports={org.agency_reports} />
+        </section>
+      )}
       <section>
         <SectionTitle help="/guides/fundraising-permit">年度募款</SectionTitle>
         {years.length === 0 ? (
@@ -1109,7 +1117,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-ink-600">
-                  清冊合計（{formatNumber(summary.lists)} 份）
+                  勸募清冊合計（{formatNumber(summary.lists)} 份）
                 </dt>
                 <dd className="font-semibold tabular-nums">
                   {formatNumber(summary.total_rows)} 筆，
@@ -1117,7 +1125,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
                 </dd>
               </div>
               <div>
-                <dt className="text-ink-600">個人捐款（不公開姓名）</dt>
+                <dt className="text-ink-600">個人捐款（含年度捐贈清冊，不公開姓名）</dt>
                 <dd className="font-semibold tabular-nums">
                   {formatNumber(individual?.count ?? 0)} 人次，
                   {formatMoney(individual?.amount ?? 0)}
@@ -1131,6 +1139,10 @@ function DonorRankings({ org }: { org: OrgDetail }) {
                 </dd>
               </div>
             </dl>
+            {/* 兩格算的清冊不同，不說明會像算錯（LK-288）；算法見 server/orgs/donor_rules.py 的 individual_donations */}
+            <p className="mt-3 border-t border-ink-100 pt-3 text-xs text-ink-600">
+              勸募清冊合計只算衛福部公益勸募活動的清冊；個人捐款另外算進組織公開的年度捐贈清冊，所以可能比勸募清冊合計大。
+            </p>
           </Card>
         </section>
       ) : (
@@ -1141,7 +1153,7 @@ function DonorRankings({ org }: { org: OrgDetail }) {
               <p className="text-sm font-semibold tabular-nums">
                 {formatNumber(individual.count)} 人次，合計 {formatMoney(individual.amount)}
               </p>
-              <p className="mt-1 text-xs text-ink-600">個人捐款人的姓名不公開。</p>
+              <p className="mt-1 text-xs text-ink-600">數字來自勸募活動的清冊與組織公開的年度捐贈清冊。個人捐款人的姓名不公開。</p>
             </Card>
           </section>
         )
@@ -1183,7 +1195,7 @@ function FinYearCell({ f }: { f: Financial }) {
   );
 }
 
-/** 財務與年報（LK-17）：組織官網公開的報告；數字由程式或 AI 讀出、自動對帳後直接上架（LK-61） */
+/** 財務與年報（LK-17）：組織在官網、主管機關或募款平台（LK-270）公開的報告；數字由程式或 AI 讀出、自動對帳後直接上架（LK-61） */
 function FinanceTab({ org }: { org: OrgDetail }) {
   const years = [...org.financials].sort((a, b) => b.year - a.year);
   const lists = org.annual_donor_lists ?? [];
@@ -1194,7 +1206,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
 
   if (years.length === 0 && !hasDocs && spending.length === 0) {
     return (
-      <EmptyState title="還沒有收錄到這個組織官網公開的財務報告">
+      <EmptyState title="還沒有收錄到這個組織公開的財務報告">
         {org.website ? "我們會定期到組織官網找年報與財務報告。" : "目前沒有可以自動收錄的官網。"}
       </EmptyState>
     );
@@ -1297,7 +1309,7 @@ function FinanceTab({ org }: { org: OrgDetail }) {
 
       {hasDocs && (
         <section>
-          <SectionTitle>官網公開的報告</SectionTitle>
+          <SectionTitle>公開的報告</SectionTitle>
           <Card className="p-0 sm:p-0">
             <ul className="divide-y divide-ink-100">
               {docYears.map((y) => (
@@ -1560,7 +1572,7 @@ function PenaltyList({ org }: { org: OrgDetail }) {
     return (
       // LK-183：查不到不等於沒有，寫出查了哪些來源
       <EmptyState title={noPenaltyText(false)}>
-        本站沒有收錄的機關公告不在內。<TextLink href={PENALTY_SOURCES_HREF}>查了哪些來源</TextLink>
+        刑事案件、法院判決與本站沒有收錄的機關公告不在內。<TextLink href={PENALTY_SOURCES_HREF}>查了哪些來源</TextLink>
       </EmptyState>
     );
   }

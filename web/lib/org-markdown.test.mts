@@ -40,6 +40,7 @@ test("Markdown 版有標題、摘要、各節表格與引用建議", () => {
   assert.match(md, /\| 甲公司 \| 企業 \| 900 元 \| 2 \|/);
   assert.match(md, /延長工時/);
   assert.doesNotMatch(md, /滯納金/, "輕微、不直接顯示的裁罰不列");
+  assert.match(md, /一般裁罰（輕微的行政手續類不列；不含刑事案件與法院判決）：/, "有裁罰的也寫範圍（LK-348）");
   assert.match(md, /陪伴街友｜自立生活。/);
   assert.match(md, /引用建議：「財團法人測試基金會，非營利檔案 NPOFile，資料截至民國 115\/11\/30，https:\/\/npofile.example\/orgs\/00969129」/);
 });
@@ -61,10 +62,10 @@ test("名稱被遮住的只寫筆數與合計（LK-332），沒有就不出現",
 
 test("沒有裁罰時寫一句話", () => {
   const md = orgMarkdown({ ...org, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
-  assert.match(md, /## 裁罰紀錄\n\n本站查的 7 個裁罰來源沒有近 5 年重大或一般紀錄（查了哪些來源見\[資料從哪來\]\(https:\/\/x\/about#sources\)）。/);
+  assert.match(md, /## 裁罰紀錄\n\n本站查的 7 個行政裁罰來源沒有近 5 年重大或一般紀錄（不含刑事案件與法院判決；查了哪些來源見\[資料從哪來\]\(https:\/\/x\/about#sources\)）。/);
   // LK-183：沒資料的組織
   const empty = orgMarkdown({ ...org, has_data: false, penalty_count_5y: 0, penalties: [] as never }, "https://x/orgs/00969129");
-  assert.match(empty, /## 裁罰紀錄\n\n本站查的 7 個裁罰來源都沒有找到紀錄/);
+  assert.match(empty, /## 裁罰紀錄\n\n本站查的 7 個行政裁罰來源都沒有找到紀錄（不含刑事案件與法院判決；/);
 });
 
 test("有簡稱時基本資料多一行「又稱」（LK-302），沒有就不出現", () => {

@@ -1,5 +1,5 @@
 # Docker Compose 整套測試（LK-14）：在 x86 與 ARM64（Apple Silicon 同架構）的機器上各跑一次
-# 建映像檔 → 全部啟動 → 經過 nginx 打首頁／API／管理後台／靜態檔 → 登入的 CSRF → 後端測試 → 備份一次
+# 建映像檔 → 全部啟動 → 經過 nginx 打首頁／API／管理後台／靜態檔 → 登入的 CSRF → 後端測試 → 備份一次 → 把備份還原回來
 name: docker
 
 on:
@@ -117,6 +117,30 @@ jobs:
           ls -l data/backups
           ls data/backups/*.dump
 
+      - name: 照 docker/README.md 把備份還原回來（LK-341）
+        run: |
+          set -eo pipefail
+          restore() { docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore "$@"; }
+          sql() { docker compose exec -T db psql -U npofile -d "$1" -Atqc "$2"; }
+          dump=/backups/$(basename "$(ls data/backups/*.dump)")
+          echo "== 還原演練"
+          restore "$dump" npofile_restore_test
+          docker compose exec -T db dropdb -U npofile npofile_restore_test
+          echo "== 已經有資料的資料庫：要拒絕，不能蓋掉"
+          if restore "$dump" npofile; then echo "竟然肯蓋掉正式的"; exit 1; fi
+          echo "== 從備份還原（備份之後多一張表，還原後不該在）"
+          sql npofile "create table lk341_after_backup (org_id bigint references orgs_organization)"
+          restore "$dump" npofile_restore
+          docker compose stop backend web scheduler
+          docker compose exec -T db psql -U npofile -d postgres -v ON_ERROR_STOP=1 --single-transaction \
+            -c "alter database npofile rename to npofile_before_restore" \
+            -c "alter database npofile_restore rename to npofile"
+          docker compose up -d --wait --wait-timeout 300 backend web scheduler
+          [ -z "$(sql npofile "select to_regclass('lk341_after_backup')")" ]
+          [ -n "$(sql npofile_before_restore "select to_regclass('lk341_after_backup')")" ]
+          curl -fsS http://127.0.0.1:8080/api/stats; echo
+          docker compose exec -T db dropdb -U npofile npofile_before_restore
+
       - name: 自動更新（模擬這台是舊版 → updater 抓到新版並重建）
         run: |
           set -e
@@ -142,6 +166,20 @@ jobs:
           done
           echo "已是最新時再跑一次（應該什麼都不做）："
           docker compose --profile autoupdate run --rm -e AUTO_UPDATE_BRANCH="$GITHUB_REF_NAME" -e AUTO_UPDATE_REQUIRE_CI=0 updater --once
+
+      - name: 照 docker/README.md〈整台機器沒了〉在全新的環境還原（LK-341）
+        run: |
+          set -eo pipefail
+          dump=/backups/$(basename "$(ls data/backups/*.dump | tail -n 1)")
+          # 模擬新機器：沒有映像檔、資料庫資料夾是空的，只剩備份檔
+          docker compose down
+          docker image rm npofile-backend
+          export PG_DATA_DIR=./data/postgres-new
+          docker compose up -d --wait db
+          docker compose build backend
+          docker compose run --rm --no-deps -T -e RUN_CLASSIFY=0 scheduler /app/deploy/backup-db.sh restore "$dump" npofile
+          docker compose up -d --build --wait --wait-timeout 300
+          curl -fsS http://127.0.0.1:8080/api/stats; echo
 
       - name: 失敗時印紀錄
         if: failure()

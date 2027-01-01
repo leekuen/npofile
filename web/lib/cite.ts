@@ -1,4 +1,5 @@
 // 「引用與媒體」頁（LK-180）：引用範本與頁面用到的固定文字。純函式，不碰 React，方便測試。
+import { PENALTY_SCOPE } from "./disclaimers.ts";
 import { PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE } from "./site.ts";
 
 export { PUBLIC_RAISED_HREF, PUBLIC_RAISED_NOTE };
@@ -53,7 +54,7 @@ export function citeTemplates(siteUrl: string, today: { y: number; m: number; d:
 }
 
 /** 「引用前請知道」裡裁罰那一條：同 /terms 的說明（LK-158），不另寫一套 */
-export const PENALTY_NOTE = "裁罰紀錄照主管機關公告的內容呈現。處分可能正在訴願或訴訟中，或之後被撤銷；處分的現況以原處分機關為準。";
+export const PENALTY_NOTE = `裁罰紀錄照主管機關公告的內容呈現，${PENALTY_SCOPE}。處分可能正在訴願或訴訟中，或之後被撤銷；處分的現況以原處分機關為準。`;
 
 /** 揭露層級那一條：同 /terms 的說明 */
 export const LEVEL_NOTE = "揭露層級只代表組織在公開來源上留下多少看得到的資料，不是好壞評等，也不代表本站背書。";

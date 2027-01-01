@@ -37,7 +37,7 @@ export function categoryMetaDescription(
   const parts = [
     `共 ${formatNumber(c.org_count)} 個組織`,
     `近 5 年（民國 ${c.since_roc_year} 年起）公開募款 ${formatMoney(c.raised_5y)}`,
-    c.penalized_5y > 0 ? `${formatNumber(c.penalized_5y)} 個組織受過裁罰` : "沒有組織受過裁罰",
+    c.penalized_5y > 0 ? `${formatNumber(c.penalized_5y)} 個組織受過裁罰` : "沒有組織受過行政裁罰",
   ];
   return clip(`${categoryTitle(c)}：${parts.join("，")}。${SOURCE_NOTE}`);
 }

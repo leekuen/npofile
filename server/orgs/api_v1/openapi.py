@@ -427,7 +427,7 @@ PATHS = {
     ),
     "/api/v1/orgs/{ubn}/penalties": _op(
         "getOrganizationPenalties", "組織的裁罰紀錄",
-        "組織頁直接顯示的裁罰：任何時期的重大＋近 5 年的一般。輕微的行政手續類不回。",
+        "組織頁直接顯示的裁罰：任何時期的重大＋近 5 年的一般。輕微的行政手續類不回。只收行政機關的處分，不含刑事案件與法院判決。",
         "PenaltiesResponse", [UBN], not_found=True,
     ),
     "/api/v1/orgs/{ubn}/grants": _op(

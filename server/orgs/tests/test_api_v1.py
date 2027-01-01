@@ -471,3 +471,11 @@ class DocsPageTests(SimpleTestCase):
             self.assertLessEqual(set(e["example"]["query"]), set(names), e["id"])
             schema = op["responses"]["200"]["content"]["application/json"]["schema"]
             check_shape(self, schema, e["response"], e["id"])
+
+    def test_penalties_say_what_is_not_included(self):
+        """LK-348：查不到裁罰不等於沒有刑事案件，裁罰端點的說明在規格與文件頁都要寫範圍。"""
+        path = "/api/v1/orgs/{ubn}/penalties"
+        self.assertIn("不含刑事案件與法院判決", openapi.spec()["paths"][path]["get"]["description"])
+        if DOCS.exists():
+            docs = {e["path"]: e for e in json.loads(DOCS.read_text(encoding="utf-8"))["endpoints"]}
+            self.assertIn("不含刑事案件與法院判決", docs[path]["purpose"])

@@ -80,7 +80,26 @@ if [ -n "${EMPTY_DB:-}" ]; then echo "x" >"$out"; else echo "TABLE DATA public o
 EOF
 cat >"$bin/pg_restore" <<'EOF'
 #!/usr/bin/env bash
-cat "$2"; echo "; TABLE DATA public crawling_crawlrun"
+# --list：印檔案內容當目錄；--data-only：兩張表的資料（一筆長得像結尾、一筆長得像開頭）；其他：整份還原用的 SQL
+case "$*" in
+  *--list*) cat "$2"; echo "; TABLE DATA public crawling_crawlrun" ;;
+  *)
+    [ -z "${TRUNCATED:-}" ] || { echo "could not read from input file: end of file" >&2; exit 1; }
+    case "$*" in *--data-only*) ;; *) printf 'SET lock_timeout = 0;\nSET transaction_timeout = 0;\n' ;; esac
+    printf '%s\n' 'COPY public.orgs_organization (id, name) FROM stdin;' '1	a' '2	\\.' '3	COPY public.x (id) FROM stdin;' '\.' \
+      'COPY public.empty_table (id) FROM stdin;' '\.' ;;
+esac
+EOF
+# 假的 psql：記下參數；送進來的 SQL 存到 SQL_LOG；RESTORED 是還原後核對時要回的筆數
+cat >"$bin/psql" <<'EOF'
+#!/usr/bin/env bash
+echo "psql $*" >>"$FAKE_LOG"
+case "$*" in
+  *pg_database*) echo "${DB_EXISTS:-0}" ;;
+  *pg_tables*) echo "${TABLES:-0}" ;;
+  *--file=-*) cat >"$SQL_LOG" ;;
+  *count.sql*) printf '%s\n' "public.orgs_organization ${RESTORED:-3}" "public.empty_table 0" ;;
+esac
 EOF
 # 假的 rclone：記下參數與加密層設定；obscure 讀 stdin；size 回報 FAKE_SIZE_FILE 的大小（FAKE_SIZE 可以故意給錯）
 cat >"$bin/rclone" <<'EOF'
@@ -163,6 +182,26 @@ check "R2：設了帳號 ID 就上傳到 R2 的 npofile-backups/db（經過加�
 bash "$here/backup-db.sh" list >/dev/null 2>&1
 check "還原：list 列出機器外的備份" 'grep -q "rclone lsl --include npofile-\*.dump npofilecrypt:" "$FAKE_LOG"'
 unset BACKUP_RECORD_CMD
+
+echo "backup-db.sh restore（LK-341）"
+printf 'DATABASE_URL=postgres://npofile:p@ss&w0rd@localhost:5432/npofile?sslmode=disable\n' >"$APP_ENV"
+export SQL_LOG="$work/restore.sql"
+restore() { : >"$FAKE_LOG"; rm -f "$SQL_LOG"; out=$(bash "$here/backup-db.sh" restore "$today" "${1-restore_test}" 2>&1); code=$?; }
+restore
+check "還原：成功，印出跟備份檔相同" '[ "$code" -eq 0 ] && grep -q "2 張表、共 3 筆，跟備份檔完全相同" <<<"$out"'
+check "還原：沒有這個資料庫就建" 'grep -q "create database \"restore_test\"" "$FAKE_LOG"'
+check "還原：寫進指定的資料庫、整份一次交易" 'grep -q -- "--dbname=postgres://npofile:p@ss&w0rd@localhost:5432/restore_test?sslmode=disable --single-transaction --file=-" "$FAKE_LOG"'
+check "還原：拿掉 16 版不認得的 transaction_timeout，其他原封不動" '! grep -q transaction_timeout "$SQL_LOG" && grep -q "SET lock_timeout" "$SQL_LOG" && [ "$(wc -l <"$SQL_LOG")" -eq 8 ]'
+RESTORED=2 restore
+check "還原：筆數對不上算失敗" '[ "$code" -ne 0 ] && grep -q "筆數對不上" <<<"$out"'
+DB_EXISTS=1 TABLES=40 restore npofile
+check "還原：已經有資料表就拒絕，什麼都不寫" '[ "$code" -ne 0 ] && [ ! -e "$SQL_LOG" ] && ! grep -q "create database" "$FAKE_LOG"'
+TRUNCATED=1 restore
+check "還原：備份檔讀到一半斷掉，動資料庫之前就停" '[ "$code" -ne 0 ] && ! grep -q psql "$FAKE_LOG"'
+restore 'x"; drop database npofile; --'
+check "還原：奇怪的資料庫名不收" '[ "$code" -eq 2 ] && ! grep -q psql "$FAKE_LOG"'
+restore ""
+check "還原：沒給資料庫名就停" '[ "$code" -eq 2 ]'
 
 printf 'DATABASE_URL=\n' >"$APP_ENV"
 bash "$here/backup-db.sh" >/dev/null 2>&1

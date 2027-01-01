@@ -10,7 +10,8 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     TZ=Asia/Taipei
 
-# postgresql-client：備份用的 pg_dump／pg_restore（trixie 是 17 版，可以備份 16 版的資料庫）
+# postgresql-client：備份用的 pg_dump／pg_restore（trixie 是 17 版，可以備份 16 版的資料庫；
+# 但 db 容器的 16 版 pg_restore 讀不了它匯出的檔，還原一律用這裡的 backup-db.sh restore，LK-341）
 # libgl1、libglib2.0-0：自律聯盟財報的影像辨識（rapidocr 用到 OpenCV）需要（LK-25）
 RUN apt-get update \
  && apt-get install -y --no-install-recommends postgresql-client rclone curl tzdata libgl1 libglib2.0-0 \

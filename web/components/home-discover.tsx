@@ -115,7 +115,7 @@ export async function HomeDiscover() {
                 ))}
               </ol>
             ) : (
-              <Empty>還沒有裁罰紀錄。</Empty>
+              <Empty>還沒有行政裁罰紀錄。</Empty>
             ),
           },
           {
@@ -159,7 +159,7 @@ export async function FieldPicksSection({ query }: { query: OrgQuery }) {
   return (
     <section aria-labelledby="picks-title" className={box}>
       <h2 id="picks-title" className="font-display text-lg font-bold text-balance text-ink-900 sm:text-xl">
-        {picks.label}：沒有重大裁罰、有公益勸募紀錄的組織
+        {picks.label}：沒有重大行政裁罰、有公益勸募紀錄的組織
       </h2>
       <p className="mt-1 text-sm text-ink-500">名稱看得出相關的排前面。</p>
       <LevelPenaltyNote className="mt-1" />

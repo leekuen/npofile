@@ -1,6 +1,7 @@
 // 組織頁的 Markdown 版（LK-148）：給 AI 助理、研究者直接讀的純文字，網址 /orgs/<統編>/summary.md。
 // 內容只用組織頁上本來就公開的欄位，數字口徑同頁面（近 5 年、實募金額、直接顯示的裁罰）。純函式，方便測試。
 import { agencyNote } from "./agency-note.ts";
+import { PENALTY_SCOPE } from "./disclaimers.ts";
 import { formatCountAndTotal, formatMoney, formatRocDate } from "./format.ts";
 import { orgCitation, orgSummarySentence } from "./org-seo.ts";
 import { PENALTY_CATEGORIES, PENALTY_LEVELS } from "./penalty-levels.ts";
@@ -140,7 +141,7 @@ export function orgMarkdown(org: MdOrg, pageUrl: string): string {
   out.push(
     `## 裁罰紀錄\n\n` +
       (shown.length
-        ? `列出任何時期的重大與近 5 年的一般裁罰（輕微的行政手續類不列）：\n\n${table(
+        ? `列出任何時期的重大與近 5 年的一般裁罰（輕微的行政手續類不列；${PENALTY_SCOPE}）：\n\n${table(
             ["處分日期", "等級", "類別", "機關", "事由", "罰鍰"],
             shown.map((p) => [
               formatRocDate(p.decided_on),
@@ -151,7 +152,7 @@ export function orgMarkdown(org: MdOrg, pageUrl: string): string {
               p.fine_text,
             ]),
           )}`
-        : `${noPenaltyText(org.has_data)}（查了哪些來源見[資料從哪來](${new URL(PENALTY_SOURCES_HREF, pageUrl).href})）。`),
+        : `${noPenaltyText(org.has_data)}（${PENALTY_SCOPE}；查了哪些來源見[資料從哪來](${new URL(PENALTY_SOURCES_HREF, pageUrl).href})）。`),
   );
 
   out.push(

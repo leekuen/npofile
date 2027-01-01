@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from . import (bank_gifts, care_evaluations, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, grants, impact, judicial, labor, local_groups, local_permits, logo, mission,
-               moe_foundations, mohw, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, tpe_foundations, twnpos, violations, wabay, websites,
+from . import (bank_gifts, care_evaluations, child_welfare, control_yuan, corporate_gifts, donor_list_urls, environment, fia, fia_business, five_ten, five_ten_agencies, five_ten_reports, grants, impact, judicial, labor, local_groups, local_permits, logo, mission,
+               moe_foundations, mohw, monthly_statements, orgsite, partners, procurement, registries, relief, subsidy_stop, swft, tpe_foundations, twnpos, violations, wabay, websites,
                worldvision)
 from .http import PoliteClient
 from .items import Item
@@ -34,6 +34,7 @@ class Source:
     # website_needed＝還沒有能爬的官網的統編（LK-121）
     # impact_targets／impact_extractor／impact_seen／impact_counts／mohw_probe＝官網服務與成果（LK-59），意思同上，見 impact.fetch
     # partner_targets／partner_extractor／partner_seen／partner_resolver／partner_counts／partner_gcis＝年報與官網的企業夥伴（LK-115），見 partners.fetch
+    # agency_orgs＝站上組織缺哪些欄位（LK-270）、report_orgs＝站上組織的名稱（LK-271）、unmatched＝站上沒有的機構（寫進執行紀錄的備註），見 five_ten_agencies、five_ten_reports
     # moenv_api_key＝環境部開放資料 API 金鑰、since_date＝上次成功抓取往前推的日期（只抓新的）
     # stats＝這次抓取的統計（control_yuan.Stats，寫進執行紀錄的備註；LK-173）
     # bank_pages＝後台啟用的銀行揭露頁（LK-112）、bank_reader＝讀不成表格時用的 bank_gifts.ClaudeCodeReader（沒設是 None）、bank_stats＝每家讀到／丟掉幾筆
@@ -89,7 +90,7 @@ SOURCES = {
         Source("wabay", wabay.SOURCE_NAME, wabay.BASE + "/projects", False, wabay.fetch,
                "群眾集資平台：非營利組織在挖貝提的集資專案（依提案者統編對組織；只收收錄的組織）；"
                "每天抓進行中的專案，結束後 14 天內再回頭看；不影響揭露指數",
-               options=("revisit",), known_orgs_only=True, update_approved=True),
+               options=("revisit", "skipped"), known_orgs_only=True, update_approved=True),
         Source("mohw_grants", grants.MOHW.name, grants.DATASET_PAGE.format(id=grants.MOHW.id), True, grants.fetch_mohw,
                "政府公開資料：衛福部（含社家署、健保署、疾管署等）每季公開的補(捐)助核定案件；"
                "近 5 年每年取最新一季的累計表，受補助對象名稱跟組織名稱完全相同才收（「某某附設某某」算給上層法人）",
@@ -236,6 +237,12 @@ SOURCES = {
                "日期用該月最後一天並標示只有月份；每秒最多 1 次請求，對方回錯誤或變慢就停、下次重抓。"
                "每月另外排程在離峰時段跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是頁數（抽樣用，沒讀完的月份下次照樣重抓）",
                options=("orgs", "have", "listed"), known_orgs_only=True, own_schedule=True),
+        # LK-353：組織官網按月公開的捐款徵信（目前只有弘能家園），只收法人，規則同 LK-118
+        Source("monthly_statements", monthly_statements.SOURCE_NAME, "", False, monthly_statements.fetch,
+               "組織自己官網按月公開的捐款徵信（目前只有弘能家園）：只留名稱像法人而且對得到站上組織或財政部營業人名冊的列；"
+               "個人、對不到的在爬蟲端就丟，不存、不寫進紀錄。只收近 5 年，日期用該月最後一天並標示只有月份；"
+               "已讀過的檔不再下載，每 7 天回去看一次；「每次最多抓幾筆」算的是檔案數",
+               options=("orgs", "have", "since_roc", "listed"), known_orgs_only=True, every_days=7),
         Source("orgsite", "組織官網（年報與財務報告）", "", False, orgsite.fetch,
                "組織自己官網公開的近 5 年財務報告、年報、工作／成果報告；設了 ANTHROPIC_API_KEY（或 CLAUDE_CODE_OAUTH_TOKEN）才會讀出報告裡的數字，"
                "每次最多讀 FINANCIAL_EXTRACT_MAX_PER_RUN 份（預設 50），先讀之前收到還沒讀的報告、沒有任何財務數字的組織優先；"
@@ -317,6 +324,18 @@ SOURCES = {
                "讀不到就只留報告連結；近 5 年，已收過的年度不再下載；名稱跟組織完全相同才收；"
                "影像辨識很慢，每次最多跑的分鐘數到了就停，下次接著抓",
                options=("since_roc", "orgs", "have", "listed"), known_orgs_only=True, parser_version=twnpos.PARSER_VERSION),
+        Source("510_agencies", "一起夢想（微型社福機構頁）", five_ten.BASE + "/credit-investment", False, five_ten_agencies.fetch,
+               "一起夢想代募款的微型社福，機構頁上公開的最近一年財報（餘絀及稅額計算表、資產負債表；數字由官網來源每晚一起讀）；"
+               "站上空白的團體類型（名稱寫「社團法人」的才補）與介紹（AI 整理過才上架）一起補；"
+               "只收統編在站上的，站上沒有的統編寫在執行紀錄；每 30 天跑一次；「每次最多抓幾筆」算的是機構數",
+               data_name=five_ten.SOURCE_NAME, options=("agency_orgs", "summarizer", "mission_seen", "listed", "unmatched"),
+               known_orgs_only=True, every_days=30),
+        Source("510_reports", "一起夢想（微型社福每月款項使用報告）", five_ten.BASE + "/credit-investment", False, five_ten_reports.fetch,
+               "一起夢想代募款的微型社福，每月公開的款項使用報告：本月捐款、一起夢想填補、支出、餘款與報告連結（2021 年的只存連結）；"
+               "已結束合作、沒帶統編的用名稱對，要唯一；一起夢想自己的月報存成工作報告。先從最近的月份補到 2021 年，"
+               "全部讀完之後每次只看最近 4 個月的列表；站上沒有的機構寫在執行紀錄；「每次最多抓幾筆」算的是報告份數",
+               data_name=five_ten.SOURCE_NAME, options=("report_orgs", "have", "since_date", "listed", "unmatched"),
+               known_orgs_only=True, own_schedule=True),
         Source("moe_registry", registries.MOE_NAME, registries.DATASET_PAGE.format(id=registries.MOE_DATASET), True,
                registries.fetch_moe,
                "政府公開資料：教育部主管的教育財團法人名冊（主管機關、登記財產、成立宗旨、服務對象、基金會狀態）；"
@@ -330,7 +349,8 @@ SOURCES = {
                "（附設機構歸母法人，規則同補助）。履勘、座談、訪談句子裡順帶提到的機構不算；匿名的（A 機構、某安置機構）不收。"
                "案由與案文原文不存（常有人名），只存案號、審議日期、類型、被糾正機關、機構名稱與出現頁碼。"
                "一律進審核清單，管理員確認是事件發生地、挑事件類別後才在組織頁「監察院案件」顯示；不算裁罰、不影響揭露指數。"
-               "每月另外排程跑一次，不在每晚的 crawl all 裡；「每次最多抓幾筆」算的是下載的案文數",
+               "2026-12-26 起沒有排程：對方網站要先過真人驗證，程式讀不到，我們不繞過（LK-347）。"
+               "「每次最多抓幾筆」算的是下載的案文數",
                options=("orgs", "listed", "stats"), own_schedule=True, always_review=True),
         Source("einvoice_codes", registries.EINVOICE_NAME, registries.DATASET_PAGE.format(id=registries.EINVOICE_DATASET),
                True, registries.fetch_einvoice,

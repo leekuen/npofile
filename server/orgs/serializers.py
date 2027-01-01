@@ -3,7 +3,7 @@ from news import services as news_services
 from updates import services as updates_services
 from rest_framework import serializers
 
-from . import category_api, company_esg, donor_rules, name_search, period, policy_funding, scoring, spending
+from . import agency_reports, category_api, company_esg, donor_rules, name_search, period, policy_funding, scoring, spending
 from . import impact as org_impact
 from . import logo as org_logo
 from . import mission as org_mission
@@ -295,6 +295,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
     news_gifts = serializers.SerializerMethodField()
     # 政治人物以政治獻金捐贈（LK-226）：監察院賸餘政治獻金會計報告書的公益捐贈，自成一類、不併進捐款金額與趨勢圖
     fund_gifts = serializers.SerializerMethodField()
+    agency_reports = serializers.SerializerMethodField()
     # 近期動態（LK-69）：官網上的社群帳號與近 12 個月的官網文章標題；都沒有是 null
     updates = serializers.SerializerMethodField()
     # 標誌（LK-68）：{url, width, height, page_url, manual}；沒有、下架、不再抓取是 null
@@ -319,7 +320,7 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "penalty_count_5y", "penalty_major_count", "levels", "public_raised", "annual_records", "financials", "documents", "projects",
             "penalties", "control_yuan_cases", "grants", "court_registrations", "court_dissolution", "care_evaluations", "registries", "donation_codes", "donation_trend", "donations",
             "corporate_donors", "individual_donations", "agency_donations", "masked_donations", "donor_summary", "annual_donor_lists", "since_roc_year", "categories",
-            "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "updates", "logo", "photos", "site_unreadable", "aliases", "wikidata_qid", "updated_at", "has_data",
+            "spending", "mission", "impact", "partners", "news", "news_gifts", "fund_gifts", "agency_reports", "updates", "logo", "photos", "site_unreadable", "aliases", "wikidata_qid", "updated_at", "has_data",
             "indexable",
         )
 
@@ -427,6 +428,9 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
         from politicians import funds  # politicians 會 import orgs.models，放這裡避免循環
 
         return funds.for_org(obj)
+
+    def get_agency_reports(self, obj):
+        return agency_reports.for_org(obj)
 
     def get_updates(self, obj):
         return updates_services.for_org(obj)
