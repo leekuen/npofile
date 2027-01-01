@@ -370,6 +370,33 @@ class ApplyCommandTests(Base):
         self.assertEqual(self.marked(), set())
         self.assertEqual(DuplicateReview.objects.get().verdict, "hold")
 
+    def test_the_kept_name_becomes_the_registered_one(self):
+        """保留的那位原本寫著分公司：合併後改成登記全名，原本的名稱留成別名，總額才不會掛在分公司名下。"""
+        self.pair()
+        branch = f"{self.full.name}彰化分公司"
+        Donor.objects.filter(pk=self.full.pk).update(name=branch, name_key=branch)
+        self.full.refresh_from_db()
+        renames = [{"donor": self.full.pk, "name": branch, "to": LIFE}]
+        result = self.simulate(merges=self.merges(), renames=renames)
+        self.assertEqual((result["marked"], result["renames"]), (1, 1))
+        call_command("apply_dedupe", plan=self.plan(merges=self.merges(), renames=renames, expect=expect(1, 500_000)), write=True,
+                     stdout=StringIO())
+        self.full.refresh_from_db()
+        self.assertEqual(self.full.name, LIFE)
+        self.assertEqual({a.name: a.donor_id for a in DonorAlias.objects.all()},
+                         {branch: self.full.pk, "範例人壽": self.full.pk})
+
+    def test_a_name_that_belongs_to_someone_else_is_refused(self):
+        self.pair()
+        other = Donor.objects.create(name="另一家股份有限公司", kind=Donor.Kind.COMPANY)
+        for rename in ({"donor": self.full.pk, "name": self.full.name, "to": other.name},
+                       {"donor": self.full.pk, "name": "現在不是這個名稱", "to": "新名稱股份有限公司"},
+                       {"donor": other.pk, "name": other.name, "to": "沒有要合併的股份有限公司"}):
+            before = self.snapshot()
+            with self.assertRaises(CommandError):
+                self.simulate(merges=self.merges(), renames=[rename])
+            self.assertEqual(self.snapshot(), before)
+
     def test_two_different_ubns_are_refused(self):
         self.pair()
         Donor.objects.filter(pk=self.short.pk).update(ubn="12345678")
