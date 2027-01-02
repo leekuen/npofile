@@ -13,7 +13,7 @@ from npofile.ratelimit import PublicApiThrottle, V1DonorDayThrottle
 from npofile_crawler.donors import identity_key
 from rest_framework.response import Response
 
-from . import badge, category_api, open_data, donor_merge, donor_rules, funder_export, home, name_search, peer_funders, period, scoring, search_suggest, similar
+from . import badge, category_api, credited, open_data, donor_merge, donor_rules, funder_export, home, name_search, peer_funders, period, scoring, search_suggest, similar
 from . import logo as org_logo
 from . import mission as org_mission
 from .models import AnnualFundraising, CareEvaluation, ControlYuanCase, CourtRegistration, Donor, FinancialYear, Grant, OrgDocument, Organization, OrgLogo, OrgMedia, Penalty, Project
@@ -383,6 +383,16 @@ class DonorList(ListAPIView):
             qs = qs.filter(kind=kind)
         return qs.order_by(*DONOR_ORDERINGS.get(params.get("ordering", "total"), DONOR_ORDERINGS["total"]))
 
+    def list(self, request, *args, **kwargs):
+        """有關鍵字時，第一頁另外附上「捐款記在子公司名下」的母公司（LK-357）：不進排行，也不算在 count 裡。"""
+        response = super().list(request, *args, **kwargs)
+        params = request.query_params
+        q = name_search.query_of(params)
+        if q and params.get("page", "1") == "1":
+            response.data["credited"] = [
+                credited.payload(*row) for row in credited.search(q, params.get("kind", "").strip())]
+        return response
+
 
 @api_view(["GET"])
 @throttle_classes(DONOR_THROTTLES)
@@ -393,15 +403,22 @@ def donor_detail(request, pk):
         moved = donor_merge.merged_into(pk)
         if moved is not None:
             return Response({"moved_to": moved})
+        # 捐款都改記到子公司的母公司（LK-357）：沒有企業頁的資料，只給說明與子公司連結
+        found = credited.find(pk)
+        if found is not None:
+            return Response({"credited_to": credited.payload(*found)})
         raise Http404
     return Response(DonorDetailSerializer(donor).data)
 
 
 @api_view(["GET"])
 def donor_exists(request, pk):
-    """同 organization_exists（LK-188）：捐款企業頁 /donors/<pk> 有頁面（或是合併掉、要轉走的舊編號）回 204，沒有回 404。
+    """同 organization_exists（LK-188）：捐款企業頁 /donors/<pk> 有頁面（或是合併掉、要轉走的舊編號，
+    或是捐款都記在子公司名下、給說明頁的母公司 LK-357）回 204，沒有回 404。
     「有頁面」的口徑跟 donor_detail 一樣用 public_donors(with_pages=True)。"""
     if donor_rules.public_donors(with_pages=True).filter(pk=pk).exists() or donor_merge.merged_into(pk) is not None:
+        return Response(status=204)
+    if credited.find(pk) is not None:
         return Response(status=204)
     raise Http404
 

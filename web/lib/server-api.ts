@@ -6,6 +6,7 @@ import { cache } from "react";
 import type {
   CategoryOverview,
   DonorDetail,
+  DonorCredited,
   DonorMoved,
   Discover,
   DonorSummaryRow,
@@ -168,18 +169,31 @@ export interface DonorQuery {
 export async function listDonors(query: DonorQuery) {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (v) params.set(k, v);
-  const page = await get<Page<DonorSummaryRow>>(`/api/donors?${params}`);
+  // credited：關鍵字對到、捐款記在子公司名下的母公司（LK-357），不在 results 與 count 裡
+  const page = await get<Page<DonorSummaryRow> & { credited?: DonorCredited[] }>(`/api/donors?${params}`);
   return page ?? { count: 0, next: null, previous: null, results: [] };
 }
 
 // generateMetadata 與頁面都要讀（LK-138）：同 getOrg 用 React cache，同一次請求只打一次後端
-export const getDonor = cache(async (id: string) => {
+const readDonor = cache(async (id: string) => {
   if (!/^\d+$/.test(id)) return null;
-  const data = await get<DonorDetail | DonorMoved>(`/api/donors/${id}`);
+  const data = await get<DonorDetail | DonorMoved | { credited_to: DonorCredited }>(`/api/donors/${id}`);
   // 管理員合併掉的捐款人（LK-144）：舊網址永久轉到保留的那筆
   if (data && "moved_to" in data) permanentRedirect(`/donors/${data.moved_to}`);
   return data;
 });
+
+/** 有捐款紀錄的企業頁資料；沒有的、或捐款都記在子公司名下的（見 getDonorCredited）回 null */
+export async function getDonor(id: string): Promise<DonorDetail | null> {
+  const data = await readDonor(id);
+  return data && !("credited_to" in data) ? data : null;
+}
+
+/** 捐款都記在子公司名下的母公司（LK-357）：給說明頁用；不是這種回 null */
+export async function getDonorCredited(id: string): Promise<DonorCredited | null> {
+  const data = await readDonor(id);
+  return data && "credited_to" in data ? data.credited_to : null;
+}
 
 /** 政治人物頁（LK-227）：沒有公開捐款紀錄或被隱藏的後端回 404 → null */
 export const getPolitician = cache(async (id: string) => {

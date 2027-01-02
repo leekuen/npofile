@@ -3,6 +3,7 @@ import Link from "next/link";
 import { formatNumber, formatRankMoney, formatRocMonth } from "@/lib/format";
 import { ApiUnavailableError, listDonors, type DonorQuery } from "@/lib/server-api";
 
+import { DonorCreditedList } from "./donor-credited";
 import { DonorCoverageLink } from "./donor-coverage-note";
 import { Swap } from "./motion";
 import { HeroSearch } from "./page-hero";
@@ -119,15 +120,18 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
   const current = Number(query.page) || 1;
   const lastPage = Math.max(1, Math.ceil(page.count / PAGE_SIZE));
   const rankBase = (current - 1) * PAGE_SIZE;
+  const credited = page.credited ?? [];
   const top = Math.max(1, ...page.results.map((d) => d.total));
 
   return (
     <section className="space-y-4" aria-label="捐款企業列表">
       <div className="md:flex md:items-center md:justify-between md:gap-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm max-md:gap-y-0">
-          <span className="text-ink-700">
-            共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個，依捐款總額排序
-          </span>
+          {(page.count > 0 || credited.length === 0) && (
+            <span className="text-ink-700">
+              共 <strong className="tabular-nums">{formatNumber(page.count)}</strong> 個，依捐款總額排序
+            </span>
+          )}
           {chips.map((c) => (
             <Link
               key={c.label}
@@ -148,7 +152,7 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
 
       {/* 換條件、翻頁：整批結果先淡出再淡入（LK-82） */}
       <Swap k={`${query.q}|${query.kind}|${query.policy}|${current}`}>
-        {page.results.length === 0 ? (
+        {page.results.length === 0 && credited.length > 0 ? null : page.results.length === 0 ? (
           <EmptyState title="找不到符合條件的企業或團體">換個關鍵字，或移除上面的條件再試一次。</EmptyState>
         ) : (
           <ol className="surface divide-y divide-dashed divide-ink-300 overflow-hidden">
@@ -179,6 +183,11 @@ export async function DonorSearch({ searchParams }: { searchParams: Promise<Sear
               </li>
             ))}
           </ol>
+        )}
+        {credited.length > 0 && (
+          <div className={page.results.length > 0 ? "mt-4" : ""}>
+            <DonorCreditedList rows={credited} />
+          </div>
         )}
       </Swap>
 

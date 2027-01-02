@@ -883,6 +883,15 @@ export interface DonorMoved {
   moved_to: number;
 }
 
+/** 公告的捐款都記在子公司名下的母公司（LK-357）：沒有捐款數字，只有說明與子公司連結 */
+export interface DonorCredited {
+  id: number;
+  name: string;
+  kind_label: string;
+  ubn: string;
+  subsidiaries: { id: number; name: string }[];
+}
+
 export interface CompanyEsg {
   market: "listed" | "otc";
   market_label: string;

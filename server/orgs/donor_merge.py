@@ -14,6 +14,13 @@ from npofile_crawler.donors import identity_key, normalize
 REGISTRY_FIELDS = ("ubn", "registered_name", "representative", "capital", "address", "registry_checked_at")
 
 
+def _move_subsidiaries(corrections, old_ids, new_id) -> None:
+    """更正上寫的「記在哪幾家子公司名下」跟著換到保留的那位，不然刪捐款人時連結會消失（LK-357）。"""
+    if any(f.name == "subsidiaries" for f in corrections._meta.get_fields()):  # 舊的 migration 跑的時候還沒有這一欄
+        for c in corrections.objects.filter(subsidiaries__in=old_ids).distinct():
+            c.subsidiaries.add(new_id)
+
+
 def _keep_order(donor, donation_count: dict[int, int]):
     """保留哪一筆的名稱：管理員指定過類型的 → 有統一編號的 → 捐款筆數多的 → 先建的。"""
     return (not donor.kind_manual, not donor.ubn, -donation_count.get(donor.pk, 0), donor.pk)
@@ -54,6 +61,7 @@ def merge_donors(Donor, Donation) -> dict[str, int]:
             if corrections is not None:  # 單筆更正也一樣
                 corrections.objects.filter(from_donor_id__in=other_ids).update(from_donor_id=keep.pk)
                 corrections.objects.filter(to_donor_id__in=other_ids).update(to_donor_id=keep.pk)
+                _move_subsidiaries(corrections, other_ids, keep.pk)
             Donor.objects.filter(pk__in=other_ids).delete()
             merged += len(others)
         name = normalize(keep.name)[:200]
@@ -197,6 +205,7 @@ def merge_candidate(candidate, recompute: bool = True) -> bool:
     )
     for field in ("from_donor", "to_donor"):  # 單筆更正跟著換，不然刪捐款人時會一起消失
         DonationCorrection.objects.filter(**{field: source}).update(**{field: target})
+    _move_subsidiaries(DonationCorrection, [source.pk], target.pk)
     source.delete()
     if recompute:
         from .annual_lists import mark_duplicates

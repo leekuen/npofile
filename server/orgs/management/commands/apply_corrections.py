@@ -5,14 +5,21 @@
     {"new_donors": ["範例化學股份有限公司"],                                              # 實際捐款的公司站上還沒有：先建
      "verdicts": [{"org": 1, "key": "識別碼", "amount": 100, "verdict": "dup"}],          # dup 是同一筆、diff 不是
      "corrections": [{"donation": 9, "org": 1, "from": 2, "amount": 100, "on": "2025-01-01",
-                      "to": 3, "to_name": "範例銀行", "reason": "…", "url": "…"}],         # 沒有 to＝不計入
+                      "to": 3, "to_name": "範例銀行", "reason": "…", "url": "…",         # 沒有 to＝不計入
+                      "subsidiaries": ["範例銀行"]}],                                     # 錢記在哪幾家子公司名下；不是這種就不寫
+     "credited": [{"correction": 8, "amount": 100, "subsidiaries": ["範例銀行"]}],         # 補填已經套用的更正
      "reread": [{"record": 7, "org": 1, "donor": "範例證券股份有限公司", "amount": 100, "on": "2025-01-01"}],
                                                                                           # 被併掉而少算的公告：照現在的規則補一筆
      "merges": [{"source": 5, "source_name": "範例銀行", "target": 6, "target_name": "臺灣範例商業銀行股份有限公司"}],
      "expect": {"marked": 1, "unmarked": 0, "amount": 100, "created": 0}}                 # 試算看到的數字，寫入時要一樣
 
 marked／unmarked／amount：從「有算」變「不算」的筆數、從「不算」變「有算」的筆數、總額少多少；created：補了幾筆（不算在 amount 裡）。
+credited 只補說明頁要用的子公司名稱，不動捐款、不算在上面的數字裡。
 預設試算：在交易裡真的做一次、量完就退回。加 --write 才留下；數字跟名單不一樣就整批退回。
+
+長期同意（Leekuen 2027-01-02：「直接改，改完回報」）：再發現同樣的情形可以直接更正，不用先問。範圍只有兩種：
+公告或清冊寫明實際捐款人是誰；同一筆錢有公告或清冊可以對上。要靠推論的、要刪資料的、不能復原的，仍然先問。
+做法與紀錄見 tickets/LK-357。
 """
 
 import json
@@ -86,6 +93,11 @@ class Command(BaseCommand):
         annual_lists.mark_duplicates(org_ids)
         for c in fixes:
             self._correct(c)
+        for x in data.get("credited", []):
+            c = DonationCorrection.objects.filter(pk=x["correction"], amount=x["amount"], active=True).first()
+            if c is None:
+                raise CommandError(f"更正 {x['correction']} 跟名單寫的不一樣，沒有寫入")
+            self._credit(c, x["subsidiaries"])
         created = {self._reread(r) for r in rereads}
         for m in merges:
             self._merge(m)
@@ -175,9 +187,22 @@ class Command(BaseCommand):
         if not c.get("reason"):
             raise CommandError("每一筆更正都要寫為什麼")
         action = DonationCorrection.Action.DONOR if to else DonationCorrection.Action.EXCLUDE
+        fix = DonationCorrection(
+            organization_id=d.organization_id, from_donor_id=d.donor_id, to_donor=to, donated_on=d.donated_on, amount=d.amount,
+            source_name=d.source_name, action=action, reason=c["reason"], evidence_url=c.get("url", ""))
         try:
-            corrections.apply(DonationCorrection(
-                organization_id=d.organization_id, from_donor_id=d.donor_id, to_donor=to, donated_on=d.donated_on, amount=d.amount,
-                source_name=d.source_name, action=action, reason=c["reason"], evidence_url=c.get("url", "")))
+            corrections.apply(fix)
         except corrections.CorrectionError as e:
             raise CommandError(f"{e}，沒有寫入") from e
+        Command._credit(fix, c.get("subsidiaries", []))
+
+    @staticmethod
+    def _credit(c: DonationCorrection, names: list[str]) -> None:
+        """記下錢記在哪幾家子公司名下。改捐款人的，只能是改過去的那一位。"""
+        donors = []
+        for name in names:
+            donor = Donor.objects.filter(name=name, kind=Donor.Kind.COMPANY).first()
+            if donor is None or (c.to_donor_id and donor.pk != c.to_donor_id) or donor.pk == c.from_donor_id:
+                raise CommandError(f"子公司「{name}」不在，或跟更正寫的捐款人不一樣，沒有寫入：{c}")
+            donors.append(donor)
+        c.subsidiaries.set(donors)
