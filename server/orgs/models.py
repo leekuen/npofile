@@ -361,6 +361,9 @@ class DonationCorrection(models.Model):
         Donor, on_delete=models.CASCADE, related_name="corrections_from", verbose_name="來源原本對到的捐款人")
     to_donor = models.ForeignKey(
         Donor, on_delete=models.CASCADE, null=True, blank=True, related_name="corrections_to", verbose_name="實際捐款人")
+    subsidiaries = models.ManyToManyField(
+        Donor, blank=True, related_name="+", verbose_name="記在哪幾家子公司名下",
+        help_text="公告的公司是母公司、錢記在子公司名下時才填；母公司沒有別的捐款時，企業頁會寫明並連到這幾家。終止捐贈這類留空。")
     donated_on = models.DateField("捐款日期")
     amount = models.BigIntegerField("金額")
     source_name = models.CharField("來源", max_length=200)

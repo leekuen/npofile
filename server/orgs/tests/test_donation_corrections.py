@@ -335,3 +335,32 @@ class PlanExtrasTests(CorrectionBase):
     def test_refuses_a_new_company_that_is_already_there(self):
         with self.assertRaises(CommandError):
             self.plan({"new_donors": [self.sub.name]})
+
+    def test_subsidiaries_for_the_explanation_page(self):
+        """不計入的寫明記在哪幾家；已經套用的更正可以補填，不動任何捐款。"""
+        expect = {"expect": {"marked": 1, "unmarked": 0, "amount": 1_000_000, "created": 0}}
+        fix = {k: v for k, v in self.fix("").items() if k != "to_name"}
+        self.plan({"corrections": [fix], **expect}, write=True)
+        c = DonationCorrection.objects.get()
+        self.assertEqual(c.subsidiaries.count(), 0)
+        before = self.state()
+        row = {"correction": c.pk, "amount": 1_000_000, "subsidiaries": [self.sub.name]}
+        zero = {"expect": {"marked": 0, "unmarked": 0, "amount": 0, "created": 0}}
+        self.plan({"credited": [row]})
+        self.assertEqual(c.subsidiaries.count(), 0)  # 試算不留東西
+        self.plan({"credited": [row], **zero}, write=True)
+        self.assertEqual(list(c.subsidiaries.all()), [self.sub])
+        self.assertEqual(self.state(), before)
+        for wrong in ({"amount": 5}, {"subsidiaries": ["沒有這家"]}, {"subsidiaries": [self.holding.name]}):
+            with self.subTest(wrong), self.assertRaises(CommandError):
+                self.plan({"credited": [row | wrong], **zero}, write=True)
+        self.assertEqual(list(c.subsidiaries.all()), [self.sub])
+
+    def test_subsidiary_must_be_the_company_it_moved_to(self):
+        other = self.donor("別家公司股份有限公司")
+        fix = self.fix(self.sub.name) | {"to": self.sub.pk}
+        with self.assertRaises(CommandError):
+            self.plan({"corrections": [fix | {"subsidiaries": [other.name]}]})
+        self.plan({"corrections": [fix | {"subsidiaries": [self.sub.name]}],
+                   "expect": {"marked": 0, "unmarked": 0, "amount": 0, "created": 0}}, write=True)
+        self.assertEqual(list(DonationCorrection.objects.get().subsidiaries.all()), [self.sub])

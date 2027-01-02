@@ -4,11 +4,12 @@ import type { ReactNode } from "react";
 
 import { formatCompact, formatDonationWhen, formatMoney, formatNumber, formatRocDate, shortSourceName } from "@/lib/format";
 import { jsonLdString } from "@/lib/org-seo";
-import { ApiUnavailableError, getDonor } from "@/lib/server-api";
+import { ApiUnavailableError, getDonor, getDonorCredited } from "@/lib/server-api";
 import { absoluteUrl } from "@/lib/site";
 import { donorPageJsonLd } from "@/lib/structured-data";
 import type { CompanyEsg, DonorDetail, DonorDisasters } from "@/lib/types";
 
+import { DonorCreditedView } from "./donor-credited";
 import { DonationList } from "./donation-list";
 import { DonorTrendChart } from "./financial-chart";
 import { ShareButton } from "./share-button";
@@ -25,7 +26,11 @@ export async function DonorDetailView({ params }: { params: Promise<{ id: string
     }
     throw e;
   }
-  if (!donor) notFound();
+  if (!donor) {
+    const credited = await getDonorCredited(id);
+    if (credited) return <DonorCreditedView donor={credited} />;
+    notFound();
+  }
 
   const shown = donor.donations.length;
   // 明細也列政策性捐助（LK-144），筆數要加回去才比得出「最近 N 筆」

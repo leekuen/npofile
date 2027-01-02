@@ -444,7 +444,7 @@ class DonationCorrectionAdmin(admin.ModelAdmin):
     search_fields = ("from_donor__name", "to_donor__name", "organization__name", "reason")
     list_select_related = ("organization", "from_donor", "to_donor")
     actions = ["undo_selected", "apply_selected"]
-    fields = ("donated_on", "from_donor", "organization", "amount_text", "source_name", "action", "to_donor", "reason",
+    fields = ("donated_on", "from_donor", "organization", "amount_text", "source_name", "action", "to_donor", "subsidiary_names", "reason",
               "evidence_url", "active", "decided_at")
     readonly_fields = fields
 
@@ -453,6 +453,10 @@ class DonationCorrectionAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False  # 刪掉紀錄不會把捐款改回來；要改回用下面的動作
+
+    @admin.display(description="記在哪幾家子公司名下")
+    def subsidiary_names(self, obj):
+        return "、".join(obj.subsidiaries.values_list("name", flat=True)) or "—"
 
     @admin.display(description="改了什麼")
     def what(self, obj):

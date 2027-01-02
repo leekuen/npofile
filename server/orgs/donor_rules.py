@@ -538,6 +538,12 @@ def is_indexable(donor: Donor) -> bool:
     return (getattr(donor, "total", 0) or 0) >= INDEX_MIN_TOTAL
 
 
+def public_kind_donors() -> QuerySet[Donor]:
+    """名稱可以公開的企業與團體，不管有沒有捐款：不含個人、政府機關、隱藏的、名稱被遮住或夾著個人的。"""
+    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False, name_masked=False)
+    return qs.exclude(hidden_name_q("name")).exclude(agency_q("name_key"))
+
+
 def public_donors(include_policy: bool = False, with_pages: bool = False) -> QuerySet[Donor]:
     """公開的企業與團體（不含政府機關，LK-335），標上近 5 年的總額、筆數、組織數、支持年數、最近一次。
 
@@ -551,8 +557,7 @@ def public_donors(include_policy: bool = False, with_pages: bool = False) -> Que
     policy = in_window & policy_funding.q("donations__")
     dated = counted & dated_q("donations__")
     yeared = counted & year_q("donations__")
-    qs = Donor.objects.filter(kind__in=Donor.PUBLIC_KINDS, hidden=False, name_masked=False)
-    qs = qs.exclude(hidden_name_q("name")).exclude(agency_q("name_key")).annotate(
+    qs = public_kind_donors().annotate(
         total=Coalesce(Sum("donations__amount", filter=counted), 0),
         donation_count=Count("donations", filter=counted, distinct=True),
         org_count=Count("donations__organization", filter=counted, distinct=True),

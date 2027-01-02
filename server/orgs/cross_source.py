@@ -251,6 +251,9 @@ def _match_entity(rows: list[Row], used: dict[int, set[str]]) -> list[Match]:
     return out
 
 
+RULE_HOLDING = "金控或同集團公告、保險子公司也列同額，可能是同一筆"  # 說明頁（orgs.credited）也靠這條認母子公司
+
+
 def find_matches(rows: list[Row]) -> list[Match]:
     """一個受贈組織的企業、團體捐款 → 哪幾筆跟哪幾筆是同一筆。rows 要先經過 `Entities.fill`。"""
     rows = sorted((r for r in rows if r.amount > 0), key=lambda r: r.id)
@@ -278,7 +281,7 @@ def find_matches(rows: list[Row]) -> list[Match]:
         for a, b in itertools.combinations(sorted(members, key=lambda r: PRIORITY.index(r.kind)), 2):
             if (a.entity != b.entity and a.kind == INS and b.kind == MOPS and a.core[:2] == b.core[:2]
                     and abs((a.on - b.on).days) <= SAME_DAYS and MOPS not in used[a.id] and b.id not in done):
-                out.append(Match(REVIEW, "金控或同集團公告、保險子公司也列同額，可能是同一筆", [b], [a]))
+                out.append(Match(REVIEW, RULE_HOLDING, [b], [a]))
                 done.add(b.id)
     same_amount.clear()
     for r in rows:
